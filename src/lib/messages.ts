@@ -7,6 +7,7 @@ import { getDb } from "./db";
 import { assistantHasVisiblePart } from "./genui/spec";
 import { artifacts, chats, messages, providerConnections } from "./db/schema";
 import { isPath, pathTo, toRepository, type StoredMessage } from "./chat-tree";
+import { expireCalls } from "./mcp/calls";
 import { EFFORT_OUTCOMES, isEffort, type EffortOutcome } from "./effort";
 import type { ReplyRecord } from "./model-choice";
 import type { UserId } from "./policy";
@@ -281,6 +282,8 @@ export function beginTurn(
       }
       const write = planChatWrite(chatId, incoming, redact, trigger, editMessageId);
       if ("error" in write) throw new TurnRefused(write.error);
+      // A new message, edit or regenerate supersedes every unsent MCP call in the chat but the reply it continues.
+      expireCalls({ by: "chat", userId, chatId, except: write.continues ? write.id : null }, "skipped", db);
       const chat = db.select().from(chats).where(eq(chats.id, chatId)).get();
       if (!chat) throw new Error("The chat row is missing inside its own turn");
       return { ok: true, chat, write, messagesBeforeTurn };
@@ -525,7 +528,8 @@ export type SwitchedTools = { status: "saved"; disabledTools: string[] } | { sta
 /**
  * Turns tools off and on in the user's chat and answers its stored list. It reads and writes the row in one
  * transaction, so a switch another tab saved meanwhile stays. It leaves updated_at alone, so the sidebar order stays,
- * and refuses a list longer than LIMITS.disabledTools.
+ * and refuses a list longer than LIMITS.disabledTools. Turning an MCP server off expires its unsent calls in this
+ * chat in the same transaction, so none of them can be claimed after the switch.
  */
 export function switchChatTools(id: string, userId: string, { off, on }: ToolSwitches): SwitchedTools {
   return getDb().transaction((tx): SwitchedTools => {
@@ -536,6 +540,9 @@ export function switchChatTools(id: string, userId: string, { off, on }: ToolSwi
     if (disabledTools.length > LIMITS.disabledTools) return { status: "too-many" };
     const stored = JSON.stringify(disabledTools);
     if (stored !== chat.disabledTools) tx.update(chats).set({ disabledTools: stored }).where(eq(chats.id, id)).run();
+    for (const tool of off) {
+      if (tool.startsWith("mcp:")) expireCalls({ by: "chat-server", userId, chatId: id, serverId: tool.slice("mcp:".length) }, "turned-off", tx);
+    }
     return { status: "saved", disabledTools };
   }, { behavior: "immediate" });
 }

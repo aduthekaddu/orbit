@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, count, eq } from "drizzle-orm";
 import { getDb } from "../db";
 import { mcpServers, mcpToolPermissions } from "../db/schema";
-import { authReady, sealAuth } from "./auth";
+import { authReady, authSecrets, sealAuth } from "./auth";
 import { expireCalls } from "./calls";
 import { assignAliases, carryOverModes, diffCatalogs, parsePinned, parseStoredCatalog } from "./definitions";
 import { checkMcpUrl, type McpNetwork, type McpUrlCheck } from "./policy";
@@ -327,4 +327,11 @@ export function readyServers(userId: string): TurnServer[] {
   return listServers(userId).flatMap((record) => record.catalogState === "ready" && record.pin
     ? [{ ...record, pin: record.pin, modes: toolModes(userId, record.id) }]
     : []);
+}
+
+/** The owner's readable MCP credentials, for the Redactor. Nothing else may hold them. */
+export function mcpRedactionSecrets(userId: string): string[] {
+  const rows = getDb().select({ id: mcpServers.id, userId: mcpServers.userId, authKind: mcpServers.authKind, auth: mcpServers.auth })
+    .from(mcpServers).where(eq(mcpServers.userId, userId)).all();
+  return rows.flatMap((row) => authSecrets(row));
 }

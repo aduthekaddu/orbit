@@ -1,4 +1,5 @@
 import { deleteChat, getChatForUser, messageRepository, parseDisabledTools, renameChat, switchChatTools } from "@/lib/messages";
+import { reconcileHistory } from "@/lib/mcp/history";
 import { deleteAfterReply } from "@/lib/reply-runs";
 import { disabledToolsSchema, LIMITS, r, readJsonBody } from "@/lib/route-schema";
 import { sessionFrom, unauthorized } from "@/lib/session";
@@ -30,11 +31,14 @@ export async function GET(request: Request, context: Context) {
   if (!params.success) return notFound();
   const chat = getChatForUser(params.data.id, session.user.id);
   if (!chat) return notFound();
+  const { headId, messages } = messageRepository(chat.id);
   return Response.json({
     id: chat.id,
     title: chat.title,
     disabledTools: parseDisabledTools(chat.disabledTools),
-    ...messageRepository(chat.id),
+    headId,
+    // Each MCP card shows the call's stored state now, not the state it had when the reply was saved.
+    messages: reconcileHistory(session.user.id, chat.id, messages),
   });
 }
 

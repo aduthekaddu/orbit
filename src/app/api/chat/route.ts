@@ -7,7 +7,10 @@ import { logProviderError, streamErrorMessage } from "@/lib/chat-errors";
 import { redactUIMessageStream } from "@/lib/chat-stream-redactor";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
 import { assistantHasVisiblePart, settleInterruptedParts } from "@/lib/genui/spec";
+import { callsForReplies } from "@/lib/mcp/calls";
+import { mcpRetry, reconcileForModel } from "@/lib/mcp/history";
 import { mcpNetworkFor } from "@/lib/mcp/policy";
+import { APPROVAL_WAITING, mcpApprovalSecret, savedReplyResponse } from "@/lib/mcp/recovery";
 import { embedPending } from "@/lib/memory/embed";
 import { attachMemoryNotes, quotedMemoryNotes, recall } from "@/lib/memory/recall";
 import { toolInstructionFor, toolInstructionsFor, toolsForTurn } from "@/lib/tools";
@@ -21,7 +24,7 @@ import { cachedCaps } from "@/lib/model-list";
 import { providerFetch, refuseDownloads } from "@/lib/net-guard";
 import { knownAdaptiveThinking, languageModelFor } from "@/lib/provider";
 import { settleReasoningTimes, stampReasoningTimes, stripOrbitTiming } from "@/lib/reasoning-time";
-import { bindReplyPlan, releaseReplyRun, replyResponse, replyWasDiscarded, reserveReplyRun, startReplyRun, type ReplyEndPart, type ReplyEndReason } from "@/lib/reply-runs";
+import { bindReplyPlan, findReplyRun, releaseReplyRun, replyResponse, replyWasDiscarded, reserveReplyRun, startReplyRun, type ReplyEndPart, type ReplyEndReason } from "@/lib/reply-runs";
 import { startChatTitle } from "@/lib/titles";
 import { getInstance } from "@/lib/instance-settings";
 import { getMemoryEnabled } from "@/lib/preferences";
@@ -124,6 +127,17 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid chat request" }, { status: 400 });
   }
 
+  // A transport retry of work that already recorded MCP calls joins that reply or answers its saved state, so no
+  // second model turn runs and no recorded call gets new ids.
+  if (existingChat) {
+    const retry = mcpRetry(userId, chatId, parsed.data, storedIds);
+    if (retry.kind === "waiting") return Response.json({ error: APPROVAL_WAITING }, { status: 409 });
+    if (retry.kind === "recover") {
+      const live = findReplyRun(chatId, userId, retry.replyId);
+      return live ? replyResponse(live.run, retry.replyId) : savedReplyResponse(retry.replyId);
+    }
+  }
+
   const requested = parsed.data.modelChoice;
   const resolveSend = (chat: ReturnType<typeof getChatForUser>) => {
     if (requested && !pickableConnection(session.user, { from: "request", id: requested.connectionId })) return Response.json({ error: "Not found" }, { status: 404 });
@@ -142,7 +156,14 @@ export async function POST(request: Request) {
 
   const reserved = await reserveReplyRun(chatId, userId);
   if (!reserved.ok) {
-    if (reserved.reason === "busy") return Response.json({ error: "A reply is still running." }, { status: 409 });
+    if (reserved.reason === "busy") {
+      // A second Continue of a reply whose MCP calls are running joins that run instead of starting another.
+      const tail = parsed.data.messages.at(-1);
+      const joins = tail?.role === "assistant" && storedIds.has(tail.id) && callsForReplies(userId, chatId, [tail.id]).has(tail.id);
+      const live = tail && joins ? findReplyRun(chatId, userId, tail.id) : null;
+      if (live) return replyResponse(live.run, live.replyId);
+      return Response.json({ error: "A reply is still running." }, { status: 409 });
+    }
     return Response.json({ error: "Too many replies running." }, { status: 429 });
   }
   const { run } = reserved;
@@ -230,11 +251,14 @@ export async function POST(request: Request) {
     }
 
     const stored = storedAssistantParts(chat.id, incoming.filter((message) => message.role === "assistant").map((message) => message.id));
-    const uiMessages = incoming.map((message) => ({
+    // Unresolved MCP calls take their state from the call rows, so only decisions the server recorded reach the model.
+    const reconciled = reconcileForModel(userId, chat.id, incoming.map((message) => ({
       id: message.id,
       role: message.role,
       parts: (message.role === "assistant" ? stored.get(message.id) ?? message.parts ?? [] : message.parts ?? []) as UIMessage["parts"],
-    })) as UIMessage[];
+    })) as UIMessage[]);
+    if (!reconciled.ok) return Response.json({ error: APPROVAL_WAITING }, { status: 409 });
+    const uiMessages = reconciled.messages;
 
     const effort = effortCallOptions(connection.kind, choice.effort, levels, adaptiveThinking);
     let dropped = false;
@@ -255,8 +279,12 @@ export async function POST(request: Request) {
     const stopped = createStoppedRuns();
     const loaded = await toolsForTurn({ instance, user: { id: userId, memory, github } }, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
       disabled: disabledTools,
-      mcp: { network: mcpNetworkFor(instance.hostingMode, session.user.role) },
+      mcp: {
+        network: mcpNetworkFor(instance.hostingMode, session.user.role),
+        turn: { userId, chatId: chat.id, replyId: write.id, submissionId: write.prompt.id, redact },
+      },
     });
+    const mcp = loaded.mcp;
     let closed = false;
     closeTools = async () => {
       if (closed) return;
@@ -285,6 +313,7 @@ export async function POST(request: Request) {
       prepareStep: answerStepFor(tools),
       abortSignal: signal,
       experimental_download: refuseDownloads,
+      experimental_toolApprovalSecret: mcpApprovalSecret(),
       ...effort.options,
       onError: ({ error }) => logProviderError(error, redact),
     });
@@ -292,8 +321,10 @@ export async function POST(request: Request) {
     // Send the response id so the client reuses it. Without it the client mints
     // its own id and the next turn stores the assistant reply a second time.
     let savedEndReason: ReplyEndReason | null = null;
+    const stamped = result.stream.pipeThrough(stampReasoningTimes());
     const uiStream = toUIMessageStream({
-      stream: result.stream.pipeThrough(stampReasoningTimes()),
+      // Each MCP approval request is recorded as a waiting call before it reaches the client.
+      stream: mcp ? stamped.pipeThrough(mcp.approvals()) : stamped,
       tools,
       originalMessages: uiMessages,
       generateMessageId: () => write.id,
@@ -322,7 +353,9 @@ export async function POST(request: Request) {
           const toolParts = settleInterruptedParts(interrupted ? await stopped.apply(responseMessage.parts) : responseMessage.parts, interrupted);
           if (replyWasDiscarded(run)) return;
           if (memoryActive) void embedPending(userId);
-          const parts = interrupted ? settleReasoningTimes(toolParts) : toolParts;
+          const settled = interrupted ? settleReasoningTimes(toolParts) : toolParts;
+          // Each MCP call is saved with its data part, as its row stands now.
+          const parts = mcp ? mcp.withCallParts(settled) : settled;
           if (!assistantHasVisiblePart(parts)) {
             const types = Array.isArray(responseMessage.parts)
               ? responseMessage.parts
@@ -351,7 +384,8 @@ export async function POST(request: Request) {
       },
     });
 
-    return respond(write.id, uiStream.pipeThrough(redactUIMessageStream(redact)), () => savedEndReason);
+    const withCalls = mcp ? uiStream.pipeThrough(mcp.callParts()) : uiStream;
+    return respond(write.id, withCalls.pipeThrough(redactUIMessageStream(redact)), () => savedEndReason);
   } catch (error) {
     await closeTools();
     if (signal.aborted && run.identity) {

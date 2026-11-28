@@ -7,7 +7,7 @@ import { requestRedactor } from "../request-redactor";
 import type { UserGithubRecord } from "../user-github";
 import { RENDER_UI_SYSTEM } from "../genui/catalog";
 import { renderUiTool } from "../genui/tool";
-import { MCP_INSTRUCTION, mcpToolsForTurn } from "../mcp/turn";
+import { MCP_INSTRUCTION, mcpTurn, type McpTurn, type McpTurnContext } from "../mcp/turn";
 import type { McpNetwork } from "../mcp/policy";
 import { isMcpToolName, TOGGLEABLE_TOOL_IDS, TOOL_CATALOG, toolIdFor, type ToolId, type ToolName } from "./metadata";
 import { createSearchTool } from "./search";
@@ -30,8 +30,11 @@ export type ToolTurnOptions = {
   disabled?: readonly string[];
   /** False keeps real calls and a failed GitHub connection out of tool_status. */
   record?: boolean;
-  /** Adds the user's reviewed MCP server tools for a viewer on this network. Building them opens no connection. */
-  mcp?: { network: McpNetwork };
+  /**
+   * Adds the user's reviewed MCP server tools for a viewer on this network. Building them opens no connection.
+   * With the turn's chat and reply, their calls can run and are recorded; without it they send nothing.
+   */
+  mcp?: { network: McpNetwork; turn?: McpTurnContext };
 };
 
 type CreateTool = (context: ToolContext, stopped: StoppedRuns, source: MemorySource, redact: Redactor) => Tool;
@@ -104,17 +107,18 @@ export async function toolsForTurn(
   signal?: AbortSignal,
   redact: Redactor = new Redactor(context.instance, context.user.github),
   options: ToolTurnOptions = {},
-): Promise<{ tools: ToolSet; close: () => Promise<void>; githubError?: string }> {
+): Promise<{ tools: ToolSet; close: () => Promise<void>; githubError?: string; mcp: McpTurn | null }> {
   const record = options.record !== false;
   const local = toolsFor(context, stopped, source, redact, options.disabled);
-  const mcp = options.mcp ? mcpToolsForTurn(context.user.id, options.mcp.network, options.disabled) : {};
-  const tools = { ...(record ? recorded(local, context, redact) : local), ...mcp };
-  if (!toolOn("github", context, options.disabled)) return { tools, close: async () => {} };
+  const mcp = options.mcp ? mcpTurn(context.user.id, options.mcp.network, options.disabled, options.mcp.turn) : null;
+  const tools = { ...(record ? recorded(local, context, redact) : local), ...mcp?.tools };
+  if (!toolOn("github", context, options.disabled)) return { tools, close: async () => {}, mcp };
   const github = await openGithubTurn(context.user.id, context.user.github, signal, { redact });
   if (github.error && record) recordToolCall(context, "github", { ok: false, error: github.error }, redact);
   return {
     tools: { ...tools, ...(record ? recorded(github.tools, context, redact) : github.tools) },
     close: github.close,
+    mcp,
     ...(github.error ? { githubError: github.error } : {}),
   };
 }

@@ -98,6 +98,9 @@ Send(t) ==
 \* beginTurn runs planChatWrite inside its own transaction, which also creates the chat row for a first prompt.
 \* No await separates beginTurn and storedAssistantParts, so both read the same R,
 \* and Plan is one step. Two server processes on one SQLite file could edit R between them.
+\* A retried Send of P or Continue of R after R recorded MCP calls answers R's run or saved state
+\* without a Plan and writes no row (mcpRetry in src/lib/mcp/history.ts). The models leave out tool
+\* calls, so beginTurn's expiry of other replies' unsent MCP calls, which writes only mcp_calls, is not modeled.
 Plan(t) ==
   /\ \A tab \in Tabs : turn[tab] = 0
   /\ seen[t].prompt = prompt
