@@ -123,6 +123,8 @@ export async function searchWeb(
   const mask = redact ?? new Redactor({ apiKey: "", tavilyApiKey: settings.tavilyApiKey, githubToken: "", searxngUrl: settings.searxngUrl });
   const safeQuery = mask.text(query);
   let timedOut = false;
+  // A backend that answers with no results works. The search still tries the next backend for hits.
+  let answered = false;
   const attempts: Array<{ backend: SearchResult["engine"]; run: () => Promise<SearchResult[]> }> = [];
   if (settings.searxngUrl) {
     attempts.push({
@@ -142,6 +144,7 @@ export async function searchWeb(
       const results = await attempt.run();
       if (signal?.aborted) return { ok: false, query: safeQuery, error: STOP_MARKERS.searchStopped };
       if (results.length) return { ok: true, query: safeQuery, results };
+      answered = true;
     } catch (error) {
       if (signal?.aborted || error instanceof Error && error.name === "AbortError") continue;
       const category = error instanceof SearchHttpError ? "HttpError"
@@ -155,6 +158,7 @@ export async function searchWeb(
     }
   }
   if (signal?.aborted) return { ok: false, query: safeQuery, error: STOP_MARKERS.searchStopped };
+  if (answered) return { ok: true, query: safeQuery, results: [] };
   return { ok: false, query: safeQuery, error: timedOut ? "Search timed out" : "Search is unavailable" };
 }
 

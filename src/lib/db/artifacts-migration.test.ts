@@ -43,9 +43,11 @@ after(() => {
 
 const html = "```html\n<title>Legacy page</title>\n```";
 
-function snapshot() {
+function snapshot(chatColumns: ReadonlySet<string>) {
   return {
-    chats: db.prepare("SELECT * FROM chats ORDER BY id").all(),
+    chats: db.prepare("SELECT * FROM chats ORDER BY id").all().map((row) =>
+      Object.fromEntries(Object.entries(row as Record<string, unknown>).filter(([name]) => chatColumns.has(name))),
+    ),
     messages: db.prepare("SELECT * FROM messages ORDER BY id").all(),
     search: db.prepare("SELECT rowid FROM messages_fts WHERE messages_fts MATCH 'legacy'").pluck().all(),
     settings: db.prepare("SELECT id, hosting_mode, signup_mode, searxng_url, dream_hour, updated_at FROM instance_settings").all(),
@@ -73,11 +75,13 @@ test("an install from before Slice 21 upgrades with its chats, messages, and set
   `);
   db.prepare("INSERT INTO messages (id, chat_id, parent_id, role, content, parts, position, created_at) VALUES ('legacy-reply', 'legacy-chat', 'legacy-prompt', 'assistant', ?, ?, 1, 2)")
     .run(html, JSON.stringify([{ type: "text", text: html }]));
-  const before = snapshot();
+  // Compare every column on the old chat schema; later slices can add their own columns.
+  const chatColumns = new Set(db.prepare("SELECT * FROM chats").columns().map(({ name }) => name));
+  const before = snapshot(chatColumns);
   assert.equal(before.messages.length, 2);
 
   migrate(drizzle(db), { migrationsFolder: repo });
-  assert.deepEqual(snapshot(), before);
+  assert.deepEqual(snapshot(chatColumns), before);
   assert.equal(db.prepare("SELECT artifacts_backfilled_at FROM instance_settings WHERE id = 1").pluck().get(), null);
   assert.equal(db.prepare("SELECT count(*) FROM artifacts").pluck().get(), 0);
   assert.equal(db.pragma("integrity_check", { simple: true }), "ok");
