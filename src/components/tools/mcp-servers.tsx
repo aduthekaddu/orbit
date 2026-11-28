@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useReducer, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useReducer, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CaretRightIcon, PlugsConnectedIcon, PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { SyntaxHighlighter } from "@/components/chat/code-block";
 import { OrbitMark } from "@/components/orbit-mark";
@@ -30,12 +30,25 @@ export const ALWAYS_SENTENCE = "Always allows future calls with new arguments wi
 
 type Open = { kind: "closed" } | { kind: "add" } | { kind: "disconnect"; server: McpServerView };
 
-export function McpServers({ initial }: { initial: McpServerView[] }) {
-  const [store] = useState(() => createMcpServers(initial));
-  return <McpServersView store={store} />;
+/** Where the OAuth callback sent the browser back: `?mcpSignIn=done|failed&server=<id>`. */
+export type McpSignInReturn = { result: "done" | "failed"; serverId: string | null };
+
+const SIGN_IN_FAILED = "Sign-in failed. Try again.";
+
+export function McpServers({ initial, signIn = null }: { initial: McpServerView[]; signIn?: McpSignInReturn | null }) {
+  const [store] = useState(() => {
+    const created = createMcpServers(initial);
+    if (signIn?.serverId) created.toggle(signIn.serverId);
+    return created;
+  });
+  // The callback's query shows once. A reload of /tools then shows the saved state only.
+  useEffect(() => {
+    if (signIn) window.history.replaceState(null, "", window.location.pathname);
+  }, [signIn]);
+  return <McpServersView store={store} signInFailed={signIn?.result === "failed"} />;
 }
 
-export function McpServersView({ store }: { store: McpServersStore }) {
+export function McpServersView({ store, signInFailed = false }: { store: McpServersStore; signInFailed?: boolean }) {
   const { rows, loadError } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [open, setOpen] = useState<Open>({ kind: "closed" });
   const close = () => setOpen({ kind: "closed" });
@@ -49,6 +62,7 @@ export function McpServersView({ store }: { store: McpServersStore }) {
         </Button>
       </div>
       {loadError ? <Alert text={loadError} onRetry={() => void store.reload()} /> : null}
+      {signInFailed ? <Alert text={SIGN_IN_FAILED} /> : null}
       {rows.length > 0 ? (
         <ul className="divide-y rounded-xl border bg-card shadow-card">
           {rows.map((row) => (

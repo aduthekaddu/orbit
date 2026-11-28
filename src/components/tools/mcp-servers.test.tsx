@@ -3,7 +3,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { McpCandidateView, McpCatalogDiff, McpServerView, McpToolDefinition } from "@/lib/mcp/types";
 import { createMcpServers, type McpServersStore } from "./mcp-servers-store";
-import { ALWAYS_SENTENCE, McpServersView } from "./mcp-servers";
+import { ALWAYS_SENTENCE, McpServers, McpServersView } from "./mcp-servers";
 import { mcpSheetTools, needsReview } from "./mcp-view";
 
 const AT = "2026-11-28T10:00:00.000Z";
@@ -164,4 +164,20 @@ test("needsReview and the composer switches follow the server's catalog state", 
   assert.equal(needsReview(ready), false);
   assert.equal(needsReview({ ...ready, candidate: candidate([echo], { added: [], changed: [], removed: ["remove_note"] }) }), true);
   assert.deepEqual(mcpSheetTools([fresh, { ...ready, id: "s2", label: "Docs" }, { ...ready, id: "s3", catalogState: "changed" }]), [{ id: "mcp:s2", label: "Docs" }]);
+});
+
+test("returning from OAuth opens the signed-in server and shows a failed sign-in", () => {
+  const oauth: McpServerView = { ...fresh, authKind: "oauth", authSet: false };
+  const failed = renderToStaticMarkup(<McpServers initial={[oauth]} signIn={{ result: "failed", serverId: oauth.id }} />);
+  assert.match(failed, /role="alert"[^>]*>.*Sign-in failed\. Try again\./s);
+  assert.match(failed, /aria-expanded="true"/);
+  assert.deepEqual(buttonTexts(failed).filter((text) => text === "Sign in"), ["Sign in"]);
+
+  const done = renderToStaticMarkup(<McpServers initial={[{ ...oauth, authSet: true }]} signIn={{ result: "done", serverId: oauth.id }} />);
+  assert.doesNotMatch(done, /Sign-in failed/);
+  assert.match(done, /aria-expanded="true"/);
+
+  const foreign = renderToStaticMarkup(<McpServers initial={[oauth]} signIn={{ result: "failed", serverId: null }} />);
+  assert.match(foreign, /Sign-in failed\. Try again\./);
+  assert.doesNotMatch(foreign, /aria-expanded="true"/);
 });
