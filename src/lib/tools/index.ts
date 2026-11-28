@@ -7,7 +7,9 @@ import { requestRedactor } from "../request-redactor";
 import type { UserGithubRecord } from "../user-github";
 import { RENDER_UI_SYSTEM } from "../genui/catalog";
 import { renderUiTool } from "../genui/tool";
-import { TOGGLEABLE_TOOL_IDS, TOOL_CATALOG, toolIdFor, type ToolId, type ToolName } from "./metadata";
+import { MCP_INSTRUCTION, mcpToolsForTurn } from "../mcp/turn";
+import type { McpNetwork } from "../mcp/policy";
+import { isMcpToolName, TOGGLEABLE_TOOL_IDS, TOOL_CATALOG, toolIdFor, type ToolId, type ToolName } from "./metadata";
 import { createSearchTool } from "./search";
 import { openGithubTurn } from "./github";
 import { createForgetTool, createRememberTool, type MemorySource } from "./memory";
@@ -28,6 +30,8 @@ export type ToolTurnOptions = {
   disabled?: readonly string[];
   /** False keeps real calls and a failed GitHub connection out of tool_status. */
   record?: boolean;
+  /** Adds the user's reviewed MCP server tools for a viewer on this network. Building them opens no connection. */
+  mcp?: { network: McpNetwork };
 };
 
 type CreateTool = (context: ToolContext, stopped: StoppedRuns, source: MemorySource, redact: Redactor) => Tool;
@@ -62,10 +66,11 @@ export function toolInstructionFor(id: ToolId): string | null {
   return instructions[id];
 }
 
-/** The system instructions of the tools a turn gives the model, in prompt order. */
+/** The system instructions of the tools a turn gives the model, in prompt order. MCP's comes last. */
 export function toolInstructionsFor(tools: ToolSet): string[] {
   const ids = new Set(Object.keys(tools).map(toolIdFor));
-  return Object.entries(instructions).flatMap(([id, line]) => line !== null && ids.has(id as ToolId) ? [line] : []);
+  const builtIn = Object.entries(instructions).flatMap(([id, line]) => line !== null && ids.has(id as ToolId) ? [line] : []);
+  return Object.keys(tools).some(isMcpToolName) ? [...builtIn, MCP_INSTRUCTION] : builtIn;
 }
 
 function toolOn(id: ToolId, context: ToolContext, disabled: readonly string[] = []) {
@@ -102,7 +107,8 @@ export async function toolsForTurn(
 ): Promise<{ tools: ToolSet; close: () => Promise<void>; githubError?: string }> {
   const record = options.record !== false;
   const local = toolsFor(context, stopped, source, redact, options.disabled);
-  const tools = record ? recorded(local, context, redact) : local;
+  const mcp = options.mcp ? mcpToolsForTurn(context.user.id, options.mcp.network, options.disabled) : {};
+  const tools = { ...(record ? recorded(local, context, redact) : local), ...mcp };
   if (!toolOn("github", context, options.disabled)) return { tools, close: async () => {} };
   const github = await openGithubTurn(context.user.id, context.user.github, signal, { redact });
   if (github.error && record) recordToolCall(context, "github", { ok: false, error: github.error }, redact);

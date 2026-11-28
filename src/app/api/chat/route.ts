@@ -7,6 +7,7 @@ import { logProviderError, streamErrorMessage } from "@/lib/chat-errors";
 import { redactUIMessageStream } from "@/lib/chat-stream-redactor";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
 import { assistantHasVisiblePart, settleInterruptedParts } from "@/lib/genui/spec";
+import { mcpNetworkFor } from "@/lib/mcp/policy";
 import { embedPending } from "@/lib/memory/embed";
 import { attachMemoryNotes, quotedMemoryNotes, recall } from "@/lib/memory/recall";
 import { toolInstructionFor, toolInstructionsFor, toolsForTurn } from "@/lib/tools";
@@ -252,7 +253,10 @@ export async function POST(request: Request) {
       if (previous.model !== next.model || previous.effortOutcome !== next.effortOutcome) return { reply: next };
     };
     const stopped = createStoppedRuns();
-    const loaded = await toolsForTurn({ instance, user: { id: userId, memory, github } }, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, { disabled: disabledTools });
+    const loaded = await toolsForTurn({ instance, user: { id: userId, memory, github } }, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
+      disabled: disabledTools,
+      mcp: { network: mcpNetworkFor(instance.hostingMode, session.user.role) },
+    });
     let closed = false;
     closeTools = async () => {
       if (closed) return;
