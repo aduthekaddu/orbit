@@ -258,7 +258,7 @@ class TurnRefused extends Error {
 }
 
 // The file ids a saved message references, which an edit of it may keep.
-function referencedFileIds(chatId: string, messageId: string | undefined): Set<string> {
+export function referencedFileIds(chatId: string, messageId: string | undefined): Set<string> {
   if (!messageId) return new Set();
   const saved = savedText(chatId, messageId);
   const parts = saved ? JSON.parse(saved.parts) as unknown : [];
@@ -456,6 +456,19 @@ export function storedAssistantParts(chatId: string, ids: string[]): Map<string,
   const rows = getDb().select({ id: messages.id, parts: messages.parts })
     .from(messages)
     .where(and(eq(messages.chatId, chatId), eq(messages.role, "assistant"), inArray(messages.id, ids)))
+    .all();
+  return new Map(rows.map((row) => [row.id, JSON.parse(row.parts) as UIMessage["parts"]]));
+}
+
+/**
+ * The saved parts of this chat's user messages, among `ids`, that have a file part. The model input reads files from
+ * these rather than from the request, which can omit or alter the parts of a message the chat already stores.
+ */
+export function storedUserFileParts(chatId: string, ids: string[]): Map<string, UIMessage["parts"]> {
+  if (ids.length === 0) return new Map();
+  const rows = getDb().select({ id: messages.id, parts: messages.parts })
+    .from(messages)
+    .where(and(eq(messages.chatId, chatId), eq(messages.role, "user"), inArray(messages.id, ids), sql`${messages.parts} LIKE '%"type":"file"%'`))
     .all();
   return new Map(rows.map((row) => [row.id, JSON.parse(row.parts) as UIMessage["parts"]]));
 }

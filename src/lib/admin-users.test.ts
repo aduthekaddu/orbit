@@ -68,7 +68,7 @@ test("admin removal refuses admin and missing ids, then drains a member before c
     assert.equal(tryClaim(admin.viewer.id, { ...dream, owner: "admin-dream", chatIds: [adminPlan.chatId] }), true);
     const model: ListedModel = {
       id: "fixture-model", label: "Fixture model",
-      caps: { images: false, tools: true, reasoning: false, contextTokens: 1000, efforts: null },
+      caps: { images: false, pdf: false, tools: true, reasoning: false, contextTokens: 1000, efforts: null },
     };
     for (const viewer of [admin.viewer, member.viewer]) {
       sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES (?, ?, 'openai-compatible', 'Fixture', 'https://provider.orbit.test', '', 1)")

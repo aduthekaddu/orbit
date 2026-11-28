@@ -262,6 +262,8 @@ before(async () => {
       return;
     }
     let raw = "";
+    // A multibyte character can span two chunks, so the body is decoded as one UTF-8 stream.
+    req.setEncoding("utf8");
     req.on("data", (part) => (raw += part));
     req.on("end", () => (req.url?.endsWith("/messages") ? answerAnthropic : answer)(res, JSON.parse(raw || "{}")));
   });
@@ -1025,8 +1027,9 @@ test("invalid or missing new references leave no chat, message, provider request
     pending.url.replace("/api/", "/%61pi/"),
     "/drafts/example.txt",
   ];
-  const overCount = await Promise.all(Array.from({ length: 6 }, (_, index) =>
-    stageChatFile(`fixture-${index}.txt`, "text/plain", Buffer.from(`count fixture ${index}`))));
+  // One at a time: an owner can stream at most three uploads at once.
+  const overCount: FilePart[] = [];
+  for (let index = 0; index < 6; index++) overCount.push(await stageChatFile(`fixture-${index}.txt`, "text/plain", Buffer.from(`count fixture ${index}`)));
   const cases: Array<[string, FilePart[]]> = [
     ...paths.map((url, index): [string, FilePart[]] => [`URL form ${index + 1}`, [{ ...pending, url }]]),
     ["provider reference", [extra]], ["wrong name", [{ ...pending, filename: "other.txt" }]],
@@ -1090,7 +1093,8 @@ test("OpenAI-compatible and Anthropic receive inline raster and PDF bytes with t
       const sent = await sendFiles(id, [prompt], { modelChoice: choices[provider] });
       assert.equal(sent.status, 200, "canonical raster and PDF reach the selected capable mock provider");
       assert.equal(sent.streamed.some(({ type }) => type === "error"), false);
-      const parts = userWireParts(bodies[before]);
+      // A title request can reach the mock before the streamed chat request.
+      const parts = userWireParts(bodies.slice(before).find(({ stream }) => stream === true));
       assert.equal(JSON.stringify(parts).includes("/api/files/"), false, "provider input has no Orbit download URL");
       const expected = provider === "openAi" ? ["image_url", "file"] : ["image", "document"];
       const expectedFiles = [["image/png", raster.png], ["application/pdf", pdf]] as const;

@@ -497,3 +497,32 @@ export function expirePending(cutoff: Date): number {
   reclaimBlobs(expired);
   return expired.length;
 }
+
+export type PromptFile = { id: string; filename: string; mediaType: string };
+export type Admission = { ok: true; binary: Set<"image" | "pdf"> } | { ok: false; error: string };
+
+/**
+ * Checks a new prompt's file references before anything is written: each names the owner's pending upload, or a sent
+ * file of this chat that the edited message referenced, with the receipt's name and type, within the message's byte
+ * allowance. An absent id and another account's id get the same answer. beginTurn claims them again in its transaction.
+ */
+export function admitPromptFiles(userId: UserId, chatId: string, refs: PromptFile[], retainable: ReadonlySet<string>): Admission {
+  const unavailable = { ok: false, error: "A file is no longer available. Attach it again." } as const;
+  if (refs.length === 0) return { ok: true, binary: new Set() };
+  const rows = new Map(getDb().select().from(attachments)
+    .where(and(eq(attachments.userId, userId), inArray(attachments.id, refs.map((ref) => ref.id)))).all().map((row) => [row.id, row]));
+  const binary = new Set<"image" | "pdf">();
+  let bytes = 0;
+  for (const ref of refs) {
+    const row = rows.get(ref.id);
+    if (!row || row.name !== ref.filename || row.mediaType !== ref.mediaType) return unavailable;
+    const usable = row.state === "pending" || (row.state === "sent" && row.chatId === chatId && retainable.has(row.id));
+    if (!usable) return unavailable;
+    if (row.kind !== "text") {
+      binary.add(row.kind);
+      bytes += row.size;
+    }
+  }
+  if (bytes > FILE_LIMITS.binaryBytesPerMessage) return { ok: false, error: `Images and PDFs in one message can add up to ${FILE_LIMITS.binaryBytesPerMessage / MIB} MB.` };
+  return { ok: true, binary };
+}

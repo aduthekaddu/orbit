@@ -9,7 +9,7 @@ const OPUS_LEVELS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const ADAPTIVE = { type: "adaptive", display: "summarized", blockBinding: { prefixMismatchBehavior: "drop_block" } };
 
 function caps(over: Partial<ModelCaps>): ModelCaps {
-  return { images: null, tools: null, reasoning: null, contextTokens: null, efforts: null, ...over };
+  return { images: null, pdf: null, tools: null, reasoning: null, contextTokens: null, efforts: null, ...over };
 }
 
 function anthropicOptions(result: ReturnType<typeof effortCallOptions>) {
