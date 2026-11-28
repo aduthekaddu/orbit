@@ -17,6 +17,8 @@ import { publicConnections } from "@/lib/request-redactor";
 import { focusedHead, toRepository } from "@/lib/chat-tree";
 import { findActiveReplyRun } from "@/lib/reply-runs";
 import { listToolViews } from "@/lib/tools/status";
+import { listServerViews } from "@/lib/mcp/store";
+import { mcpSheetTools } from "@/components/tools/mcp-view";
 
 export const dynamic = "force-dynamic";
 
@@ -67,9 +69,12 @@ export default async function ChatPage({
       </div>
     );
   }
-  const availableTools = listToolViews(session.user)
-    .filter((tool) => tool.setup.state === "ready" && tool.toggleable)
-    .map((tool) => ({ id: tool.id, label: tool.label }));
+  const availableTools = [
+    ...listToolViews(session.user)
+      .filter((tool) => tool.setup.state === "ready" && tool.toggleable)
+      .map((tool) => ({ id: tool.id, label: tool.label })),
+    ...mcpSheetTools(listServerViews(session.user.id)),
+  ];
   return (
     <div className="min-h-0 flex-1">
       <ChatPanel
