@@ -14,7 +14,7 @@ import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
 import { connectionApiKey, mayManageConnections, pickableConnection } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
-import { beginTurn, chatExists, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, referencedFileIds, setChatDisabledTools, storedAssistantParts, storedMessageIds, storedUserFileParts, textFromParts, touchChat } from "@/lib/messages";
+import { beginTurn, chatExists, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, referencedFiles, setChatDisabledTools, storedAssistantParts, storedMessageIds, storedUserFileParts, textFromParts, touchChat } from "@/lib/messages";
 import { chatChoice, NOTHING_PINNED, resolveChoice, sameChoice, setChatChoice, type ReplyRecord } from "@/lib/model-choice";
 import { FILE_CONTEXT_PART, FILE_LIMITS, fileIdFromUrl } from "@/lib/files/limits";
 import { branchHasFiles, FILE_INSTRUCTIONS, fileContextPart, projectFiles, type FileCaps } from "@/lib/files/model-input";
@@ -215,7 +215,7 @@ export async function POST(request: Request) {
     };
     // A new prompt's files are checked before the turn writes anything. beginTurn claims them again in its transaction.
     if (promptFiles.length > 0) {
-      const admitted = admitPromptFiles(userId, chatId, promptFiles, referencedFileIds(chatId, parsed.data.editMessageId));
+      const admitted = admitPromptFiles(userId, chatId, promptFiles, referencedFiles(chatId, parsed.data.editMessageId));
       if (!admitted.ok) return Response.json({ error: admitted.error }, { status: 400 });
       if (admitted.binary.size > 0) {
         const caps = await capsForFiles();
@@ -290,12 +290,16 @@ export async function POST(request: Request) {
       role: message.role,
       parts: (message.role === "assistant" ? stored.get(message.id) ?? message.parts ?? [] : message.parts ?? []) as UIMessage["parts"],
     })) as UIMessage[];
-    // The model reads files from the saved user parts of this branch, through a copy. The reply stream, history,
-    // title, and recall keep the branch as the request sent it.
+    // Use saved file references and keep the matching text as typed. The path check has already compared any echoes.
     const savedFiles = storedUserFileParts(chat.id, incoming.filter((message) => message.role === "user").map((message) => message.id));
     const branch = savedFiles.size === 0 ? uiMessages : uiMessages.map((message) => {
-      const parts = message.role === "user" ? savedFiles.get(message.id) : undefined;
-      return parts ? { ...message, parts } : message;
+      const saved = message.role === "user" ? savedFiles.get(message.id) : undefined;
+      if (!Array.isArray(saved)) return message;
+      const parts = saved.map((part, index) => {
+        const submitted = message.parts[index];
+        return part?.type === "text" && submitted?.type === "text" ? submitted : part;
+      });
+      return { ...message, parts };
     });
     const files = branchHasFiles(branch)
       ? projectFiles({

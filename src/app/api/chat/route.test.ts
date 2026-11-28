@@ -950,6 +950,67 @@ test("canonical file-only and mixed sends round-trip without changing their user
   }
 });
 
+test("a file-bearing prompt reaches the provider as typed and is redacted in history", async () => {
+  const id = crypto.randomUUID();
+  const text = `[text] Use the sample ${PROVIDER_KEY}`;
+  const file = await stageChatFile("sample.txt", "text/plain", Buffer.from("Synthetic attachment"));
+  const prompt = withFiles(crypto.randomUUID(), [textPart(text), file]);
+  const before = openAiBodies.length;
+  assert.equal((await sendFiles(id, [prompt])).status, 200);
+  assert.ok(userWireParts(openAiBodies[before]).some((part) => part.text === text), "the provider receives the original prompt text");
+  const stored = messages.listMessages(id).find((message) => message.id === prompt.id);
+  assert.ok(!JSON.stringify(stored?.parts ?? []).includes(PROVIDER_KEY), "stored history masks the sample credential");
+  assert.deepEqual(stored?.parts, [textPart("[text] Use the sample [redacted]"), file]);
+});
+
+test("an owned upload with a masked filename can be sent and retained by an edit after reload", async () => {
+  const id = crypto.randomUUID();
+  const file = await stageChatFile(`sample-${PROVIDER_KEY}.txt`, "text/plain", Buffer.from("Synthetic attachment"));
+  const prompt = withFiles(crypto.randomUUID(), [textPart("[text] first"), file]);
+  assert.equal((await sendFiles(id, [prompt])).status, 200, "the original receipt can be claimed");
+  const savedFile = messages.listMessages(id).find((message) => message.id === prompt.id)?.parts.find((part) => part.type === "file");
+  assert.ok(savedFile);
+  assert.ok(savedFile.filename === "sample-[redacted].txt", "the saved filename stays masked");
+  const edited = withFiles(crypto.randomUUID(), [textPart("[text] edited"), { ...file, filename: savedFile.filename }]);
+  assert.equal((await sendFiles(id, [edited], { editMessageId: prompt.id })).status, 200, "a reloaded edit can keep its original file");
+});
+
+test("new text attachments get room before the most recent earlier prompt", async () => {
+  const id = crypto.randomUUID();
+  const first = userMessage(crypto.randomUUID(), "[text] first");
+  assert.equal((await sendFiles(id, [first])).status, 200);
+  const priorFiles = await Promise.all(["earlier-a.txt", "earlier-b.txt"].map((name) =>
+    stageChatFile(name, "text/plain", Buffer.from("A".repeat(100_000)))));
+  const earlier = withFiles(crypto.randomUUID(), [textPart("[text] earlier files"), ...priorFiles]);
+  assert.equal((await sendFiles(id, [...messages.listMessages(id), earlier])).status, 200);
+  const newest = withFiles(crypto.randomUUID(), [
+    textPart("[text] newest file"),
+    await stageChatFile("newest.txt", "text/plain", Buffer.from("B".repeat(100_000))),
+  ]);
+  const before = openAiBodies.length;
+  assert.equal((await sendFiles(id, [...messages.listMessages(id), newest])).status, 200);
+  const input = userWireParts(openAiBodies[before]).map(({ text }) => text ?? "").join("");
+  assert.ok(input.includes("B".repeat(100_000)), "the current file gets its full allowance");
+  assert.ok(input.includes('"name":"earlier-a.txt","totalCharacters":100000,"includedCharacters":100000'),
+    "the first file from the earlier message uses the remaining allowance");
+  assert.ok(input.includes('"name":"earlier-b.txt","note":"This file is not included'), "the second earlier file is omitted");
+});
+
+test("history distinguishes a file's normal per-file cap from further shortening on this reply", async () => {
+  const id = crypto.randomUUID();
+  const earlier = withFiles(crypto.randomUUID(), [
+    textPart("[text] earlier"),
+    await stageChatFile("long.txt", "text/plain", Buffer.alloc(120_000, 0x61)),
+  ]);
+  assert.equal((await sendFiles(id, [earlier])).status, 200);
+  const next = userMessage(crypto.randomUUID(), "[text] follow-up");
+  assert.equal((await sendFiles(id, [...messages.listMessages(id), next])).status, 200);
+  const reply = messages.listMessages(id).at(-1);
+  const summary = reply?.parts.find((part) => part.type === "data-file-context");
+  assert.ok(summary && "data" in summary);
+  assert.deepEqual(summary.data, { current: [], earlier: { included: 0, partial: 1, omitted: 0, budgetPartial: 0 } });
+});
+
 test("a retained file can be edited into a sibling and a modified echo remains stale", async () => {
   const id = crypto.randomUUID();
   const file = await stageChatFile("edit.txt", "text/plain", Buffer.from("Original attachment"));
@@ -1189,10 +1250,17 @@ test("the current binary input gets room first and a historical binary is omitte
     ...filePart(crypto.randomUUID(), filename, mediaType), url: `data:${mediaType};base64,${bytes.toString("base64")}`,
   });
   const old = withFiles(crypto.randomUUID(), [textPart("History"), inline("prior.pdf", "application/pdf", priorPdf), inline("prior.png", "image/png", priorImage)]);
-  seedOlderPrompt(id, old);
+  const first = userMessage(crypto.randomUUID(), "[text] earlier setup");
+  assert.equal((await sendFiles(id, [first])).status, 200);
+  const history = messages.listMessages(id);
+  const parent = history.at(-1);
+  assert.ok(parent);
+  getDb().$client.prepare("INSERT INTO messages (id, chat_id, role, content, parts, parent_id, position, created_at) VALUES (?, ?, 'user', ?, ?, ?, ?, ?)")
+    .run(old.id, id, "History", JSON.stringify(old.parts), parent.id, history.length, Date.now());
+  getDb().$client.prepare("UPDATE chats SET head_id = ? WHERE id = ?").run(old.id, id);
   const upcoming = withFiles(crypto.randomUUID(), [textPart("[text] current image"), await stageChatFile("current.png", "image/png", recentImage)]);
   const before = openAiBodies.length;
-  const result = await sendFiles(id, [{ id: old.id, role: old.role }, upcoming], { modelChoice: openAi });
+  const result = await sendFiles(id, [...history, { id: old.id, role: old.role }, upcoming], { modelChoice: openAi });
   assert.equal(result.status, 200, "the new image fits before historical file budgets are applied");
   assert.equal(result.streamed.some(({ type }) => type === "error"), false);
   const parts = userWireParts(openAiBodies[before]);

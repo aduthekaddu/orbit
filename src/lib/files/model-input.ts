@@ -114,10 +114,7 @@ export function projectFiles(input: {
   for (const slot of slots) slot.source = sourceOf(messages[slot.message].parts[slot.part] as FilePart, rows, input.chatId);
 
   const current = messages.findLastIndex((message) => message.role === "user");
-  const order = [...slots].sort((a, b) => {
-    const rank = (slot: Slot) => (slot.message === current ? -1 : -slot.message);
-    return rank(a) - rank(b) || a.part - b.part;
-  });
+  const order = [...slots].sort((a, b) => b.message - a.message || a.part - b.part);
   let textLeft: number = FILE_LIMITS.modelTextTotal;
   let bytesLeft: number = FILE_LIMITS.modelBinaryBytes;
   const supplied = new Map<Slot, Supplied>();
@@ -185,13 +182,16 @@ export function projectFiles(input: {
     if (message.role !== "user" || !message.parts.some(isFilePart)) return message;
     return { ...message, parts: message.parts.flatMap((part, partIndex) => bySlot.get(`${index}:${partIndex}`)?.part ?? [part]) };
   });
-  const context: FileContext = { current: [], earlier: { included: 0, partial: 0, omitted: 0 } };
+  const earlier = { included: 0, partial: 0, omitted: 0, budgetPartial: 0 };
+  const context: FileContext = { current: [], earlier };
   for (const slot of slots) {
     const { outcome } = bySlot.get(`${slot.message}:${slot.part}`)!;
     if (slot.message === current) context.current.push(outcome);
-    else if (outcome.status === "omitted") context.earlier.omitted++;
-    else if (outcome.includedChars !== undefined && outcome.includedChars < (outcome.totalChars ?? 0)) context.earlier.partial++;
-    else context.earlier.included++;
+    else if (outcome.status === "omitted") earlier.omitted++;
+    else if (outcome.includedChars !== undefined && outcome.totalChars !== undefined && outcome.includedChars < outcome.totalChars) {
+      earlier.partial++;
+      if (outcome.includedChars < FILE_LIMITS.modelTextPerFile) earlier.budgetPartial++;
+    } else earlier.included++;
   }
   return { messages: projected, context };
 }

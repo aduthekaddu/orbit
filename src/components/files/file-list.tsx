@@ -56,15 +56,23 @@ export function useFileList(initial: FileListState) {
   const [list, setList] = useState<FileListState>(initial);
   const latest = useLatestRequest();
 
-  const load = useCallback((query: { q?: string; chat?: string }) => {
+  const startLoad = useCallback((keepPrevious = true) => {
     const signal = latest();
-    setList((current) => ({ status: "loading", previous: current.status === "done" ? current.items : current.status === "loading" ? current.previous : [] }));
+    setList((current) => ({
+      status: "loading",
+      previous: !keepPrevious || current.status === "failed" ? [] : current.status === "done" ? current.items : current.previous,
+    }));
+    return signal;
+  }, [latest]);
+
+  const load = useCallback((query: { q?: string; chat?: string }, signal = startLoad()) => {
+    if (signal.aborted) return;
     void requestJson(listUrl(query), { signal }, {
       parse: fileListBody,
       onOk: (page) => setList(firstFilePage(page)),
       onFailed: () => setList({ status: "failed" }),
     });
-  }, [latest]);
+  }, [startLoad]);
 
   const showMore = useCallback((query: { q?: string; chat?: string }) => {
     if (list.status !== "done" || list.nextCursor === null) return;
@@ -88,7 +96,7 @@ export function useFileList(initial: FileListState) {
     return current;
   }), []);
 
-  return { list, setList, load, showMore, drop };
+  return { list, setList, startLoad, load, showMore, drop };
 }
 
 const noSubscribe = () => () => {};

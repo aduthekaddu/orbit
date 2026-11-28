@@ -67,6 +67,15 @@ test("the picker filter takes raster images, PDFs and the text extensions only",
   assert.equal(attachable({ name: "photo.heic", type: "image/heic" }), false);
 });
 
+test("an extension admits supported binary files with empty or generic MIME", () => {
+  for (const name of ["shot.PNG", "photo.jpg", "photo.jpeg", "animation.gif", "image.webp", "doc.PDF"]) {
+    for (const type of ["", "application/octet-stream"]) {
+      assert.equal(attachable({ name, type }), true, name);
+    }
+  }
+  assert.equal(attachable({ name: "photo.heic", type: "application/octet-stream" }), false);
+});
+
 test("a composer is ready only when every chip is uploaded and the model reads each binary kind", () => {
   assert.deepEqual(composerReadiness([], able), { ready: true, problem: null });
   assert.equal(composerReadiness([upload({ status: "uploading" })], able).ready, false);

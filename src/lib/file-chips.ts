@@ -1,4 +1,4 @@
-import { FILE_LIMITS, TEXT_EXTENSIONS, fileIdFromUrl, textAllowance, type FileKind, type FileReceipt } from "@/lib/files/limits";
+import { BINARY_EXTENSIONS, FILE_LIMITS, TEXT_EXTENSIONS, fileIdFromUrl, textAllowance, type FileKind, type FileReceipt } from "@/lib/files/limits";
 import type { RequestFailure } from "@/lib/request-json";
 
 /** One upload in a composer, from the moment it is added until it is removed. */
@@ -58,14 +58,16 @@ function extension(name: string) {
 /** Whether the picker's accept list takes the file. The server sniffs the bytes again either way. */
 export function attachable(file: { name: string; type: string }) {
   const type = file.type.split(";", 1)[0]!.trim().toLowerCase();
-  return RASTER.has(type) || type === "application/pdf" || TEXT_EXTENSIONS.has(extension(file.name));
+  const ext = extension(file.name);
+  return RASTER.has(type) || type === "application/pdf" || BINARY_EXTENSIONS.has(ext) || TEXT_EXTENSIONS.has(ext);
 }
 
 /** The kind a file will most likely get, for its icon before the receipt arrives. */
 export function likelyKind(file: { name: string; type: string }): FileKind {
-  if (TEXT_EXTENSIONS.has(extension(file.name))) return "text";
-  if (file.type === "application/pdf") return "pdf";
-  return RASTER.has(file.type) ? "image" : "text";
+  const ext = extension(file.name);
+  if (TEXT_EXTENSIONS.has(ext)) return "text";
+  const kind = kindOfMediaType(file.type);
+  return kind === "text" ? BINARY_EXTENSIONS.get(ext) ?? "text" : kind;
 }
 
 export function kindOfMediaType(mediaType: string | undefined): FileKind {

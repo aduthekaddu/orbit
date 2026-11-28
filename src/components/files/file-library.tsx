@@ -10,7 +10,7 @@ const SEARCH_DELAY_MS = 150;
 
 /** `/files`: the owner's sent files, newest first, with a literal name search and Show more. */
 export function FileLibrary({ initial }: { initial: FileList }) {
-  const { list, setList, load, showMore, drop } = useFileList(firstFilePage(initial));
+  const { list, setList, startLoad, load, showMore, drop } = useFileList(firstFilePage(initial));
   const [q, setQ] = useState("");
   const query = useRef("");
   const timer = useRef<number | undefined>(undefined);
@@ -25,13 +25,12 @@ export function FileLibrary({ initial }: { initial: FileList }) {
     setQ(next);
     query.current = next;
     window.clearTimeout(timer.current);
+    const signal = startLoad(false);
     if (next.trim() === "") {
-      load({});
+      load({}, signal);
       return;
     }
-    // Loading from the first keystroke, so the old results never read as the answer to the new search.
-    setList((current) => ({ status: "loading", previous: current.status === "done" ? current.items : current.status === "loading" ? current.previous : [] }));
-    timer.current = window.setTimeout(() => load({ q: next }), SEARCH_DELAY_MS);
+    timer.current = window.setTimeout(() => load({ q: next }, signal), SEARCH_DELAY_MS);
   }
 
   const filtered = q.trim() !== "";

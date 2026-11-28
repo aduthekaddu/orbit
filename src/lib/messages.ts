@@ -257,14 +257,15 @@ class TurnRefused extends Error {
   }
 }
 
-// The file ids a saved message references, which an edit of it may keep.
-export function referencedFileIds(chatId: string, messageId: string | undefined): Set<string> {
-  if (!messageId) return new Set();
-  const saved = savedText(chatId, messageId);
-  const parts = saved ? JSON.parse(saved.parts) as unknown : [];
-  return new Set((Array.isArray(parts) ? parts : []).flatMap((part) => {
-    const id = part && typeof part === "object" && (part as { type?: unknown }).type === "file" ? fileIdFromUrl((part as { url?: unknown }).url) : null;
-    return id ? [id] : [];
+// A reloaded edit can echo the saved filename, which may have been masked when the prompt was stored.
+export function referencedFiles(chatId: string, messageId: string | undefined): Map<string, string> {
+  if (!messageId) return new Map();
+  const parts = storedUserFileParts(chatId, [messageId]).get(messageId);
+  if (!Array.isArray(parts)) return new Map();
+  return new Map(parts.flatMap((part) => {
+    if (part?.type !== "file" || typeof part.filename !== "string") return [];
+    const id = fileIdFromUrl(part.url);
+    return id ? [[id, part.filename]] : [];
   }));
 }
 
@@ -299,8 +300,8 @@ export function beginTurn(
       if ("error" in write) throw new TurnRefused(write.error);
       if (promptIsNew && write.prompt.id === prompt.id) {
         const refused = claimPromptFiles({
-          userId, chatId, messageId: prompt.id, parts: JSON.parse(write.prompt.saved.parts),
-          retainable: referencedFileIds(chatId, editMessageId),
+          userId, chatId, messageId: prompt.id, parts: prompt.parts,
+          retainable: referencedFiles(chatId, editMessageId),
         });
         if (refused) throw new TurnRefused(refused);
       }

@@ -140,6 +140,43 @@ async function filesPanel(page, trigger, step) {
   step("Escape closes the Files panel and returns focus to Files", await trigger.evaluate((element) => element === document.activeElement));
 }
 
+async function searchFiles(page, origin, step) {
+  await page.goto(`${origin}/files`);
+  const search = page.getByRole("searchbox", { name: "Search files" });
+  const existing = page.getByRole("link", { name: "drop-fixture.txt", exact: true });
+  await existing.waitFor();
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  const { promise: held, resolve: release } = Promise.withResolvers();
+  const oldQuery = /\/api\/files\?q=no-such-fixture$/;
+  await page.route(oldQuery, async (route) => {
+    await held;
+    await route.fulfill({ json: { items: [], nextCursor: null } }).catch(() => {});
+  });
+  try {
+    const requested = page.waitForRequest(oldQuery);
+    await search.fill("no-such-fixture");
+    await page.clock.runFor(200);
+    await requested;
+    await search.fill("drop-fixture");
+    release();
+    const stale = await page.getByText("No matching files", { exact: true }).waitFor({ timeout: 1000 }).then(() => true, () => false);
+    step("an earlier search cannot replace the loading state during debounce",
+      !stale && await page.locator('[aria-busy="true"]').count() > 0,
+      "the earlier empty response replaced the new query's loading state");
+    const next = page.waitForResponse((response) => new URL(response.url()).searchParams.get("q") === "drop-fixture");
+    await page.clock.runFor(200);
+    const response = await next;
+    await existing.waitFor();
+    step("the new filename search shows its own result", response.ok() && await existing.isVisible());
+  } finally {
+    release();
+    await page.unroute(oldQuery);
+    await page.clock.resume();
+  }
+}
+
 export default async function files({ page, origin, mockUrl, step, useProvider }) {
   assert.equal(new URL(mockUrl).hostname, "127.0.0.1");
   await useProvider();
@@ -187,4 +224,5 @@ export default async function files({ page, origin, mockUrl, step, useProvider }
   step("a file-less saved chat still has a Files action", await observed(filesAction), "Files action missing");
   await filesPanel(page, filesAction, step);
   await proxyBoundaries(page, origin, step);
+  await searchFiles(page, origin, step);
 }

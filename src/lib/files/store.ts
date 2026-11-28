@@ -396,13 +396,26 @@ export function reclaimOwner(userId: string) {
 
 export type ClaimRefusal = "file-unavailable";
 
+function acceptsPromptFile(
+  row: AttachmentRow,
+  ref: { filename?: unknown; mediaType?: unknown },
+  chatId: string,
+  retainable: ReadonlyMap<string, string>,
+) {
+  if (row.mediaType !== ref.mediaType) return false;
+  if (row.state === "pending") return row.name === ref.filename;
+  if (row.state !== "sent" || row.chatId !== chatId) return false;
+  const savedName = retainable.get(row.id);
+  return savedName !== undefined && (row.name === ref.filename || savedName === ref.filename);
+}
+
 /**
  * Claims the canonical file references in a prompt `beginTurn` just inserted. Callers hold its transaction, so a refusal
  * rolls back the chat row, the prompt, and every claim. A pending upload becomes this prompt's file. A sent file of the
  * same chat can stay only on an edit whose source message references it.
  */
 export function claimPromptFiles(input: {
-  userId: string; chatId: string; messageId: string; parts: unknown; retainable: ReadonlySet<string>;
+  userId: string; chatId: string; messageId: string; parts: unknown; retainable: ReadonlyMap<string, string>;
 }): ClaimRefusal | null {
   const db = getDb();
   const refs = Array.isArray(input.parts) ? input.parts.filter((part) => part && typeof part === "object" && (part as { type?: unknown }).type === "file") : [];
@@ -412,15 +425,12 @@ export function claimPromptFiles(input: {
     if (!id || seen.has(id)) return "file-unavailable";
     seen.add(id);
     const row = db.select().from(attachments).where(and(eq(attachments.id, id), eq(attachments.userId, input.userId))).get();
-    if (!row || row.name !== part.filename || row.mediaType !== part.mediaType) return "file-unavailable";
+    if (!row || !acceptsPromptFile(row, part, input.chatId, input.retainable)) return "file-unavailable";
     if (row.state === "pending") {
       const claimed = db.update(attachments).set({ state: "sent", chatId: input.chatId, messageId: input.messageId })
         .where(and(eq(attachments.id, id), eq(attachments.state, "pending"))).run();
       if (claimed.changes !== 1) return "file-unavailable";
-      continue;
     }
-    if (row.state === "sent" && row.chatId === input.chatId && input.retainable.has(id)) continue;
-    return "file-unavailable";
   }
   if (seen.size > FILE_LIMITS.filesPerMessage) return "file-unavailable";
   return null;
@@ -506,7 +516,7 @@ export type Admission = { ok: true; binary: Set<"image" | "pdf"> } | { ok: false
  * file of this chat that the edited message referenced, with the receipt's name and type, within the message's byte
  * allowance. An absent id and another account's id get the same answer. beginTurn claims them again in its transaction.
  */
-export function admitPromptFiles(userId: UserId, chatId: string, refs: PromptFile[], retainable: ReadonlySet<string>): Admission {
+export function admitPromptFiles(userId: UserId, chatId: string, refs: PromptFile[], retainable: ReadonlyMap<string, string>): Admission {
   const unavailable = { ok: false, error: "A file is no longer available. Attach it again." } as const;
   if (refs.length === 0) return { ok: true, binary: new Set() };
   const rows = new Map(getDb().select().from(attachments)
@@ -515,9 +525,7 @@ export function admitPromptFiles(userId: UserId, chatId: string, refs: PromptFil
   let bytes = 0;
   for (const ref of refs) {
     const row = rows.get(ref.id);
-    if (!row || row.name !== ref.filename || row.mediaType !== ref.mediaType) return unavailable;
-    const usable = row.state === "pending" || (row.state === "sent" && row.chatId === chatId && retainable.has(row.id));
-    if (!usable) return unavailable;
+    if (!row || !acceptsPromptFile(row, ref, chatId, retainable)) return unavailable;
     if (row.kind !== "text") {
       binary.add(row.kind);
       bytes += row.size;

@@ -21,10 +21,12 @@ export function outcomeLine(outcome: FileOutcome): string | null {
   return `${outcome.name}: ${formatCount(includedChars)} of ${formatCount(totalChars)} characters included`;
 }
 
-// Only a left-out earlier file needs a word. A long file stays shortened on every later turn, and the reply that first
-// got it already said how much.
-export function earlierLine({ omitted }: FileContext["earlier"]): string | null {
-  return omitted > 0 ? `Earlier files: ${formatCount(omitted)} left out` : null;
+export function earlierLine({ omitted, partial, budgetPartial = partial }: FileContext["earlier"]): string | null {
+  const changes = [
+    ...(budgetPartial > 0 ? [`${formatCount(budgetPartial)} shortened`] : []),
+    ...(omitted > 0 ? [`${formatCount(omitted)} left out`] : []),
+  ];
+  return changes.length > 0 ? `Earlier files: ${changes.join(", ")}` : null;
 }
 
 function isFileContext(data: unknown): data is FileContext {

@@ -28,10 +28,13 @@ export const TEXT_EXTENSIONS = new Set([
   "java", "c", "h", "cpp", "rb", "sh", "sql", "toml", "ini", "log", "svg",
 ]);
 
-/** The file picker's accept list: raster images, PDFs, and the text extensions. */
+export const BINARY_EXTENSIONS = new Map<string, Exclude<FileKind, "text">>([
+  ["png", "image"], ["jpg", "image"], ["jpeg", "image"], ["gif", "image"], ["webp", "image"], ["pdf", "pdf"],
+]);
+
 export const ATTACH_ACCEPT = [
   "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf",
-  ...[...TEXT_EXTENSIONS].map((extension) => `.${extension}`),
+  ...[...BINARY_EXTENSIONS.keys(), ...TEXT_EXTENSIONS].map((extension) => `.${extension}`),
 ].join(",");
 
 /** What `POST /api/files` answers. Orbit's attachment adapter keeps it on the composer chip. */
@@ -92,7 +95,7 @@ export type FileOutcome = {
 /** The private `data-file-context` part of a reply: what Orbit supplied from the files on the branch. */
 export type FileContext = {
   current: FileOutcome[];
-  earlier: { included: number; partial: number; omitted: number };
+  earlier: { included: number; partial: number; omitted: number; budgetPartial?: number };
 };
 
 export const FILE_CONTEXT_PART = "data-file-context";
