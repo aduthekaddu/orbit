@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { genericMcpFixture } from "./mock-mcp-generic.mjs";
 
 export const mockGithubToken = "made-up-github-token-0003";
 
@@ -76,7 +77,8 @@ function createMcp(headers, mode, token, escapedLogin) {
   return mcp;
 }
 
-export async function startMockMcp({ port = 0 } = {}) {
+export async function startMockMcp({ port = 0, generic = false } = {}) {
+  const genericFixture = generic ? genericMcpFixture() : null;
   const sessions = new Map();
   const requests = [];
   const timers = new Set();
@@ -115,6 +117,7 @@ export async function startMockMcp({ port = 0 } = {}) {
       body = undefined;
     }
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    if (genericFixture?.handle(request, response, url, body, raw)) return;
     const method = body && typeof body === "object" ? body.method : undefined;
     const authorized = request.headers.authorization === `Bearer ${mockGithubToken}`;
     requests.push({
@@ -222,6 +225,7 @@ export async function startMockMcp({ port = 0 } = {}) {
   if (!address || typeof address === "string") throw new Error("Mock MCP did not bind a port");
   return {
     url: `http://127.0.0.1:${address.port}/mcp`,
+    ...(genericFixture ? { generic: genericFixture.controls(`http://127.0.0.1:${address.port}`) } : {}),
     token: mockGithubToken,
     requests,
     openSessions: () => sessions.size,
@@ -261,6 +265,7 @@ export async function startMockMcp({ port = 0 } = {}) {
       };
     },
     close: () => new Promise((resolve) => {
+      genericFixture?.release();
       for (const release of [...pendingReleases]) release();
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
