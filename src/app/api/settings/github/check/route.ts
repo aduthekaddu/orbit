@@ -2,8 +2,8 @@ import { redactionSecrets } from "@/lib/connections";
 import { LIMITS, r } from "@/lib/route-schema";
 import { sessionFrom, unauthorized, type UserId } from "@/lib/session";
 import { checkGithub, githubMcpTarget, resolveGithubMcpUrl } from "@/lib/tools/github";
-import { recordToolCall } from "@/lib/tools/status";
-import { getGithub, resolveGithubUrl, type UserGithubRecord } from "@/lib/user-github";
+import { loadToolContext, recordToolCall } from "@/lib/tools/status";
+import { resolveGithubUrl, type UserGithubRecord } from "@/lib/user-github";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,10 +29,11 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Check the GitHub URL." }, { status: 400 });
   }
   const userId = session.user.id;
-  const stored = getGithub(userId);
+  const used = loadToolContext(userId);
+  const stored = used.user.github;
   try {
     const checked = await checkGithub(userId, stored, parsed.data, request.signal, redactionSecrets(userId));
-    if (testsSaved(userId, parsed.data, stored)) recordToolCall(userId, "github", checked.ok ? { ok: true } : { ok: false, error: checked.error });
+    if (testsSaved(userId, parsed.data, stored)) recordToolCall(used, "github", checked.ok ? { ok: true } : { ok: false, error: checked.error });
     return Response.json(checked);
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 499 });

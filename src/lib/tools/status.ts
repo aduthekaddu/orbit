@@ -16,6 +16,7 @@ import { memoryStorageFailed } from "./memory";
 import { TOOL_CATALOG, TOOL_IDS, type TestableToolId, type ToolId, type ToolScope } from "./metadata";
 import { SANDBOX_FAILURES, sandboxFailureMessage, sandboxImageMissing } from "./run-code";
 import { toolRunEnd } from "./run-status";
+import type { ToolContext } from ".";
 import { parseSearchRun } from "./search-output";
 
 export type ToolSetupInput = {
@@ -190,9 +191,28 @@ function savedSecrets(userId: UserId) {
   return new Redactor(getInstance(), getGithub(userId), ...redactionSecrets(userId));
 }
 
-/** Records a call's outcome for one account. A write that fails, such as for an account deleted mid-reply, only logs. */
-export function recordToolCall(userId: UserId, toolId: TestableToolId, outcome: ToolCallOutcome, redact?: Redactor) {
+// The settings each testable tool runs with. Saving new ones clears the tool's status, so a call that outlived that
+// save records nothing. Compared in memory only.
+const settingsOf: Record<TestableToolId, (context: ToolContext) => readonly unknown[]> = {
+  web_search: ({ instance }) => [instance.searxngUrl, instance.tavilyApiKey],
+  run_code: ({ instance }) => [instance.sandbox],
+  github: ({ user }) => [user.github.githubToken, user.github.githubMcpUrl],
+  memory: ({ user }) => [user.memory],
+};
+
+function stillSaved(toolId: TestableToolId, used: ToolContext) {
+  const [then, now] = [settingsOf[toolId](used), settingsOf[toolId](loadToolContext(used.user.id))];
+  return then.length === now.length && then.every((value, index) => value === now[index]);
+}
+
+/**
+ * Records the outcome of a call made with the `used` settings for their account. A call whose tool settings changed
+ * while it ran records nothing. A write that fails, such as for an account deleted mid-reply, only logs.
+ */
+export function recordToolCall(used: ToolContext, toolId: TestableToolId, outcome: ToolCallOutcome, redact?: Redactor) {
+  const userId = used.user.id;
   try {
+    if (!stillSaved(toolId, used)) return;
     const now = new Date();
     const values = outcome.ok
       ? { lastOkAt: now, lastFailedAt: null, lastError: null }
@@ -245,8 +265,8 @@ export function thrownToolError(toolId: TestableToolId, error: unknown, input: u
   }
 }
 
-/** Records each real call of a testable tool in tool_status for its account, and passes the call through unchanged. */
-export function recordingTool(tool: Tool, modelToolName: string, toolId: TestableToolId, userId: UserId, redact: Redactor): Tool {
+/** Records each real call of a testable tool, built with the `used` settings, and passes the call through unchanged. */
+export function recordingTool(tool: Tool, modelToolName: string, toolId: TestableToolId, used: ToolContext, redact: Redactor): Tool {
   const execute = tool.execute?.bind(tool);
   if (!execute) return tool;
   return {
@@ -257,12 +277,12 @@ export function recordingTool(tool: Tool, modelToolName: string, toolId: Testabl
         output = await execute(input, options);
       } catch (error) {
         const aborted = options.abortSignal?.aborted || error instanceof Error && error.name === "AbortError";
-        if (!aborted) recordToolCall(userId, toolId, { ok: false, error: thrownToolError(toolId, error, input, redact) }, redact);
+        if (!aborted) recordToolCall(used, toolId, { ok: false, error: thrownToolError(toolId, error, input, redact) }, redact);
         throw error;
       }
       if (options.abortSignal?.aborted) return output;
       const outcome = resultOutcome(toolId, modelToolName, output);
-      if (outcome) recordToolCall(userId, toolId, outcome, redact);
+      if (outcome) recordToolCall(used, toolId, outcome, redact);
       return output;
     },
   };

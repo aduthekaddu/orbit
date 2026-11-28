@@ -327,7 +327,7 @@ test("loadToolContext reads the instance, the viewer's GitHub token, and the vie
 test("a recorded call changes only the caller's status", async () => {
   const first = freshUser();
   const second = freshUser();
-  recordToolCall(first.id, "web_search", { ok: true });
+  recordToolCall(loadToolContext(first.id), "web_search", { ok: true });
   assert.equal(viewOf(first, "web_search").health.state, "working");
   assert.equal(viewOf(second, "web_search").health.state, "untested");
   assert.deepEqual(storedIds(first.id), ["web_search"]);
@@ -336,7 +336,7 @@ test("a recorded call changes only the caller's status", async () => {
   const good = stored(first.id, "web_search")?.lastOkAt;
   assert.ok(good);
   await clockPast(good);
-  recordToolCall(first.id, "web_search", { ok: false, error: "Search is unavailable" });
+  recordToolCall(loadToolContext(first.id), "web_search", { ok: false, error: "Search is unavailable" });
   const failing = viewOf(first, "web_search").health;
   assert.equal(failing.state, "failing");
   assert.equal(failing.state === "failing" && failing.lastGoodAt, new Date(good).toISOString(), "a failure keeps the last good call");
@@ -346,25 +346,25 @@ test("a recorded call changes only the caller's status", async () => {
   const failed = stored(first.id, "web_search")?.lastFailedAt;
   assert.ok(failed);
   await clockPast(failed);
-  recordToolCall(first.id, "web_search", { ok: true });
+  recordToolCall(loadToolContext(first.id), "web_search", { ok: true });
   assert.equal(viewOf(first, "web_search").health.state, "working");
 });
 
 test("a recorded error is cleaned of saved credentials and capped at 200 characters", () => {
   const owner = freshUser();
   assert.ok(saveGithub(owner.id, { githubToken: GITHUB_TOKEN }).ok);
-  recordToolCall(owner.id, "github", { ok: false, error: `GitHub answered 500 for ${GITHUB_TOKEN}` });
+  recordToolCall(loadToolContext(owner.id), "github", { ok: false, error: `GitHub answered 500 for ${GITHUB_TOKEN}` });
   const github = stored(owner.id, "github");
   assert.ok(github?.lastError);
   assert.equal(github.lastError.includes(GITHUB_TOKEN), false, github.lastError);
   assert.equal(JSON.stringify(listToolViews(owner)).includes(GITHUB_TOKEN), false);
 
-  recordToolCall(owner.id, "memory", { ok: false, error: "x".repeat(500) });
+  recordToolCall(loadToolContext(owner.id), "memory", { ok: false, error: "x".repeat(500) });
   const memory = stored(owner.id, "memory");
   assert.ok(memory?.lastError);
   assert.ok(memory.lastError.length <= 200, `${memory.lastError.length} characters`);
 
-  recordToolCall(owner.id, "run_code", { ok: false, error: IMAGE_MISSING });
+  recordToolCall(loadToolContext(owner.id), "run_code", { ok: false, error: IMAGE_MISSING });
   assert.equal(stored(owner.id, "run_code")?.lastError, IMAGE_MISSING);
 });
 
@@ -384,7 +384,7 @@ test("changing search or sandbox settings clears that tool's status for every ac
   const second = freshUser();
   const seed = () => {
     for (const account of [first, second]) {
-      for (const id of ["web_search", "run_code", "github"] as const) recordToolCall(account.id, id, { ok: true });
+      for (const id of ["web_search", "run_code", "github"] as const) recordToolCall(loadToolContext(account.id), id, { ok: true });
     }
   };
   assert.ok(saveInstance(admin.id, { searxngUrl: "https://search.example", sandbox: "on" }).ok);
@@ -410,14 +410,14 @@ test("changing a GitHub token or MCP URL clears only that account's GitHub statu
   const owner = freshUser();
   const other = freshUser();
   for (const account of [owner, other]) {
-    recordToolCall(account.id, "github", { ok: true });
-    recordToolCall(account.id, "memory", { ok: true });
+    recordToolCall(loadToolContext(account.id), "github", { ok: true });
+    recordToolCall(loadToolContext(account.id), "memory", { ok: true });
   }
   assert.ok(saveGithub(owner.id, { githubToken: GITHUB_TOKEN }).ok);
   assert.deepEqual(storedIds(owner.id), ["memory"]);
   assert.deepEqual(storedIds(other.id), ["github", "memory"]);
 
-  recordToolCall(owner.id, "github", { ok: true });
+  recordToolCall(loadToolContext(owner.id), "github", { ok: true });
   assert.ok(saveGithub(owner.id, { githubMcpUrl: "https://api.githubcopilot.com/mcp/x/repos" }).ok);
   assert.deepEqual(storedIds(owner.id), ["memory"]);
   assert.deepEqual(storedIds(other.id), ["github", "memory"]);
@@ -439,7 +439,7 @@ const found = { ok: true, query: "orbit", results: [{ title: "Orbit", url: "http
 
 test("a web search that returns results marks Web search working and returns the same output", async () => {
   const account = freshUser();
-  const output = await run(recordingTool(fakeTool(() => found), "web_search", "web_search", account.id, redact), { query: "orbit" });
+  const output = await run(recordingTool(fakeTool(() => found), "web_search", "web_search", loadToolContext(account.id), redact), { query: "orbit" });
   assert.deepEqual(output, found);
   assertWorking(account.id, "web_search");
 });
@@ -448,7 +448,7 @@ test("a web search that times out or finds no backend marks Web search failing w
   for (const error of ["Search timed out", "Search is unavailable"]) {
     const account = freshUser();
     const failed = { ok: false, query: "orbit", error };
-    assert.deepEqual(await run(recordingTool(fakeTool(() => failed), "web_search", "web_search", account.id, redact)), failed);
+    assert.deepEqual(await run(recordingTool(fakeTool(() => failed), "web_search", "web_search", loadToolContext(account.id), redact)), failed);
     assertFailing(account.id, "web_search", error);
   }
 });
@@ -456,7 +456,7 @@ test("a web search that times out or finds no backend marks Web search failing w
 test("a stopped web search records nothing", async () => {
   const account = freshUser();
   const stopped = { ok: false, query: "orbit", error: STOP_MARKERS.searchStopped };
-  assert.deepEqual(await run(recordingTool(fakeTool(() => stopped), "web_search", "web_search", account.id, redact)), stopped);
+  assert.deepEqual(await run(recordingTool(fakeTool(() => stopped), "web_search", "web_search", loadToolContext(account.id), redact)), stopped);
   assert.deepEqual(storedIds(account.id), []);
 });
 
@@ -467,12 +467,12 @@ test("an aborted call rethrows and records nothing", async () => {
   const aborting = fakeTool(() => {
     throw Object.assign(new Error("This operation was aborted"), { name: "AbortError" });
   });
-  await assert.rejects(run(recordingTool(aborting, "web_search", "web_search", account.id, redact), {}, controller.signal), { name: "AbortError" });
-  await assert.rejects(run(recordingTool(aborting, "run_code", "run_code", account.id, redact)), { name: "AbortError" });
+  await assert.rejects(run(recordingTool(aborting, "web_search", "web_search", loadToolContext(account.id), redact), {}, controller.signal), { name: "AbortError" });
+  await assert.rejects(run(recordingTool(aborting, "run_code", "run_code", loadToolContext(account.id), redact)), { name: "AbortError" });
   const late = fakeTool(() => {
     throw new Error("socket closed");
   });
-  await assert.rejects(run(recordingTool(late, "github_list_issues", "github", account.id, redact), {}, controller.signal), /socket closed/);
+  await assert.rejects(run(recordingTool(late, "github_list_issues", "github", loadToolContext(account.id), redact), {}, controller.signal), /socket closed/);
   assert.deepEqual(storedIds(account.id), []);
 });
 
@@ -483,11 +483,11 @@ test("a call that returns after its signal aborted records nothing", async () =>
     controller.abort();
     return output;
   });
-  assert.deepEqual(await run(recordingTool(stopping(found), "web_search", "web_search", account.id, redact), {}, controller.signal), found);
+  assert.deepEqual(await run(recordingTool(stopping(found), "web_search", "web_search", loadToolContext(account.id), redact), {}, controller.signal), found);
   const failed = { ok: false, query: "orbit", error: "Search is unavailable" };
-  assert.deepEqual(await run(recordingTool(stopping(failed), "web_search", "web_search", account.id, redact), {}, controller.signal), failed);
+  assert.deepEqual(await run(recordingTool(stopping(failed), "web_search", "web_search", loadToolContext(account.id), redact), {}, controller.signal), failed);
   const denied = { ok: false, error: "Sandbox access was denied. Check the Docker proxy." };
-  assert.deepEqual(await run(recordingTool(stopping(denied), "run_code", "run_code", account.id, redact), {}, controller.signal), denied);
+  assert.deepEqual(await run(recordingTool(stopping(denied), "run_code", "run_code", loadToolContext(account.id), redact), {}, controller.signal), denied);
   assert.deepEqual(storedIds(account.id), []);
 });
 
@@ -496,13 +496,13 @@ test("a thrown tool error rethrows and records the tool's fixed message", async 
   const throwing = (error: Error) => fakeTool(() => {
     throw error;
   });
-  await assert.rejects(run(recordingTool(throwing(new Error(`backend http://10.0.0.5 said ${TAVILY_KEY}`)), "web_search", "web_search", account.id, redact)));
+  await assert.rejects(run(recordingTool(throwing(new Error(`backend http://10.0.0.5 said ${TAVILY_KEY}`)), "web_search", "web_search", loadToolContext(account.id), redact)));
   assertFailing(account.id, "web_search", "Search is unavailable");
-  await assert.rejects(run(recordingTool(throwing(Object.assign(new Error("denied"), { statusCode: 403 })), "run_code", "run_code", account.id, redact), { language: "python", code: "print(1)" }));
+  await assert.rejects(run(recordingTool(throwing(Object.assign(new Error("denied"), { statusCode: 403 })), "run_code", "run_code", loadToolContext(account.id), redact), { language: "python", code: "print(1)" }));
   assertFailing(account.id, "run_code", "Sandbox access was denied. Check the Docker proxy.");
-  await assert.rejects(run(recordingTool(throwing(Object.assign(new Error(`HTTP 401 for ${GITHUB_TOKEN}`), { statusCode: 401 })), "github_list_issues", "github", account.id, redact)));
+  await assert.rejects(run(recordingTool(throwing(Object.assign(new Error(`HTTP 401 for ${GITHUB_TOKEN}`), { statusCode: 401 })), "github_list_issues", "github", loadToolContext(account.id), redact)));
   assertFailing(account.id, "github", "GitHub rejected the token.");
-  await assert.rejects(run(recordingTool(throwing(new Error("disk I/O error")), "remember", "memory", account.id, redact), { text: "x", kind: "fact" }));
+  await assert.rejects(run(recordingTool(throwing(new Error("disk I/O error")), "remember", "memory", loadToolContext(account.id), redact), { text: "x", kind: "fact" }));
   assertFailing(account.id, "memory", "Memory storage is unavailable.");
   assert.equal(JSON.stringify(sqlite.prepare("SELECT * FROM tool_status WHERE user_id = ?").all(account.id)).includes(GITHUB_TOKEN), false);
 });
@@ -512,7 +512,7 @@ const runOutput = (patch: Record<string, unknown> = {}) => ({ stdout: "", stderr
 test("a code run that ran the model's script marks the sandbox working, even when the script failed", async () => {
   for (const output of [runOutput({ stdout: "1\n" }), runOutput({ exitCode: 1, stderr: "Traceback" }), runOutput({ exitCode: null, timedOut: true }), runOutput({ exitCode: 137, oomKilled: true })]) {
     const account = freshUser();
-    assert.deepEqual(await run(recordingTool(fakeTool(() => output), "run_code", "run_code", account.id, redact)), output);
+    assert.deepEqual(await run(recordingTool(fakeTool(() => output), "run_code", "run_code", loadToolContext(account.id), redact)), output);
     assertWorking(account.id, "run_code");
   }
 });
@@ -520,46 +520,46 @@ test("a code run that ran the model's script marks the sandbox working, even whe
 test("a Docker failure marks the sandbox failing, and a stopped run records nothing", async () => {
   const account = freshUser();
   const denied = { ok: false, error: "Sandbox access was denied. Check the Docker proxy." };
-  assert.deepEqual(await run(recordingTool(fakeTool(() => denied), "run_code", "run_code", account.id, redact)), denied);
+  assert.deepEqual(await run(recordingTool(fakeTool(() => denied), "run_code", "run_code", loadToolContext(account.id), redact)), denied);
   assertFailing(account.id, "run_code", "Sandbox access was denied. Check the Docker proxy.");
   const other = freshUser();
-  await run(recordingTool(fakeTool(() => runOutput({ exitCode: null, cancelled: true })), "run_code", "run_code", other.id, redact));
+  await run(recordingTool(fakeTool(() => runOutput({ exitCode: null, cancelled: true })), "run_code", "run_code", loadToolContext(other.id), redact));
   assert.deepEqual(storedIds(other.id), []);
 });
 
 test("a rejected memory proves storage answered, and a storage failure marks Memory failing", async () => {
   const account = freshUser();
-  const empty = await run(recordingTool(createRememberTool(account.id, undefined, redact), "remember", "memory", account.id, redact), { text: "   ", kind: "fact" });
+  const empty = await run(recordingTool(createRememberTool(account.id, undefined, redact), "remember", "memory", loadToolContext(account.id), redact), { text: "   ", kind: "fact" });
   assert.deepEqual(empty, { error: "Memory text is empty" });
   assertWorking(account.id, "memory");
 
   const missing = freshUser();
-  assert.deepEqual(await run(recordingTool(createForgetTool(missing.id), "forget", "memory", missing.id, redact), { id: "no-such-memory" }), { error: "No memory with that id" });
+  assert.deepEqual(await run(recordingTool(createForgetTool(missing.id), "forget", "memory", loadToolContext(missing.id), redact), { id: "no-such-memory" }), { error: "No memory with that id" });
   assertWorking(missing.id, "memory");
 
   const saved = freshUser();
-  const kept = await run(recordingTool(createRememberTool(saved.id, undefined, redact), "remember", "memory", saved.id, redact), { text: "I prefer green tea", kind: "preference" });
+  const kept = await run(recordingTool(createRememberTool(saved.id, undefined, redact), "remember", "memory", loadToolContext(saved.id), redact), { text: "I prefer green tea", kind: "preference" });
   assert.equal((kept as { text?: string }).text, "I prefer green tea");
   assertWorking(saved.id, "memory");
 
   const broken = freshUser();
   const storageFailure = { error: "Could not save memory" };
-  assert.deepEqual(await run(recordingTool(fakeTool(() => storageFailure), "remember", "memory", broken.id, redact), { text: "x", kind: "fact" }), storageFailure);
+  assert.deepEqual(await run(recordingTool(fakeTool(() => storageFailure), "remember", "memory", loadToolContext(broken.id), redact), { text: "x", kind: "fact" }), storageFailure);
   assertFailing(broken.id, "memory", "Memory storage is unavailable.");
 });
 
 test("any returned GitHub result marks GitHub working, since an error result such as a wrong path still came from GitHub", async () => {
   const account = freshUser();
-  await run(recordingTool(fakeTool(() => ({ content: [{ type: "text", text: "[]" }] })), "github_list_issues", "github", account.id, redact));
+  await run(recordingTool(fakeTool(() => ({ content: [{ type: "text", text: "[]" }] })), "github_list_issues", "github", loadToolContext(account.id), redact));
   assertWorking(account.id, "github");
   const other = freshUser();
-  recordToolCall(other.id, "github", { ok: false, error: "GitHub is unavailable." });
-  await run(recordingTool(fakeTool(() => ({ isError: true, content: [{ type: "text", text: "Not Found: file not found" }] })), "github_get_file_contents", "github", other.id, redact));
+  recordToolCall(loadToolContext(other.id), "github", { ok: false, error: "GitHub is unavailable." });
+  await run(recordingTool(fakeTool(() => ({ isError: true, content: [{ type: "text", text: "Not Found: file not found" }] })), "github_get_file_contents", "github", loadToolContext(other.id), redact));
   assertWorking(other.id, "github");
 });
 
 test("recording a call for a deleted account does not break the call", async () => {
-  const output = await run(recordingTool(fakeTool(() => found), "web_search", "web_search", parseViewer({ id: "status-deleted", role: "member" }).id, redact));
+  const output = await run(recordingTool(fakeTool(() => found), "web_search", "web_search", loadToolContext(parseViewer({ id: "status-deleted", role: "member" }).id), redact));
   assert.deepEqual(output, found);
   assert.deepEqual(storedIds("status-deleted"), []);
 });

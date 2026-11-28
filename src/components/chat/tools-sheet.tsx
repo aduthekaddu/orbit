@@ -18,8 +18,10 @@ export type AvailableTool = { id: string; label: string };
 
 type ToolsState = {
   // draft: no chats row yet, so a switch changes only `committed`. creating: the first send is making the row, so the
-  // switches lock until its reply id proves the row exists. saved: each change goes out as PATCH /api/chats/[id].
-  phase: "draft" | "creating" | "saved";
+  // switches lock until its reply id proves the row exists. checking: that send ended without a reply id, and the
+  // switches stay locked until a read says whether the server saved the row. saved: each change goes out as
+  // PATCH /api/chats/[id].
+  phase: "draft" | "creating" | "checking" | "saved";
   // Tools this chat turned off, as the server holds them, or as a draft will send them.
   committed: ReadonlySet<string>;
   // id to off: what the PATCH in flight changes, and the clicks made since.
@@ -31,6 +33,8 @@ type ToolsState = {
 type ToolsStore = ReturnType<typeof createToolsStore>;
 
 const savedChat = z.object({ disabledTools: z.array(z.string()) });
+
+const locked = (state: ToolsState) => state.phase === "creating" || state.phase === "checking";
 
 function isOff(state: ToolsState, id: string) {
   return state.pending.get(id) ?? state.inFlight?.get(id) ?? state.committed.has(id);
@@ -52,11 +56,12 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
   let state: ToolsState = { phase: draft ? "draft" : "saved", committed: new Set(initialDisabledTools), inFlight: null, pending: new Map(), failed: false };
   const listeners = new Set<() => void>();
   let flushes: (() => void)[] = [];
+  const url = `/api/chats/${encodeURIComponent(chatId)}`;
 
   function set(next: ToolsState) {
     state = next;
     for (const listener of listeners) listener();
-    if (state.inFlight !== null || state.pending.size > 0) return;
+    if (state.phase === "checking" || state.inFlight !== null || state.pending.size > 0) return;
     const done = flushes;
     flushes = [];
     for (const resolve of done) resolve();
@@ -65,7 +70,6 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
   function send() {
     if (state.phase !== "saved" || state.inFlight !== null || state.pending.size === 0) return;
     const carried = state.pending;
-    const url = `/api/chats/${encodeURIComponent(chatId)}`;
     // Clicks made while the PATCH was out still save, unless the server already holds them.
     const settle = (committed: ReadonlySet<string>, failed: boolean) => {
       set({ ...state, committed, inFlight: null, pending: unsaved(state.pending, committed), failed });
@@ -94,6 +98,17 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
     );
   }
 
+  // `stored` is the row's list when the page or a read finds the chat saved after a send that lost its reply id.
+  // Switches changed since then save on top of it.
+  function chatCreated(stored?: readonly string[]) {
+    if (state.phase === "saved") return;
+    const local = state.committed;
+    const committed = stored ? new Set(stored) : local;
+    const ids = new Set([...local, ...committed]);
+    set({ ...state, phase: "saved", committed, pending: unsaved([...ids].map((id) => [id, local.has(id)]), committed) });
+    send();
+  }
+
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -103,7 +118,7 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
     },
     getSnapshot: () => state,
     toggle(id: string, on: boolean) {
-      if (state.phase === "creating" || isOff(state, id) === !on) return;
+      if (locked(state) || isOff(state, id) === !on) return;
       if (state.phase === "draft") {
         const committed = new Set(state.committed);
         if (on) committed.delete(id);
@@ -114,9 +129,9 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
       set({ ...state, pending: new Map(state.pending).set(id, !on) });
       send();
     },
-    /** Settles once no PATCH is out or queued, whether the last one saved or failed. */
+    /** Settles once no read or PATCH is out or queued, whether the last one saved or failed. */
     flush() {
-      if (state.inFlight === null && state.pending.size === 0) return Promise.resolve();
+      if (state.phase !== "checking" && state.inFlight === null && state.pending.size === 0) return Promise.resolve();
       return new Promise<void>((resolve) => flushes.push(resolve));
     },
     /** The list a draft's first send carries. A saved chat's send carries none, since the server reads its row. */
@@ -124,19 +139,20 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
     sendStarted() {
       if (state.phase === "draft") set({ ...state, phase: "creating" });
     },
+    // A send can fail after the server saved the row, and then the row's list, not this one, drives later replies.
     sendFinished() {
-      if (state.phase === "creating") set({ ...state, phase: "draft" });
+      if (state.phase !== "creating") return;
+      set({ ...state, phase: "checking" });
+      void requestJson(url, { method: "GET" }, {
+        parse: savedChat,
+        onOk: (body) => chatCreated(body.disabledTools),
+        // No row, or no answer: the send's own error is on screen, and the switches stay a draft's.
+        onFailed: () => {
+          if (state.phase === "checking") set({ ...state, phase: "draft" });
+        },
+      });
     },
-    // `stored` is the row's list when the page finds the chat saved after a send that lost its reply id.
-    // Switches changed since then save on top of it.
-    chatCreated(stored?: readonly string[]) {
-      if (state.phase === "saved") return;
-      const local = state.committed;
-      const committed = stored ? new Set(stored) : local;
-      const ids = new Set([...local, ...committed]);
-      set({ ...state, phase: "saved", committed, pending: unsaved([...ids].map((id) => [id, local.has(id)]), committed) });
-      send();
-    },
+    chatCreated,
   };
 }
 
@@ -221,7 +237,7 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
                 key={tool.id}
                 tool={tool}
                 on={!isOff(state, tool.id)}
-                locked={state.phase === "creating"}
+                locked={locked(state)}
                 layout={layout}
                 onChange={(on) => store.toggle(tool.id, on)}
               />

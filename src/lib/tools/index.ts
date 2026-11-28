@@ -85,10 +85,10 @@ export function toolsFor(
   }));
 }
 
-function recorded(tools: ToolSet, userId: UserId, redact: Redactor): ToolSet {
+function recorded(tools: ToolSet, context: ToolContext, redact: Redactor): ToolSet {
   return Object.fromEntries(Object.entries(tools).map(([name, tool]) => {
     const id = toolIdFor(name);
-    return [name, id && id !== "render_ui" ? recordingTool(tool, name, id, userId, redact) : tool];
+    return [name, id && id !== "render_ui" ? recordingTool(tool, name, id, context, redact) : tool];
   }));
 }
 
@@ -102,12 +102,12 @@ export async function toolsForTurn(
 ): Promise<{ tools: ToolSet; close: () => Promise<void>; githubError?: string }> {
   const record = options.record !== false;
   const local = toolsFor(context, stopped, source, redact, options.disabled);
-  const tools = record ? recorded(local, context.user.id, redact) : local;
+  const tools = record ? recorded(local, context, redact) : local;
   if (!toolOn("github", context, options.disabled)) return { tools, close: async () => {} };
   const github = await openGithubTurn(context.user.id, context.user.github, signal, { redact });
-  if (github.error && record) recordToolCall(context.user.id, "github", { ok: false, error: github.error }, redact);
+  if (github.error && record) recordToolCall(context, "github", { ok: false, error: github.error }, redact);
   return {
-    tools: { ...tools, ...(record ? recorded(github.tools, context.user.id, redact) : github.tools) },
+    tools: { ...tools, ...(record ? recorded(github.tools, context, redact) : github.tools) },
     close: github.close,
     ...(github.error ? { githubError: github.error } : {}),
   };
