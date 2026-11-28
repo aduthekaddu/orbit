@@ -159,3 +159,27 @@ export function mcpCallText(state: McpCallState): string {
     case "unknown": return MCP_UNKNOWN_TEXT;
   }
 }
+
+/** What a chat shows for one MCP call. The server builds it from the call row; the browser never recomputes it. */
+export type McpCallView = {
+  callId: string;
+  toolCallId: string;
+  /** The AI SDK approval id an Ask card submits. Absent for an Always call. */
+  approvalId?: string;
+  serverLabel: string;
+  /** The destination origin, port included. */
+  origin: string;
+  /** The server's real tool name, not the model alias. */
+  toolName: string;
+  hints: McpHints;
+  mode: "ask" | "always";
+  state: McpCallState;
+  /** mcpCallText(state). */
+  text: string;
+};
+
+/** The part a chat reply carries for each MCP call. A tool part pairs with it by toolCallId. History reads refresh its state. */
+export type McpCallPart = { type: "data-mcp-call"; id: string; data: McpCallView };
+
+/** POST /api/mcp/approvals/[id]/decision: 200 with the stored call, or 409 with it when the answer conflicts or the call is no longer waiting. */
+export type McpDecisionResponse = { call: McpCallView; error?: string };
