@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CallToolResult } from "@ai-sdk/mcp";
 import type { Redactor } from "../chat-errors";
 import { canonicalArgs } from "./args";
-import { authHeaders, McpAuthError } from "./auth";
+import { authHeaders, authSecrets, McpAuthError } from "./auth";
 import { McpCallError } from "./call-error";
 import { callStateOf, claimCall, findCall, ownerNetwork, recordCall, refreshCall, settleCall, type CallDisplay, type CallRow } from "./calls";
 import { parseCatalog } from "./definitions";
@@ -139,11 +139,15 @@ export async function executeMcpCall(
   if (!server || !network) throw new McpCallError(MCP_NOT_SENT_TEXT);
   let headers: Record<string, string>;
   try {
-    headers = await authHeaders(server);
+    // An OAuth token close to expiry is refreshed here, before any request reaches the server.
+    headers = await authHeaders(server, network, signal);
   } catch (error) {
     if (error instanceof McpAuthError) throw notSent(found, error.code === "sign-in" ? "sign-in" : "unreachable");
     throw error;
   }
+  // A token refreshed above is newer than the turn's redactor, so the output is masked with the saved ones too.
+  const refreshed = getServer(context.userId, found.serverId);
+  const redact = refreshed ? context.redact.withCredentials(...authSecrets(refreshed).map((apiKey) => ({ apiKey }))) : context.redact;
 
   // Assigned by the request hook below, so the declared types stay wide.
   let claim = "none" as Claim;
@@ -184,7 +188,7 @@ export async function executeMcpCall(
       options: { signal, timeout: MCP_CALL_MS },
     });
     if (claim !== "sent") throw notSent(found, "unreachable");
-    const output = wrapOutput(server.label, found.toolName, result, context.redact);
+    const output = wrapOutput(server.label, found.toolName, result, redact);
     // The definitive outcome is stored before the model or the stream sees it.
     settleCall(context.userId, found.id, { type: "finish", isError: output.isError }, JSON.stringify(output));
     return output;
