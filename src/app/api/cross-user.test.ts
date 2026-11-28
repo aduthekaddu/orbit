@@ -573,3 +573,42 @@ test("hosting routes enforce connection ownership and signup across modes", asyn
   assert.equal((await setMode({ hostingMode: "personal" })).status, 200);
   assert.deepEqual(await setup(), { signupOpen: false });
 });
+
+test("an MCP approval answers only its owner, who records one decision", async () => {
+  const admin = accounts.admin;
+  const member = await createTestAccount({ role: "member", name: "Member D", email: "member-d@orbit.test" });
+  const chat = "admin-decision-chat";
+  const call = "admin-decision-call";
+  try {
+    sqlite.prepare("INSERT INTO chats(id, user_id, title, created_at, updated_at, head_id) VALUES (?, ?, 'Decision', 1, 1, 'admin-decision-reply')").run(chat, admin.viewer.id);
+    const message = sqlite.prepare("INSERT INTO messages(id, chat_id, parent_id, role, content, parts, position, created_at) VALUES (?, ?, ?, ?, '', '[]', ?, 1)");
+    message.run("admin-decision-prompt", chat, null, "user", 0);
+    message.run("admin-decision-reply", chat, "admin-decision-prompt", "assistant", 1);
+    sqlite.prepare(`INSERT INTO mcp_servers (id, user_id, label, url, auth_kind, catalog_state, approved_definitions, approved_hash, created_at, updated_at)
+      VALUES ('admin-decision-server', ?, 'Admin server', 'https://mcp.example/mcp', 'none', 'ready', '[]', 'pin', 1, 1)`).run(admin.viewer.id);
+    sqlite.prepare(`INSERT INTO mcp_calls (id, user_id, chat_id, reply_id, tool_call_id, submission_id, server_id, server_revision, approved_hash, tool_name, alias, mode, args, status, display, created_at, updated_at)
+      VALUES (?, ?, ?, 'admin-decision-reply', 'decision-call', 'admin-decision-prompt', 'admin-decision-server', 1, 'pin', 'delete_note', 'mcp_admin_delete_note', 'ask', '{"id":"1"}', 'waiting', '{}', 1, 1)`)
+      .run(call, admin.viewer.id, chat);
+    const decide = (approved: boolean, cookie?: string) =>
+      routeRequest({ route: "mcp/approvals/[id]/decision", method: "POST", params: { id: call }, input: { approved } }, cookie);
+    const status = () => sqlite.prepare("SELECT status FROM mcp_calls WHERE id = ?").pluck().get(call);
+
+    assert.equal((await decide(true)).status, 401);
+    assert.equal((await decide(true, member.cookie)).status, 404, "another account's approval is hidden");
+    assert.equal(status(), "waiting", "a foreign answer records nothing");
+    const allowed = await decide(true, admin.cookie);
+    assert.equal(allowed.status, 200);
+    const body = await allowed.json();
+    assert.deepEqual({ callId: body.call.callId, approvalId: body.call.approvalId, state: body.call.state, text: body.call.text }, { callId: call, approvalId: call, state: { status: "allowed" }, text: "Allowed" });
+    assert.equal((await decide(true, admin.cookie)).status, 200, "the same answer again reads the stored decision");
+    const conflict = await decide(false, admin.cookie);
+    assert.equal(conflict.status, 409, "the opposite answer is refused");
+    assert.equal((await conflict.json()).call.state.status, "allowed");
+    assert.equal((await decide(false, member.cookie)).status, 404);
+    assert.equal(status(), "allowed");
+  } finally {
+    sqlite.prepare("DELETE FROM chats WHERE id = ?").run(chat);
+    sqlite.prepare("DELETE FROM mcp_servers WHERE id = 'admin-decision-server'").run();
+    sqlite.prepare("DELETE FROM user WHERE id = ?").run(member.viewer.id);
+  }
+});
