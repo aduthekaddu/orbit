@@ -1,4 +1,4 @@
-import { authHeaders, McpAuthError, type McpAuthRow } from "./auth";
+import { authHeaders, McpAuthError, type McpAuthTarget } from "./auth";
 import { parseCatalog } from "./definitions";
 import { checkMcpUrl, isBlockedFailure, mcpFetch, type McpNetwork } from "./policy";
 import { listAllTools, McpTransportError, openMcpConnection, type McpConnection, type McpRequest, type TransportFailure } from "./transport";
@@ -9,7 +9,7 @@ import { MCP_LIMITS, type McpAuthKind, type McpErrorCode, type McpToolDefinition
 
 export const MCP_SETUP_MS = 15_000;
 
-export type McpServerTarget = McpAuthRow & { url: string };
+export type McpServerTarget = McpAuthTarget;
 
 export type Discovery = { ok: true; tools: McpToolDefinition[]; hash: string } | { ok: false; code: McpErrorCode };
 
@@ -76,7 +76,7 @@ export async function discoverCatalog(server: McpServerTarget, network: McpNetwo
   if (!checkMcpUrl(server.url, network, server.authKind).ok) return { ok: false, code: "blocked" };
   let headers: Record<string, string>;
   try {
-    headers = await authHeaders(server);
+    headers = await authHeaders(server, network, signal);
   } catch (error) {
     if (error instanceof McpAuthError) return { ok: false, code: error.code };
     throw error;

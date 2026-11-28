@@ -14,7 +14,7 @@ import { parseViewer, type Viewer } from "@/lib/policy";
 // user a test signs in as, or no session.
 const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-mcp-routes-"));
 const sessionStub = path.join(stubDir, "session.cjs");
-fs.writeFileSync(sessionStub, `exports.sessionFrom = async () => (globalThis.__orbitSignedIn ? { user: globalThis.__orbitSignedIn } : null);
+fs.writeFileSync(sessionStub, `exports.sessionFrom = async () => (globalThis.__orbitSignedIn ? { user: globalThis.__orbitSignedIn, session: { id: "session-" + globalThis.__orbitSignedIn.id } } : null);
 exports.unauthorized = () => Response.json({ error: "Unauthorized" }, { status: 401 });`);
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -78,7 +78,7 @@ async function call(route: keyof typeof routeFiles, method: string, input: { id?
     method, headers, body: input.body === undefined ? undefined : typeof input.body === "string" ? input.body : JSON.stringify(input.body),
   }), { params: Promise.resolve<Record<string, string>>(input.id ? { id: input.id } : {}) });
   const raw = await response.text();
-  return { status: response.status, raw, retryAfter: response.headers.get("retry-after"), body: raw ? JSON.parse(raw) : null };
+  return { status: response.status, raw, retryAfter: response.headers.get("retry-after"), location: response.headers.get("location"), body: raw ? JSON.parse(raw) : null };
 }
 
 const bearer = () => ({ label: "Fixture", url: generic.urls.bearer, authKind: "bearer", bearerToken: generic.bearer });
@@ -218,7 +218,8 @@ test("another account and unknown ids get 404 and reach neither the fixture nor 
   }
   assert.equal((await call("decision", "POST", { id: "foreign-pending", body: { approved: true } })).status, 404, "another owner's approval is hidden");
   assert.equal((await call("decision", "POST", { id: crypto.randomUUID(), body: { approved: true } })).status, 404);
-  assert.equal((await call("callback", "GET", { query: "?state=unknown&code=unknown" })).status, 404);
+  const callback = await call("callback", "GET", { query: "?state=unknown&code=unknown" });
+  assert.deepEqual([callback.status, callback.location?.endsWith("/tools?mcpSignIn=failed")], [303, true], "an unknown state exchanges nothing");
   assert.equal(generic.requests.length, seen);
   assert.equal(JSON.stringify([rows(), sqlite.prepare("SELECT * FROM mcp_calls").all()]), before);
   signIn(admin);
@@ -367,7 +368,7 @@ test("a hosting policy that now excludes the saved URL blocks the test before an
   }
 });
 
-test("sign-in answers only for the owner's OAuth server until the OAuth phase", async () => {
+test("sign-in answers only for the owner's OAuth server, which needs sign-in before a test", async () => {
   signIn(admin);
   const none = await add({ label: "None", url: generic.urls.none, authKind: "none" });
   const oauth = await add({ label: "OAuth", url: generic.urls.oauth, authKind: "oauth" });

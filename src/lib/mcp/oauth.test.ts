@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import http from "node:http";
+import test, { after, before } from "node:test";
+import { startMockMcp, type GenericMockMcp, type MockMcp } from "../../../scripts/qa/mock-mcp.mjs";
+import { getDb } from "../db";
+import { user } from "../db/schema";
+import { authHeaders, authReady, authSecrets, McpAuthError, openOAuth, sealAuth } from "./auth";
+import { discoverCatalog } from "./discover";
+import { beginSignIn, completeSignIn, OAUTH_CALLBACK_PATH, pkcePair, stateHash } from "./oauth";
+import { createServer, getServer, updateServer, type McpServerRecord } from "./store";
+
+const sqlite = getDb().$client;
+const owner = "oauth-owner";
+const other = "oauth-other";
+const session = "session-owner";
+const callbackBase = "http://127.0.0.1:3999";
+const savedEnv = { BETTER_AUTH_URL: process.env.BETTER_AUTH_URL, ORBIT_PUBLIC_URL: process.env.ORBIT_PUBLIC_URL };
+
+let mock: MockMcp & { generic: GenericMockMcp };
+let generic: GenericMockMcp;
+
+before(async () => {
+  process.env.BETTER_AUTH_URL = callbackBase;
+  delete process.env.ORBIT_PUBLIC_URL;
+  mock = await startMockMcp({ generic: true });
+  generic = mock.generic;
+  for (const id of [owner, other]) getDb().insert(user).values({ id, name: id, email: `${id}@orbit.test` }).run();
+});
+
+after(async () => {
+  await mock?.close();
+  sqlite.close();
+  for (const [name, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+});
+
+function addOAuth(url = generic.urls.oauth): string {
+  const created = createServer(owner, "private", { label: "OAuth fixture", url, authKind: "oauth" });
+  assert.ok(created.ok);
+  return created.server.id;
+}
+
+const record = (id: string): McpServerRecord => getServer(owner, id)!;
+const stateColumns = (id: string) => sqlite.prepare("SELECT oauth_state_hash AS hash, oauth_state_expires_at AS expires FROM mcp_servers WHERE id = ?").get(id) as { hash: string | null; expires: number | null };
+
+/** Begins sign-in and follows the fixture issuer's redirect, as the browser would. */
+async function authorize(id: string, sessionId = session) {
+  const started = await beginSignIn(record(id), sessionId, "private");
+  assert.equal(started.kind, "started", JSON.stringify(started));
+  const authorization = new URL(started.kind === "started" ? started.authorizationUrl : "");
+  const answer = await fetch(authorization, { redirect: "manual" });
+  assert.equal(answer.status, 302);
+  const callback = new URL(answer.headers.get("location")!);
+  return { authorization, callback, state: callback.searchParams.get("state")!, code: callback.searchParams.get("code")! };
+}
+
+async function signedIn(id: string) {
+  const { state, code } = await authorize(id);
+  assert.deepEqual(await completeSignIn({ userId: owner, sessionId: session, network: "private", state, code }), { kind: "signed-in", serverId: id });
+}
+
+function expireAccess(id: string, change: { refreshToken?: string } = {}) {
+  const row = record(id);
+  const blob = openOAuth(row)!;
+  const tokens = { ...blob.tokens!, expiresAt: Date.now() - 1_000, ...change };
+  sqlite.prepare("UPDATE mcp_servers SET auth = ? WHERE id = ?").run(sealAuth(owner, id, { ...blob, tokens }), id);
+}
+
+test("PKCE uses S256 and the stored state hash binds the browser session", () => {
+  const { verifier, challenge } = pkcePair();
+  assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(challenge, createHash("sha256").update(verifier).digest("base64url"));
+  assert.notEqual(pkcePair().verifier, verifier);
+  const hash = stateHash("state-value", "session-a");
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  assert.equal(hash, stateHash("state-value", "session-a"));
+  assert.notEqual(hash, stateHash("state-value", "session-b"), "another session's hash differs");
+  assert.notEqual(hash, stateHash("state-valuf", "session-a"));
+  assert.equal(hash.includes("state-value"), false);
+});
+
+test("sign-in discovers the fixture issuer, exchanges the code once and sends the token only to its server", async () => {
+  const id = addOAuth();
+  assert.equal(authReady(record(id)), false);
+  const tokenRequests = generic.tokenRequests();
+  const { authorization, state, code } = await authorize(id);
+  const fixture = new URL(generic.urls.oauth).origin;
+  assert.equal(authorization.origin, fixture);
+  const params = Object.fromEntries(authorization.searchParams);
+  assert.equal(params.response_type, "code");
+  assert.equal(params.code_challenge_method, "S256");
+  assert.match(params.code_challenge, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(params.resource, generic.urls.oauth, "the token is requested for the server URL");
+  assert.equal(params.redirect_uri, `${callbackBase}${OAUTH_CALLBACK_PATH}`);
+  assert.equal(params.state, state);
+  const saved = sqlite.prepare("SELECT auth FROM mcp_servers WHERE id = ?").pluck().get(id) as string;
+  assert.equal(stateColumns(id).hash, stateHash(state, session), "only the state's hash is indexed");
+  assert.ok(stateColumns(id).expires! > Date.now());
+  assert.equal(saved.includes(state) || saved.includes(params.client_id), false, "the client and verifier are encrypted");
+
+  assert.deepEqual(await completeSignIn({ userId: owner, sessionId: session, network: "private", state, code }), { kind: "signed-in", serverId: id });
+  assert.equal(generic.tokenRequests(), tokenRequests + 1);
+  assert.deepEqual(stateColumns(id), { hash: null, expires: null });
+  const row = record(id);
+  assert.equal(authReady(row), true);
+  const tokens = openOAuth(row)!.tokens!;
+  assert.equal(tokens.grant.resource, generic.urls.oauth);
+  assert.deepEqual(authSecrets(row).slice(0, 2), [tokens.accessToken, tokens.refreshToken]);
+  assert.equal(openOAuth(row)!.pending, undefined, "the spent verifier is gone");
+
+  const seen = generic.requests.length;
+  const found = await discoverCatalog(row, "private");
+  assert.ok(found.ok);
+  assert.equal(found.tools.length, 3);
+  assert.equal(generic.tokenRequests(), tokenRequests + 1, "a fresh token needs no refresh");
+  assert.ok(generic.requests.slice(seen).every((entry) => entry.endpoint === "/generic/oauth" && entry.credentialMatched));
+});
+
+test("two concurrent callbacks with one state exchange the code once", async () => {
+  const id = addOAuth();
+  const { state, code } = await authorize(id);
+  const tokenRequests = generic.tokenRequests();
+  const input = { userId: owner, sessionId: session, network: "private" as const, state, code };
+  const outcomes = await Promise.all([completeSignIn(input), completeSignIn(input)]);
+  assert.deepEqual(outcomes.map((outcome) => outcome.kind).sort(), ["failed", "signed-in"]);
+  assert.equal(generic.tokenRequests(), tokenRequests + 1);
+  assert.deepEqual(await completeSignIn(input), { kind: "failed" }, "a replay finds no state");
+  assert.equal(generic.tokenRequests(), tokenRequests + 1);
+});
+
+test("a callback from another session or account exchanges nothing and leaves the state for the owner", async () => {
+  const id = addOAuth();
+  const { state, code } = await authorize(id);
+  const tokenRequests = generic.tokenRequests();
+  const hash = stateColumns(id).hash;
+  assert.deepEqual(await completeSignIn({ userId: owner, sessionId: "session-elsewhere", network: "private", state, code }), { kind: "failed" });
+  assert.deepEqual(await completeSignIn({ userId: other, sessionId: session, network: "private", state, code }), { kind: "failed" });
+  assert.equal(generic.tokenRequests(), tokenRequests);
+  assert.equal(stateColumns(id).hash, hash, "the owner's state is not spent");
+  assert.equal(authReady(record(id)), false);
+  assert.deepEqual(await completeSignIn({ userId: owner, sessionId: session, network: "private", state, code }), { kind: "signed-in", serverId: id });
+  assert.equal(generic.tokenRequests(), tokenRequests + 1);
+});
+
+test("an expired state, an issuer error or a wrong issuer exchanges nothing", async () => {
+  const id = addOAuth();
+  const expired = await authorize(id);
+  sqlite.prepare("UPDATE mcp_servers SET oauth_state_expires_at = ? WHERE id = ?").run(Date.now() - 1, id);
+  const tokenRequests = generic.tokenRequests();
+  assert.deepEqual(await completeSignIn({ userId: owner, sessionId: session, network: "private", state: expired.state, code: expired.code }), { kind: "failed" });
+  const denied = await authorize(id);
+  assert.deepEqual(await completeSignIn({ userId: owner, sessionId: session, network: "private", state: denied.state, error: "access_denied" }), { kind: "failed", serverId: id });
+  const mixed = await authorize(id);
+  assert.deepEqual(await completeSignIn({ userId: owner, sessionId: session, network: "private", state: mixed.state, code: mixed.code, iss: "https://issuer.example" }), { kind: "failed", serverId: id });
+  assert.equal(generic.tokenRequests(), tokenRequests);
+  assert.equal(authReady(record(id)), false);
+});
+
+test("an expired access token refreshes once during setup; a refused refresh asks to sign in again", async () => {
+  const id = addOAuth();
+  await signedIn(id);
+  expireAccess(id);
+  const tokenRequests = generic.tokenRequests();
+  const [first, second] = await Promise.all([authHeaders(record(id), "private"), authHeaders(record(id), "private")]);
+  assert.equal(generic.tokenRequests(), tokenRequests + 1, "concurrent setups share one refresh");
+  const refreshed = openOAuth(record(id))!.tokens!;
+  assert.deepEqual([first, second], [{ Authorization: `Bearer ${refreshed.accessToken}` }, { Authorization: `Bearer ${refreshed.accessToken}` }]);
+  assert.ok(refreshed.expiresAt! > Date.now() + 60_000);
+  assert.ok((await discoverCatalog(record(id), "private")).ok);
+
+  expireAccess(id, { refreshToken: "refused-refresh-token" });
+  await assert.rejects(authHeaders(record(id), "private"), (error: unknown) => error instanceof McpAuthError && error.message === "Sign in again");
+  assert.equal(generic.tokenRequests(), tokenRequests + 2);
+  const seen = generic.requests.length;
+  assert.deepEqual(await discoverCatalog(record(id), "private"), { ok: false, code: "sign-in" });
+  assert.equal(generic.requests.length, seen, "a failed refresh opens no connection");
+});
+
+test("a public policy refuses the loopback issuer and token endpoint before any request", async () => {
+  const id = addOAuth();
+  const seen = generic.requests.length;
+  const tokenRequests = generic.tokenRequests();
+  assert.deepEqual(await beginSignIn(record(id), session, "public"), { kind: "failed", error: "Blocked address" });
+  assert.equal(generic.requests.length, seen);
+  await signedIn(id);
+  expireAccess(id);
+  const before = generic.tokenRequests();
+  await assert.rejects(authHeaders(record(id), "public"), McpAuthError);
+  assert.equal(generic.tokenRequests(), before, "the refresh never reached the loopback token endpoint");
+  assert.equal(before, tokenRequests + 1);
+});
+
+test("replacing the URL or auth kind drops the tokens; the replacement never receives them", async () => {
+  const moved = addOAuth();
+  await signedIn(moved);
+  assert.ok(updateServer(owner, moved, "private", { url: generic.urls.other }).ok);
+  assert.equal(authReady(record(moved)), false);
+  const seen = generic.requests.length;
+  assert.deepEqual(await discoverCatalog(record(moved), "private"), { ok: false, code: "sign-in" });
+  const kind = addOAuth();
+  await signedIn(kind);
+  assert.ok(updateServer(owner, kind, "private", { authKind: "none" }).ok);
+  assert.deepEqual(await discoverCatalog(record(kind), "private"), { ok: false, code: "credentials" });
+  const after = generic.requests.slice(seen);
+  assert.ok(after.length > 0);
+  assert.ok(after.every((entry) => !entry.headers.includes("authorization")), "no old token reaches the replacement");
+  assert.equal(after.some((entry) => entry.endpoint === "/generic/other"), false);
+});
+
+// A second issuer whose metadata the test sets, to check each discovered URL against the network policy.
+async function issuerFixture() {
+  const config = { resource: "", issuer: "", tokenEndpoint: "", redirectMetadata: false };
+  const server = http.createServer((request, response) => {
+    const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const json = (body: unknown) => response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+    if (request.url === "/mcp") {
+      response.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${origin}/metadata"` }).end();
+    } else if (request.url === "/metadata") {
+      if (config.redirectMetadata) response.writeHead(302, { location: "http://127.0.0.1:1/metadata" }).end();
+      else json({ resource: config.resource || `${origin}/mcp`, authorization_servers: [config.issuer || origin] });
+    } else if (request.url === "/.well-known/oauth-authorization-server") {
+      json({
+        issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: config.tokenEndpoint || `${origin}/token`,
+        registration_endpoint: `${origin}/register`, code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"],
+      });
+    } else if (request.url === "/register" && request.method === "POST") {
+      response.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ client_id: "issuer-fixture-client", token_endpoint_auth_method: "none" }));
+    } else {
+      response.writeHead(404).end();
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  return { origin, config, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
+}
+
+test("discovered issuers, resources and endpoints pass the same checks as the server URL", async () => {
+  const fixture = await issuerFixture();
+  try {
+    const id = addOAuth(`${fixture.origin}/mcp`);
+    const begin = () => beginSignIn(record(id), session, "private");
+    fixture.config.issuer = "http://169.254.169.254";
+    assert.deepEqual(await begin(), { kind: "failed", error: "Blocked address" }, "a metadata address is never contacted");
+    fixture.config.issuer = "";
+    fixture.config.tokenEndpoint = "http://169.254.169.254/token";
+    assert.deepEqual(await begin(), { kind: "failed", error: "Blocked address" });
+    fixture.config.tokenEndpoint = "";
+    fixture.config.resource = "https://elsewhere.example/mcp";
+    assert.deepEqual(await begin(), { kind: "failed", error: "Sign-in not supported" }, "the metadata must describe this server");
+    fixture.config.resource = "";
+    fixture.config.redirectMetadata = true;
+    assert.deepEqual(await begin(), { kind: "failed", error: "Redirect refused" });
+    assert.equal(stateColumns(id).hash, null, "no failed sign-in stores a state");
+    fixture.config.redirectMetadata = false;
+    assert.equal((await begin()).kind, "started", "the same issuer signs in once its metadata is allowed");
+  } finally {
+    await fixture.close();
+  }
+});

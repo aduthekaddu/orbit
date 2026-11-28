@@ -334,7 +334,7 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
     { route: "mcp/servers/[id]/approve", method: "POST", status: 404, params: { id: adminMcpServer }, input: { candidateHash: "0".repeat(64), revision: 1 } },
     { route: "mcp/servers/[id]/permissions", method: "PUT", status: 404, params: { id: adminMcpServer }, input: { toolName: "echo", mode: "always" } },
     { route: "mcp/servers/[id]/sign-in", method: "POST", status: 404, params: { id: adminMcpServer } },
-    { route: "mcp/oauth/callback", method: "GET", status: 404, query: "?state=admin-state&code=admin-code" },
+    { route: "mcp/oauth/callback", method: "GET", status: 303, query: "?state=admin-state&code=admin-code" },
     { route: "mcp/approvals/[id]/decision", method: "POST", status: 404, params: { id: adminApproval }, input: { approved: true } },
     {
       route: "chat", method: "POST", status: sharedStatus, reaches: shared, turn: shared,
@@ -391,7 +391,8 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
       await Promise.allSettled(afterTasks);
       assertScopedTurn(turns.at(-1), "admin-model");
     } else {
-      const body = await response.json();
+      // The OAuth callback answers a browser with a redirect to Tools; its location must not name the admin's server.
+      const body = spec.status === 303 ? { location: response.headers.get("location") } : await response.json();
       if (spec.body !== undefined) assert.deepEqual(body, spec.body, label);
       if (spec.route === "chats" && spec.method === "GET") assert.deepEqual(body.chats.map((chat: { id: string }) => chat.id), [subject.chat], label);
       if (spec.route === "chats" && spec.method === "POST") assert.equal(sqlite.prepare("SELECT user_id FROM chats WHERE id = ?").pluck().get(body.id), member, label);
