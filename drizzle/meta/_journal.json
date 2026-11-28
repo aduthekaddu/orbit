@@ -169,6 +169,13 @@
       "when": 1795862529081,
       "tag": "0023_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795892720117,
+      "tag": "0024_mcp_servers",
+      "breakpoints": true
     }
   ]
 }
