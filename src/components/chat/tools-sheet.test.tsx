@@ -102,15 +102,16 @@ test.afterEach(() => {
 let stored = new Set<string>();
 
 // Holds every PATCH until the test answers it, and counts how many were out at once. GET /api/chats/[id] answers
-// the stored list at once, or fails while `reads.fail` is set.
+// the stored list at once, fails while `reads.fail` is set, and answers 404 while `reads.missing` is set.
 function serve(initial: string[] = []) {
   stored = new Set(initial);
   const sent: Sent[] = [];
   const counts = { open: 0, most: 0 };
-  const reads = { fail: false };
+  const reads = { fail: false, missing: false };
   globalThis.fetch = (input, init) => {
     if ((init?.method ?? "GET") === "GET") {
       if (reads.fail) return Promise.reject(new TypeError("Failed to fetch"));
+      if (reads.missing) return Promise.resolve(Response.json({ error: "Not found" }, { status: 404 }));
       return Promise.resolve(Response.json({ id: "chat-1", title: "New chat", disabledTools: [...stored].sort(), messages: [], headId: null }));
     }
     counts.open += 1;
@@ -244,16 +245,37 @@ test("the switches lock while a draft's first send creates the chat, then save t
   assert.deepEqual(shown(store), [["Web search", false], ["GitHub", true], ["Memory", false]]);
 });
 
-test("a first send that fails before the chat exists unlocks the switches and keeps the draft", async () => {
-  const { sent } = serve();
+test("a first send that fails before the chat exists unlocks the switches once a read finds no chat, and keeps the draft", async () => {
+  for (const read of ["missing", "fail"] as const) {
+    const { sent, reads } = serve();
+    reads[read] = true;
+    const store = draft();
+    store.sendStarted();
+    store.sendFinished();
+    await store.flush();
+    assert.ok(switches(paintPanel(store)).every((item) => !item.disabled), read);
+    store.toggle("github", false);
+    await store.flush();
+    assert.equal(sent.length, 0, read);
+    assert.deepEqual(store.draftDisabledTools(), ["github"], read);
+  }
+});
+
+test("a first send that fails after the server saved the chat keeps the switches locked until a read finds it, then saves through PATCH", async () => {
+  const { sent } = serve(["web_search"]);
   const store = draft();
+  store.toggle("web_search", false);
   store.sendStarted();
   store.sendFinished();
-  assert.ok(switches(paintPanel(store)).every((item) => !item.disabled));
-  store.toggle("github", false);
+  assert.ok(switches(paintPanel(store)).every((item) => item.disabled), "the switches stay locked until the read answers");
   await store.flush();
-  assert.equal(sent.length, 0);
-  assert.deepEqual(store.draftDisabledTools(), ["github"]);
+  assert.equal(store.draftDisabledTools(), undefined, "the chat is saved, so a send carries no list");
+  store.toggle("memory", false);
+  await arrived(sent, 1);
+  assertPatch(sent[0], { toolsOff: ["memory"], toolsOn: [] });
+  accept(sent[0]);
+  await store.flush();
+  assert.deepEqual(shown(store), [["Web search", false], ["GitHub", true], ["Memory", false]]);
 });
 
 // --- Saved chats ------------------------------------------------------------------------------------

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import test, { after, before, type TestContext } from "node:test";
 import { convertToModelMessages, stepCountIs, streamText, type ToolSet, type UIMessage } from "ai";
 import { startMockMcp, type MockMcp } from "../../../scripts/qa/mock-mcp.mjs";
@@ -155,6 +158,60 @@ test("a real tool call in a turn records its outcome unless recording is off", a
   await quiet.tools.web_search?.execute?.({ query: "orbit" }, callOptions);
   await quiet.close();
   assert.equal(statusRow(stranger.id, "web_search"), undefined);
+});
+
+// A server that holds every request until the test releases it, then answers each with `reply`.
+async function heldServer(t: TestContext, reply: (response: http.ServerResponse) => void) {
+  const held = Promise.withResolvers<void>();
+  let count = 0;
+  const server = http.createServer((_request, response) => {
+    count += 1;
+    void held.promise.then(() => reply(response));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    held.resolve();
+    server.closeAllConnections();
+    server.close();
+    await once(server, "close");
+  });
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, count: () => count, release: () => held.resolve() };
+}
+
+test("a web search that outlives a save of the search settings records nothing", async (t) => {
+  const held = await heldServer(t, (response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ results: [{ title: "Orbit guide", url: "https://example.com/orbit", content: "A guide." }] }));
+  });
+  assert.ok(saveInstance(admin.id, { searxngUrl: held.url }).ok);
+  t.after(() => {
+    assert.ok(saveInstance(admin.id, { searxngUrl: searxng.url }).ok);
+  });
+  const loaded = await toolsForTurn(context({ userId: stranger.id, searxngUrl: held.url }));
+  const searching = loaded.tools.web_search?.execute?.({ query: "orbit" }, callOptions);
+  await eventually(() => held.count(), (count) => count >= 1, { timeoutMs: 5_000, what: "the search to reach SearXNG" });
+  assert.ok(saveInstance(admin.id, { searxngUrl: searxng.url }).ok);
+  held.release();
+  assert.equal((await searching as { ok: boolean }).ok, true, "the old URL still answered");
+  await loaded.close();
+  assert.equal(statusRow(stranger.id, "web_search"), undefined);
+});
+
+test("a GitHub failure that outlives a save of the GitHub settings records nothing", async (t) => {
+  const saver = parseViewer({ id: "index-saver", role: "member" });
+  getDb().insert(user).values({ id: saver.id, name: saver.id, email: `${saver.id}@orbit.test`, role: saver.role }).run();
+  const held = await heldServer(t, (response) => response.writeHead(401).end("unauthorized"));
+  const failing = `${held.url}/mcp`;
+  assert.ok(saveGithub(saver.id, { githubToken: mcp.token, githubMcpUrl: failing }).ok);
+  const loading = toolsForTurn(context({ userId: saver.id, githubToken: mcp.token, githubMcpUrl: failing }));
+  await eventually(() => held.count(), (count) => count >= 1, { timeoutMs: 5_000, what: "the turn to reach GitHub" });
+  assert.ok(saveGithub(saver.id, { githubMcpUrl: mcp.url }).ok);
+  held.release();
+  const loaded = await loading;
+  assert.equal(loaded.githubError, "GitHub rejected the token.", "the old URL still fails");
+  await loaded.close();
+  assert.equal(statusRow(saver.id, "github"), undefined);
 });
 
 test("each tool has one system instruction, and a turn gets the instructions of its tools", async (t) => {

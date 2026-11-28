@@ -226,6 +226,22 @@ test("Check in Settings records GitHub status for the saved token and leaves it 
   await noOpenSessions();
 });
 
+test("a Settings check that outlives a save of the GitHub settings records nothing", async (t) => {
+  signIn(admin);
+  sqlite.prepare("DELETE FROM tool_status WHERE user_id = ? AND tool_id = 'github'").run(admin.id);
+  t.after(() => {
+    assert.ok(saveGithub(admin.id, { githubToken: mcp.token, githubMcpUrl: mcp.url }).ok);
+  });
+  const hold = mcp.holdInitializeResponse();
+  const checking = check({});
+  await hold.arrived;
+  assert.ok(saveGithub(admin.id, { githubToken: "another-github-token-0005" }).ok);
+  hold.release();
+  assert.deepEqual((await checking).body, { ok: true, login: "octocat" }, "the old token still answered");
+  await noOpenSessions();
+  assert.equal(githubRow(admin.id), undefined);
+});
+
 test("no tools response carries the Tavily key, a GitHub token, or the SearXNG URL", async () => {
   assert.ok(saveInstance(admin.id, { tavilyApiKey: TAVILY_KEY }).ok);
   signIn(admin);
