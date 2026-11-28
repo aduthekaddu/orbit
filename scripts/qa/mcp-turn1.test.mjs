@@ -750,3 +750,20 @@ test("approval UI shows destination, arguments and terminal decision at narrow w
     await remove(id);
   }
 });
+
+test("a page opened after revocation shows the stored outcome without live buttons", async () => {
+  const id = await reviewed();
+  try {
+    const run = await pending();
+    await permission(id, "delete_note", "always");
+    await browserTest(async (page) => {
+      await page.goto(`${origin}/c/${run.id}`);
+      await page.getByText("Permission changed", { exact: true }).first().waitFor({ timeout: 10_000 });
+      assert.equal(await page.getByText("Waiting for approval", { exact: true }).count(), 0, "the first render is not the stale waiting card");
+      assert.equal(await page.getByRole("button", { name: "Allow once", exact: true }).count(), 0, "a revoked card has no Allow once");
+    });
+    noCalls(run.before);
+  } finally {
+    await remove(id);
+  }
+});

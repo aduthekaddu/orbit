@@ -1,5 +1,5 @@
 import type { UIMessage } from "ai";
-import { storedAssistantParts } from "../messages";
+import { messageRepository, storedAssistantParts } from "../messages";
 import { isMcpToolName } from "../tools/metadata";
 import { callStateOf, callsForReplies, callView, replyForSubmission, settleAbandoned, type CallRow } from "./calls";
 import { MCP_EXPIRED_TEXT, type McpCallPart } from "./types";
@@ -161,4 +161,13 @@ export function mcpRetry(
     return row !== undefined && callStateOf(row).status === "waiting";
   });
   return waiting ? { kind: "waiting" } : { kind: "none" };
+}
+
+/**
+ * The owner's chat tree as every reader shows it: the saved messages with each MCP card refreshed from its call row.
+ * The chat page's first render and GET /api/chats/[id] both read it, so a reload never shows a stale card.
+ */
+export function chatHistory(userId: string, chatId: string) {
+  const saved = messageRepository(chatId);
+  return { ...saved, messages: reconcileHistory(userId, chatId, saved.messages) };
 }
