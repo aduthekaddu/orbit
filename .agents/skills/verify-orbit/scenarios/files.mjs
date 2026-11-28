@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import { Readable } from "node:stream";
+import { pdf } from "../../../../scripts/qa/files-fixtures.mjs";
+import { eventually } from "../../../../src/lib/eventually.mjs";
+import { replyText } from "../../../../scripts/qa/reply-text.mjs";
+
+const isPost = (response, path) => response.request().method() === "POST" && new URL(response.url()).pathname === path;
+const uploadRoute = /\/api\/files\?/;
+const observed = (locator) => locator.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false);
+const sameOriginFile = /^\/api\/files\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+async function draft(page, origin) {
+  const id = crypto.randomUUID();
+  const response = await page.goto(`${origin}/c/${id}?new`);
+  assert.equal(response?.status(), 200, "the signed-in draft opens");
+  const input = page.getByPlaceholder("Ask anything");
+  await eventually(() => input.isEnabled(), Boolean, { timeoutMs: 8000, what: "the draft composer to hydrate" });
+  return input;
+}
+
+function dispatchFile(target, mode, name) {
+  return target.evaluate((element, { mode, name }) => {
+    const data = new DataTransfer();
+    data.items.add(new File(["Synthetic browser fixture"], name, { type: "text/plain" }));
+    const options = { bubbles: true, cancelable: true };
+    const event = mode === "paste"
+      ? new ClipboardEvent("paste", { ...options, clipboardData: data })
+      : new DragEvent("drop", { ...options, dataTransfer: data });
+    element.dispatchEvent(event);
+  }, { mode, name });
+}
+
+async function sendFileWithKeyboard(page, input, name, step, label) {
+  const sent = page.waitForResponse((response) => isPost(response, "/api/chat"), { timeout: 5000 }).catch(() => null);
+  await input.press("Enter");
+  const response = await sent;
+  const parts = response?.request().postDataJSON()?.messages.at(-1)?.parts ?? [];
+  const file = parts.find(({ type }) => type === "file");
+  const text = parts.some(({ type }) => type === "text");
+  step(label, response?.ok() && file?.filename === name && sameOriginFile.test(file.url) &&
+    (label.startsWith("a mixed") ? text : !text),
+    `HTTP ${response?.status() ?? "no request"}, part types ${parts.map(({ type }) => type).join(",") || "none"}`);
+}
+
+async function uploadFailure(page, origin, step) {
+  const input = await draft(page, origin);
+  const prompt = "[qa:plain] Keep this draft while retrying";
+  const name = "retry-fixture.txt";
+  const keys = [];
+  await input.fill(prompt);
+  await page.route(uploadRoute, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    keys.push(new URL(route.request().url()).searchParams.get("uploadKey"));
+    if (keys.length === 1) {
+      await route.fulfill({ status: 503, json: { error: "Storage temporarily unavailable." } });
+    } else {
+      await route.continue();
+    }
+  });
+  try {
+    await dispatchFile(input, "paste", name);
+    const retry = page.getByRole("button", { name: /^Retry(?: |$)/i }).first();
+    const remove = page.getByRole("button", { name: /^Remove(?: |$)/i }).first();
+    const hasRetry = await observed(retry);
+    step("a failed upload has Retry and Remove and keeps the typed text",
+      keys.length === 1 && hasRetry && await remove.isVisible() && await input.inputValue() === prompt,
+      hasRetry ? `saw ${keys.length} upload attempts` : "no retryable upload chip appeared");
+    if (!hasRetry) return;
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const disabled = await send.isDisabled();
+    const chatPosts = [];
+    const track = (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/chat") chatPosts.push(1);
+    };
+    await page.route("**/api/chat", (route) => {
+      track(route.request());
+      return route.abort();
+    });
+    try {
+      await input.press("Enter");
+      const kept = await input.inputValue();
+      step("Enter is blocked while the failed chip remains", disabled && chatPosts.length === 0 && kept === prompt, "the draft should keep its text with Send disabled");
+    } finally {
+      await page.unroute("**/api/chat");
+    }
+    const next = page.waitForResponse((response) => isPost(response, "/api/files"), { timeout: 5000 }).catch(() => null);
+    await retry.click();
+    const uploaded = await next;
+    step("Retry uses the original upload key and restores readiness",
+      uploaded?.status() === 201 && !!keys[0] && keys[0] === keys[1] &&
+      await eventually(() => send.isEnabled(), Boolean, { timeoutMs: 3000, what: "the retried attachment to become ready" }),
+      `HTTP ${uploaded?.status() ?? "no request"}, stable key ${keys[0] === keys[1]}`);
+    if (uploaded?.ok()) {
+      await remove.click();
+      const gone = await page.getByText(name, { exact: true }).first().waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false);
+      step("Remove clears the retried chip while preserving the prompt", gone && await input.inputValue() === prompt, "the chip or typed text was not in its expected state");
+    }
+  } finally {
+    await page.unroute(uploadRoute);
+  }
+}
+
+async function proxyBoundaries(page, origin, step) {
+  assert.equal(new URL(origin).hostname, "127.0.0.1");
+  const cookies = await page.context().cookies(origin);
+  const headers = {
+    cookie: cookies.map(({ name, value }) => `${name}=${value}`).join("; "),
+    origin,
+    "content-type": "application/pdf",
+  };
+  const limit = 10 * 1024 * 1024;
+  const bytes = Buffer.alloc(limit, 0x20);
+  pdf.copy(bytes);
+  const post = (body) => fetch(`${origin}/api/files?${new URLSearchParams({ name: "boundary.pdf", uploadKey: crypto.randomUUID() })}`, {
+    method: "POST", body, duplex: "half", headers,
+  });
+  const exact = await post(bytes);
+  const receipt = await exact.json().catch(() => null);
+  step("the Next proxy leaves an exact 10 MiB upload intact",
+    exact.status === 201 && receipt?.size === limit, `HTTP ${exact.status}, receipt size ${receipt?.size ?? "missing"}`);
+  const oversized = await post(Readable.toWeb(Readable.from([bytes, Buffer.from("x")])));
+  step("the Next proxy does not let a chunked limit-plus-one upload succeed",
+    oversized.status === 413, `HTTP ${oversized.status}`);
+  await oversized.body?.cancel();
+}
+
+export default async function files({ page, origin, mockUrl, step, useProvider }) {
+  assert.equal(new URL(mockUrl).hostname, "127.0.0.1");
+  await useProvider();
+  for (const mode of ["paste", "drop", "pick"]) {
+    const input = await draft(page, origin);
+    const name = `${mode}-fixture.txt`;
+    if (mode === "pick") {
+      const attach = page.getByRole("button", { name: "Attach files", exact: true });
+      if (!await attach.isVisible()) {
+        step("Attach files opens the file chooser and shows a chip", false, "Attach files control missing");
+        continue;
+      }
+      const choosing = page.waitForEvent("filechooser");
+      await attach.click();
+      await (await choosing).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from("Synthetic picker fixture") });
+    } else {
+      if (mode === "drop") await input.fill("[qa:plain] mixed browser attachment");
+      const target = mode === "paste" ? input : input.locator("xpath=ancestor::form[1]");
+      await dispatchFile(target, mode, name);
+    }
+    const chip = await observed(page.getByText(name, { exact: true }).first());
+    const label = mode === "pick" ? "Attach files opens the file chooser and shows a chip" : `${mode} places a named attachment chip in the composer`;
+    step(label, chip, "attachment chip missing");
+    if (mode === "pick") continue;
+    const sendLabel = mode === "paste" ? "a file-only prompt can be sent with Enter and a canonical reference" : "a mixed prompt can be sent with Enter and a canonical reference";
+    if (chip) {
+      const send = page.getByRole("button", { name: "Send", exact: true });
+      await eventually(() => send.isEnabled(), Boolean, { timeoutMs: 5000, what: "the attachment upload to become ready" });
+      await sendFileWithKeyboard(page, input, name, step, sendLabel);
+    } else {
+      step(sendLabel, false, "no ready upload chip to submit");
+    }
+  }
+
+  await uploadFailure(page, origin, step);
+
+  const input = await draft(page, origin);
+  await input.fill("[qa:plain] a chat without files");
+  await input.press("Enter");
+  const reply = page.locator('[data-message-role="assistant"]').last();
+  await reply.waitFor({ timeout: 10000 });
+  const text = await eventually(() => replyText(reply), Boolean, { timeoutMs: 10000, what: "the mock text reply to appear" });
+  step("the ordinary file-less chat still gets a mock reply", text.length > 0);
+  const filesAction = page.getByRole("button", { name: "Files", exact: true });
+  step("a file-less saved chat still has a Files action", await observed(filesAction), "Files action missing");
+  await proxyBoundaries(page, origin, step);
+}

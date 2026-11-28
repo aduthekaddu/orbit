@@ -8,6 +8,7 @@ import path from "node:path";
 import { format } from "node:util";
 import { pathToFileURL } from "node:url";
 import test, { after, before, type TestContext } from "node:test";
+import { digest, filePart, pdf, raster } from "../../../../scripts/qa/files-fixtures.mjs";
 import { startMockMcp, type MockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
 import { Redactor } from "@/lib/chat-errors";
 import { getDb } from "@/lib/db";
@@ -94,6 +95,7 @@ type OpenAiBody = {
 };
 // What each streamed OpenAI-compatible request carried, in order.
 const openAiBodies: OpenAiBody[] = [];
+const openAiTitles: OpenAiBody[] = [];
 
 function answer(res: http.ServerResponse, body: OpenAiBody) {
   if (body.stream === true) openAiBodies.push(body);
@@ -111,6 +113,7 @@ function answer(res: http.ServerResponse, body: OpenAiBody) {
     return;
   }
   if (body.stream !== true) {
+    openAiTitles.push(body);
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ id: "t", object: "chat.completion", created: 0, model: "mock", choices: [{ index: 0, message: { role: "assistant", content: "Route test" }, finish_reason: "stop" }] }));
     return;
@@ -250,6 +253,10 @@ before(async () => {
           { id: "claude-haiku-4-5", capabilities: { effort: { supported: false }, thinking: { types: { adaptive: { supported: false }, disabled: { supported: true } } } } },
           { id: "claude-opus-4-5", capabilities: { effort: { high: { supported: true } }, thinking: { types: { adaptive: { supported: false }, disabled: { supported: true } } } } },
           { id: "claude-opus-5-5-stale-caps", capabilities: { effort: { low: { supported: true } }, thinking: { types: { adaptive: { supported: true }, disabled: { supported: true } } } } },
+          { id: "claude-orbit-file-fixture", capabilities: { image_input: { supported: true }, pdf_input: { supported: true } } },
+          { id: "mock-file-capable", architecture: { input_modalities: ["text", "image", "pdf"] } },
+          { id: "mock-text-only", architecture: { input_modalities: ["text"] } },
+          { id: "mock-capability-unknown" },
         ],
       }));
       return;
@@ -864,22 +871,442 @@ test("a new prompt with a remote file part is refused before anything fetches it
   assert.deepEqual(outcomes, { image: { status: 400, chatRow: false }, pdf: { status: 400, chatRow: false } });
 });
 
-test("a stored remote file part is never fetched on a later turn", async (t) => {
+test("a stored remote file is never fetched and a later turn still gets a useful reply", async (t) => {
   const { base, requests } = await loopbackFileHost(t);
   const chatId = "c-stored-remote-file";
   const stored = { id: `${chatId}-u1`, role: "user" as const, parts: [{ type: "text", text: "look" }, remoteFile(`${base}/stored-part`)] };
-  assert.equal(messages.beginTurn(chatId, USER_ID, [stored], new Redactor(null), "submit-message").ok, true);
+  seedOlderPrompt(chatId, stored);
   const response = await post({
     id: chatId,
     trigger: "submit-message",
-    messages: [stored, userMessage(`${chatId}-u2`, "and now?")],
+    messages: [stored, userMessage(`${chatId}-u2`, "[text] and now?")],
   });
   const streamed = streamChunks(await response.text());
   await Promise.allSettled(afterTasks);
   assert.equal(response.status, 200);
   assert.deepEqual(requests, []);
-  assert.equal(streamed.some((chunk) => chunk.type === "error"), true, "the turn reports that it could not continue");
-  assert.equal(savedReply(chatId), undefined);
+  assert.equal(streamed.some((chunk) => chunk.type === "error"), false, "a stored remote part should become an unavailable-file placeholder");
+  assertSavedText(savedReply(chatId)?.id ?? "", "Plain reply.");
+  assert.deepEqual(messages.listMessages(chatId)[0]?.parts, stored.parts);
+});
+
+type FilePart = ReturnType<typeof filePart>;
+type Prompt = { id: string; role: "user"; parts: Array<{ type: string; text?: string } | FilePart> };
+
+function seedOlderPrompt(chatId: string, prompt: Prompt) {
+  const sqlite = getDb().$client;
+  const text = prompt.parts.flatMap((part) => part.type === "text" && "text" in part ? [part.text ?? ""] : []).join("");
+  sqlite.transaction(() => {
+    sqlite.prepare("INSERT INTO chats (id, user_id, head_id, created_at, updated_at) VALUES (?, ?, ?, 1, 1)").run(chatId, USER_ID, prompt.id);
+    sqlite.prepare(`INSERT INTO messages (id, chat_id, role, content, parts, position, created_at)
+      VALUES (?, ?, 'user', ?, ?, 0, 1)`).run(prompt.id, chatId, text, JSON.stringify(prompt.parts));
+  })();
+}
+
+async function stageChatFile(filename: string, mediaType: string, bytes: Buffer) {
+  const source = path.join(originalCwd, "src/app/api/files/route.ts");
+  // On the baseline, still exercise /api/chat with the canonical request shape.
+  if (!fs.existsSync(source)) return filePart(crypto.randomUUID(), filename, mediaType);
+  const { POST } = await import(source) as { POST: (request: Request) => Promise<Response> };
+  const query = new URLSearchParams({ name: filename, uploadKey: crypto.randomUUID() });
+  const upload = await POST(new Request(`http://127.0.0.1/api/files?${query}`, {
+    method: "POST",
+    headers: { "content-type": mediaType },
+    body: Uint8Array.from(bytes),
+  }));
+  assert.equal(upload.status, 201, "fixture upload gets a receipt before the chat sends");
+  const receipt = await upload.json() as { id: string; name: string; mediaType: string };
+  return filePart(receipt.id, receipt.name, receipt.mediaType);
+}
+
+function withFiles(id: string, parts: Prompt["parts"]): Prompt {
+  return { id, role: "user", parts };
+}
+
+const textPart = (text: string) => ({ type: "text", text });
+
+async function sendFiles(chatId: string, requests: unknown[], extra: Record<string, unknown> = {}) {
+  const response = await post({ id: chatId, trigger: "submit-message", messages: requests, ...extra });
+  const streamed = streamChunks(await response.text());
+  await Promise.allSettled(afterTasks);
+  return { status: response.status, streamed };
+}
+
+test("canonical file-only and mixed sends round-trip without changing their user parts", async (t) => {
+  for (const text of ["", "[text] mixed prompt"]) {
+    await t.test(text ? "mixed" : "file-only", async () => {
+      const id = crypto.randomUUID();
+      const file = await stageChatFile("pointer.txt", "text/plain", Buffer.from("Synthetic attachment"));
+      const prompt = withFiles(crypto.randomUUID(), text ? [textPart(text), file] : [file]);
+      const result = await sendFiles(id, [prompt]);
+      assert.equal(result.status, 200, "a canonical same-owner upload can be sent");
+      assert.deepEqual(messages.listMessages(id).find((message) => message.id === prompt.id)?.parts, prompt.parts);
+      const row = getDb().$client.prepare("SELECT parts, content FROM messages WHERE id = ?").get(prompt.id) as { parts: string; content: string };
+      assert.equal(row.parts, JSON.stringify(prompt.parts));
+      assert.equal(row.content, text);
+    });
+  }
+});
+
+test("a retained file can be edited into a sibling and a modified echo remains stale", async () => {
+  const id = crypto.randomUUID();
+  const file = await stageChatFile("edit.txt", "text/plain", Buffer.from("Original attachment"));
+  const original = withFiles(crypto.randomUUID(), [textPart("[text] original"), file]);
+  assert.equal((await sendFiles(id, [original])).status, 200, "a canonical upload can be sent");
+  const edited = withFiles(crypto.randomUUID(), [textPart("[text] edited"), file]);
+  assert.equal((await sendFiles(id, [edited], { editMessageId: original.id })).status, 200);
+  const stored = getDb().$client.prepare("SELECT id, parent_id, parts FROM messages WHERE id IN (?, ?) ORDER BY id").all(original.id, edited.id);
+  assert.deepEqual(stored, [original, edited].sort((a, b) => a.id < b.id ? -1 : 1).map((prompt) => ({
+    id: prompt.id, parent_id: null, parts: JSON.stringify(prompt.parts),
+  })));
+  const badEcho = withFiles(edited.id, [textPart("[text] edited"), { ...file, filename: "changed.txt" }]);
+  const before = openAiBodies.length;
+  assert.equal((await sendFiles(id, [badEcho, userMessage(crypto.randomUUID())])).status, 409);
+  assert.equal(openAiBodies.length, before);
+});
+
+test("two drafts cannot claim the same receipt, including a retry after the winning send", async () => {
+  const file = await stageChatFile("compete.txt", "text/plain", Buffer.from("Single claim fixture"));
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  const sends = ids.map((id) => sendFiles(id, [withFiles(`${id}-prompt`, [textPart("[text] claim"), file])]));
+  const results = await Promise.all(sends);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 400], "exactly one draft can claim the upload");
+  const loser = ids[results.findIndex(({ status }) => status === 400)];
+  assert.equal(messages.getChatForUser(loser, USER_ID), null);
+  assert.deepEqual(messages.listMessages(loser), []);
+  assert.equal(findReplyRun(loser, USER_ID), null);
+  assert.equal((await sendFiles(loser, [withFiles(crypto.randomUUID(), [file])])).status, 400);
+});
+
+async function fileRoute() {
+  type Handler = (req: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>;
+  const source = path.join(originalCwd, "src/app/api/files/[id]/route.ts");
+  assert.ok(fs.existsSync(source), "owner-checked file download and cancellation are missing");
+  return await import(source) as { GET: Handler; DELETE: Handler };
+}
+
+test("pending cancellation racing a send cannot delete the file from a committed prompt", async () => {
+  const file = await stageChatFile("cancel-race.txt", "text/plain", Buffer.from("Cancel or commit fixture"));
+  const handlers = await fileRoute();
+  const chatId = crypto.randomUUID();
+  const id = file.url.split("/").at(-1)!;
+  const context = { params: Promise.resolve({ id }) };
+  const url = `http://127.0.0.1${file.url}`;
+  const prompt = withFiles(crypto.randomUUID(), [textPart("[text] send or cancel"), file]);
+  const [sent, deleted] = await Promise.all([
+    sendFiles(chatId, [prompt]),
+    handlers.DELETE(new Request(`${url}?if=pending`, { method: "DELETE" }), context),
+  ]);
+  await deleted.body?.cancel();
+  const readable = await handlers.GET(new Request(url), context);
+  try {
+    if (sent.status === 200) {
+      assert.deepEqual(messages.listMessages(chatId)[0]?.parts, prompt.parts);
+      assert.equal(readable.status, 200);
+    } else {
+      assert.equal(sent.status, 400);
+      assert.equal(readable.status, 404);
+      assert.equal(messages.getChatForUser(chatId, USER_ID), null);
+    }
+  } finally {
+    await readable.body?.cancel();
+  }
+});
+
+test("invalid or missing new references leave no chat, message, provider request, or reservation", async () => {
+  const pending = await stageChatFile("valid-name.txt", "text/plain", Buffer.from("Admission fixture"));
+  const missing = filePart(crypto.randomUUID(), "missing.txt", "text/plain");
+  const extra = { ...pending, providerOptions: { example: { fileId: "synthetic-provider-reference" } } };
+  const paths = [
+    "data:text/plain;base64,YQ==",
+    "blob:http://127.0.0.1/example",
+    `http://127.0.0.1${pending.url}`,
+    `${pending.url}?preview=1`,
+    pending.url.replace("/api/", "/%61pi/"),
+    "/drafts/example.txt",
+  ];
+  const overCount = await Promise.all(Array.from({ length: 6 }, (_, index) =>
+    stageChatFile(`fixture-${index}.txt`, "text/plain", Buffer.from(`count fixture ${index}`))));
+  const cases: Array<[string, FilePart[]]> = [
+    ...paths.map((url, index): [string, FilePart[]] => [`URL form ${index + 1}`, [{ ...pending, url }]]),
+    ["provider reference", [extra]], ["wrong name", [{ ...pending, filename: "other.txt" }]],
+    ["wrong MIME", [{ ...pending, mediaType: "application/pdf" }]], ["missing", [missing]],
+    ["duplicate receipt", [pending, pending]], ["over count", overCount],
+  ];
+  for (const [label, parts] of cases) {
+    const before = providerKeys.length;
+    const id = crypto.randomUUID();
+    assert.equal((await sendFiles(id, [withFiles(crypto.randomUUID(), parts)])).status, 400, label);
+    assert.equal(providerKeys.length, before, label);
+    assert.equal(messages.getChatForUser(id, USER_ID), null, label);
+    assert.deepEqual(messages.listMessages(id), [], label);
+    assert.equal(findReplyRun(id, USER_ID), null, label);
+  }
+});
+
+async function listedChoices() {
+  const { connectionId } = getModelDefaults(USER_ID);
+  assert.ok(connectionId);
+  for (const id of [connectionId, ANTHROPIC_ID]) {
+    const connection = getConnection(USER_ID, id);
+    assert.ok(connection);
+    const listed = await listModels(connection, PROVIDER_KEY, new Redactor(null));
+    assert.ok(listed?.length, "the local provider model list is reachable");
+  }
+  return {
+    openAi: { connectionId, model: "mock-file-capable", effort: "low" },
+    anthropic: { connectionId: ANTHROPIC_ID, model: "claude-orbit-file-fixture", effort: "low" },
+  } satisfies Record<string, ModelChoice>;
+}
+
+type WireFilePart = {
+  type: string;
+  text?: string;
+  image_url?: { url: string };
+  file?: { file_data: string };
+  source?: { type: string; media_type: string; data: string };
+};
+
+function userWireParts(body: OpenAiBody | AnthropicBody | undefined) {
+  assert.ok(body, "a synthetic stream must reach the local provider");
+  return (body.messages ?? []).flatMap(({ role, content }): WireFilePart[] => {
+    if (role !== "user") return [];
+    return Array.isArray(content) ? content : typeof content === "string" ? [{ type: "text", text: content }] : [];
+  });
+}
+
+test("OpenAI-compatible and Anthropic receive inline raster and PDF bytes with their own wire encodings", async (t) => {
+  const choices = await listedChoices();
+  for (const provider of ["openAi", "anthropic"] as const) {
+    await t.test(provider, async () => {
+      const id = crypto.randomUUID();
+      const prompt = withFiles(crypto.randomUUID(), [
+        textPart("[text] Describe the synthetic files"),
+        await stageChatFile("wire.png", "image/png", raster.png),
+        await stageChatFile("wire.pdf", "application/pdf", pdf),
+      ]);
+      const bodies = provider === "openAi" ? openAiBodies : anthropicBodies;
+      const before = bodies.length;
+      const sent = await sendFiles(id, [prompt], { modelChoice: choices[provider] });
+      assert.equal(sent.status, 200, "canonical raster and PDF reach the selected capable mock provider");
+      assert.equal(sent.streamed.some(({ type }) => type === "error"), false);
+      const parts = userWireParts(bodies[before]);
+      assert.equal(JSON.stringify(parts).includes("/api/files/"), false, "provider input has no Orbit download URL");
+      const expected = provider === "openAi" ? ["image_url", "file"] : ["image", "document"];
+      const expectedFiles = [["image/png", raster.png], ["application/pdf", pdf]] as const;
+      for (const [index, [mediaType, bytes]] of expectedFiles.entries()) {
+        const part = parts.find(({ type }) => type === expected[index]);
+        assert.ok(part, `missing provider ${expected[index]} value`);
+        const url = part.image_url?.url ?? part.file?.file_data;
+        if (provider === "openAi") assert.ok(url?.startsWith(`data:${mediaType};base64,`));
+        else {
+          assert.equal(part.source?.type, "base64");
+          assert.equal(part.source?.media_type, mediaType);
+        }
+        const encoded = url?.split(",", 2)[1] ?? part.source?.data ?? "";
+        assert.equal(digest(Buffer.from(encoded, "base64")), digest(bytes));
+      }
+    });
+  }
+});
+
+test("model-list file capabilities distinguish support, refusal, unknown and expiry", async () => {
+  const { openAi, anthropic } = await listedChoices();
+  const caps = (connectionId: string, model: string) => {
+    const entry = cachedCaps(connectionId, model);
+    return entry && { images: entry.images, pdf: "pdf" in entry ? entry.pdf : undefined };
+  };
+  assert.deepEqual([
+    caps(openAi.connectionId, openAi.model),
+    caps(openAi.connectionId, "mock-text-only"),
+    caps(openAi.connectionId, "mock-capability-unknown"),
+    caps(anthropic.connectionId, anthropic.model),
+    cachedCaps(openAi.connectionId, openAi.model, Date.now() + 5 * 60_000),
+  ], [
+    { images: true, pdf: true },
+    { images: false, pdf: false },
+    { images: null, pdf: null },
+    { images: true, pdf: true },
+    null,
+  ]);
+});
+
+test("a new binary prompt is refused on false or unknown support, and remains ready after switching models", async () => {
+  const { openAi } = await listedChoices();
+  const file = await stageChatFile("switch.png", "image/png", raster.png);
+  const id = crypto.randomUUID();
+  const prompt = withFiles(crypto.randomUUID(), [textPart("[text] switch model"), file]);
+  for (const model of ["mock-text-only", "mock-capability-unknown"]) {
+    const before = openAiBodies.length;
+    const rejected = await sendFiles(id, [prompt], { modelChoice: { ...openAi, model } });
+    assert.equal(rejected.status, 400);
+    assert.equal(openAiBodies.length, before, "the refusal does not start a provider chat request");
+    assert.equal(messages.getChatForUser(id, USER_ID), null);
+    assert.deepEqual(messages.listMessages(id), []);
+    assert.equal(findReplyRun(id, USER_ID), null);
+  }
+  const supported = await sendFiles(id, [prompt], { modelChoice: openAi });
+  assert.equal(supported.status, 200, "switching to a capable model can use the same pending receipt");
+  assert.equal(supported.streamed.some(({ type }) => type === "error"), false);
+  const before = openAiBodies.length;
+  const later = await sendFiles(id, [prompt, userMessage(crypto.randomUUID(), "[text] next")], { modelChoice: { ...openAi, model: "mock-text-only" } });
+  assert.equal(later.status, 200);
+  assert.equal(later.streamed.some(({ type }) => type === "error"), false);
+  const parts = userWireParts(openAiBodies[before]);
+  assert.equal(parts.some(({ type }) => type === "image_url"), false);
+  assert.match(parts.map(({ text }) => text ?? "").join(" "), /file.*(unsupported|can't read|unavailable)/i);
+});
+
+test("a small verified historical inline PNG comes from the saved DB parts", async () => {
+  const { openAi } = await listedChoices();
+  const id = crypto.randomUUID();
+  const url = "data:image/png;base64," + raster.png.toString("base64");
+  const original = withFiles(crypto.randomUUID(), [textPart("Old screenshot"), { ...filePart(crypto.randomUUID(), "older.png", "image/png"), url }]);
+  seedOlderPrompt(id, original);
+  const before = openAiBodies.length;
+  const result = await sendFiles(id, [{ id: original.id, role: original.role }, userMessage(crypto.randomUUID(), "[text] later")], { modelChoice: openAi });
+  assert.equal(result.status, 200);
+  assert.equal(result.streamed.some(({ type }) => type === "error"), false);
+  const image = userWireParts(openAiBodies[before]).find(({ type }) => type === "image_url");
+  assert.ok(image?.image_url, "the authorized stored copy is projected even when the client echo omits its parts");
+  assert.equal(digest(Buffer.from(image.image_url.url.split(",", 2)[1], "base64")), digest(raster.png));
+  assert.deepEqual(messages.listMessages(id)[0]?.parts, original.parts);
+});
+
+test("the current binary input gets room first and a historical binary is omitted whole", async () => {
+  const { openAi } = await listedChoices();
+  const mib = 1024 * 1024;
+  const sized = (signature: Buffer, length: number, fill: number) => Buffer.concat([signature, Buffer.alloc(length - signature.length, fill)]);
+  const recentImage = sized(raster.png, 5 * mib, 0x1a);
+  const priorPdf = sized(pdf, 10 * mib, 0x20);
+  const priorImage = sized(raster.png, 5 * mib, 0x1b);
+  const id = crypto.randomUUID();
+  const inline = (filename: string, mediaType: string, bytes: Buffer) => ({
+    ...filePart(crypto.randomUUID(), filename, mediaType), url: `data:${mediaType};base64,${bytes.toString("base64")}`,
+  });
+  const old = withFiles(crypto.randomUUID(), [textPart("History"), inline("prior.pdf", "application/pdf", priorPdf), inline("prior.png", "image/png", priorImage)]);
+  seedOlderPrompt(id, old);
+  const upcoming = withFiles(crypto.randomUUID(), [textPart("[text] current image"), await stageChatFile("current.png", "image/png", recentImage)]);
+  const before = openAiBodies.length;
+  const result = await sendFiles(id, [{ id: old.id, role: old.role }, upcoming], { modelChoice: openAi });
+  assert.equal(result.status, 200, "the new image fits before historical file budgets are applied");
+  assert.equal(result.streamed.some(({ type }) => type === "error"), false);
+  const parts = userWireParts(openAiBodies[before]);
+  const binary = parts.flatMap((part) => {
+    const url = part.image_url?.url ?? part.file?.file_data;
+    return url ? [digest(Buffer.from(url.split(",", 2)[1], "base64"))] : [];
+  });
+  assert.deepEqual(binary, [digest(priorPdf), digest(recentImage)], "the older image is skipped whole and the selected files stay in conversation order");
+  assert.ok(savedReply(id)?.parts.some(({ type }) => type === "data-file-context"), "a visible reply records the omission");
+});
+
+test("the text projection clips on a Unicode boundary under the combined allowance without changing stored prompt text", async () => {
+  const id = crypto.randomUUID();
+  const marker = "🪐".repeat(100_000);
+  const suffix = "EXCLUDED_SUFFIX_";
+  const bytes = Buffer.from(marker + suffix + "a".repeat(140_000 - suffix.length));
+  const refs = await Promise.all(["long-a.log", "long-b.log", "long-c.log"].map((name) => stageChatFile(name, "text/plain", bytes)));
+  const body = withFiles(crypto.randomUUID(), [textPart("[text] summarize"), ...refs]);
+  const before = openAiBodies.length;
+  const result = await sendFiles(id, [body]);
+  assert.equal(result.status, 200, "long files are admitted and projected before provider conversion");
+  const input = userWireParts(openAiBodies[before]).map(({ text }) => text ?? "").join("");
+  assert.equal(Array.from(input).filter((character) => character === "🪐").length, 200_000);
+  assert.equal(input.includes(suffix), false);
+  assert.equal(input.includes("\uFFFD"), false, "the prefix ends at a full code point");
+  assert.equal(input.includes("/api/files/"), false);
+  const prompt = messages.listMessages(id).find(({ role }) => role === "user");
+  assert.deepEqual(prompt?.parts, body.parts);
+  assert.equal(getDb().$client.prepare("SELECT content FROM messages WHERE id = ?").pluck().get(body.id), "[text] summarize");
+  assert.ok(savedReply(id)?.parts.some(({ type }) => type === "data-file-context"), "reply records the actual input summary");
+});
+
+test("file expansion stays out of title and recall input and leaves saved assistant tool parts intact", async (t) => {
+  const text = "[text] orbitquerycomet";
+  const fileMarker = "orbitattachmentmeteor";
+  const textNote = saveMemory(USER_ID, { text: "orbitquerycomet is a recall fixture", kind: "fact", source: "user" });
+  const fileNote = saveMemory(USER_ID, { text: `${fileMarker} is a different recall fixture`, kind: "fact", source: "user" });
+  const sqlite = getDb().$client;
+  t.after(() => sqlite.prepare("DELETE FROM memories WHERE id IN (?, ?)").run(textNote.id, fileNote.id));
+  const id = crypto.randomUUID();
+  const first = withFiles(crypto.randomUUID(), [textPart(text), await stageChatFile("expand.txt", "text/plain", Buffer.from(fileMarker))]);
+  const titleOffset = openAiTitles.length;
+  const firstSend = await sendFiles(id, [first]);
+  assert.equal(firstSend.status, 200, "the file-bearing thread starts");
+  assert.equal(firstSend.streamed.some(({ type }) => type === "error"), false);
+  const title = JSON.stringify(openAiTitles.slice(titleOffset));
+  assert.equal(title.includes(text), true);
+  assert.equal(title.includes(fileMarker), false);
+  const recallTime = sqlite.prepare("SELECT last_used_at FROM memories WHERE id = ?").pluck();
+  assert.equal(typeof recallTime.get(textNote.id), "number", "typed words drove recall");
+  assert.equal(recallTime.get(fileNote.id), null, "attachment words did not drive recall");
+
+  const approved = savedReply(id);
+  assert.ok(approved);
+  const toolPart = { type: "tool-render_ui", toolCallId: "file-fixture-tool", state: "output-available", input: {}, output: { ok: true } };
+  const savedParts = JSON.stringify([toolPart, ...approved.parts]);
+  sqlite.prepare("UPDATE messages SET parts = ? WHERE id = ?").run(savedParts, approved.id);
+  const turn = await sendFiles(id, [first, { id: approved.id, role: "assistant" }, userMessage(crypto.randomUUID(), "[text] one more turn")]);
+  assert.equal(turn.status, 200);
+  assert.equal(turn.streamed.some(({ type }) => type === "error"), false);
+  assert.equal(sqlite.prepare("SELECT parts FROM messages WHERE id = ?").pluck().get(approved.id), savedParts);
+  assert.deepEqual(messages.listMessages(id)[0]?.parts, first.parts);
+});
+
+test("stored invalid and oversized inline files become placeholders and preserve the user path", async (t) => {
+  for (const [name, url] of [
+    ["invalid", "data:image/png;base64," + Buffer.from("not PNG").toString("base64")],
+    ["oversized", "data:image/png;base64," + Buffer.concat([raster.png, Buffer.alloc(5 * 1024 * 1024)]).toString("base64")],
+  ]) {
+    await t.test(name, async () => {
+      const id = crypto.randomUUID();
+      const file = { ...filePart(crypto.randomUUID(), `${name}.png`, "image/png"), url };
+      const original = withFiles(crypto.randomUUID(), [textPart("Old prompt"), file]);
+      seedOlderPrompt(id, original);
+      const before = openAiBodies.length;
+      const result = await sendFiles(id, [{ id: original.id, role: original.role }, userMessage(crypto.randomUUID(), "[text] continue")]);
+      assert.equal(result.status, 200);
+      assert.equal(result.streamed.some(({ type }) => type === "error"), false);
+      const parts = userWireParts(openAiBodies[before]);
+      assert.equal(parts.some(({ type }) => type === "image_url"), false, "invalid historical bytes do not reach the provider");
+      assert.match(parts.map(({ text }) => text ?? "").join(" "), /file.*(unavailable|invalid|too large)/i);
+      assert.ok(savedReply(id), "the later turn still saves a reply");
+      assert.equal(digest(Buffer.from(JSON.stringify(messages.listMessages(id)[0]?.parts))), digest(Buffer.from(JSON.stringify(original.parts))));
+    });
+  }
+});
+
+test("deleted and missing historical files stay in the stored path and project a reason", async (t) => {
+  for (const state of ["deleted", "missing"] as const) {
+    await t.test(state, async () => {
+      const chatId = crypto.randomUUID();
+      const bytes = Buffer.from(`Synthetic ${state} input`);
+      const file = await stageChatFile(`${state}.txt`, "text/plain", bytes);
+      const prompt = withFiles(crypto.randomUUID(), [textPart("[text] file is ready"), file]);
+      assert.equal((await sendFiles(chatId, [prompt])).status, 200, "first send places a canonical file into history");
+      if (state === "deleted") {
+        const { DELETE } = await fileRoute();
+        const deletion = await DELETE(new Request(`http://127.0.0.1${file.url}`, { method: "DELETE" }), {
+          params: Promise.resolve({ id: file.url.split("/").at(-1)! }),
+        });
+        assert.ok(deletion.ok);
+        await deletion.body?.cancel();
+      } else {
+        const files = path.join(process.env.ORBIT_DATA_DIR!, "files");
+        const blob = fs.readdirSync(files, { recursive: true, withFileTypes: true }).find((entry) => entry.isFile() && entry.name === digest(bytes));
+        assert.ok(blob, "the fixture blob exists before simulating a partial restore");
+        fs.unlinkSync(path.join(blob.parentPath, blob.name));
+      }
+      const before = openAiBodies.length;
+      const later = await sendFiles(chatId, [prompt, userMessage(crypto.randomUUID(), "[text] continue")]);
+      assert.equal(later.status, 200);
+      assert.equal(later.streamed.some(({ type }) => type === "error"), false);
+      const input = userWireParts(openAiBodies[before]).map(({ text }) => text ?? "").join(" ");
+      assert.match(input, new RegExp(`file.*${state}`, "i"));
+      assert.equal(input.includes(bytes.toString()), false);
+      assert.deepEqual(messages.listMessages(chatId)[0]?.parts, prompt.parts);
+    });
+  }
 });
 
 const SEARCH_LINE = "Use web_search for recent events, prices, or facts you are unsure of. Cite sources as markdown links to result URLs.";

@@ -113,7 +113,10 @@ test("auth and Next.js paths can still pass through without a session", async (t
 
 test("the proxy refuses a signed-in API write from another origin", async (t) => {
   // /api/memories/<id>.png ends in an image extension, which the page matcher skips.
-  for (const [method, pathname] of [["POST", "/api/chats"], ["PATCH", "/api/memories/fixture.png"]]) {
+  for (const [method, pathname] of [
+    ["POST", "/api/chats"], ["PATCH", "/api/memories/fixture.png"],
+    ["POST", "/api/files"], ["DELETE", "/api/files/9d616468-17fe-40d1-8cb1-29d38dbf6e74"],
+  ]) {
     await t.test(`${method} ${pathname}`, async () => {
       const url = new URL(pathname, LOCAL_AUTH_URL);
       assert.equal(unstable_doesMiddlewareMatch({ config, url: url.href }), true, "Next.js must run the proxy");

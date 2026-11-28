@@ -11,11 +11,12 @@ const derived = [
 ];
 const instance = ["__drizzle_migrations", "instance_settings", "pending_connection", "sqlite_sequence", "verification"];
 
-test("every SQLite table has an owner or a documented instance purpose, and user rows cascade", (t) => {
+test("every SQLite table has an owner or a documented instance purpose, and user rows cascade", async (t) => {
   const sqlite = getDb().$client;
   try {
     const tables = sqlite.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").pluck().all();
-    assert.deepEqual(tables.sort(), [...direct, ...derived, ...instance, "invites", "messages", "user"].sort());
+    const attachedTable = tables.includes("attachments") ? ["attachments"] : [];
+    assert.deepEqual(tables.sort(), [...direct, ...attachedTable, ...derived, ...instance, "invites", "messages", "user"].sort());
     const cascade = (table: string, column: string, owner: string) => {
       const info = sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string; notnull: number }[];
       assert.equal(info.find((row) => row.name === column)?.notnull, 1, `${table}.${column}`);
@@ -86,6 +87,46 @@ test("every SQLite table has an owner or a documented instance purpose, and user
       memories_fts: needle("memories_fts", "betamemory"),
       artifacts_fts: needle("artifacts_fts", "betaartifact"),
     })}`);
+
+    await t.test("pending attachments and sent or deleted references cascade with their actual owner and source", () => {
+      const keys = sqlite.pragma("foreign_key_list(attachments)") as Array<{ from: string; table: string; on_delete: string }>;
+      for (const [column, table] of [["user_id", "user"], ["chat_id", "chats"], ["message_id", "messages"]]) {
+        assert.ok(keys.some((key) => key.from === column && key.table === table && key.on_delete === "CASCADE"),
+          `attachments.${column} must reference ${table} with ON DELETE CASCADE`);
+      }
+      const ownerColumn = (sqlite.pragma("table_info(attachments)") as Array<{ name: string; notnull: number }>).find(({ name }) => name === "user_id");
+      assert.equal(ownerColumn?.notnull, 1);
+
+      const row = sqlite.prepare(`INSERT INTO attachments
+        (id, user_id, upload_key, name, kind, media_type, size, sha256, text_chars, created_at, state, chat_id, message_id)
+        VALUES (?, ?, ?, 'owner-fixture.txt', 'text', 'text/plain', 1, ?, 1, 1, ?, ?, ?)`);
+      const sha = "a".repeat(64);
+      const fixture = sqlite.transaction(() => {
+        for (const owner of ["files-alpha", "files-beta"]) {
+          sqlite.prepare("INSERT INTO user (id, name, email, role) VALUES (?, ?, ?, 'member')").run(owner, owner, `${owner}@orbit.test`);
+          sqlite.prepare("INSERT INTO chats (id, user_id, created_at, updated_at) VALUES (?, ?, 1, 1)").run(owner, owner);
+          sqlite.prepare("INSERT INTO messages (id, chat_id, role, content, parts, position, created_at) VALUES (?, ?, 'user', '', '[]', 0, 1)").run(owner, owner);
+          for (const state of ["pending", "sent", "deleted"]) {
+            const source = state === "pending" ? null : owner;
+            row.run(`${owner}-${state}`, owner, state, sha, state, source, source);
+          }
+        }
+        const states = (owner: string) => sqlite.prepare("SELECT state FROM attachments WHERE user_id = ? ORDER BY state").pluck().all(owner);
+        assert.deepEqual(states("files-alpha"), ["deleted", "pending", "sent"]);
+        sqlite.prepare("DELETE FROM chats WHERE id = ?").run("files-alpha");
+        assert.deepEqual(states("files-alpha"), ["pending"]);
+        assert.deepEqual(states("files-beta"), ["deleted", "pending", "sent"]);
+        sqlite.prepare("DELETE FROM user WHERE id = ?").run("files-beta");
+        assert.deepEqual(states("files-beta"), []);
+        assert.deepEqual(states("files-alpha"), ["pending"]);
+        assert.deepEqual(sqlite.pragma("foreign_key_check"), []);
+      });
+      try {
+        fixture();
+      } finally {
+        sqlite.prepare("DELETE FROM user WHERE id IN ('files-alpha', 'files-beta')").run();
+      }
+    });
   } finally {
     sqlite.close();
   }

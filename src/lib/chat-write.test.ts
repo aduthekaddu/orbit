@@ -4,10 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import test, { before, after } from "node:test";
 import { toUIMessageStream, type UIMessage } from "ai";
+import { filePart } from "../../scripts/qa/files-fixtures.mjs";
 import { Redactor } from "./chat-errors";
 import { getDb, type OrbitDb } from "./db";
 import * as schema from "./db/schema";
 import {
+  beginTurn,
   finishChatReply,
   listMessages,
   messageRepository,
@@ -88,6 +90,19 @@ before(() => {
 
 type Incoming = { id: string; role: "user" | "assistant" | "system"; parts?: unknown };
 type Trigger = "submit-message" | "regenerate-message";
+
+test("beginTurn rolls back a new chat and its prompt when a canonical file cannot be claimed", () => {
+  const chat = "c-missing-attachment";
+  const prompt = {
+    id: "u-missing-attachment",
+    role: "user",
+    parts: [{ type: "text", text: "Keep this draft" }, filePart(crypto.randomUUID(), "missing.txt", "text/plain")],
+  };
+  const result = beginTurn(chat, "u1", [prompt], redact, "submit-message");
+  assert.equal(result.ok, false, "an unresolvable attachment cannot commit a prompt");
+  assert.equal(mods.db.$client.prepare("SELECT count(*) FROM chats WHERE id = ?").pluck().get(chat), 0);
+  assert.deepEqual(listMessages(chat), []);
+});
 
 function message(id: string, role: "user" | "assistant", text: string): Incoming & { parts: unknown } {
   return { id, role, parts: [{ type: "text", text }] };
