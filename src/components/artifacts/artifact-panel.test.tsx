@@ -234,3 +234,13 @@ test("Diff waits for a version it has not loaded yet", () => {
   assert.match(markup, /role="status"[^>]*>Loading version</);
   assert.deepEqual(rows(markup), []);
 });
+
+test("a saved artifact's header shows its stored title, which masks a credential the code holds split by tags", () => {
+  const key = `zq9${crypto.randomUUID().replaceAll("-", "").slice(0, 19)}`;
+  const [row] = versions("split", 1);
+  const artifact: Artifact = { key: row.key, kind: "html", language: "html", code: `<h1>Key ${key.slice(0, 5)}<strong>${key.slice(5, 12)}</strong>${key.slice(12)}</h1>\n` };
+  const stored = { id: row.id, lineageId: row.id, title: "Key [redacted]", derivedTitle: "Key [redacted]", userTitle: null, number: 1, versions: [row] };
+  const markup = paint(<ArtifactPanel artifact={artifact} stored={stored} onClose={() => {}} />);
+  assert.match(markup, /<h2[^>]*>Key \[redacted\]<\/h2>/);
+  assert.equal(markup.includes(key), false, "the header never joins the pieces back into the credential");
+});

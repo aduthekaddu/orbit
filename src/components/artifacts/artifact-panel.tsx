@@ -246,9 +246,8 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
   // Set while focus returns to Rename after a rename ends, which opens no tooltip.
   const quietFocus = useRef(false);
   const { copied, failed, copy } = useCopy();
-  const derived = useMemo(() => artifactTitle(artifact), [artifact]);
-  // The code's own title stays right after an edit in place, before the saved rows catch up.
-  const savedTitle = stored ? stored.userTitle ?? derived : derived;
+  // The server masks a saved title. Reading one from the code here can join a credential split by tags.
+  const savedTitle = useMemo(() => stored?.title ?? artifactTitle(artifact), [stored?.title, artifact]);
   const title = rename.status === "saving" ? rename.title : savedTitle;
   const views: View[] = stored && stored.versions.length > 1 ? ["preview", "code", "diff"] : ["preview", "code"];
   const view = views.includes(tab) ? tab : "preview";
@@ -281,7 +280,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
       setRename({ status: "idle" });
       return;
     }
-    setRename({ status: "saving", title: sent || derived });
+    setRename({ status: "saving", title: sent || stored.derivedTitle });
     void requestJson(`/api/artifacts/${encodeURIComponent(stored.id)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -334,7 +333,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
             aria-label="Artifact title"
             data-artifact-rename=""
             defaultValue={savedTitle}
-            placeholder={derived}
+            placeholder={stored?.derivedTitle}
             maxLength={TITLE_MAX}
             autoComplete="off"
             onKeyDown={(event) => {

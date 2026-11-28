@@ -68,8 +68,8 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
 
   if (artifacts && kind && key && !active) {
     const stored = artifacts.storedFor(key);
-    // The title read from this code stays right after an edit in place, before the saved rows catch up.
-    const title = stored?.userTitle ?? derivedTitle;
+    // The server masks a saved title. Reading one from the code here can join a credential split by tags.
+    const title = stored?.title ?? derivedTitle;
     return (
       <ArtifactCard
         kind={kind}

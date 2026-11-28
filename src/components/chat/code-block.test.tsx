@@ -220,3 +220,14 @@ test("a saved artifact with one version and no rename keeps the title from its c
   assert.match(markup, /<button[^>]*aria-label="Open Signup form"/);
   assert.doesNotMatch(text(markup), /v\d/);
 });
+
+test("a saved artifact card shows its stored title, which masks a credential the code holds split by tags", () => {
+  const key = `zq9${crypto.randomUUID().replaceAll("-", "").slice(0, 19)}`;
+  const code = `<h1>Key ${key.slice(0, 5)}<strong>${key.slice(5, 12)}</strong>${key.slice(12)}</h1>\n`;
+  const row = version(2);
+  const stored = { "m1.0.0": { id: row.id, key: "m1.0.0", title: "Key [redacted]", derivedTitle: "Key [redacted]", userTitle: null, lineageId: row.id, number: 1, versions: [row] } };
+  const markup = renderArtifact(context({ text: "```html\n" + code + "```" }), "html", code, stored);
+  assert.match(markup, />Key \[redacted\]</);
+  assert.match(markup, /<button[^>]*aria-label="Open Key \[redacted\]"/);
+  assert.equal(markup.includes(key), false, "the card never joins the pieces back into the credential");
+});
