@@ -64,6 +64,8 @@ function measureInside(element, { selector, clipped }) {
   const range = document.createRange();
   range.selectNodeContents(element);
   const lines = [...range.getClientRects()];
+  // A node the page replaced, or text with no boxes, measures nothing, so it fits nothing and fails nothing.
+  const onPage = element.isConnected && lines.length > 0;
   const textLeft = Math.min(...lines.map((line) => line.left));
   const textRight = Math.max(...lines.map((line) => line.right));
   let shownLeft = textLeft;
@@ -78,9 +80,16 @@ function measureInside(element, { selector, clipped }) {
     shownRight = Math.min(shownRight, rect.right);
   }
   return {
-    inside: shownLeft >= left && shownRight <= right && (cut === null || cut === "ellipsis"),
-    detail: `text spans x=${textLeft} to ${textRight}${clipped ? `, shows x=${shownLeft} to ${shownRight}, cut with ${cut ?? "nothing"}` : ""}, inside the border spans x=${left} to ${right}`,
+    onPage,
+    inside: onPage && shownLeft >= left && shownRight <= right && (cut === null || cut === "ellipsis"),
+    detail: `${onPage ? "" : "not on the page: "}text spans x=${textLeft} to ${textRight}${clipped ? `, shows x=${shownLeft} to ${shownRight}, cut with ${cut ?? "nothing"}` : ""}, inside the border spans x=${left} to ${right}`,
   };
+}
+
+// A remember line renders again as its reply finishes, so one measure can land on the node it replaced. Measure until
+// a measure lands on the page.
+async function measureOnPage(measure, what) {
+  return eventually(measure, (fit) => fit.onPage, { timeoutMs: 5_000, what });
 }
 
 // A saved memory line is a closed <details>. A click on its summary opens it to the whole saved text, in a body under
@@ -111,13 +120,13 @@ async function memoryBody(line) {
 }
 
 async function textInside(locator, holder, clipped = false) {
-  return locator.evaluate(measureInside, { selector: holder, clipped });
+  return measureOnPage(() => locator.evaluate(measureInside, { selector: holder, clipped }), `text in ${holder} on the page to measure`);
 }
 
 // The same check with every box from the text up to the holder left unclipped and wrapping off, so text
 // that only fits because a box cuts it spills past the border.
 async function uncut(locator, holder) {
-  return locator.evaluate((element, { selector, source }) => {
+  return measureOnPage(() => locator.evaluate((element, { selector, source }) => {
     const measure = new Function(`return (${source})`)();
     const saved = [];
     for (let node = element; node; node = node.parentElement) {
@@ -133,7 +142,7 @@ async function uncut(locator, holder) {
       for (const [node, value] of saved) node.style.overflow = value;
       element.style.overflowWrap = wrap;
     }
-  }, { selector: holder, source: measureInside.toString() });
+  }, { selector: holder, source: measureInside.toString() }), `uncut text in ${holder} on the page to measure`);
 }
 
 async function unwrapped(locator, holder) {
@@ -469,7 +478,7 @@ export default async function memory({ page, origin, step, shot }) {
   await shot("long-card");
   step("a 500 character remember line with no spaces stays inside the line", cardFit.inside, cardFit.detail);
   const cardUncut = longCardShown ? await uncut(longCard, cardBox) : noCard;
-  step("the line check fails a remember line whose text is neither cut nor wrapped", longCardShown && !cardUncut.inside, cardUncut.detail);
+  step("the line check fails a remember line whose text is neither cut nor wrapped", longCardShown && cardUncut.onPage && !cardUncut.inside, cardUncut.detail);
   const longLine = page.locator('[data-tool-name="remember"]').last();
   await openMemoryLine(longLine);
   const longOpen = await memoryBody(longLine);
@@ -479,7 +488,7 @@ export default async function memory({ page, origin, step, shot }) {
   await shot("long-card-open");
   step("the 500 character body stays inside the line and the page does not scroll sideways", bodyFit.inside && !longOpen.sideways, `${bodyFit.detail}; page sideways ${longOpen.sideways}`);
   const bodyUnwrapped = await unwrapped(longBody, cardBox);
-  step("the body check fails a memory whose text cannot wrap", !bodyUnwrapped.inside, bodyUnwrapped.detail);
+  step("the body check fails a memory whose text cannot wrap", bodyUnwrapped.onPage && !bodyUnwrapped.inside, bodyUnwrapped.detail);
 
   await page.goto(`${origin}/memory`);
   const longRow = page.locator("li p").filter({ hasText: longText });
@@ -489,7 +498,7 @@ export default async function memory({ page, origin, step, shot }) {
   await shot("long-row");
   step("a 500 character memory with no spaces stays inside its row", rowFit.inside, rowFit.detail);
   const rowUnwrapped = longRowShown ? await unwrapped(longRow, "li") : noRow;
-  step("the row check fails a memory whose text cannot wrap", longRowShown && !rowUnwrapped.inside, rowUnwrapped.detail);
+  step("the row check fails a memory whose text cannot wrap", longRowShown && rowUnwrapped.onPage && !rowUnwrapped.inside, rowUnwrapped.detail);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${origin}/memory`);
