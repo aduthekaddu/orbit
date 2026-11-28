@@ -179,6 +179,27 @@ async function heldServer(t: TestContext, reply: (response: http.ServerResponse)
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, count: () => count, release: () => held.resolve() };
 }
 
+test("a chat web search that finds nothing records Web search as working", async (t) => {
+  const searcher = parseViewer({ id: "index-empty-search", role: "member" });
+  getDb().insert(user).values({ id: searcher.id, name: searcher.id, email: `${searcher.id}@orbit.test`, role: searcher.role }).run();
+  const empty = await heldServer(t, (response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ results: [] }));
+  });
+  empty.release();
+  assert.ok(saveInstance(admin.id, { searxngUrl: empty.url }).ok);
+  t.after(() => {
+    assert.ok(saveInstance(admin.id, { searxngUrl: searxng.url }).ok);
+  });
+  const loaded = await toolsForTurn(context({ userId: searcher.id, searxngUrl: empty.url }));
+  const output = await loaded.tools.web_search?.execute?.({ query: "nothing here" }, callOptions);
+  await loaded.close();
+  assert.deepEqual(output, { ok: true, query: "nothing here", results: [] });
+  const row = statusRow(searcher.id, "web_search");
+  assert.ok(row?.lastOkAt, "the empty answer is recorded as a good call");
+  assert.equal(row.lastFailedAt, null);
+});
+
 test("a web search that outlives a save of the search settings records nothing", async (t) => {
   const held = await heldServer(t, (response) => {
     response.writeHead(200, { "content-type": "application/json" });

@@ -187,6 +187,11 @@ test("one search result reads as 1 result", async () => {
   assertPassed(await runToolCheck(admin, "web_search", live(), { searchBackends: { searxng: one, tavily: async () => [] } }), "1 result");
 });
 
+test("Test on Web search counts a backend that finds nothing as working", async () => {
+  assert.ok(saveInstance(admin.id, { searxngUrl: "https://search.example", tavilyApiKey: null }).ok);
+  assertPassed(await runToolCheck(admin, "web_search", live(), { searchBackends: { searxng: async () => [], tavily: async () => [] } }), "0 results");
+});
+
 test("testing Web search against a closed port fails without the URL or the Tavily key", async () => {
   assert.ok(saveInstance(admin.id, { searxngUrl: CLOSED_URL, tavilyApiKey: TAVILY_KEY }).ok);
   const tavily: SearchBackends["tavily"] = async (key) => {

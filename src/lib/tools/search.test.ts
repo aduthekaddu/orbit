@@ -110,6 +110,13 @@ for (const [name, body, status] of [["empty", { results: [] }, 200], ["failed", 
   });
 }
 
+test("a search that the backends answer with no results returns an empty list, not an outage", async () => {
+  const empty: SearchBackends = { searxng: async () => [], tavily: async () => [] };
+  assert.deepEqual(await searchWeb(settings, "orbit", undefined, empty), { ok: true, query: "orbit", results: [] });
+  const fallbackDown: SearchBackends = { searxng: async () => [], tavily: async () => { throw new Error("down"); } };
+  assert.deepEqual(await searchWeb(settings, "orbit", undefined, fallbackDown), { ok: true, query: "orbit", results: [] });
+});
+
 test("backend failure is returned without private exception text", async () => {
   const backends: SearchBackends = {
     searxng: async () => { throw new Error("private-provider-detail"); },
