@@ -68,25 +68,29 @@ export function plainText(markdown: string): string {
     .trim();
 }
 
-/** A one-line sidebar title from the first message: plainText cut to 80 characters. */
-export function chatTitle(text: string): string {
-  const plain = plainText(text);
+function shortenChatTitle(plain: string): string {
   if (plain.length <= 80) return plain;
   const cut = plain.slice(0, 80);
   const space = cut.lastIndexOf(" ");
   return `${(space > 50 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-export function redactChatTitle(text: string, redact: Redactor): string {
-  return redact.text(chatTitle(redact.text(text)));
+/** A one-line sidebar title from the first message. */
+export function chatTitle(text: string): string {
+  return shortenChatTitle(plainText(text));
 }
 
-export function touchChat(id: string, title?: string, redact?: Redactor) {
+export function redactChatTitle(text: string, redact: Redactor, source: "message" | "filename" = "message"): string {
+  const masked = redact.text(text);
+  const title = source === "filename" ? shortenChatTitle(masked.replace(/\s+/g, " ").trim()) : chatTitle(masked);
+  return redact.text(title);
+}
+
+export function touchChat(id: string, fallbackTitle?: string) {
   const db = getDb();
   const existing = db.select().from(chats).where(eq(chats.id, id)).get();
   if (!existing) return;
-  const clean = title ? (redact ? redactChatTitle(title, redact) : chatTitle(title)) : "";
-  const nextTitle = clean && existing.title === "New chat" ? clean : existing.title;
+  const nextTitle = fallbackTitle && existing.title === "New chat" ? fallbackTitle : existing.title;
   db.update(chats).set({ title: nextTitle, updatedAt: new Date() }).where(eq(chats.id, id)).run();
 }
 

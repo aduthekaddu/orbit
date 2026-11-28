@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
-import { pdf } from "../../../../scripts/qa/files-fixtures.mjs";
+import { pdf, raster } from "../../../../scripts/qa/files-fixtures.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { replyText } from "../../../../scripts/qa/reply-text.mjs";
 
@@ -140,6 +140,30 @@ async function filesPanel(page, trigger, step) {
   step("Escape closes the Files panel and returns focus to Files", await trigger.evaluate((element) => element === document.activeElement));
 }
 
+async function mixedClipboard(page, origin, step, shot) {
+  const input = await draft(page, origin);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  try {
+    await input.fill("Before replace after");
+    await input.evaluate((element) => element.setSelectionRange(7, 14));
+    await page.evaluate(async (png) => {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": new Blob(["pasted text"], { type: "text/plain" }),
+        "image/png": new Blob([new Uint8Array(png)], { type: "image/png" }),
+      })]);
+    }, Array.from(raster.png));
+    await input.press("Control+V");
+    const chip = await observed(page.getByText("image.png", { exact: true }).first());
+    const pasted = await input.inputValue();
+    step("pasting text and an image replaces the text selection and attaches the image",
+      chip && pasted === "Before pasted text after", `image chip present: ${chip}, draft: ${JSON.stringify(pasted)}`);
+    if (chip && pasted === "Before pasted text after") await shot("mixed-clipboard");
+  } finally {
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await page.context().clearPermissions();
+  }
+}
+
 async function searchFiles(page, origin, step) {
   await page.goto(`${origin}/files`);
   const search = page.getByRole("searchbox", { name: "Search files" });
@@ -177,12 +201,12 @@ async function searchFiles(page, origin, step) {
   }
 }
 
-export default async function files({ page, origin, mockUrl, step, useProvider }) {
+export default async function files({ page, origin, mockUrl, step, shot, useProvider }) {
   assert.equal(new URL(mockUrl).hostname, "127.0.0.1");
   await useProvider();
   for (const mode of ["paste", "drop", "pick"]) {
     const input = await draft(page, origin);
-    const name = `${mode}-fixture.txt`;
+    const name = mode === "paste" ? "paste_fixture.txt" : `${mode}-fixture.txt`;
     if (mode === "pick") {
       const attach = page.getByRole("button", { name: "Attach files", exact: true });
       if (!await attach.isVisible()) {
@@ -206,12 +230,19 @@ export default async function files({ page, origin, mockUrl, step, useProvider }
       const send = page.getByRole("button", { name: "Send", exact: true });
       await eventually(() => send.isEnabled(), Boolean, { timeoutMs: 5000, what: "the attachment upload to become ready" });
       await sendFileWithKeyboard(page, input, name, step, sendLabel);
+      if (mode === "paste") {
+        const title = page.getByRole("link", { name, exact: true });
+        const named = await observed(title);
+        step("the file-only chat title keeps the filename's underscore", named, "the sidebar title did not match the filename");
+        if (named) await shot("filename-title");
+      }
     } else {
       step(sendLabel, false, "no ready upload chip to submit");
     }
   }
 
   await uploadFailure(page, origin, step);
+  await mixedClipboard(page, origin, step, shot);
 
   const input = await draft(page, origin);
   await input.fill("[qa:plain] a chat without files");

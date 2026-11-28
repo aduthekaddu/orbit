@@ -87,7 +87,7 @@ export function useComposerFiles() {
     onPaste(event: ClipboardEvent) {
       const pasted = [...event.clipboardData.files];
       if (pasted.length === 0 || !adapter) return;
-      event.preventDefault();
+      if (!event.clipboardData.getData("text/plain")) event.preventDefault();
       addFiles(pasted);
     },
     dropHandlers: {

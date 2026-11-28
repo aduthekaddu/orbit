@@ -4,6 +4,8 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Pasting text with an image keeps both in the composer. A chat started with a file alone keeps the filename punctuation in its title.
+
 - Chat replies give the newest prompt first use of the file allowance, keep its typed text, and show when Orbit shortened earlier files. The composer accepts supported image and PDF extensions when the picker supplies no file type, and saved prompts can keep a file whose filename was masked. The Files page drops the previous search when you change the query.
 
 - Attach a screenshot, PDF, or text file to a prompt: paste it, drop it on the composer, or pick it with **Attach files**. Each file shows as a chip before you send, and a failed upload keeps your typed prompt with **Retry** and **Remove**. A message can hold five files, and the prompt can be the files alone. Images go up to 5 MB, PDFs to 10 MB, and UTF-8 text files to 1 MB. Orbit sends a long text file's first 100,000 characters, and a reply says how much of each file the model got, such as "100,000 of 240,000 characters included". Images and PDFs go only to models whose provider says they read them, and the composer asks you to choose another model otherwise. Sent files show on the message after a reload, on every branch, and an edit can keep or drop them. **Files** on each chat lists its files, and a new **Files** page searches all of yours by name. Download returns the original bytes. Deleting a file removes it from every branch, and later replies note that it was deleted. Files stay private to their owner in every hosting mode. `ORBIT_FILES_MAX_MB` sets each account's storage, 1,024 MiB by default, and back up `files/` with `orbit.db`.

@@ -14,6 +14,7 @@ The mock's default model, `mock-genui`, lists text, image, and PDF input; `mock-
 It checks, at 1280 by 800:
 
 - **Paste, drop, pick.** A pasted file, a file dropped on the composer form, and one chosen with **Attach files** each show a chip with the file name. Enter sends a file-only prompt and a mixed prompt, each with one canonical `/api/files/<uuid>` part.
+- **Mixed paste.** Paste text and an image together. The text replaces the selection and the image gets a chip. A file-only send keeps the filename punctuation in the sidebar title.
 - **Failure and Retry.** With the first upload answering 503, the chip shows **Retry** and **Remove**, the typed prompt stays, Send is disabled, and Enter sends nothing. **Retry** sends the same `uploadKey` and the chip becomes ready. **Remove** clears it and keeps the prompt.
 - **Search.** An earlier response cannot replace the loading state while Files waits to send the new query.
 - **Files panel.** A saved chat with no files still has **Files**. Its desktop panel opens inside the viewport without blurring the chat, and Escape returns focus to **Files**.

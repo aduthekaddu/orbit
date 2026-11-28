@@ -950,6 +950,21 @@ test("canonical file-only and mixed sends round-trip without changing their user
   }
 });
 
+test("a file-only chat title keeps filename punctuation and still masks credentials", async () => {
+  const id = crypto.randomUUID();
+  const filename = "build_notes*" + PROVIDER_KEY + ".txt";
+  const file = await stageChatFile(filename, "text/plain", Buffer.from("[text] Synthetic attachment"));
+  const prompt = withFiles(crypto.randomUUID(), [file]);
+  const before = openAiTitles.length;
+  const result = await sendFiles(id, [prompt]);
+  assert.equal(result.status, 200);
+  assert.equal(result.streamed.some(({ type }) => type === "error"), false);
+  const title = messages.getChatForUser(id, USER_ID)?.title;
+  assert.ok(title && !title.includes(PROVIDER_KEY), "the saved title masks the synthetic credential");
+  assert.equal(title, "build_notes*[redacted].txt");
+  assert.equal(openAiTitles.length, before, "a file-only send does not start title generation");
+});
+
 test("a file-bearing prompt reaches the provider as typed and is redacted in history", async () => {
   const id = crypto.randomUUID();
   const text = `[text] Use the sample ${PROVIDER_KEY}`;

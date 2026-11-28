@@ -268,14 +268,15 @@ export async function POST(request: Request) {
     const title = textFromParts(firstUser?.parts).trim();
     // A file-only first prompt names the chat after its first file. Only typed text starts a generated title.
     const firstFile = firstUser?.parts?.find((part): part is typeof part & { filename: string } => part.type === "file" && typeof (part as { filename?: unknown }).filename === "string");
-    if (title) touchChat(chat.id, title, inputRedact);
-    else touchChat(chat.id, firstFile?.filename, inputRedact);
+    const fallbackTitle = title ? redactChatTitle(title, inputRedact)
+      : firstFile ? redactChatTitle(firstFile.filename, inputRedact, "filename") : "";
+    touchChat(chat.id, fallbackTitle);
     if (title) {
       startChatTitle({
         messagesBeforeTurn,
         chatId: chat.id,
         firstMessage: title,
-        fallbackTitle: redactChatTitle(title, inputRedact),
+        fallbackTitle,
         model: languageModelFor({ connection, apiKey, model: choice.model, chatId: chat.id, fetch }),
         call: titleCallOptions(connection.kind, levels, adaptiveThinking),
         inputRedact,
