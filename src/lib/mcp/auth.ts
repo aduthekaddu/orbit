@@ -341,10 +341,16 @@ async function oauthAccessToken(row: McpAuthTarget, network: McpNetwork, signal?
     flight = refreshTokens(row, network).finally(() => refreshing.delete(key));
     refreshing.set(key, flight);
   }
-  await waitForRefresh(flight, signal);
+  let transientError: OAuthRequestError | undefined;
+  try {
+    await waitForRefresh(flight, signal);
+  } catch (error) {
+    if (!(error instanceof OAuthRequestError) || (error.code !== "timeout" && error.code !== "unreachable")) throw error;
+    transientError = error;
+  }
   signal?.throwIfAborted();
   const saved = savedRow(row);
   const current = saved && signedIn(saved);
-  if (!current || !accessIsValid(current)) throw new McpAuthError("sign-in");
+  if (!current || !accessIsValid(current)) throw transientError ?? new McpAuthError("sign-in");
   return current.accessToken;
 }

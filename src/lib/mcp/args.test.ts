@@ -37,3 +37,13 @@ test("an undeclared 2020-12 tuple still enforces prefixItems", () => {
   assert.equal(validate({ pair: ["fixture", 12] }).success, true);
   assert.equal(validate({ pair: [12, "fixture"] }).success, false);
 });
+
+test("legacy fallback refuses an undeclared schema that mixes draft constraints", () => {
+  const validate = argsValidator({ ...draft07, unevaluatedProperties: false });
+  assert.equal(validate({ pair: ["fixture", 12], extra: true }).success, false);
+});
+
+test("legacy fallback refuses malformed tuple schemas", () => {
+  const validate = argsValidator({ ...draft07, definitions: { pair: { ...tuple, items: ["string"] } } });
+  assert.equal(validate({ pair: ["fixture", 12] }).success, false);
+});

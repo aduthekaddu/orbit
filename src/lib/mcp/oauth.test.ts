@@ -384,6 +384,40 @@ test("a temporary OAuth refresh failure uses the saved access token until expiry
   }
 });
 
+test("a failed early OAuth refresh respects cancellation and connection replacement", { timeout: 5_000 }, async (t) => {
+  const fixture = await issuerFixture();
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  try {
+    const id = addOAuth(`${fixture.origin}/mcp`);
+    await fixture.signIn(id);
+    const expiresAt = openOAuth(record(id))?.tokens?.expiresAt;
+    assert.ok(expiresAt);
+    t.mock.method(Date, "now", () => expiresAt - 1_000);
+    fixture.config.beforeRefresh = async (response) => {
+      arrived.resolve();
+      await release.promise;
+      response.writeHead(503).end();
+      return false;
+    };
+
+    const row = record(id);
+    const cancelled = assert.rejects(authHeaders(row, "private", controller.signal), { name: "AbortError" });
+    await arrived.promise;
+    const replaced = assert.rejects(authHeaders(row, "private"), (error: unknown) => error instanceof OAuthRequestError && error.code === "unreachable");
+    controller.abort();
+    await cancelled;
+    assert.ok(updateServer(owner, id, "private", { authKind: "none" }).ok);
+    release.resolve();
+    await replaced;
+    assert.equal(fixture.refreshRequests(), 1);
+  } finally {
+    release.resolve();
+    await fixture.close();
+  }
+});
+
 test("a temporary issuer failure leaves the refresh grant usable", async () => {
   const fixture = await issuerFixture();
   try {

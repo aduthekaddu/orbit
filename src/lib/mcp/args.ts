@@ -43,14 +43,26 @@ export function canonicalArgs(value: unknown): string | null {
 
 const OLDER_DRAFT = /draft-0[4-7]/;
 
+function hasLegacyTuple(value: JsonValue): boolean {
+  if (Array.isArray(value)) return value.some(hasLegacyTuple);
+  if (value === null || typeof value !== "object") return false;
+  return Array.isArray(value.items) || Object.values(value).some(hasLegacyTuple);
+}
+
 // A fresh compiler for each pinned schema, so a long-lived process keeps no compiled schemas from old turns. Formats
-// and unknown keywords are not enforced: the server's own schema is the contract, and Orbit adds no meaning to it.
+// and extension keywords do not affect argument validation for a schema whose draft can already be compiled.
 function compile(schema: JsonObject): ValidateFunction | null {
   const { $schema, ...rest } = schema;
   const options = { strict: false, validateFormats: false, validateSchema: false, allErrors: false } as const;
   const compiler = typeof $schema === "string" && OLDER_DRAFT.test($schema) ? new Ajv(options) : new Ajv2020(options);
   try {
     return compiler.compile(rest);
+  } catch {
+    if ($schema !== undefined || rest.$async || !hasLegacyTuple(rest)) return null;
+  }
+  try {
+    // Infer Draft-07 only for a valid schema whose keywords it supports. Mixed drafts can lose constraints.
+    return new Ajv({ ...options, strictSchema: true, validateSchema: true }).compile(rest);
   } catch {
     return null;
   }
