@@ -14,26 +14,30 @@ import {
 // the claim at the HTTP send boundary moves `allowed` to `dispatching`; only a dispatched call can succeed, fail or
 // become unknown. Every other status is terminal. Writes go through `transition` or a sweep built from it.
 
-export type McpCallEvent =
+type StopEvent =
+  | { type: "expire"; reason: McpExpiredReason }
+  | { type: "check-failed"; code: McpErrorCode };
+
+export type McpCallEvent = StopEvent
   | { type: "allow" }
   | { type: "deny" }
   | { type: "claim"; bootId: string }
-  | { type: "expire"; reason: McpExpiredReason }
   | { type: "not-sent"; reason: McpNotSentReason }
   | { type: "finish"; isError: boolean }
   | { type: "lose" };
 
 /** The next state, or null when the event cannot happen in this state. */
 export function transition(state: McpCallState, event: McpCallEvent): McpCallState | null {
+  if (event.type === "expire" || event.type === "check-failed") {
+    return state.status === "waiting" || state.status === "allowed" ? stopResult(event) : null;
+  }
   switch (state.status) {
     case "waiting":
       if (event.type === "allow") return { status: "allowed" };
       if (event.type === "deny") return { status: "denied" };
-      if (event.type === "expire") return { status: "expired", reason: event.reason };
       return null;
     case "allowed":
       if (event.type === "claim") return { status: "dispatching", claimedBy: event.bootId };
-      if (event.type === "expire") return { status: "expired", reason: event.reason };
       if (event.type === "not-sent") return { status: "not-sent", reason: event.reason };
       return null;
     case "dispatching":
@@ -63,6 +67,7 @@ export const UNDISPATCHED: readonly McpCallStatus[] = SAMPLES
 
 const EVENTS: McpCallEvent[] = [
   { type: "allow" }, { type: "deny" }, { type: "claim", bootId: "sample" }, { type: "expire", reason: "skipped" },
+  { type: "check-failed", code: "unreachable" },
   { type: "not-sent", reason: "invalid" }, { type: "finish", isError: false }, { type: "lose" },
 ];
 
@@ -141,16 +146,19 @@ function sweepWhere(sweep: CallSweep): SQL {
 type Db = Pick<OrbitDb, "select" | "update">;
 type StoppedState = Extract<McpCallState, { status: "expired" | "not-sent" }>;
 
-const expired = (reason: McpExpiredReason): StoppedState => ({ status: "expired", reason });
+const expireEvent = (reason: McpExpiredReason): StopEvent => ({ type: "expire", reason });
 
-function failedCheck(code: McpErrorCode): StoppedState {
-  if (code === "sign-in") return expired("sign-in");
-  if (code === "blocked") return expired("policy");
+function stopResult(event: StopEvent): StoppedState {
+  if (event.type === "expire") return { status: "expired", reason: event.reason };
+  if (event.code === "sign-in") return { status: "expired", reason: "sign-in" };
+  if (event.code === "blocked") return { status: "expired", reason: "policy" };
   return { status: "not-sent", reason: "unreachable" };
 }
 
-function stopCalls(sweep: CallSweep, state: StoppedState, db: Pick<OrbitDb, "update">, now: Date): number {
-  return db.update(mcpCalls).set({ ...stateColumns(state), updatedAt: now }).where(sweepWhere(sweep)).run().changes;
+function stopCalls(sweep: CallSweep, event: StopEvent, db: Pick<OrbitDb, "update">, now: Date): number {
+  const next = transition({ status: "waiting" }, event);
+  if (!next) throw new Error("An undispatched MCP call could not be stopped.");
+  return db.update(mcpCalls).set({ ...stateColumns(next), updatedAt: now }).where(sweepWhere(sweep)).run().changes;
 }
 
 /**
@@ -158,11 +166,11 @@ function stopCalls(sweep: CallSweep, state: StoppedState, db: Pick<OrbitDb, "upd
  * transaction of the setting write that causes it, so no dispatch claim can land between the two.
  */
 export function expireCalls(sweep: CallSweep, reason: McpExpiredReason, db: Pick<OrbitDb, "update"> = getDb(), now = new Date()): number {
-  return stopCalls(sweep, expired(reason), db, now);
+  return stopCalls(sweep, expireEvent(reason), db, now);
 }
 
 export function stopCallsForFailedCheck(userId: string, serverId: string, code: McpErrorCode, db: Pick<OrbitDb, "update">, now: Date): number {
-  return stopCalls({ by: "server", userId, serverId }, failedCheck(code), db, now);
+  return stopCalls({ by: "server", userId, serverId }, { type: "check-failed", code }, db, now);
 }
 
 /** The network a viewer with this role may reach under the hosting mode saved now. */
@@ -193,27 +201,27 @@ function disabledList(raw: string): string[] {
  * the tool's mode is still the one the call was made under, the chat's switch is on, the current hosting policy and
  * the owner's role allow the URL, and the server is signed in. A prior snapshot or an earlier Allow is not enough.
  */
-function liveRefusal(row: CallRow, db: Pick<OrbitDb, "select">): StoppedState | null {
+function liveRefusal(row: CallRow, db: Pick<OrbitDb, "select">): StopEvent | null {
   const owner = db.select({ role: user.role }).from(user).where(eq(user.id, row.userId)).get();
   const chat = db.select({ headId: chats.headId, disabledTools: chats.disabledTools }).from(chats)
     .where(and(eq(chats.id, row.chatId), eq(chats.userId, row.userId))).get();
-  if (!owner || !chat) return expired("skipped");
+  if (!owner || !chat) return expireEvent("skipped");
   // A reply being streamed is not saved yet, so its prompt is the head; a continued reply is the head itself.
   const onPath = chat.headId === row.replyId || (chat.headId === row.submissionId &&
     !db.select({ id: messages.id }).from(messages).where(and(eq(messages.id, row.replyId), eq(messages.chatId, row.chatId))).get());
-  if (!onPath) return expired("skipped");
+  if (!onPath) return expireEvent("skipped");
   const server = db.select().from(mcpServers).where(and(eq(mcpServers.id, row.serverId), eq(mcpServers.userId, row.userId))).get();
-  if (!server) return expired("disconnected");
-  if (server.revision !== row.serverRevision) return expired("connection-changed");
-  if (server.catalogState !== "ready" || server.approvedHash !== row.approvedHash) return expired("catalog-changed");
-  if (server.errorCode) return failedCheck(server.errorCode as McpErrorCode);
+  if (!server) return expireEvent("disconnected");
+  if (server.revision !== row.serverRevision) return expireEvent("connection-changed");
+  if (server.catalogState !== "ready" || server.approvedHash !== row.approvedHash) return expireEvent("catalog-changed");
+  if (server.errorCode) return { type: "check-failed", code: server.errorCode as McpErrorCode };
   const mode = db.select({ mode: mcpToolPermissions.mode }).from(mcpToolPermissions).where(and(
     eq(mcpToolPermissions.userId, row.userId), eq(mcpToolPermissions.serverId, row.serverId), eq(mcpToolPermissions.toolName, row.toolName),
   )).get()?.mode ?? "ask";
-  if (mode !== row.mode) return expired("permission-changed");
-  if (disabledList(chat.disabledTools).includes(`mcp:${row.serverId}`)) return expired("turned-off");
-  if (!checkMcpUrl(server.url, currentNetwork(db, owner.role), server.authKind).ok) return expired("policy");
-  if (!authReady(server)) return expired("sign-in");
+  if (mode !== row.mode) return expireEvent("permission-changed");
+  if (disabledList(chat.disabledTools).includes(`mcp:${row.serverId}`)) return expireEvent("turned-off");
+  if (!checkMcpUrl(server.url, currentNetwork(db, owner.role), server.authKind).ok) return expireEvent("policy");
+  if (!authReady(server)) return expireEvent("sign-in");
   return null;
 }
 
@@ -240,7 +248,10 @@ function refuseStale(tx: Db, row: CallRow, now: Date): CallRow {
   const state = callStateOf(row);
   if (state.status !== "waiting" && state.status !== "allowed") return row;
   const refusal = liveRefusal(row, tx);
-  return refusal ? move(tx, row, state, refusal, now) : row;
+  if (!refusal) return row;
+  const next = transition(state, refusal);
+  if (!next) throw new Error("An undispatched MCP call could not be stopped.");
+  return move(tx, row, state, next, now);
 }
 
 export type NewCall = Pick<CallRow,

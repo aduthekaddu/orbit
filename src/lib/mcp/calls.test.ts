@@ -8,6 +8,7 @@ const allowed: McpCallState = { status: "allowed" };
 const dispatching: McpCallState = { status: "dispatching", claimedBy: "boot-a" };
 const events: McpCallEvent[] = [
   { type: "allow" }, { type: "deny" }, { type: "claim", bootId: "boot-a" }, { type: "expire", reason: "permission-changed" },
+  { type: "check-failed", code: "unreachable" },
   { type: "not-sent", reason: "unreachable" }, { type: "finish", isError: false }, { type: "finish", isError: true }, { type: "lose" },
 ];
 
@@ -19,8 +20,8 @@ function moves(state: McpCallState) {
 }
 
 test("each status has exactly the moves the plan lists", () => {
-  assert.deepEqual(moves(waiting), [["allow", "allowed"], ["deny", "denied"], ["expire", "expired"]]);
-  assert.deepEqual(moves(allowed), [["claim", "dispatching"], ["expire", "expired"], ["not-sent", "not-sent"]]);
+  assert.deepEqual(moves(waiting), [["allow", "allowed"], ["deny", "denied"], ["expire", "expired"], ["check-failed", "not-sent"]]);
+  assert.deepEqual(moves(allowed), [["claim", "dispatching"], ["expire", "expired"], ["check-failed", "not-sent"], ["not-sent", "not-sent"]]);
   assert.deepEqual(moves(dispatching), [["finish:false", "succeeded"], ["finish:true", "failed"], ["lose", "unknown"]]);
   for (const state of [{ status: "succeeded" }, { status: "failed" }, { status: "denied" }, { status: "unknown" }, { status: "expired", reason: "skipped" }, { status: "not-sent", reason: "invalid" }] as McpCallState[]) {
     assert.deepEqual(moves(state), [], state.status);
@@ -33,6 +34,17 @@ test("each status has exactly the moves the plan lists", () => {
 
 test("sweeps expire only calls nothing has sent", () => {
   assert.deepEqual([...UNDISPATCHED], ["waiting", "allowed"]);
+});
+
+test("a failed connection check settles only calls that have not been sent", () => {
+  const unreachable = { type: "check-failed", code: "unreachable" } as const;
+  const result = { status: "not-sent", reason: "unreachable" };
+  assert.deepEqual(transition(waiting, unreachable), result);
+  assert.deepEqual(transition(allowed, unreachable), result);
+  assert.equal(transition(dispatching, unreachable), null);
+  assert.equal(transition({ status: "succeeded" }, unreachable), null);
+  assert.deepEqual(transition(waiting, { type: "check-failed", code: "sign-in" }), { status: "expired", reason: "sign-in" });
+  assert.deepEqual(transition(allowed, { type: "check-failed", code: "blocked" }), { status: "expired", reason: "policy" });
 });
 
 test("a claim left by another process reads as unknown, and a corrupt row throws", () => {
