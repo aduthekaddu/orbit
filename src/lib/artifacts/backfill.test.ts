@@ -210,3 +210,52 @@ test("a reply that cannot be rendered or masked never stops the backfill, and th
   const indexed = new Set(rows().map((row) => row.messageId));
   assert.deepEqual([indexed.has("bf-deep-a"), indexed.has("bf-nested-a"), indexed.has("bf-after-a")], [false, false, true]);
 });
+
+test("a backfill reads a long chat's messages and artifacts once per batch, not once per reply, and links one lineage", (t) => {
+  sqlite().exec("UPDATE instance_settings SET artifacts_backfilled_at = NULL");
+  chat("bf-long");
+  let parent: string | null = null;
+  for (let i = 0; i < 150; i++) {
+    legacy("bf-long", `bf-long-p${i}`, "user", parent, `Change ${i}`);
+    legacy("bf-long", `bf-long-a${i}`, "assistant", `bf-long-p${i}`, `\`\`\`html\n<title>Counter</title>\n<p>Version ${i}</p>\n\`\`\``);
+    parent = `bf-long-a${i}`;
+  }
+  // Rereading the whole chat for each reply made one long chat's pass grow with the square of its length.
+  const prepare = t.mock.method(sqlite(), "prepare");
+  backfillArtifacts({ batchSize: 100, lockDir: lockDir() });
+  const statements = prepare.mock.calls.map((call) => String(call.arguments[0]));
+  const treeReads = statements.filter((statement) => /from "messages" where "messages"\."chat_id" = \?/.test(statement)).length;
+  const rowReads = statements.filter((statement) => /from "artifacts" where \("artifacts"\."user_id" = \? and "artifacts"\."chat_id" = \?\)/.test(statement)).length;
+  prepare.mock.restore();
+  assert.deepEqual({ treeReads, rowReads }, { treeReads: 2, rowReads: 2 }, "one read of each per batch of 100");
+  const long = rows().filter((row) => row.messageId.startsWith("bf-long-a"));
+  assert.equal(long.length, 150);
+  assert.equal(new Set(long.map((row) => row.lineageId)).size, 1);
+  assert.equal(getArtifact(USER, long.find((row) => row.messageId === "bf-long-a149")!.id)?.versions.length, 150);
+});
+
+test("a version added after a backfill removed its lineage's first version joins the lineage under its new id", () => {
+  sqlite().exec("UPDATE instance_settings SET artifacts_backfilled_at = NULL");
+  chat("bf-promote");
+  legacy("bf-promote", "bf-promote-p0", "user", null, "Draw a logo");
+  legacy("bf-promote", "bf-promote-a0", "assistant", "bf-promote-p0", "```svg\n<svg><title>Logo</title></svg>\n```");
+  legacy("bf-promote", "bf-promote-p", "user", "bf-promote-a0", "Make a counter");
+  for (const n of [1, 2, 3, 4]) {
+    legacy("bf-promote", `bf-promote-a${n}`, "assistant", "bf-promote-p", `\`\`\`html\n<title>Counter</title><p>Version ${n}</p>\n\`\`\``);
+  }
+  backfillArtifacts({ lockDir: lockDir() });
+  const byMessage = (id: string) => rows().find((row) => row.messageId === id);
+  const [v1, v2] = [byMessage("bf-promote-a1")!, byMessage("bf-promote-a2")!];
+  assert.equal(byMessage("bf-promote-a4")?.lineageId, v1.id);
+
+  // A crash left the logo and version 4 without rows, and version 1's reply no longer holds a block.
+  sqlite().exec("UPDATE instance_settings SET artifacts_backfilled_at = NULL");
+  sqlite().prepare("DELETE FROM artifacts WHERE message_id IN ('bf-promote-a0', 'bf-promote-a4')").run();
+  sqlite().prepare("UPDATE messages SET parts = ? WHERE id = 'bf-promote-a1'").run(JSON.stringify([{ type: "text", text: "No counter here." }]));
+  // The logo is indexed first and reads the chat's rows, then version 1 goes and version 2 becomes the lineage's first.
+  backfillArtifacts({ lockDir: lockDir() });
+  assert.equal(byMessage("bf-promote-a1"), undefined);
+  const counters = ["bf-promote-a2", "bf-promote-a3", "bf-promote-a4"].map((id) => byMessage(id)!);
+  assert.deepEqual(counters.map((row) => row.lineageId), [v2.id, v2.id, v2.id]);
+  assert.deepEqual(getArtifact(USER, counters[2].id)?.versions.map((version) => version.messageId), ["bf-promote-a2", "bf-promote-a3", "bf-promote-a4"]);
+});

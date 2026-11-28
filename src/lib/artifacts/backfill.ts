@@ -7,7 +7,7 @@ import { redactPartsCrossBoundary } from "../messages";
 import { dataDirectory } from "../paths";
 import { parseViewer, type UserId, type Viewer } from "../policy";
 import { requestRedactor } from "../request-redactor";
-import { syncMessageArtifacts } from "./store";
+import { syncMessageArtifacts, type ChatReads } from "./store";
 
 export type BackfillResult = {
   skipped: boolean;
@@ -60,7 +60,10 @@ function backfill(db: OrbitDb, batchSize: number): BackfillResult {
   let skippedCorrupt = 0;
   for (let start = 0; start < candidates.length; start += batchSize) {
     db.transaction(() => {
+      // Read once per chat in each batch, not once per reply, which made a long chat's pass grow with its square.
+      let chat: { id: string; reads: ChatReads } = { id: "", reads: {} };
       for (const message of candidates.slice(start, start + batchSize)) {
+        if (chat.id !== message.chatId) chat = { id: message.chatId, reads: {} };
         const owner = parseViewer({ id: message.userId, role: message.role });
         const redact = redactorFor(owner);
         // Parts that are not JSON, or JSON nested too deep to mask, count as corrupt, so one row never stops a boot.
@@ -71,7 +74,7 @@ function backfill(db: OrbitDb, batchSize: number): BackfillResult {
           skippedCorrupt++;
           continue;
         }
-        const synced = syncMessageArtifacts(owner.id, message.chatId, message.id, masked, new Date(message.createdAt), redact, db, { backfill: true });
+        const synced = syncMessageArtifacts(owner.id, message.chatId, message.id, masked, new Date(message.createdAt), redact, db, { backfill: true, reads: chat.reads });
         insertedRows += synced.inserted;
       }
     });

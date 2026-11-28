@@ -92,17 +92,33 @@ function messageTree(db: OrbitDb, chatId: string): MessageNode[] {
     .map((row) => ({ ...row, role: row.role === "user" || row.role === "assistant" ? row.role : "system", createdAt: row.createdAt.getTime() }));
 }
 
-/** The chat's rows, each with its position among the artifacts of its own message. */
-function chatArtifacts(db: OrbitDb, userId: UserId, chatId: string): ExistingArtifact[] {
-  const rows = db.select().from(artifacts).where(and(eq(artifacts.userId, userId), eq(artifacts.chatId, chatId)))
-    .orderBy(asc(artifacts.messageId), asc(artifacts.textOrdinal), asc(artifacts.blockIndex)).all();
+/** Each row with its position among the artifacts of its own message, counted in slot order. */
+function numbered(rows: readonly Omit<ExistingArtifact, "artifactPosition">[]): ExistingArtifact[] {
+  const sorted = [...rows].sort((a, b) =>
+    (a.messageId < b.messageId ? -1 : a.messageId > b.messageId ? 1 : 0) || a.textOrdinal - b.textOrdinal || a.blockIndex - b.blockIndex);
   const positions = new Map<string, number>();
-  return rows.map((row) => {
+  return sorted.map((row) => {
     const artifactPosition = positions.get(row.messageId) ?? 0;
     positions.set(row.messageId, artifactPosition + 1);
-    return { ...row, artifactPosition, createdAt: row.createdAt.getTime() };
+    return { ...row, artifactPosition };
   });
 }
+
+function chatArtifacts(db: OrbitDb, userId: UserId, chatId: string): ExistingArtifact[] {
+  // Lineage reads no code, and a long chat holds megabytes of it.
+  const rows = db.select({
+    id: artifacts.id, messageId: artifacts.messageId, textOrdinal: artifacts.textOrdinal, blockIndex: artifacts.blockIndex,
+    kind: artifacts.kind, derivedTitle: artifacts.derivedTitle, userTitle: artifacts.userTitle, lineageId: artifacts.lineageId,
+    createdAt: artifacts.createdAt, seq: artifacts.seq,
+  }).from(artifacts).where(and(eq(artifacts.userId, userId), eq(artifacts.chatId, chatId))).all();
+  return numbered(rows.map((row) => ({ ...row, createdAt: row.createdAt.getTime() })));
+}
+
+/**
+ * A chat's message tree and artifact rows, read when a write first needs them and kept in step by every write handed
+ * them. One holder serves one transaction's writes to one chat, so no other process writes in between.
+ */
+export type ChatReads = { tree?: MessageNode[]; rows?: ExistingArtifact[] };
 
 /**
  * Makes a message's artifact rows match its parts. Callers pass the parts as saved, after redaction, and the redactor
@@ -118,7 +134,7 @@ export function syncMessageArtifacts(
   messageCreatedAt: Date,
   redact: Redactor,
   db: OrbitDb = getDb(),
-  options: { backfill?: boolean } = {},
+  options: { backfill?: boolean; reads?: ChatReads } = {},
 ): { inserted: number } {
   const blocks = extractArtifacts(parts, redact);
   return db.transaction(() => {
@@ -145,11 +161,13 @@ export function syncMessageArtifacts(
     pair(inSlot);
 
     for (const row of unpaired) db.delete(artifacts).where(eq(artifacts.seq, row.seq)).run();
+    let wrote = unpaired.size > 0;
     const shifted = [...pairs].filter(([block, row]) => !inSlot(block, row));
     shifted.forEach(([, row], i) => db.update(artifacts).set({ blockIndex: TEMP_BLOCK_INDEX + i }).where(eq(artifacts.seq, row.seq)).run());
     for (const [block, row] of pairs) {
       const edited = row.language !== block.language || row.code !== block.code || row.derivedTitle !== block.derivedTitle;
       if (!edited && inSlot(block, row)) continue;
+      wrote = true;
       db.update(artifacts).set({
         textOrdinal: block.textOrdinal,
         blockIndex: block.blockIndex,
@@ -164,23 +182,38 @@ export function syncMessageArtifacts(
       if (next) db.update(artifacts).set({ lineageId: next.id }).where(and(eq(artifacts.userId, userId), eq(artifacts.lineageId, row.lineageId))).run();
     }
 
+    // Rows read before these writes are out of date. Promoting a lineage's first version moves rows of other messages too.
+    const reads = options.reads ?? {};
+    if (wrote) reads.rows = undefined;
+
     const added = blocks.filter((block) => !pairs.has(block));
     if (added.length === 0) return { inserted: 0 };
-    const tree = messageTree(db, chatId);
-    const earlier = chatArtifacts(db, userId, chatId);
+    const tree = (reads.tree ??= messageTree(db, chatId));
+    const earlier = (reads.rows ??= chatArtifacts(db, userId, chatId));
     // The lineages this message already holds, so two of its blocks never share one.
     const claimed = new Set(earlier.filter((row) => row.messageId === messageId).map((row) => row.lineageId));
+    const inserted: Omit<ExistingArtifact, "artifactPosition">[] = [];
     for (const block of added) {
       const match = lineageFor({ ...block, messageId }, tree, earlier, claimed);
       const id = crypto.randomUUID();
       const lineageId = match.kind === "join" ? match.lineageId : id;
-      db.insert(artifacts).values({
+      const userTitle = match.kind === "join" ? match.userTitle : null;
+      const { lastInsertRowid } = db.insert(artifacts).values({
         id, userId, chatId, messageId,
         textOrdinal: block.textOrdinal, blockIndex: block.blockIndex, kind: block.kind, language: block.language,
-        code: block.code, derivedTitle: block.derivedTitle, userTitle: match.kind === "join" ? match.userTitle : null,
+        code: block.code, derivedTitle: block.derivedTitle, userTitle,
         lineageId, createdAt: messageCreatedAt, updatedAt: options.backfill ? messageCreatedAt : now,
       }).run();
+      inserted.push({
+        id, messageId, textOrdinal: block.textOrdinal, blockIndex: block.blockIndex, kind: block.kind, derivedTitle: block.derivedTitle,
+        userTitle, lineageId, createdAt: messageCreatedAt.getTime(), seq: Number(lastInsertRowid),
+      });
       claimed.add(lineageId);
+    }
+    if (options.reads) {
+      // This message's positions count its new rows too.
+      const others = earlier.filter((row) => row.messageId !== messageId);
+      options.reads.rows = [...others, ...numbered([...earlier.filter((row) => row.messageId === messageId), ...inserted])];
     }
     return { inserted: added.length };
   });
