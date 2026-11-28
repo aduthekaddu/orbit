@@ -17,6 +17,7 @@ Orbit is a self-hosted chat app for OpenAI-compatible models and Anthropic. You 
 - Find a message by its text and give new chats short model-written titles.
 - Search the web through SearXNG or Tavily and answer with source links.
 - Read your GitHub repositories, issues, and pull requests when you save a GitHub token.
+- Connect remote MCP servers, review their tools, and set each tool to Off, Ask, or Always.
 - Remember facts across chats. The model saves a memory, and a `/memory` page lists, searches, edits, and deletes them.
 - A nightly job turns the day's chats into memories.
 - Keep accounts, chats, and settings in `data/orbit.db`. Provider keys stay on the server.
@@ -116,7 +117,7 @@ Every variable is optional.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `ORBIT_BASE_URL`, `ORBIT_API_KEY`, `ORBIT_MODEL` | Empty | When the first account is created, save an OpenAI-compatible connection from the base URL and key, with `ORBIT_MODEL` as the default model. After that, connections live in the database and these variables are not read again. |
-| `ORBIT_SECRET_KEY` | Generated into `data/secret-key` | 64 hex characters. The key that encrypts provider API keys, the Tavily key, and GitHub tokens. See [Back up your data](#back-up-your-data). |
+| `ORBIT_SECRET_KEY` | Generated into `data/secret-key` | 64 hex characters. The key that encrypts provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. See [Back up your data](#back-up-your-data). |
 | `ORBIT_ANTHROPIC_BASE_URL` | `https://api.anthropic.com/v1` | Where Anthropic connections send messages and list models. |
 | `ORBIT_SEARXNG_URL` | Empty, or `http://searxng:8080` in Compose | Seed the instance search URL on a new database. For a local Next.js server, use `http://127.0.0.1:8888`. |
 | `ORBIT_TAVILY_API_KEY` | Empty | Seed the instance Tavily key on a new database. Tavily runs when SearXNG fails or returns no results. |
@@ -134,7 +135,7 @@ Every variable is optional.
 
 ### Back up your data
 
-Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys, the Tavily key, and GitHub tokens. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
+Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
 
 ### Memory embeddings
 

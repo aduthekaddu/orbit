@@ -26,7 +26,7 @@ Orbit grows in slices. A slice is one pull request that ships one user-visible c
 | 20 | [Files](20.md) | `feat/files` | Planned |
 | 21 | [Artifacts page](21.md) | `feat/artifacts-page` | Shipped in #287 |
 | 22 | [Share links](22.md) | `feat/share-links` | Planned |
-| 23 | [Remote MCP servers](23.md) | `feat/mcp-servers` | Planned |
+| 23 | [Remote MCP servers](23.md) | `feat/mcp-servers` | Shipped in #293 |
 
 The design system and inline editing shipped between slices, in #3 and #5.
 

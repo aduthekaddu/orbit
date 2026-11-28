@@ -41,7 +41,7 @@ Orbit is a self-hosted chat app, shaped like ChatGPT or Claude, that runs on you
 | 20 | [Files](slices/20.md) | Attach files to a chat, and find, download, or delete them later. | Planned |
 | 21 | [Artifacts page](slices/21.md) | Find, rename, download, and compare versions of every artifact. | Shipped in #287 |
 | 22 | [Share links](slices/22.md) | Share a read-only snapshot of a chat, then update or revoke it. | Planned |
-| 23 | [Remote MCP servers](slices/23.md) | Connect outside tool servers, and approve each tool before it runs. | Planned |
+| 23 | [Remote MCP servers](slices/23.md) | Connect outside tool servers, and approve each tool before it runs. | Shipped in #293 |
 
 Between slices 2 and 3, two pull requests shipped without a slice number: the design system (#3) and inline editing (#5).
 
