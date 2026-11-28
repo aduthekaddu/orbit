@@ -703,6 +703,9 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     await page.goto(`${origin}/c/${memoryChat}`);
     await composerReady();
     await composer(page).focus();
+    // Attach files comes first in the composer row, then +, then the model chip.
+    await page.keyboard.press("Tab");
+    const onAttach = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null);
     await page.keyboard.press("Tab");
     const afterComposer = await focused(page);
     await page.keyboard.press("Tab");
@@ -723,9 +726,9 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     const trayClosed = await tray.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false);
     const backOnTrigger = await focused(page);
     step(
-      "the composer tabs to + then the model chip, Enter opens the popover, Space toggles a switch in place, and Escape returns to +",
-      afterComposer.toolsTrigger && afterTrigger.modelChip && trayOpened && onSwitch.role === "switch" && onSwitch.inPopover && switchBefore !== "missing" && switchAfter !== switchBefore && stayedOpen && trayClosed && backOnTrigger.toolsTrigger,
-      JSON.stringify({ afterComposer, afterTrigger, trayOpened, onSwitch, switchBefore, switchAfter, stayedOpen, trayClosed, backOnTrigger }),
+      "the composer tabs to Attach files, + and the model chip, Enter opens the popover, Space toggles a switch in place, and Escape returns to +",
+      onAttach === "Attach files" && afterComposer.toolsTrigger && afterTrigger.modelChip && trayOpened && onSwitch.role === "switch" && onSwitch.inPopover && switchBefore !== "missing" && switchAfter !== switchBefore && stayedOpen && trayClosed && backOnTrigger.toolsTrigger,
+      JSON.stringify({ onAttach, afterComposer, afterTrigger, trayOpened, onSwitch, switchBefore, switchAfter, stayedOpen, trayClosed, backOnTrigger }),
     );
 
     // --- Phones -----------------------------------------------------------------------------------
