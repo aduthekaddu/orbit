@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, ne, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, type SQL } from "drizzle-orm";
 import { getDb, type OrbitDb } from "../db";
 import { chats, instanceSettings, mcpCalls, mcpServers, mcpToolPermissions, messages, user } from "../db/schema";
 import { parseHostingMode, type Role } from "../policy";
@@ -7,7 +7,7 @@ import { authReady } from "./auth";
 import { checkMcpUrl, mcpNetworkFor, type McpNetwork } from "./policy";
 import {
   MCP_EXPIRED_REASONS, MCP_NOT_SENT_REASONS, mcpCallText,
-  type McpCallState, type McpCallStatus, type McpCallView, type McpExpiredReason, type McpHints, type McpNotSentReason,
+  type McpCallState, type McpCallStatus, type McpCallView, type McpErrorCode, type McpExpiredReason, type McpHints, type McpNotSentReason,
 } from "./types";
 
 // The one place a call's status moves. Ask starts `waiting`, Always starts `allowed`. A decision moves `waiting`;
@@ -139,16 +139,30 @@ function sweepWhere(sweep: CallSweep): SQL {
 }
 
 type Db = Pick<OrbitDb, "select" | "update">;
+type StoppedState = Extract<McpCallState, { status: "expired" | "not-sent" }>;
+
+const expired = (reason: McpExpiredReason): StoppedState => ({ status: "expired", reason });
+
+function failedCheck(code: McpErrorCode): StoppedState {
+  if (code === "sign-in") return expired("sign-in");
+  if (code === "blocked") return expired("policy");
+  return { status: "not-sent", reason: "unreachable" };
+}
+
+function stopCalls(sweep: CallSweep, state: StoppedState, db: Pick<OrbitDb, "update">, now: Date): number {
+  return db.update(mcpCalls).set({ ...stateColumns(state), updatedAt: now }).where(sweepWhere(sweep)).run().changes;
+}
 
 /**
  * Expires every waiting or allowed call in the sweep and returns how many it stopped. Call it inside the
  * transaction of the setting write that causes it, so no dispatch claim can land between the two.
  */
 export function expireCalls(sweep: CallSweep, reason: McpExpiredReason, db: Pick<OrbitDb, "update"> = getDb(), now = new Date()): number {
-  return db.update(mcpCalls)
-    .set({ ...stateColumns({ status: "expired", reason }), updatedAt: now })
-    .where(sweepWhere(sweep))
-    .run().changes;
+  return stopCalls(sweep, expired(reason), db, now);
+}
+
+export function stopCallsForFailedCheck(userId: string, serverId: string, code: McpErrorCode, db: Pick<OrbitDb, "update">, now: Date): number {
+  return stopCalls({ by: "server", userId, serverId }, failedCheck(code), db, now);
 }
 
 /** The network a viewer with this role may reach under the hosting mode saved now. */
@@ -179,26 +193,27 @@ function disabledList(raw: string): string[] {
  * the tool's mode is still the one the call was made under, the chat's switch is on, the current hosting policy and
  * the owner's role allow the URL, and the server is signed in. A prior snapshot or an earlier Allow is not enough.
  */
-export function liveRefusal(row: CallRow, db: Pick<OrbitDb, "select"> = getDb()): McpExpiredReason | null {
+function liveRefusal(row: CallRow, db: Pick<OrbitDb, "select">): StoppedState | null {
   const owner = db.select({ role: user.role }).from(user).where(eq(user.id, row.userId)).get();
   const chat = db.select({ headId: chats.headId, disabledTools: chats.disabledTools }).from(chats)
     .where(and(eq(chats.id, row.chatId), eq(chats.userId, row.userId))).get();
-  if (!owner || !chat) return "skipped";
+  if (!owner || !chat) return expired("skipped");
   // A reply being streamed is not saved yet, so its prompt is the head; a continued reply is the head itself.
   const onPath = chat.headId === row.replyId || (chat.headId === row.submissionId &&
     !db.select({ id: messages.id }).from(messages).where(and(eq(messages.id, row.replyId), eq(messages.chatId, row.chatId))).get());
-  if (!onPath) return "skipped";
+  if (!onPath) return expired("skipped");
   const server = db.select().from(mcpServers).where(and(eq(mcpServers.id, row.serverId), eq(mcpServers.userId, row.userId))).get();
-  if (!server) return "disconnected";
-  if (server.revision !== row.serverRevision) return "connection-changed";
-  if (server.catalogState !== "ready" || server.approvedHash !== row.approvedHash) return "catalog-changed";
+  if (!server) return expired("disconnected");
+  if (server.revision !== row.serverRevision) return expired("connection-changed");
+  if (server.catalogState !== "ready" || server.approvedHash !== row.approvedHash) return expired("catalog-changed");
+  if (server.errorCode) return failedCheck(server.errorCode as McpErrorCode);
   const mode = db.select({ mode: mcpToolPermissions.mode }).from(mcpToolPermissions).where(and(
     eq(mcpToolPermissions.userId, row.userId), eq(mcpToolPermissions.serverId, row.serverId), eq(mcpToolPermissions.toolName, row.toolName),
   )).get()?.mode ?? "ask";
-  if (mode !== row.mode) return "permission-changed";
-  if (disabledList(chat.disabledTools).includes(`mcp:${row.serverId}`)) return "turned-off";
-  if (!checkMcpUrl(server.url, currentNetwork(db, owner.role), server.authKind).ok) return "policy";
-  if (!authReady(server)) return "sign-in";
+  if (mode !== row.mode) return expired("permission-changed");
+  if (disabledList(chat.disabledTools).includes(`mcp:${row.serverId}`)) return expired("turned-off");
+  if (!checkMcpUrl(server.url, currentNetwork(db, owner.role), server.authKind).ok) return expired("policy");
+  if (!authReady(server)) return expired("sign-in");
   return null;
 }
 
@@ -221,17 +236,16 @@ function settleClaim(tx: Db, row: CallRow, bootId: string, now: Date): CallRow {
   return move(tx, row, { status: "dispatching", claimedBy: row.claimedBy ?? "" }, { status: "unknown" }, now);
 }
 
-// Expires a waiting or allowed call whose saved state no longer allows it.
 function refuseStale(tx: Db, row: CallRow, now: Date): CallRow {
   const state = callStateOf(row);
   if (state.status !== "waiting" && state.status !== "allowed") return row;
-  const reason = liveRefusal(row, tx);
-  return reason ? move(tx, row, state, { status: "expired", reason }, now) : row;
+  const refusal = liveRefusal(row, tx);
+  return refusal ? move(tx, row, state, refusal, now) : row;
 }
 
 export type NewCall = Pick<CallRow,
   "id" | "userId" | "chatId" | "replyId" | "toolCallId" | "submissionId" | "serverId" | "serverRevision" | "approvedHash"
-  | "toolName" | "alias" | "mode" | "args" | "display">;
+  | "toolName" | "alias" | "mode" | "args" | "display"> & { regenerationId?: string };
 
 /**
  * Records a call a reply proposed: an Ask call `waiting` for its answer, an Always call `allowed`. A second record
@@ -338,11 +352,12 @@ export function callsForReplies(userId: string, chatId: string, replyIds: readon
   return byReply;
 }
 
-/** The reply of the newest call that a Send with this user message recorded, if any. */
-export function replyForSubmission(userId: string, chatId: string, submissionId: string): string | null {
-  return getDb().select({ replyId: mcpCalls.replyId }).from(mcpCalls)
-    .where(and(eq(mcpCalls.userId, userId), eq(mcpCalls.chatId, chatId), eq(mcpCalls.submissionId, submissionId)))
-    .orderBy(desc(mcpCalls.createdAt)).limit(1).get()?.replyId ?? null;
+/** The reply whose calls belong to the original Send or this particular Regenerate. */
+export function replyForSubmission(userId: string, chatId: string, submissionId: string, regenerationId?: string): string | null {
+  return getDb().select({ replyId: mcpCalls.replyId }).from(mcpCalls).where(and(
+    eq(mcpCalls.userId, userId), eq(mcpCalls.chatId, chatId), eq(mcpCalls.submissionId, submissionId),
+    regenerationId === undefined ? isNull(mcpCalls.regenerationId) : eq(mcpCalls.regenerationId, regenerationId),
+  )).orderBy(asc(mcpCalls.createdAt)).limit(1).get()?.replyId ?? null;
 }
 
 /** What a card shows about the server, saved with the call so a rename or removal does not change it. */

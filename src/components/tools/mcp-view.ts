@@ -61,6 +61,7 @@ export const mcpServerSchema: z.ZodType<McpServerView> = z.object({
   authSet: z.boolean(),
   revision: z.number(),
   catalogState: z.enum(["new", "ready", "changed"]),
+  approvedHash: z.string().nullable(),
   lastCheckedAt: z.string().nullable(),
   lastOkAt: z.string().nullable(),
   error: z.string().nullable(),
@@ -124,5 +125,7 @@ export function needsReview(server: McpServerView): boolean {
 
 /** The composer's switches for MCP servers: one per server whose reviewed list the model can get. */
 export function mcpSheetTools(servers: readonly McpServerView[]): { id: string; label: string }[] {
-  return servers.filter((server) => server.catalogState === "ready").map((server) => ({ id: `mcp:${server.id}`, label: server.label }));
+  return servers
+    .filter((server) => server.catalogState === "ready" && !server.error && (server.authKind === "none" || server.authSet))
+    .map((server) => ({ id: `mcp:${server.id}`, label: server.label }));
 }

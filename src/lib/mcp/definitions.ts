@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Redactor } from "../chat-errors";
 import { MCP_LIMITS, type JsonObject, type JsonValue, type McpCatalogDiff, type McpHints, type McpPinnedTool, type McpToolDefinition } from "./types";
 
 // Pure catalog rules: bound and canonicalize a listed catalog, hash it, give each tool a model alias, diff two lists
@@ -91,12 +92,25 @@ function definitions(raw: unknown): McpToolDefinition[] {
   return tools;
 }
 
+export function catalogContainsCredential(tools: readonly McpToolDefinition[], credentials: readonly string[]): boolean {
+  if (credentials.length === 0) return false;
+  const redact = new Redactor(null, ...credentials.map((apiKey) => ({ apiKey })));
+  function contains(value: unknown): boolean {
+    if (typeof value === "string") return redact.diagnostic(value, [], []) !== value;
+    if (Array.isArray(value)) return value.some(contains);
+    if (!isRecord(value)) return false;
+    return Object.entries(value).some(([key, child]) => contains(key) || contains(child));
+  }
+  return tools.some(contains);
+}
+
 /** Accepts every page of a listed catalog together, or rejects the whole list. */
-export function parseCatalog(raw: unknown): CatalogResult {
+export function parseCatalog(raw: unknown, credentials: readonly string[] = []): CatalogResult {
   if (Array.isArray(raw) && raw.length > MCP_LIMITS.tools) return { ok: false, error: "too-many" };
   try {
     const tools = definitions(raw);
     if (Buffer.byteLength(json(tools)) > MCP_LIMITS.catalogBytes) return { ok: false, error: "too-many" };
+    if (catalogContainsCredential(tools, credentials)) return { ok: false, error: "invalid" };
     return { ok: true, tools, hash: catalogHash(tools) };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: "invalid" };

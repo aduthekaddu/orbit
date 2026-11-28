@@ -347,10 +347,16 @@ function ToolHead({ tool, tag }: { tool: McpToolDefinition; tag?: string }) {
 
 function Schemas({ tool }: { tool: McpToolDefinition }) {
   return (
-    <>
-      <SyntaxHighlighter standalone language="json" code={JSON.stringify(tool.inputSchema, null, 2)} />
-      {tool.outputSchema ? <SyntaxHighlighter standalone language="json" code={JSON.stringify(tool.outputSchema, null, 2)} /> : null}
-    </>
+    <details className="group/schema min-w-0">
+      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 max-sm:min-h-touch">
+        <CaretRightIcon weight="regular" className="size-3 transition-transform duration-200 ease-orbit group-open/schema:rotate-90" />
+        Schema
+      </summary>
+      <div className="mt-1.5 flex min-w-0 flex-col gap-1.5">
+        <SyntaxHighlighter standalone language="json" code={JSON.stringify(tool.inputSchema, null, 2)} />
+        {tool.outputSchema ? <SyntaxHighlighter standalone language="json" code={JSON.stringify(tool.outputSchema, null, 2)} /> : null}
+      </div>
+    </details>
   );
 }
 
@@ -437,15 +443,7 @@ function Permissions({ row, store }: { row: ServerRow; store: McpServersStore })
                 </ToggleGroup>
               </div>
               <Description text={tool.description} />
-              <details className="group/schema min-w-0">
-                <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 max-sm:min-h-touch">
-                  <CaretRightIcon weight="regular" className="size-3 transition-transform duration-200 ease-orbit group-open/schema:rotate-90" />
-                  Schema
-                </summary>
-                <div className="mt-1.5 flex min-w-0 flex-col gap-1.5">
-                  <Schemas tool={tool} />
-                </div>
-              </details>
+              <Schemas tool={tool} />
             </li>
           );
         })}

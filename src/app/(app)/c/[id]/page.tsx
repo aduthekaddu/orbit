@@ -38,7 +38,7 @@ export default async function ChatPage({
   // `?new` opens a draft only for an id no one has used. Another user's chat, or a deleted one without `?new`, is a 404.
   const isDraft = chat === null;
   if (isDraft && (query.new === undefined || id.length > LIMITS.id || chatExists(id))) notFound();
-  const saved = isDraft ? toRepository([], null) : chatHistory(session.user.id, id);
+  const saved = isDraft ? toRepository([], null) : chatHistory(session.user, id);
   const repository = artifactHistory(saved, typeof query.artifact === "string" ? query.artifact : undefined);
   const initialArtifacts = isDraft ? {} : listChatArtifacts(session.user.id, id);
   const selectedHead = focusedHead(

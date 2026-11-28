@@ -148,10 +148,12 @@ function insertMessage(
   parentId: string | null,
   redact: Redactor,
   reply?: ReplyRecord,
+  recoveredAt?: Date,
 ) {
   const db = getDb();
   if (db.select().from(messages).where(eq(messages.id, message.id)).get()) return false;
-  if (!db.select().from(chats).where(eq(chats.id, chatId)).get()) return false;
+  const chat = db.select().from(chats).where(eq(chats.id, chatId)).get();
+  if (!chat) return false;
   const parent = parentId ? db.select().from(messages)
     .where(and(eq(messages.id, parentId), eq(messages.chatId, chatId))).get() : undefined;
   if (parentId && !parent) return false;
@@ -160,10 +162,12 @@ function insertMessage(
     id: message.id, chatId, parentId,
     role: message.role, content: body.content, parts: body.parts,
     position: parent ? parent.position + 1 : 0,
-    createdAt: new Date(),
+    createdAt: recoveredAt ?? new Date(),
     ...replyColumns(reply, redact),
   }).run();
-  db.update(chats).set({ headId: message.id }).where(eq(chats.id, chatId)).run();
+  if (!recoveredAt || chat.headId === parentId) {
+    db.update(chats).set({ headId: message.id }).where(eq(chats.id, chatId)).run();
+  }
   return true;
 }
 
@@ -242,6 +246,7 @@ export type ReplyPlan = {
   prompt: { id: string; saved: SavedText };
   /** The saved text of reply `id` when the stream continues that reply, or null for a new reply. */
   continues: SavedText | null;
+  recoveredAt?: Date;
 };
 
 export type ChatWritePlan = ReplyPlan | { error: "invalid-edit" | "no-prompt" | "cross-chat" | "stale" };
@@ -300,9 +305,19 @@ export function planChatWrite(
   redact: Redactor,
   trigger?: string,
   editMessageId?: string,
+  recovery?: { id: string; promptId: string; createdAt: Date },
 ): ChatWritePlan {
   const db = getDb();
   return db.transaction(() => {
+    if (recovery) {
+      const saved = db.select({ content: messages.content, parts: messages.parts }).from(messages).where(and(
+        eq(messages.chatId, chatId), eq(messages.id, recovery.promptId), eq(messages.role, "user"),
+      )).get();
+      if (!saved) return { error: "stale" };
+      return {
+        chatId, id: recovery.id, prompt: { id: recovery.promptId, saved }, continues: null, recoveredAt: recovery.createdAt,
+      } as ReplyPlan;
+    }
     if (editMessageId) {
       const tree = storedMessages(chatId);
       const target = tree.find((message) => message.id === editMessageId && message.role === "user");
@@ -362,7 +377,7 @@ export function finishChatReply(plan: ReplyPlan, parts: unknown, redact: Redacto
   return db.transaction(() => {
     if (!unchanged(savedText(plan.chatId, plan.prompt.id), plan.prompt.saved)) return false;
     if (!plan.continues) {
-      if (!insertMessage(plan.chatId, { id: plan.id, role: "assistant", parts }, plan.prompt.id, redact, reply)) return false;
+      if (!insertMessage(plan.chatId, { id: plan.id, role: "assistant", parts }, plan.prompt.id, redact, reply, plan.recoveredAt)) return false;
     } else {
       if (!unchanged(savedText(plan.chatId, plan.id), plan.continues)) return false;
       db.update(messages).set({ ...messageBody(parts, redact), ...replyColumns(reply, redact) })

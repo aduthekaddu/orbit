@@ -55,6 +55,7 @@ const bodySchema = r.object({
   messages: r.history.list(historyMessageSchema).min(1),
   trigger: r.enum(["submit-message", "regenerate-message", "resume-stream"]).optional(),
   editMessageId: r.text(LIMITS.id).min(1).optional(),
+  regenerationId: r.text(LIMITS.id).min(1).optional(),
   messageId: r.text(LIMITS.id).min(1).optional(),
   modelChoice: r
     .object({ connectionId: r.text(LIMITS.id).min(1), model: r.requiredText(LIMITS.modelName), effort: r.enum(EFFORTS) })
@@ -129,14 +130,17 @@ export async function POST(request: Request) {
 
   // A transport retry of work that already recorded MCP calls joins that reply or answers its saved state, so no
   // second model turn runs and no recorded call gets new ids.
-  if (existingChat) {
-    const retry = mcpRetry(userId, chatId, parsed.data, storedIds);
+  const recoverMcpRetry = (ids: ReadonlySet<string>) => {
+    const retry = mcpRetry(userId, chatId, parsed.data, ids);
     if (retry.kind === "waiting") return Response.json({ error: APPROVAL_WAITING }, { status: 409 });
     if (retry.kind === "recover") {
       const live = findReplyRun(chatId, userId, retry.replyId);
-      return live ? replyResponse(live.run, retry.replyId) : savedReplyResponse(retry.replyId);
+      return live ? replyResponse(live.run, retry.replyId) : savedReplyResponse(session.user, chatId, retry.replyId);
     }
-  }
+    return null;
+  };
+  const recovered = existingChat ? recoverMcpRetry(storedIds) : null;
+  if (recovered) return recovered;
 
   const requested = parsed.data.modelChoice;
   const resolveSend = (chat: ReturnType<typeof getChatForUser>) => {
@@ -157,6 +161,8 @@ export async function POST(request: Request) {
   const reserved = await reserveReplyRun(chatId, userId);
   if (!reserved.ok) {
     if (reserved.reason === "busy") {
+      const recovered = recoverMcpRetry(storedMessageIds(chatId));
+      if (recovered) return recovered;
       // A second Continue of a reply whose MCP calls are running joins that run instead of starting another.
       const tail = parsed.data.messages.at(-1);
       const joins = tail?.role === "assistant" && storedIds.has(tail.id) && callsForReplies(userId, chatId, [tail.id]).has(tail.id);
@@ -186,6 +192,10 @@ export async function POST(request: Request) {
     // A chat deleted while the send waited stays deleted.
     const latestChat = getChatForUser(chatId, userId);
     if (existingChat && !latestChat) return Response.json({ error: "Not found" }, { status: 404 });
+    if (latestChat) {
+      const recovered = recoverMcpRetry(storedMessageIds(chatId));
+      if (recovered) return recovered;
+    }
     const resolved = resolveSend(latestChat);
     if (resolved instanceof Response) return resolved;
     const { choice, connection } = resolved;
@@ -277,11 +287,15 @@ export async function POST(request: Request) {
       if (previous.model !== next.model || previous.effortOutcome !== next.effortOutcome) return { reply: next };
     };
     const stopped = createStoppedRuns();
+    const originalCalls = write.continues ? callsForReplies(userId, chatId, [write.id]).get(write.id) : undefined;
+    const regenerationId = parsed.data.trigger === "regenerate-message"
+      ? parsed.data.regenerationId ?? crypto.randomUUID()
+      : originalCalls?.[0]?.regenerationId ?? undefined;
     const loaded = await toolsForTurn({ instance, user: { id: userId, memory, github } }, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
       disabled: disabledTools,
       mcp: {
         network: mcpNetworkFor(instance.hostingMode, session.user.role),
-        turn: { userId, chatId: chat.id, replyId: write.id, submissionId: write.prompt.id, redact },
+        turn: { userId, chatId: chat.id, replyId: write.id, submissionId: write.prompt.id, redact, regenerationId },
       },
     });
     const mcp = loaded.mcp;

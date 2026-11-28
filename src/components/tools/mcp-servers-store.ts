@@ -124,15 +124,21 @@ export function createMcpServers(initial: readonly McpServerView[], navigate: (u
     async setMode(id: string, toolName: string, mode: McpToolMode) {
       const row = find(id);
       if (!row || row.saving.has(toolName)) return;
+      const { approvedHash, revision } = row.server;
       const shown = row.server.tools.find((tool) => tool.name === toolName)?.mode;
-      if (shown === undefined || shown === mode) return;
+      if (!approvedHash || shown === undefined || shown === mode) return;
       update(id, (current) => ({ ...current, modeError: null, saving: new Map([...current.saving, [toolName, mode]]) }));
       const done = (current: ServerRow) => new Map([...current.saving].filter(([name]) => name !== toolName));
-      await requestJson(path(id, "permissions"), { method: "PUT", ...json({ toolName, mode }) }, {
+      let conflict = false;
+      await requestJson(path(id, "permissions"), { method: "PUT", ...json({ toolName, mode, approvedHash, revision }) }, {
         parse: mcpServerResponseSchema,
         onOk: ({ server }) => update(id, (current) => ({ ...current, server, saving: done(current) })),
-        onFailed: (failure) => update(id, (current) => ({ ...current, saving: done(current), modeError: failureText(failure, "Could not save.") })),
+        onFailed: (failure) => {
+          conflict = failure.kind === "http" && failure.status === 409;
+          update(id, (current) => ({ ...current, saving: done(current), modeError: failureText(failure, "Could not save.") }));
+        },
       });
+      if (conflict) await reload();
     },
     async signIn(id: string) {
       const row = find(id);

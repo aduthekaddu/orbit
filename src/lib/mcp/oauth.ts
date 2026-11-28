@@ -10,6 +10,7 @@ import {
   type McpAuthRow, type OAuthBlob, type OAuthClient, type OAuthGrant, type OAuthSend,
 } from "./auth";
 import { checkMcpUrl, type McpNetwork } from "./policy";
+import { resetServerReview } from "./store";
 import { MCP_ERROR_TEXT, MCP_LIMITS } from "./types";
 
 // OAuth sign-in for a user's MCP server: authorization code with PKCE (S256) and dynamic client registration.
@@ -291,12 +292,13 @@ export async function completeSignIn(input: CallbackInput): Promise<SignInEnd> {
   const saved = getDb().transaction((tx) => {
     const current = tx.select(signInColumns).from(mcpServers).where(owned(row)).get();
     if (!current || current.authKind !== "oauth" || current.url !== row.url || current.revision !== pending.revision) return false;
-    const latest = openOAuth({ ...row, ...current });
-    // A sign-in begun since this one keeps its state; this one's verifier goes.
-    const next = latest?.pending && latest.pending.stateHash === current.stateHash ? latest.pending : undefined;
-    tx.update(mcpServers).set({ auth: sealAuth(row.userId, row.id, { serverUrl: row.url, tokens, ...(next ? { pending: next } : {}) }), updatedAt: new Date() })
-      .where(owned(row)).run();
+    const now = new Date();
+    tx.update(mcpServers).set({
+      auth: sealAuth(row.userId, row.id, { serverUrl: row.url, tokens }),
+      oauthStateHash: null, oauthStateExpiresAt: null, updatedAt: now,
+    }).where(owned(row)).run();
+    resetServerReview(tx, row, now);
     return true;
-  });
+  }, { behavior: "immediate" });
   return saved ? { kind: "signed-in", serverId: row.id } : failed;
 }

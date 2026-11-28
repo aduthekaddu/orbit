@@ -37,7 +37,7 @@ export type GenericMockMcp = {
   tokenRequests: () => number;
   note: () => string | null;
   resetNote: () => void;
-  setCatalog: (version: "original" | "changed" | "collisions" | "oversized") => void;
+  setCatalog: (version: "original" | "changed" | "collisions" | "oversized" | "sensitive-definition") => void;
   setDelivery: (mode: "normal" | "fail-list" | "drop" | "unauthorized-after-call" | "large-output" | "sensitive-output") => void;
   holdList: () => MockMcpHold;
 };

@@ -92,7 +92,7 @@ test("a request the hook refuses never leaves Orbit", async () => {
 });
 
 test("discovery maps each failure to one fixed code and closes the connection", async () => {
-  const server = (url: string, authKind: "none" | "bearer" = "none") => ({ id: "server", userId: "user", url, authKind, auth: null });
+  const server = (url: string, authKind: "none" | "bearer" = "none") => ({ id: "server", userId: "user", url, authKind, auth: null, revision: 1 });
   assert.deepEqual(await discoverCatalog(server(generic.urls.bearer), "private"), { ok: false, code: "credentials" });
   assert.deepEqual(await discoverCatalog(server(generic.urls.bearer, "bearer"), "private"), { ok: false, code: "credentials" }, "an unreadable saved token");
   assert.deepEqual(await discoverCatalog(server(generic.urls.none), "public"), { ok: false, code: "blocked" });

@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { CallToolResult } from "@ai-sdk/mcp";
 import type { Redactor } from "../chat-errors";
 import { canonicalArgs } from "./args";
-import { authHeaders, authSecrets, McpAuthError } from "./auth";
+import { authHeaders, authSecrets, McpAuthError, OAuthRequestError } from "./auth";
 import { McpCallError } from "./call-error";
 import { callStateOf, claimCall, findCall, ownerNetwork, recordCall, refreshCall, settleCall, type CallDisplay, type CallRow } from "./calls";
 import { parseCatalog } from "./definitions";
-import { connectionErrorCode, MCP_SETUP_MS, openServer } from "./discover";
+import { connectionErrorCode, MCP_SETUP_MS, openServer, requestMcpCredentials } from "./discover";
 import { listAllTools } from "./transport";
 import { getServer, markChanged, type TurnServer } from "./store";
 import {
@@ -31,8 +31,9 @@ export type McpTurnContext = {
   chatId: string;
   /** The assistant message id the reply streams under. */
   replyId: string;
-  /** The user message of the Send that started the reply. */
+  /** The user message that the reply answers. */
   submissionId: string;
+  regenerationId?: string;
   redact: Redactor;
 };
 
@@ -58,14 +59,14 @@ function cut(text: string): string {
 }
 
 // Structured output keeps its shape; every string in it is cut, and nesting past the argument depth is dropped.
-function bounded(value: unknown, depth = 0): JsonValue {
+function bounded(value: unknown, redact: Redactor, depth = 0): JsonValue {
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string") return cut(value);
+  if (typeof value === "string") return cut(redact.text(value));
   if (depth >= MCP_LIMITS.argsDepth) return MCP_TRUNCATED;
-  if (Array.isArray(value)) return value.map((item) => bounded(item, depth + 1));
+  if (Array.isArray(value)) return value.map((item) => bounded(item, redact, depth + 1));
   if (typeof value !== "object") return null;
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [cut(key), bounded(item, depth + 1)]));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [cut(redact.text(key)), bounded(item, redact, depth + 1)]));
 }
 
 /**
@@ -78,14 +79,14 @@ export function wrapOutput(serverLabel: string, toolName: string, result: CallTo
   const isError = record.isError === true;
   const structured = record.structuredContent;
   const body = structured !== undefined && structured !== null && typeof structured === "object"
-    ? { structuredContent: bounded(structured) }
+    ? { structuredContent: bounded(structured, redact) }
     : {
       content: (Array.isArray(record.content) ? record.content : []).flatMap((item: unknown) => {
         const text = item && typeof item === "object" && (item as { type?: unknown }).type === "text" ? (item as { text?: unknown }).text : undefined;
-        return typeof text === "string" ? [{ type: "text" as const, text: cut(text) }] : [];
+        return typeof text === "string" ? [{ type: "text" as const, text: cut(redact.text(text)) }] : [];
       }),
     };
-  return redact.value({ server: serverLabel, tool: toolName, untrusted: true, isError, ...body }) as McpCallOutput;
+  return { server: redact.text(serverLabel), tool: redact.text(toolName), untrusted: true, isError, ...body };
 }
 
 function stopped(state: McpCallState | null): McpCallError {
@@ -106,6 +107,7 @@ function callRow(context: McpTurnContext, entry: McpTurnEntry, toolCallId: strin
     ...key,
     id: randomUUID(),
     submissionId: context.submissionId,
+    regenerationId: context.regenerationId,
     serverId: entry.server.id,
     serverRevision: entry.server.revision,
     approvedHash: entry.server.pin.hash,
@@ -143,11 +145,15 @@ export async function executeMcpCall(
     headers = await authHeaders(server, network, signal);
   } catch (error) {
     if (error instanceof McpAuthError) throw notSent(found, error.code === "sign-in" ? "sign-in" : "unreachable");
+    if (error instanceof OAuthRequestError) throw notSent(found, "unreachable");
     throw error;
   }
-  // A token refreshed above is newer than the turn's redactor, so the output is masked with the saved ones too.
   const refreshed = getServer(context.userId, found.serverId);
-  const redact = refreshed ? context.redact.withCredentials(...authSecrets(refreshed).map((apiKey) => ({ apiKey }))) : context.redact;
+  const credentials = [
+    ...requestMcpCredentials(server, headers),
+    ...(refreshed?.revision === server.revision ? authSecrets(refreshed) : []),
+  ];
+  const redact = credentials.length ? context.redact.withCredentials(...credentials.map((apiKey) => ({ apiKey }))) : context.redact;
 
   // Assigned by the request hook below, so the declared types stay wide.
   let claim = "none" as Claim;
@@ -175,7 +181,7 @@ export async function executeMcpCall(
     const listed = await listAllTools(client, {
       signal, timeoutMs: () => Math.max(1, MCP_SETUP_MS - (Date.now() - started)), maxPages: MCP_LIMITS.pages,
     });
-    const catalog = parseCatalog(listed.tools);
+    const catalog = parseCatalog(listed.tools, credentials);
     if (!catalog.ok || catalog.hash !== found.approvedHash) {
       // The server now offers something other than what the owner reviewed: hide it until the next review.
       markChanged(context.userId, found.serverId, found.serverRevision, found.approvedHash);

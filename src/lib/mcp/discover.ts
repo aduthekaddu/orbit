@@ -1,4 +1,4 @@
-import { authHeaders, McpAuthError, type McpAuthTarget } from "./auth";
+import { authHeaders, authSecrets, McpAuthError, OAuthRequestError, type McpAuthTarget } from "./auth";
 import { parseCatalog } from "./definitions";
 import { checkMcpUrl, isBlockedFailure, mcpFetch, type McpNetwork } from "./policy";
 import { listAllTools, McpTransportError, openMcpConnection, type McpConnection, type McpRequest, type TransportFailure } from "./transport";
@@ -12,6 +12,11 @@ export const MCP_SETUP_MS = 15_000;
 export type McpServerTarget = McpAuthTarget;
 
 export type Discovery = { ok: true; tools: McpToolDefinition[]; hash: string } | { ok: false; code: McpErrorCode };
+
+export function requestMcpCredentials(server: McpServerTarget, headers: Record<string, string>): string[] {
+  const accessToken = headers.Authorization?.slice("Bearer ".length);
+  return [...authSecrets(server), ...(accessToken ? [accessToken] : [])];
+}
 
 /** Opens the server for this viewer's network. Resolve `headers` first with `authHeaders`. */
 export function openServer(input: {
@@ -58,7 +63,7 @@ function timedOut(error: unknown): boolean {
 
 /** The fixed error for a failed connection or list. `listing` is true once initialize finished. */
 export function connectionErrorCode(error: unknown, connection: McpConnection, authKind: McpAuthKind, listing: boolean): McpErrorCode {
-  if (error instanceof McpAuthError) return error.code;
+  if (error instanceof McpAuthError || error instanceof OAuthRequestError) return error.code;
   if (error instanceof McpTransportError) return failureCode(error.failure, authKind);
   const seen = connection.failure();
   if (seen) return failureCode(seen, authKind);
@@ -78,7 +83,7 @@ export async function discoverCatalog(server: McpServerTarget, network: McpNetwo
   try {
     headers = await authHeaders(server, network, signal);
   } catch (error) {
-    if (error instanceof McpAuthError) return { ok: false, code: error.code };
+    if (error instanceof McpAuthError || error instanceof OAuthRequestError) return { ok: false, code: error.code };
     throw error;
   }
   const started = Date.now();
@@ -89,7 +94,7 @@ export async function discoverCatalog(server: McpServerTarget, network: McpNetwo
     const client = await connection.ready;
     listing = true;
     const listed = await listAllTools(client, { signal, timeoutMs, maxPages: MCP_LIMITS.pages });
-    const parsed = parseCatalog(listed.tools);
+    const parsed = parseCatalog(listed.tools, requestMcpCredentials(server, headers));
     return parsed.ok ? { ok: true, tools: parsed.tools, hash: parsed.hash } : { ok: false, code: parsed.error };
   } catch (error) {
     if (signal?.aborted) throw error;

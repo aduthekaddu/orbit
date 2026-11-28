@@ -39,7 +39,7 @@ function definition(entry: McpTurnEntry, context?: McpTurnContext): Tool {
 
 /** True when the server may offer tools in a chat with these switches, for a viewer on this network. */
 export function serverEligible(server: TurnServer, network: McpNetwork, disabled: readonly string[]): boolean {
-  return !disabled.includes(`mcp:${server.id}`) && checkMcpUrl(server.url, network, server.authKind).ok && authReady(server);
+  return !server.errorCode && !disabled.includes(`mcp:${server.id}`) && checkMcpUrl(server.url, network, server.authKind).ok && authReady(server);
 }
 
 function entriesFor(userId: string, network: McpNetwork, disabled: readonly string[]): Map<string, McpTurnEntry> {
@@ -88,6 +88,7 @@ export function mcpTurn(userId: string, network: McpNetwork, disabled: readonly 
             replyId: context.replyId,
             toolCallId: part.toolCall.toolCallId,
             submissionId: context.submissionId,
+            regenerationId: context.regenerationId,
             serverId: entry.server.id,
             serverRevision: entry.server.revision,
             approvedHash: entry.server.pin.hash,

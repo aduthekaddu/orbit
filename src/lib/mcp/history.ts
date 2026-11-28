@@ -1,7 +1,13 @@
-import type { UIMessage } from "ai";
-import { messageRepository, storedAssistantParts } from "../messages";
+import type { ToolUIPart, UIMessage } from "ai";
+import { and, desc, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { getDb } from "../db";
+import { mcpCalls, messages } from "../db/schema";
+import { finishChatReply, messageRepository, planChatWrite, storedAssistantParts } from "../messages";
+import type { Viewer } from "../policy";
+import { findActiveReplyRun } from "../reply-runs";
+import { requestRedactor } from "../request-redactor";
 import { isMcpToolName } from "../tools/metadata";
-import { callStateOf, callsForReplies, callView, replyForSubmission, settleAbandoned, type CallRow } from "./calls";
+import { callStateOf, callsForReplies, callView, isTerminal, replyForSubmission, settleAbandoned, type CallRow } from "./calls";
 import { MCP_EXPIRED_TEXT, type McpCallPart } from "./types";
 
 // Saved replies keep their MCP tool parts as the AI SDK wrote them, plus one `data-mcp-call` part per call that the
@@ -70,7 +76,6 @@ export function withCallParts(parts: readonly unknown[], rows: readonly CallRow[
 
 /** A chat's message tree with every MCP data part refreshed from the owner's call rows. */
 export function reconcileHistory<T extends { message: { id: string; role: string; parts: unknown } }>(userId: string, chatId: string, entries: T[]): T[] {
-  settleAbandoned(userId, chatId);
   const replies = entries.filter(({ message }) => message.role === "assistant").map(({ message }) => message.id);
   const rows = callsForReplies(userId, chatId, replies);
   if (rows.size === 0) return entries;
@@ -136,17 +141,19 @@ export type McpRetry = { kind: "recover"; replyId: string } | { kind: "waiting" 
  * Tells a transport retry of work that already recorded calls from a new request. A Send whose user message is
  * saved and started calls recovers that reply. A Continue of a reply with calls and no unresolved call left
  * recovers it too, and one whose call still waits for its answer is refused. Neither may start a new model turn.
- * An edit or an explicit regenerate is new work with new ids.
+ * Regenerate uses a per-action id, so a separate click is new work. An edit is also new work.
  */
 export function mcpRetry(
   userId: string, chatId: string,
-  request: { messages: readonly { id: string; role: string }[]; trigger?: string; editMessageId?: string },
+  request: { messages: readonly { id: string; role: string }[]; trigger?: string; editMessageId?: string; regenerationId?: string },
   storedIds: ReadonlySet<string>,
 ): McpRetry {
   const last = request.messages.at(-1);
-  if (!last || request.trigger === "regenerate-message" || request.editMessageId || !storedIds.has(last.id)) return { kind: "none" };
+  if (!last || request.editMessageId || !storedIds.has(last.id)) return { kind: "none" };
+  const regenerating = request.trigger === "regenerate-message";
+  if (regenerating && (!request.regenerationId || last.role !== "user")) return { kind: "none" };
   if (last.role === "user") {
-    const replyId = replyForSubmission(userId, chatId, last.id);
+    const replyId = replyForSubmission(userId, chatId, last.id, regenerating ? request.regenerationId : undefined);
     return replyId ? { kind: "recover", replyId } : { kind: "none" };
   }
   if (last.role !== "assistant") return { kind: "none" };
@@ -163,11 +170,52 @@ export function mcpRetry(
   return waiting ? { kind: "waiting" } : { kind: "none" };
 }
 
+export function mcpOutcomeParts(rows: readonly CallRow[]) {
+  return rows.flatMap((row) => {
+    const card = callPart(row);
+    const state = card.data.state;
+    if (!isTerminal(state)) return [];
+    const input = JSON.parse(row.args) as unknown;
+    const call = { type: `tool-${row.alias}`, toolCallId: row.toolCallId, input } as const;
+    const tool = (state.status === "succeeded" || state.status === "failed") && row.outcome
+      ? { ...call, state: "output-available", output: JSON.parse(row.outcome) as unknown } as const
+      : { ...call, state: "output-error", errorText: card.data.text } as const;
+    return [{ tool: tool satisfies ToolUIPart, card }];
+  });
+}
+
+/** Restores the terminal call cards a stopped run could not save, under the original prompt and reply ids. */
+export function restoreMcpOutcomes(viewer: Viewer, chatId: string, replyId?: string) {
+  settleAbandoned(viewer.id, chatId);
+  const db = getDb();
+  const active = findActiveReplyRun(chatId, viewer.id);
+  const orphaned = db.select().from(mcpCalls).where(and(
+    eq(mcpCalls.userId, viewer.id), eq(mcpCalls.chatId, chatId),
+    replyId === undefined ? undefined : eq(mcpCalls.replyId, replyId),
+    active ? ne(mcpCalls.replyId, active.replyId) : undefined,
+    inArray(mcpCalls.status, ["succeeded", "failed", "denied", "expired", "not-sent", "unknown"]),
+    notExists(db.select({ id: messages.id }).from(messages).where(eq(messages.id, mcpCalls.replyId))),
+  )).orderBy(desc(mcpCalls.createdAt), desc(sql`rowid`)).all();
+  if (orphaned.length === 0) return;
+  const redact = requestRedactor(viewer);
+  const byReply = Map.groupBy(orphaned, (row) => row.replyId);
+  for (const [id, rows] of byReply) {
+    const first = rows.at(-1)!;
+    const plan = planChatWrite(chatId, [], redact, undefined, undefined, {
+      id, promptId: first.submissionId, createdAt: first.createdAt,
+    });
+    if ("error" in plan) continue;
+    const parts = mcpOutcomeParts(rows.reverse()).flatMap(({ tool, card }) => [tool, card]);
+    finishChatReply(plan, parts, redact);
+  }
+}
+
 /**
  * The owner's chat tree as every reader shows it: the saved messages with each MCP card refreshed from its call row.
  * The chat page's first render and GET /api/chats/[id] both read it, so a reload never shows a stale card.
  */
-export function chatHistory(userId: string, chatId: string) {
+export function chatHistory(viewer: Viewer, chatId: string) {
+  restoreMcpOutcomes(viewer, chatId);
   const saved = messageRepository(chatId);
-  return { ...saved, messages: reconcileHistory(userId, chatId, saved.messages) };
+  return { ...saved, messages: reconcileHistory(viewer.id, chatId, saved.messages) };
 }

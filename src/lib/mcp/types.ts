@@ -88,6 +88,7 @@ export type McpServerView = {
   authSet: boolean;
   revision: number;
   catalogState: McpCatalogState;
+  approvedHash: string | null;
   lastCheckedAt: string | null;
   lastOkAt: string | null;
   error: string | null;

@@ -332,7 +332,7 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
     { route: "mcp/servers/[id]", method: "DELETE", status: 404, params: { id: adminMcpServer } },
     { route: "mcp/servers/[id]/test", method: "POST", status: 404, params: { id: adminMcpServer } },
     { route: "mcp/servers/[id]/approve", method: "POST", status: 404, params: { id: adminMcpServer }, input: { candidateHash: "0".repeat(64), revision: 1 } },
-    { route: "mcp/servers/[id]/permissions", method: "PUT", status: 404, params: { id: adminMcpServer }, input: { toolName: "echo", mode: "always" } },
+    { route: "mcp/servers/[id]/permissions", method: "PUT", status: 404, params: { id: adminMcpServer }, input: { toolName: "echo", mode: "always", approvedHash: "a".repeat(64), revision: 1 } },
     { route: "mcp/servers/[id]/sign-in", method: "POST", status: 404, params: { id: adminMcpServer } },
     { route: "mcp/oauth/callback", method: "GET", status: 303, query: "?state=admin-state&code=admin-code" },
     { route: "mcp/approvals/[id]/decision", method: "POST", status: 404, params: { id: adminApproval }, input: { approved: true } },

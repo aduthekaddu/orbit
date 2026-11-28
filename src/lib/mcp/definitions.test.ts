@@ -77,6 +77,18 @@ test("a __proto__ key stays data and does not change the prototype", () => {
   assert.deepEqual(Object.keys(properties), ["__proto__"]);
 });
 
+test("credential matching covers decoded catalog text and schema keys and values", () => {
+  const marker = `fixture-${crypto.randomUUID()}-"\\`;
+  const credentials = [marker];
+  const fields = [
+    { name: marker }, { description: `Fixture ${marker}` }, { title: marker },
+    { inputSchema: { type: "object", properties: { [marker]: { type: "string" } } } },
+    { outputSchema: { type: "object", properties: { text: { enum: [marker] } } } },
+  ];
+  for (const field of fields) assert.equal(parseCatalog([{ ...echo, ...field }], credentials).ok, false, Object.keys(field)[0]);
+  assert.equal(parseCatalog([{ ...echo, _meta: { fixture: marker } }], credentials).ok, true);
+});
+
 test("aliases are distinct, provider-safe, at most 64 characters and stable for the same server and name", () => {
   const tools = parsed([echo, remove, { ...echo, name: "echo-a" }, { ...echo, name: "echo_a" }, { ...echo, name: "Echo.A" }, { ...echo, name: "x".repeat(128) }, { ...echo, name: `${"y".repeat(120)}-1` }, { ...echo, name: `${"y".repeat(120)}-2` }]);
   const pinned = assignAliases(SERVER, tools);

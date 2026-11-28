@@ -20,7 +20,7 @@ export class McpAuthError extends Error {
 
 export type McpAuthRow = { id: string; userId: string; authKind: McpAuthKind; auth: string | null };
 /** A row with the URL its credential is for. OAuth tokens open only for the server URL they were issued for. */
-export type McpAuthTarget = McpAuthRow & { url: string };
+export type McpAuthTarget = McpAuthRow & { url: string; revision: number };
 
 const OAUTH_TEXT = 4096;
 const oauthUrl = z.string().min(1).max(MCP_LIMITS.url);
@@ -43,6 +43,7 @@ const tokensSchema = z.object({
   accessToken: oauthToken,
   refreshToken: oauthToken.optional(),
   expiresAt: z.number().int().optional(),
+  refreshAt: z.number().int().optional(),
 });
 const pendingSchema = z.object({
   grant: grantSchema,
@@ -117,6 +118,7 @@ export function authReady(row: McpAuthTarget): boolean {
  * before any request reaches the server. Throws McpAuthError when the saved credential cannot be used.
  */
 export async function authHeaders(row: McpAuthTarget, network: McpNetwork, signal?: AbortSignal): Promise<Record<string, string>> {
+  signal?.throwIfAborted();
   switch (row.authKind) {
     case "none": return {};
     case "bearer": return { Authorization: `Bearer ${openBearer(row)}` };
@@ -148,7 +150,6 @@ export function authSecrets(row: McpAuthRow): string[] {
 /** One budget for the requests of one OAuth step: a sign-in's discovery, a code exchange or a refresh. */
 export const OAUTH_REQUEST_MS = 15_000;
 const OAUTH_RESPONSE_BYTES = 64 * 1024;
-// A token this close to expiry is refreshed before the connection opens, so it does not lapse during a turn.
 const REFRESH_MARGIN_MS = 60_000;
 
 export type OAuthNetworkFailure = "blocked" | "redirect" | "timeout" | "unreachable";
@@ -229,6 +230,10 @@ const tokenResponseSchema = z.object({
   refresh_token: oauthToken.optional(),
 });
 
+class OAuthGrantRejected extends McpAuthError {
+  constructor() { super("sign-in"); }
+}
+
 /**
  * Asks the grant's token endpoint for tokens, sending the grant's resource so they are bound to it. Throws
  * OAuthRequestError when no answer came and McpAuthError("sign-in") when the endpoint refused or answered badly.
@@ -244,24 +249,36 @@ export async function requestTokens(send: OAuthSend, grant: OAuthGrant, form: Re
     if (authMethod === "client_secret_post" && clientSecret) body.set("client_secret", clientSecret);
   }
   const response = await send(grant.tokenEndpoint, { method: "POST", headers, body: body.toString() });
+  if (response.status === 429 || response.status >= 500) throw new OAuthRequestError("unreachable");
+  if (response.status === 400 && z.object({ error: z.literal("invalid_grant") }).safeParse(response.body).success) {
+    throw new OAuthGrantRejected();
+  }
   const parsed = response.status === 200 ? tokenResponseSchema.safeParse(response.body) : null;
   if (!parsed?.success) throw new McpAuthError("sign-in");
   const { access_token, refresh_token, expires_in } = parsed.data;
+  const now = Date.now();
+  const lifetime = expires_in === undefined ? undefined : Math.floor(expires_in * 1000);
   return {
     grant,
     accessToken: access_token,
     ...(refresh_token ? { refreshToken: refresh_token } : {}),
-    ...(expires_in ? { expiresAt: Date.now() + Math.floor(expires_in * 1000) } : {}),
+    ...(lifetime === undefined ? {} : {
+      expiresAt: now + lifetime,
+      refreshAt: now + lifetime - Math.min(REFRESH_MARGIN_MS, Math.floor(lifetime / 2)),
+    }),
   };
 }
 
 // ---- Refresh ----
 
 const owned = (row: McpAuthRow) => and(eq(mcpServers.userId, row.userId), eq(mcpServers.id, row.id));
+const sameConnection = (row: McpAuthTarget) => and(
+  owned(row), eq(mcpServers.authKind, "oauth"), eq(mcpServers.revision, row.revision), eq(mcpServers.url, row.url),
+);
 
 function savedRow(row: McpAuthTarget): McpAuthTarget | null {
-  const saved = getDb().select({ authKind: mcpServers.authKind, url: mcpServers.url, auth: mcpServers.auth }).from(mcpServers).where(owned(row)).get();
-  return saved ? { ...row, ...saved } : null;
+  const saved = getDb().select({ auth: mcpServers.auth }).from(mcpServers).where(sameConnection(row)).get();
+  return saved ? { ...row, auth: saved.auth } : null;
 }
 
 // One refresh per server at a time, so an issuer that rotates refresh tokens sees each one used once. The map holds
@@ -269,47 +286,65 @@ function savedRow(row: McpAuthTarget): McpAuthTarget | null {
 const globalRefresh = globalThis as typeof globalThis & { __orbitMcpRefresh?: Map<string, Promise<void>> };
 const refreshing = globalRefresh.__orbitMcpRefresh ??= new Map();
 
-const fresh = (tokens: OAuthTokens) => tokens.expiresAt === undefined || tokens.expiresAt - Date.now() > REFRESH_MARGIN_MS;
+function accessIsValid(tokens: OAuthTokens): boolean {
+  return tokens.expiresAt === undefined || tokens.expiresAt > Date.now();
+}
 
-async function refreshTokens(row: McpAuthTarget, network: McpNetwork, signal?: AbortSignal): Promise<void> {
+function needsRefresh(tokens: OAuthTokens): boolean {
+  return !accessIsValid(tokens) || Boolean(tokens.refreshToken && tokens.refreshAt !== undefined && tokens.refreshAt <= Date.now());
+}
+
+function writeRefreshedTokens(row: McpAuthTarget, previous: OAuthTokens, tokens: OAuthTokens | undefined): void {
+  getDb().transaction((tx) => {
+    const current = tx.select({ auth: mcpServers.auth }).from(mcpServers).where(sameConnection(row)).get();
+    const blob = current && openOAuth({ ...row, auth: current.auth });
+    if (!blob?.tokens || blob.serverUrl !== row.url || blob.tokens.accessToken !== previous.accessToken
+      || blob.tokens.refreshToken !== previous.refreshToken) return;
+    tx.update(mcpServers).set({ auth: sealAuth(row.userId, row.id, { ...blob, tokens }) }).where(sameConnection(row)).run();
+  }, { behavior: "immediate" });
+}
+
+async function refreshTokens(row: McpAuthTarget, network: McpNetwork): Promise<void> {
   const target = savedRow(row);
   const tokens = target && signedIn(target);
   if (!tokens) throw new McpAuthError("sign-in");
-  if (fresh(tokens)) return;
+  if (!needsRefresh(tokens)) return;
   if (!tokens.refreshToken) throw new McpAuthError("sign-in");
-  let next: OAuthTokens;
   try {
-    next = await requestTokens(oauthSender(network, signal), tokens.grant, { grant_type: "refresh_token", refresh_token: tokens.refreshToken });
+    const next = await requestTokens(oauthSender(network), tokens.grant, { grant_type: "refresh_token", refresh_token: tokens.refreshToken });
+    writeRefreshedTokens(row, tokens, { ...next, refreshToken: next.refreshToken ?? tokens.refreshToken });
   } catch (error) {
-    if (signal?.aborted) throw error;
-    if (error instanceof OAuthRequestError || error instanceof McpAuthError) throw new McpAuthError("sign-in");
+    if (error instanceof OAuthGrantRejected) writeRefreshedTokens(row, tokens, undefined);
     throw error;
   }
-  const refreshed = { ...next, refreshToken: next.refreshToken ?? tokens.refreshToken };
-  // Saved only over the tokens it replaces, for the same URL. A replaced URL or credential, or a sign-in that
-  // finished meanwhile, keeps what it wrote.
-  getDb().transaction((tx) => {
-    const current = tx.select({ authKind: mcpServers.authKind, url: mcpServers.url, auth: mcpServers.auth }).from(mcpServers).where(owned(row)).get();
-    if (!current || current.url !== target.url) return;
-    const blob = openOAuth({ ...row, ...current });
-    if (!blob || blob.serverUrl !== current.url || blob.tokens?.refreshToken !== tokens.refreshToken) return;
-    tx.update(mcpServers).set({ auth: sealAuth(row.userId, row.id, { ...blob, tokens: refreshed }) }).where(owned(row)).run();
+}
+
+function waitForRefresh(flight: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return flight;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    void flight.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    if (signal.aborted) abort();
   });
 }
 
 async function oauthAccessToken(row: McpAuthTarget, network: McpNetwork, signal?: AbortSignal): Promise<string> {
-  const tokens = signedIn(row);
+  const target = savedRow(row);
+  const tokens = target && signedIn(target);
   if (!tokens) throw new McpAuthError("sign-in");
-  if (fresh(tokens)) return tokens.accessToken;
-  const key = `${row.userId}:${row.id}`;
+  if (!needsRefresh(tokens)) return tokens.accessToken;
+  if (!checkMcpUrl(tokens.grant.tokenEndpoint, network, "oauth").ok) throw new OAuthRequestError("blocked");
+  const key = `${row.userId}:${row.id}:${row.revision}`;
   let flight = refreshing.get(key);
   if (!flight) {
-    flight = refreshTokens(row, network, signal).finally(() => refreshing.delete(key));
+    flight = refreshTokens(row, network).finally(() => refreshing.delete(key));
     refreshing.set(key, flight);
   }
-  await flight;
+  await waitForRefresh(flight, signal);
+  signal?.throwIfAborted();
   const saved = savedRow(row);
   const current = saved && signedIn(saved);
-  if (!current || !fresh(current)) throw new McpAuthError("sign-in");
+  if (!current || !accessIsValid(current)) throw new McpAuthError("sign-in");
   return current.accessToken;
 }

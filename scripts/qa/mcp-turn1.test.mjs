@@ -162,7 +162,9 @@ async function reviewed(input) {
 }
 
 async function permission(id, toolName, mode) {
-  expect(await request(owner, serverPath(id, "permissions"), "PUT", { toolName, mode }), 200, `${toolName} is ${mode}`);
+  const { servers: rows } = expect(await request(owner, servers), 200, "read the reviewed catalog").json();
+  const { approvedHash, revision } = rows.find((row) => row.id === id);
+  expect(await request(owner, serverPath(id, "permissions"), "PUT", { toolName, mode, approvedHash, revision }), 200, `${toolName} is ${mode}`);
 }
 
 async function remove(id) {
@@ -564,7 +566,7 @@ test("isolation: all routes require a session; a second account cannot see or us
     [servers, "GET"], [servers, "POST", bearerInput()],
     [serverPath(unknown), "PATCH", { label: "Fixture label" }], [serverPath(unknown), "DELETE"],
     [serverPath(unknown, "test"), "POST"], [serverPath(unknown, "approve"), "POST", { candidateHash: "0".repeat(64), revision: 1 }],
-    [serverPath(unknown, "sign-in"), "POST"], [serverPath(unknown, "permissions"), "PUT", { toolName: "echo", mode: "off" }],
+    [serverPath(unknown, "sign-in"), "POST"], [serverPath(unknown, "permissions"), "PUT", { toolName: "echo", mode: "off", approvedHash: "a".repeat(64), revision: 1 }],
     ["/api/mcp/oauth/callback", "GET"], [decisionPath(unknown), "POST", { approved: true }],
   ];
   for (const [path, method, input] of routes) {

@@ -378,6 +378,7 @@ export const mcpCalls = sqliteTable(
     replyId: text("reply_id").notNull(),
     toolCallId: text("tool_call_id").notNull(),
     submissionId: text("submission_id").notNull(),
+    regenerationId: text("regeneration_id"),
     serverId: text("server_id").notNull(),
     serverRevision: integer("server_revision").notNull(),
     approvedHash: text("approved_hash").notNull(),

@@ -176,6 +176,13 @@
       "when": 1795892720117,
       "tag": "0024_mcp_servers",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795904151998,
+      "tag": "0025_mcp_regeneration",
+      "breakpoints": true
     }
   ]
 }

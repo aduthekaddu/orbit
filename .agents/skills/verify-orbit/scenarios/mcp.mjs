@@ -16,6 +16,8 @@ export default async function mcp({ page, origin, useProvider, step, shot }) {
   const generic = mock.generic;
   const fixtureOrigin = new URL(generic.urls.bearer).origin;
   const extraPages = [];
+  const desktop = page;
+  let mobile;
   const cleanups = [];
   try {
     await useProvider();
@@ -211,6 +213,9 @@ export default async function mcp({ page, origin, useProvider, step, shot }) {
     choice("Test connection lists echo, delete_note and inject for review without a tools/call", before,
       JSON.stringify([...reviewed].sort()) === JSON.stringify(["delete_note", "echo", "inject"]) && generic.calls.length === 0, reviewed.join(", "));
     const toolText = (name) => review.locator(`[data-mcp-tool="${name}"]`).innerText();
+    const disclosures = review.locator("details");
+    step("review schemas start closed", (await disclosures.count()) === 3 && (await review.locator("details[open]").count()) === 0);
+    for (const summary of await disclosures.locator("summary").all()) await summary.click();
     const [echoText, deleteText, injectText] = [await toolText("echo"), await toolText("delete_note"), await toolText("inject")];
     step("echo shows its description and text schema with maxLength 64",
       echoText.includes("Echo fixture text") && /"text"/.test(echoText) && /"maxLength":\s*64/.test(echoText), echoText);
@@ -412,6 +417,12 @@ export default async function mcp({ page, origin, useProvider, step, shot }) {
       `old card ${oldStill}, ${oldButtons} Allow once buttons`);
 
     await openTools();
+    mobile = await page.context().browser().newContext({
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, storageState: await page.context().storageState(),
+    });
+    const stale = await mobile.newPage();
+    await openTools(stale);
+    await expand(LABEL, stale);
     generic.setCatalog("changed");
     before = counters();
     await testConnection(LABEL, async () => (await serverNamed(LABEL))?.catalogState === "changed");
@@ -434,6 +445,17 @@ export default async function mcp({ page, origin, useProvider, step, shot }) {
     await permissionsOf(LABEL).waitFor(WAIT);
     const changedModes = await checkedModes(LABEL);
     step(`approving the change puts the new inspect_note on Ask [${counters()}]`, changedModes.inspect_note === "Ask", JSON.stringify(changedModes));
+    before = counters();
+    const staleWrite = stale.waitForResponse((response) => response.request().method() === "PUT"
+      && new URL(response.url()).pathname.endsWith("/permissions"), WAIT);
+    await permissionsOf(LABEL, stale).locator('[data-mcp-tool="echo"]').getByRole("radio", { name: "Always", exact: true }).tap();
+    const conflict = await staleWrite;
+    await row(LABEL, stale).getByRole("alert").waitFor(WAIT);
+    choice("a stale mobile permission write is refused after desktop approves new tools", before,
+      conflict.status() === 409 && (await modeOf(LABEL, "echo")) === "ask" && generic.calls.length === 3);
+    await row(LABEL, stale).scrollIntoViewIfNeeded();
+    await shot("mobile-stale-permission", stale);
+    await stale.close();
 
     // --- 4. Untrusted output, failure before sending, lost outcome -------------------------------
 
@@ -541,8 +563,83 @@ export default async function mcp({ page, origin, useProvider, step, shot }) {
         (await fits()) && (await cardFor("delete_note").getByRole("button", { name: "Allow once", exact: true }).isVisible()));
     }
     await page.setViewportSize({ width: 1280, height: 800 });
-    step(`the scenario ends with the counters it recorded [${counters()}]`, deletes() === 2);
+    step(`the delivery checks end with two received deletions [${counters()}]`, deletes() === 2);
+
+    generic.setCatalog("changed");
+    for (const layout of ["desktop", "mobile"]) {
+      if (layout === "mobile") page = await mobile.newPage();
+      const method = layout === "mobile" ? "tap" : "click";
+      for (const { label, status, delta } of [
+        { label: "Deny", status: "denied", delta: 0 },
+        { label: "Allow once", status: "succeeded", delta: 1 },
+      ]) {
+        generic.resetNote();
+        const { chatId, card } = await pendingDelete();
+        const count = deletes();
+        const beforeChoice = counters();
+        await page.reload();
+        await composerReady();
+        await waitStatus(card, "waiting");
+        step(`${layout} reload keeps the approval waiting [${counters()}]`, deletes() === count);
+        const sent = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/chat", WAIT);
+        await card.getByRole("button", { name: label, exact: true })[method]();
+        await continueIfOffered();
+        const post = (await sent).postDataJSON();
+        await lastReply().getByText(FINISHED).waitFor(WAIT);
+        await turnDone();
+        const replies = await assistants(chatId);
+        const shown = await cardStatus(card);
+        choice(`${layout} ${label} settles one reply as ${status}`, beforeChoice,
+          deletes() === count + delta && replies.length === 1 && shown === status, `card ${shown}, replies ${replies.length}`);
+        await card.scrollIntoViewIfNeeded();
+        await shot(`${layout}-${status}`, page);
+        const beforeRetry = counters();
+        const replayed = await page.request.post(`${origin}/api/chat`, { data: post, headers: { origin } });
+        await replayed.body();
+        await page.reload();
+        await waitStatus(card, status);
+        const after = await assistants(chatId);
+        choice(`${layout} retries ${status} without another call or reply`, beforeRetry,
+          replayed.ok() && deletes() === count + delta && after.length === 1 && after[0].id === replies[0]?.id);
+      }
+
+      await openTools();
+      await setMode("echo", "always");
+      const chatId = await newChat();
+      await send("[qa:mcp]");
+      await lastReply().getByText(FINISHED).waitFor(WAIT);
+      await turnDone();
+      const beforeRegenerate = counters();
+      const count = generic.calls.length;
+      const original = (await assistants(chatId)).at(-1);
+      const regeneration = page.waitForResponse((response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === "/api/chat", WAIT);
+      const action = lastReply().getByRole("button", { name: "Regenerate", exact: true });
+      if (layout === "desktop") await lastReply().hover();
+      await action[method]();
+      const response = await regeneration;
+      const post = response.request().postDataJSON();
+      await lastReply().getByText(FINISHED).waitFor(WAIT);
+      await turnDone();
+      const replies = await assistants(chatId);
+      const regenerated = replies.find((reply) => reply.id !== original?.id);
+      choice(`${layout} explicit regeneration creates one new reply and one new call`, beforeRegenerate,
+        response.ok() && post.trigger === "regenerate-message" && typeof post.regenerationId === "string"
+          && replies.length === 2 && Boolean(regenerated) && generic.calls.length === count + 1);
+      const beforeRetry = counters();
+      const replayed = await page.request.post(`${origin}/api/chat`, { data: post, headers: { origin } });
+      await replayed.body();
+      await page.reload();
+      await waitStatus(cardFor("echo"), "succeeded");
+      const after = await assistants(chatId);
+      choice(`${layout} regeneration transport retry keeps both replies and sends nothing`, beforeRetry,
+        replayed.ok() && after.length === 2 && after.some((reply) => reply.id === regenerated?.id) && generic.calls.length === count + 1);
+      await cardFor("echo").scrollIntoViewIfNeeded();
+      await shot(`${layout}-regeneration-retry`, page);
+    }
   } finally {
+    page = desktop;
+    await mobile?.close();
     for (const extra of extraPages) await extra.close().catch(() => {});
     for (const cleanup of cleanups) await cleanup();
     generic.setDelivery("normal");

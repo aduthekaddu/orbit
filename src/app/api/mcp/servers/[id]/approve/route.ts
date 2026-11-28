@@ -39,6 +39,7 @@ export async function POST(request: Request, context: Context) {
     const approval = approveCatalog(userId, server.id, server.revision, parsed.data, discovery);
     switch (approval.kind) {
       case "approved": return Response.json({ server: approval.server } satisfies McpServerResponse);
+      case "invalid": return remoteFailure("invalid");
       case "conflict": return Response.json({ error: MCP_EXPIRED_TEXT["catalog-changed"], ...approval.candidate } satisfies McpApprovalConflict, { status: 409 });
       case "stale": return Response.json({ error: "Connection changed" }, { status: 409 });
       case "missing": return notFound();

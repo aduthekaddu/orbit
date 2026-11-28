@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq } from "drizzle-orm";
+import { Redactor } from "../chat-errors";
 import { getDb } from "../db";
 import { mcpServers, mcpToolPermissions } from "../db/schema";
 import { authReady, authSecrets, sealAuth } from "./auth";
-import { expireCalls } from "./calls";
-import { assignAliases, carryOverModes, diffCatalogs, parsePinned, parseStoredCatalog } from "./definitions";
+import { expireCalls, stopCallsForFailedCheck } from "./calls";
+import { assignAliases, carryOverModes, catalogContainsCredential, diffCatalogs, parsePinned, parseStoredCatalog } from "./definitions";
 import { checkMcpUrl, type McpNetwork, type McpUrlCheck } from "./policy";
 import {
   MCP_ERROR_TEXT, MCP_LIMITS,
@@ -42,17 +43,20 @@ export type McpServerRecord = {
 export type StoredMode = Exclude<McpToolMode, "ask">;
 
 function recordOf(row: ServerRow): McpServerRecord {
+  const credentials = authSecrets(row);
+  const candidate = row.candidateHash && row.candidateDefinitions ? { tools: parseStoredCatalog(row.candidateDefinitions), hash: row.candidateHash } : null;
+  const pin = row.approvedHash && row.approvedDefinitions ? { tools: parsePinned(row.approvedDefinitions), hash: row.approvedHash } : null;
   return {
     id: row.id,
     userId: row.userId,
-    label: row.label,
+    label: new Redactor(null, ...credentials.map((apiKey) => ({ apiKey }))).diagnostic(row.label),
     url: row.url,
     authKind: row.authKind,
     auth: row.auth,
     revision: row.revision,
     catalogState: row.catalogState,
-    candidate: row.candidateHash && row.candidateDefinitions ? { tools: parseStoredCatalog(row.candidateDefinitions), hash: row.candidateHash } : null,
-    pin: row.approvedHash && row.approvedDefinitions ? { tools: parsePinned(row.approvedDefinitions), hash: row.approvedHash } : null,
+    candidate: candidate && !catalogContainsCredential(candidate.tools, credentials) ? candidate : null,
+    pin: pin && !catalogContainsCredential(pin.tools, credentials) ? pin : null,
     lastCheckedAt: row.lastCheckedAt,
     lastOkAt: row.lastOkAt,
     errorCode: row.errorCode as McpErrorCode | null,
@@ -92,6 +96,7 @@ export function serverView(record: McpServerRecord, modes = toolModes(record.use
     authSet: record.authKind !== "none" && authReady(record),
     revision: record.revision,
     catalogState: record.catalogState,
+    approvedHash: record.pin?.hash ?? null,
     lastCheckedAt: record.lastCheckedAt?.toISOString() ?? null,
     lastOkAt: record.lastOkAt?.toISOString() ?? null,
     error: record.errorCode ? MCP_ERROR_TEXT[record.errorCode] : null,
@@ -117,10 +122,14 @@ const BEARER_REQUIRED = "Enter the bearer token.";
 const BEARER_UNUSED = "Only bearer auth takes a token.";
 const LABEL_CREDENTIAL = "Remove the token from the label.";
 
+function labelHoldsCredential(label: string, credentials: readonly string[]): boolean {
+  return new Redactor(null, ...credentials.map((apiKey) => ({ apiKey }))).diagnostic(label, [], []) !== label;
+}
+
 function checkAuth(input: { label: string; authKind: McpAuthKind; bearerToken?: string }): string | null {
   if (input.authKind === "bearer" && !input.bearerToken) return BEARER_REQUIRED;
   if (input.authKind !== "bearer" && input.bearerToken !== undefined) return BEARER_UNUSED;
-  if (input.bearerToken && input.label.includes(input.bearerToken)) return LABEL_CREDENTIAL;
+  if (input.bearerToken && labelHoldsCredential(input.label, [input.bearerToken])) return LABEL_CREDENTIAL;
   return null;
 }
 
@@ -171,6 +180,8 @@ export function updateServer(userId: string, id: string, network: McpNetwork, pa
     if (!checked.ok) return { ok: false, reason: "invalid", error: checked.error };
     const authError = checkAuth({ label, authKind, bearerToken: patch.bearerToken });
     if (authError) return { ok: false, reason: "invalid", error: authError };
+  } else if (patch.label !== undefined && labelHoldsCredential(label, authSecrets(record))) {
+    return { ok: false, reason: "invalid", error: LABEL_CREDENTIAL };
   }
   const now = new Date();
   const db = getDb();
@@ -183,12 +194,9 @@ export function updateServer(userId: string, id: string, network: McpNetwork, pa
     }
     tx.update(mcpServers).set({
       label, url, authKind, auth: sealedFor(userId, id, { authKind, bearerToken: patch.bearerToken }),
-      oauthStateHash: null, oauthStateExpiresAt: null, revision: current.revision + 1, catalogState: "new",
-      candidateDefinitions: null, candidateHash: null, approvedDefinitions: null, approvedHash: null,
-      lastCheckedAt: null, lastOkAt: null, errorCode: null, updatedAt: now,
+      oauthStateHash: null, oauthStateExpiresAt: null, updatedAt: now,
     }).where(owned(userId, id)).run();
-    tx.delete(mcpToolPermissions).where(and(eq(mcpToolPermissions.userId, userId), eq(mcpToolPermissions.serverId, id))).run();
-    expireCalls({ by: "server", userId, serverId: id }, "connection-changed", tx, now);
+    resetServerReview(tx, { userId, id, revision: current.revision }, now);
     return true;
   });
   if (!updated) return { ok: false, reason: "not-found" };
@@ -208,6 +216,16 @@ export function deleteServer(userId: string, id: string): boolean {
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
+export function resetServerReview(tx: Tx, { userId, id, revision }: { userId: string; id: string; revision: number }, now: Date) {
+  tx.update(mcpServers).set({
+    revision: revision + 1, catalogState: "new",
+    candidateDefinitions: null, candidateHash: null, approvedDefinitions: null, approvedHash: null,
+    lastCheckedAt: null, lastOkAt: null, errorCode: null, updatedAt: now,
+  }).where(owned(userId, id)).run();
+  tx.delete(mcpToolPermissions).where(and(eq(mcpToolPermissions.userId, userId), eq(mcpToolPermissions.serverId, id))).run();
+  expireCalls({ by: "server", userId, serverId: id }, "connection-changed", tx, now);
+}
+
 // A list that differs from the pin hides the server until the next approval, and stops its unsent calls.
 function storeCandidate(tx: Tx, record: McpServerRecord, catalog: McpCatalog, now: Date) {
   const drifted = record.catalogState === "ready" && record.pin !== null && record.pin.hash !== catalog.hash;
@@ -219,7 +237,12 @@ function storeCandidate(tx: Tx, record: McpServerRecord, catalog: McpCatalog, no
   if (drifted) expireCalls({ by: "server", userId: record.userId, serverId: record.id }, "catalog-changed", tx, now);
 }
 
-export type DiscoveryWrite = { kind: "recorded"; server: McpServerRecord } | { kind: "stale" } | { kind: "missing" };
+export type DiscoveryWrite = { kind: "recorded"; server: McpServerRecord } | { kind: "invalid" } | { kind: "stale" } | { kind: "missing" };
+
+function storeFailedCheck(tx: Tx, userId: string, id: string, code: McpErrorCode, now: Date) {
+  tx.update(mcpServers).set({ lastCheckedAt: now, errorCode: code, updatedAt: now }).where(owned(userId, id)).run();
+  stopCallsForFailedCheck(userId, id, code, tx, now);
+}
 
 /**
  * Saves what a connection test saw, unless the server was replaced or removed while it ran. A list is kept as the
@@ -235,8 +258,15 @@ export function recordDiscovery(
     if (!row) return { kind: "missing" };
     if (row.revision !== revision) return { kind: "stale" };
     const record = recordOf(row);
-    if (outcome.ok) storeCandidate(tx, record, outcome.catalog, now);
-    else tx.update(mcpServers).set({ lastCheckedAt: now, errorCode: outcome.code, updatedAt: now }).where(owned(userId, id)).run();
+    if (outcome.ok) {
+      if (catalogContainsCredential(outcome.catalog.tools, authSecrets(row))) {
+        storeFailedCheck(tx, userId, id, "invalid", now);
+        return { kind: "invalid" };
+      }
+      storeCandidate(tx, record, outcome.catalog, now);
+    } else {
+      storeFailedCheck(tx, userId, id, outcome.code, now);
+    }
     return { kind: "recorded", server: recordOf(tx.select().from(mcpServers).where(owned(userId, id)).get()!) };
   });
 }
@@ -244,6 +274,7 @@ export function recordDiscovery(
 export type Approval =
   | { kind: "approved"; server: McpServerView }
   | { kind: "conflict"; candidate: McpCandidateView }
+  | { kind: "invalid" }
   | { kind: "stale" }
   | { kind: "missing" };
 
@@ -260,6 +291,10 @@ export function approveCatalog(
     const row = tx.select().from(mcpServers).where(owned(userId, id)).get();
     if (!row) return { kind: "missing" };
     if (row.revision !== listedAt) return { kind: "stale" };
+    if (catalogContainsCredential(fresh.tools, authSecrets(row))) {
+      storeFailedCheck(tx, userId, id, "invalid", now);
+      return { kind: "invalid" };
+    }
     const record = recordOf(row);
     storeCandidate(tx, record, fresh, now);
     const current = recordOf(tx.select().from(mcpServers).where(owned(userId, id)).get()!);
@@ -293,17 +328,19 @@ export function markChanged(userId: string, id: string, revision: number, approv
   });
 }
 
-export type ModeWrite = { kind: "saved"; server: McpServerView } | { kind: "missing" };
+export type ModeWrite = { kind: "saved"; server: McpServerView } | { kind: "stale" } | { kind: "missing" };
 
 /**
  * Sets Off, Ask or Always for a pinned tool. A change of mode expires that tool's unsent calls in the same
  * transaction, so an Ask card or an Always call from before the change never sends.
  */
-export function setToolMode(userId: string, id: string, toolName: string, mode: McpToolMode, now = new Date()): ModeWrite {
+export function setToolMode(userId: string, id: string, reviewed: { toolName: string; mode: McpToolMode; approvedHash: string; revision: number }, now = new Date()): ModeWrite {
+  const { toolName, mode, approvedHash, revision } = reviewed;
   return getDb().transaction((tx): ModeWrite => {
     const row = tx.select().from(mcpServers).where(owned(userId, id)).get();
     if (!row) return { kind: "missing" };
     const record = recordOf(row);
+    if (record.revision !== revision || record.catalogState !== "ready" || record.pin?.hash !== approvedHash) return { kind: "stale" };
     if (!record.pin?.tools.some((tool) => tool.name === toolName)) return { kind: "missing" };
     const key = and(eq(mcpToolPermissions.userId, userId), eq(mcpToolPermissions.serverId, id), eq(mcpToolPermissions.toolName, toolName));
     const before = tx.select({ mode: mcpToolPermissions.mode }).from(mcpToolPermissions).where(key).get()?.mode ?? "ask";

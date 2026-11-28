@@ -8,6 +8,7 @@ import test, { after, before } from "node:test";
 import { startMockMcp, type GenericMockMcp, type MockMcp } from "../../../../../scripts/qa/mock-mcp.mjs";
 import { getDb } from "@/lib/db";
 import { user } from "@/lib/db/schema";
+import { mcpToolsForTurn } from "@/lib/mcp/turn";
 import { parseViewer, type Viewer } from "@/lib/policy";
 
 // The routes read the session from request headers, which need a Next.js request scope. This stub returns whichever
@@ -106,6 +107,13 @@ function insertCall(id: string, serverId: string, toolName: string, status: "wai
 
 function callRow(id: string) {
   return sqlite.prepare("SELECT status, reason FROM mcp_calls WHERE id = ?").get(id);
+}
+
+function permissionBody(id: string, toolName: string, mode: string) {
+  const reviewed = sqlite.prepare("SELECT approved_hash AS approvedHash, revision FROM mcp_servers WHERE id = ?").get(id) as {
+    approvedHash: string | null; revision: number;
+  } | undefined;
+  return { toolName, mode, approvedHash: reviewed?.approvedHash ?? "0".repeat(64), revision: reviewed?.revision ?? 1 };
 }
 
 test("every MCP route answers 401 when signed out, before it reads anything", async () => {
@@ -212,7 +220,7 @@ test("another account and unknown ids get 404 and reach neither the fixture nor 
   for (const target of [id, crypto.randomUUID()]) {
     const requests: [keyof typeof routeFiles, string, object?][] = [
       ["server", "PATCH", { label: "Taken" }], ["server", "DELETE"], ["test", "POST"],
-      ["approve", "POST", { candidateHash: "0".repeat(64), revision: 1 }], ["permissions", "PUT", { toolName: "echo", mode: "always" }], ["sign-in", "POST"],
+      ["approve", "POST", { candidateHash: "0".repeat(64), revision: 1 }], ["permissions", "PUT", permissionBody(id, "echo", "always")], ["sign-in", "POST"],
     ];
     for (const [route, method, body] of requests) assert.equal((await call(route, method, { id: target, body })).status, 404, `${method} ${route} ${target}`);
   }
@@ -235,7 +243,7 @@ test("a permission change expires that tool's unsent calls in the same write", a
     insertCall("echo-allowed", id, "echo", "allowed");
     insertCall("echo-sent", id, "echo", "dispatching");
     insertCall("other-waiting", id, "delete_note", "waiting");
-    const changed = await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "always" } });
+    const changed = await call("permissions", "PUT", { id, body: permissionBody(id, "echo", "always") });
     assert.equal(changed.status, 200, changed.raw);
     assert.equal(changed.body.server.tools.find((tool: { name: string }) => tool.name === "echo").mode, "always");
     assert.deepEqual(callRow("echo-waiting"), { status: "expired", reason: "permission-changed" });
@@ -243,13 +251,129 @@ test("a permission change expires that tool's unsent calls in the same write", a
     assert.deepEqual(callRow("echo-sent"), { status: "dispatching", reason: null }, "a dispatched call cannot be recalled");
     assert.deepEqual(callRow("other-waiting"), { status: "waiting", reason: null });
     insertCall("echo-later", id, "echo", "allowed");
-    assert.equal((await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "always" } })).status, 200);
+    assert.equal((await call("permissions", "PUT", { id, body: permissionBody(id, "echo", "always") })).status, 200);
     assert.deepEqual(callRow("echo-later"), { status: "allowed", reason: null }, "the same mode changes nothing");
-    assert.equal((await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "ask" } })).status, 200);
+    assert.equal((await call("permissions", "PUT", { id, body: permissionBody(id, "echo", "ask") })).status, 200);
     assert.deepEqual(callRow("echo-later"), { status: "expired", reason: "permission-changed" });
     assert.equal(sqlite.prepare("SELECT count(*) FROM mcp_tool_permissions WHERE server_id = ?").pluck().get(id), 0, "Ask has no row");
-    assert.equal((await call("permissions", "PUT", { id, body: { toolName: "export_all", mode: "off" } })).status, 404, "only a pinned tool");
-    assert.equal((await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "sometimes" } })).status, 400);
+    assert.equal((await call("permissions", "PUT", { id, body: permissionBody(id, "export_all", "off") })).status, 404, "only a pinned tool");
+    assert.equal((await call("permissions", "PUT", { id, body: permissionBody(id, "echo", "sometimes") })).status, 400);
+  } finally {
+    await call("server", "DELETE", { id });
+  }
+});
+
+test("a stale permission write cannot grant Always after a new review or connection", async () => {
+  signIn(admin);
+  const id = await reviewed();
+  const originalHash = sqlite.prepare("SELECT approved_hash FROM mcp_servers WHERE id = ?").pluck().get(id);
+  try {
+    generic.setCatalog("changed");
+    const change = await call("approve", "POST", { id, body: { candidateHash: originalHash, revision: 1 } });
+    assert.equal(change.status, 409);
+    const approvedHash = change.body.candidateHash;
+    assert.equal((await call("approve", "POST", { id, body: { candidateHash: approvedHash, revision: 1 } })).status, 200);
+
+    const staleCatalog = await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "always", approvedHash: originalHash, revision: 1 } });
+    assert.equal(staleCatalog.status, 409, "the old catalog cannot grant permission");
+    assert.equal(sqlite.prepare("SELECT count(*) FROM mcp_tool_permissions WHERE server_id = ?").pluck().get(id), 0);
+
+    assert.equal((await call("server", "PATCH", { id, body: { url: generic.urls.other, bearerToken: generic.otherBearer } })).status, 200);
+    assert.equal((await call("approve", "POST", { id, body: { candidateHash: approvedHash, revision: 2 } })).status, 200);
+    const staleConnection = await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "always", approvedHash, revision: 1 } });
+    assert.equal(staleConnection.status, 409, "the old connection cannot grant permission even with the same catalog");
+    assert.equal(sqlite.prepare("SELECT count(*) FROM mcp_tool_permissions WHERE server_id = ?").pluck().get(id), 0);
+    assert.equal((await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "always", approvedHash, revision: 2 } })).status, 200);
+  } finally {
+    generic.setCatalog("original");
+    await call("server", "DELETE", { id });
+  }
+});
+
+test("a rename cannot expose the server's saved bearer credential", async () => {
+  signIn(admin);
+  const id = await add();
+  try {
+    const refused = await call("server", "PATCH", { id, body: { label: generic.bearer } });
+    assert.equal(refused.status, 400);
+    assert.equal(refused.raw.includes(generic.bearer), false);
+    const listed = await call("servers", "GET");
+    assert.equal(listed.raw.includes(generic.bearer), false);
+    assert.equal(listed.body.servers.find((server: { id: string }) => server.id === id).label, "Fixture");
+  } finally {
+    await call("server", "DELETE", { id });
+  }
+});
+
+test("a failed connection test settles unsent calls and removes tools until a successful retest", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  signIn(admin);
+  const id = await reviewed();
+  try {
+    const aliases = Object.keys(mcpToolsForTurn(admin.id, "private")).sort();
+    assert.equal(aliases.length, 3);
+    insertCall("health-waiting", id, "echo", "waiting");
+    insertCall("health-allowed", id, "echo", "allowed");
+    insertCall("health-sent", id, "echo", "dispatching");
+
+    const before = generic.calls.length;
+    generic.setDelivery("fail-list");
+    t.mock.timers.tick(10_000);
+    const failure = await call("test", "POST", { id });
+    assert.deepEqual([failure.status, failure.body], [502, { error: "Unreachable" }]);
+    assert.deepEqual(Object.keys(mcpToolsForTurn(admin.id, "private")), [], "the failed server offers no tools");
+    const unsent = { status: "not-sent", reason: "unreachable" };
+    assert.deepEqual(callRow("health-waiting"), unsent);
+    assert.deepEqual(callRow("health-allowed"), unsent);
+    assert.deepEqual(callRow("health-sent"), { status: "dispatching", reason: null });
+
+    generic.setDelivery("normal");
+    t.mock.timers.tick(10_000);
+    assert.equal((await call("test", "POST", { id })).status, 200);
+    assert.deepEqual(Object.keys(mcpToolsForTurn(admin.id, "private")).sort(), aliases);
+    assert.deepEqual(callRow("health-waiting"), unsent, "recovery only permits new calls");
+    assert.equal(generic.calls.length, before);
+  } finally {
+    generic.setDelivery("normal");
+    await call("server", "DELETE", { id });
+  }
+});
+
+test("catalog review refuses definitions containing a known fixture credential", async () => {
+  signIn(admin);
+  const id = await add();
+  try {
+    generic.setCatalog("sensitive-definition");
+    const tested = await call("test", "POST", { id });
+    const approved = await call("approve", "POST", { id, body: { candidateHash: "0".repeat(64), revision: 1 } });
+    assert.deepEqual([tested.status, approved.status], [502, 502]);
+    assert.equal(tested.raw.includes(generic.bearer) || approved.raw.includes(generic.bearer), false);
+    const listed = await call("servers", "GET");
+    assert.equal(listed.raw.includes(generic.bearer), false);
+    const persisted = sqlite.prepare("SELECT candidate_definitions IS NOT NULL OR approved_definitions IS NOT NULL FROM mcp_servers WHERE id = ?").pluck().get(id);
+    assert.equal(persisted, 0);
+    assert.deepEqual(Object.keys(mcpToolsForTurn(admin.id, "private")), []);
+  } finally {
+    generic.setCatalog("original");
+    await call("server", "DELETE", { id });
+  }
+});
+
+test("a previously stored catalog containing a known credential is withheld from Tools and chat", async () => {
+  signIn(admin);
+  const id = await reviewed();
+  try {
+    sqlite.prepare(`UPDATE mcp_servers
+      SET candidate_definitions = json_set(candidate_definitions, '$[0].description', ?),
+          approved_definitions = json_set(approved_definitions, '$[0].description', ?)
+      WHERE id = ?`).run(generic.bearer, generic.bearer, id);
+    const listing = await call("servers", "GET");
+    assert.equal(listing.status, 200);
+    assert.equal(listing.raw.includes(generic.bearer), false);
+    const stored = listing.body.servers.find((server: { id: string }) => server.id === id);
+    assert.equal(stored.candidate, null);
+    assert.deepEqual(stored.tools, []);
+    assert.deepEqual(Object.keys(mcpToolsForTurn(admin.id, "private")), []);
   } finally {
     await call("server", "DELETE", { id });
   }
@@ -259,7 +383,7 @@ test("renaming keeps the pin; replacing the URL or credential starts over and ex
   signIn(admin);
   const id = await reviewed();
   try {
-    assert.equal((await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "always" } })).status, 200);
+    assert.equal((await call("permissions", "PUT", { id, body: permissionBody(id, "echo", "always") })).status, 200);
     const renamed = await call("server", "PATCH", { id, body: { label: "Renamed" } });
     assert.equal(renamed.status, 200);
     assert.deepEqual([renamed.body.server.label, renamed.body.server.revision, renamed.body.server.catalogState, renamed.body.server.tools.length], ["Renamed", 1, "ready", 3]);
@@ -284,7 +408,7 @@ test("renaming keeps the pin; replacing the URL or credential starts over and ex
 test("disconnecting removes the server and its choices, expires unsent calls and keeps their rows", async () => {
   signIn(admin);
   const id = await reviewed();
-  await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "off" } });
+  await call("permissions", "PUT", { id, body: permissionBody(id, "echo", "off") });
   insertCall("pending-delete", id, "echo", "allowed");
   assert.equal((await call("server", "DELETE", { id })).status, 204);
   assert.equal(sqlite.prepare("SELECT count(*) FROM mcp_servers WHERE id = ?").pluck().get(id), 0);
@@ -297,8 +421,8 @@ test("a tested list that differs from the pin marks the server Changed until the
   signIn(admin);
   const id = await reviewed();
   try {
-    await call("permissions", "PUT", { id, body: { toolName: "echo", mode: "always" } });
-    await call("permissions", "PUT", { id, body: { toolName: "delete_note", mode: "off" } });
+    await call("permissions", "PUT", { id, body: permissionBody(id, "echo", "always") });
+    await call("permissions", "PUT", { id, body: permissionBody(id, "delete_note", "off") });
     insertCall("before-drift", id, "inject", "waiting");
     generic.setCatalog("changed");
     // Each server may be tested once per 10 seconds, so the drift test uses the approval path, which re-lists.

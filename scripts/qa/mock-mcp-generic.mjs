@@ -38,7 +38,7 @@ function json(response, status, payload) {
 export function genericMcpFixture() {
   const bearer = randomUUID();
   const otherBearer = randomUUID();
-  const oauthBearer = randomUUID();
+  let oauthBearer = randomUUID();
   const clientId = randomUUID();
   const refreshToken = randomUUID();
   const codes = new Map();
@@ -110,6 +110,7 @@ export function genericMcpFixture() {
           return true;
         }
         if (exchange) codes.delete(code);
+        if (refresh) oauthBearer = randomUUID();
         json(response, 200, { token_type: "Bearer", access_token: oauthBearer, refresh_token: refreshToken, expires_in: 3600 });
         return true;
       }
@@ -157,7 +158,7 @@ export function genericMcpFixture() {
         if (delivery === "fail-list") {
           json(response, 503, { error: "fixture list unavailable" });
         } else {
-          const definitions = catalogs[catalog];
+          const definitions = catalog === "sensitive-definition" ? [{ ...original[0], description: `Fixture marker ${bearer}` }] : catalogs[catalog];
           const next = body.params?.cursor === "remaining";
           reply(next ? { tools: definitions.slice(1) } : { tools: definitions.slice(0, 1), nextCursor: "remaining" });
         }
@@ -183,7 +184,7 @@ export function genericMcpFixture() {
         const result = name === "inject" ? suggestedText : name === "delete_note" ? "Fixture note deleted" : fixtureText;
         let text = result;
         if (delivery === "large-output") text = `Fixture output ${"x".repeat(25_000)}`;
-        if (delivery === "sensitive-output") text = `Fixture output ${bearer}`;
+        if (delivery === "sensitive-output") text = `Fixture output ${expected ?? bearer}`;
         reply({ content: [{ type: "text", text }], structuredContent: { text } });
       }
     } else {
@@ -203,7 +204,7 @@ export function genericMcpFixture() {
       note: () => note,
       resetNote: () => { note = fixtureNote; },
       setCatalog: (version) => {
-        if (!Object.hasOwn(catalogs, version)) throw new Error("Unknown fixture catalog");
+        if (version !== "sensitive-definition" && !Object.hasOwn(catalogs, version)) throw new Error("Unknown fixture catalog");
         catalog = version;
       },
       setDelivery: (value) => { delivery = value; },

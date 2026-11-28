@@ -31,7 +31,7 @@ export async function GET(request: Request, context: Context) {
   if (!params.success) return notFound();
   const chat = getChatForUser(params.data.id, session.user.id);
   if (!chat) return notFound();
-  const { headId, messages } = chatHistory(session.user.id, chat.id);
+  const { headId, messages } = chatHistory(session.user, chat.id);
   return Response.json({ id: chat.id, title: chat.title, disabledTools: parseDisabledTools(chat.disabledTools), headId, messages });
 }
 

@@ -9,13 +9,17 @@ import { pathToFileURL } from "node:url";
 import test, { after, before } from "node:test";
 import { eq } from "drizzle-orm";
 import { startMockMcp, type GenericMockMcp, type MockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
+import { Redactor } from "@/lib/chat-errors";
 import { seedTestConnection } from "@/lib/connection-fixture";
 import { getDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { eventually } from "@/lib/eventually.mjs";
+import { openOAuth, sealAuth } from "@/lib/mcp/auth";
 import { discoverCatalog } from "@/lib/mcp/discover";
+import { beginSignIn, completeSignIn } from "@/lib/mcp/oauth";
 import { approveCatalog, createServer, getServer, setToolMode } from "@/lib/mcp/store";
-import type { McpCallPart } from "@/lib/mcp/types";
+import { MCP_UNKNOWN_TEXT, type McpCallPart } from "@/lib/mcp/types";
+import { beginTurn } from "@/lib/messages";
 import { parseViewer } from "@/lib/policy";
 import { savePreferences } from "@/lib/preferences";
 
@@ -44,7 +48,7 @@ const hooks = registerHooks({
     return url ? { url, shortCircuit: true } : nextResolve(specifier, context);
   },
 });
-const savedEnv = { ORBIT_OLLAMA_URL: process.env.ORBIT_OLLAMA_URL };
+const savedEnv = { ORBIT_OLLAMA_URL: process.env.ORBIT_OLLAMA_URL, BETTER_AUTH_URL: process.env.BETTER_AUTH_URL };
 
 type Routes = {
   chat: typeof import("./route");
@@ -64,6 +68,7 @@ before(async () => {
   process.env.ORBIT_OLLAMA_URL = "http://127.0.0.1:9";
   mock = await startMockMcp({ generic: true });
   generic = mock.generic;
+  process.env.BETTER_AUTH_URL = new URL(generic.urls.oauth).origin;
   const child = spawn(process.execPath, ["scripts/qa/mock-provider.mjs"], {
     env: { PATH: process.env.PATH, NODE_ENV: "test", MOCK_REQUEST_LOG: path.join(home, "provider-requests.jsonl") },
     stdio: ["ignore", "pipe", "ignore"],
@@ -255,7 +260,7 @@ test("a dropped response after the server got the call is outcome unknown, and a
 });
 
 test("a bearer token echoed in an Always result reaches neither the stream nor the saved reply", async () => {
-  assert.equal(setToolMode(USER_ID, serverId, "echo", "always").kind, "saved");
+  assert.equal(setMcpMode(serverId, "echo", "always").kind, "saved");
   generic.setDelivery("sensitive-output");
   try {
     const chatId = randomUUID();
@@ -270,6 +275,181 @@ test("a bearer token echoed in an Always result reaches neither the stream nor t
     assert.match(saved, /"mode":"always"/);
   } finally {
     generic.setDelivery("normal");
-    setToolMode(USER_ID, serverId, "echo", "ask");
+    setMcpMode(serverId, "echo", "ask");
+  }
+});
+
+function setMcpMode(id: string, toolName: string, mode: "off" | "ask" | "always") {
+  const server = getServer(USER_ID, id)!;
+  return setToolMode(USER_ID, id, { toolName, mode, approvedHash: server.pin!.hash, revision: server.revision });
+}
+
+test("an OAuth token refreshed during a call is masked in the stream and saved result", async () => {
+  const created = createServer(USER_ID, "private", { label: "OAuth flow fixture", url: generic.urls.oauth, authKind: "oauth" });
+  assert.ok(created.ok);
+  const id = created.server.id;
+  const sessionId = "flow-session";
+  const signIn = await beginSignIn(getServer(USER_ID, id)!, sessionId, "private");
+  assert.ok(signIn.kind === "started");
+  const auth = await fetch(signIn.authorizationUrl, { redirect: "manual" });
+  const callback = new URL(auth.headers.get("location")!);
+  const completed = await completeSignIn({
+    userId: USER_ID, sessionId, network: "private", state: callback.searchParams.get("state")!, code: callback.searchParams.get("code")!,
+  });
+  assert.equal(completed.kind, "signed-in");
+  const server = getServer(USER_ID, id)!;
+  const listed = await discoverCatalog(server, "private");
+  assert.ok(listed.ok);
+  assert.equal(approveCatalog(USER_ID, id, server.revision, { candidateHash: listed.hash, revision: server.revision }, listed).kind, "approved");
+  assert.equal(setMcpMode(serverId, "echo", "off").kind, "saved");
+  assert.equal(setMcpMode(id, "echo", "always").kind, "saved");
+  const original = openOAuth(server);
+  assert.ok(original?.tokens);
+  const expired = sealAuth(USER_ID, id, { ...original, tokens: { ...original.tokens, expiresAt: Date.now() - 1 } });
+  getDb().update(schema.mcpServers).set({ auth: expired }).where(eq(schema.mcpServers.id, id)).run();
+
+  generic.setDelivery("sensitive-output");
+  try {
+    const calls = generic.calls.length;
+    const tokenRequests = generic.tokenRequests();
+    const chatId = randomUUID();
+    const turn = await send({ id: chatId, messages: [prompt("mcp")] });
+    assert.equal(turn.status, 200);
+    assert.equal(generic.calls.length, calls + 1);
+    assert.equal(generic.tokenRequests(), tokenRequests + 1);
+    const refreshed = openOAuth(getServer(USER_ID, id)!)?.tokens?.accessToken;
+    assert.ok(refreshed && refreshed !== original.tokens.accessToken, "issuer rotated the synthetic token");
+    const saved = JSON.stringify(await reply(chatId, turn.reply!));
+    assert.equal(turn.raw.includes(refreshed), false);
+    assert.equal(saved.includes(refreshed), false);
+    assert.match(saved, /Fixture output \[redacted\]/);
+  } finally {
+    generic.setDelivery("normal");
+    setMcpMode(serverId, "echo", "ask");
+    getDb().delete(schema.mcpServers).where(eq(schema.mcpServers.id, id)).run();
+  }
+});
+
+test("a regenerated MCP reply dispatches once per regeneration action and Send still recovers its own reply", async () => {
+  assert.equal(setMcpMode(serverId, "echo", "always").kind, "saved");
+  try {
+    const sendBody = { id: randomUUID(), messages: [prompt("mcp")] };
+    const before = generic.calls.length;
+    const original = await send(sendBody);
+    assert.equal(original.status, 200);
+    assert.ok(original.reply);
+    assert.equal(generic.calls.length, before + 1);
+
+    const regenerate = { ...sendBody, trigger: "regenerate-message", regenerationId: randomUUID() };
+    const first = await send(regenerate);
+    assert.equal(first.status, 200);
+    assert.ok(first.reply);
+    assert.notEqual(first.reply, original.reply);
+    assert.equal(generic.calls.length, before + 2);
+
+    const replay = await send(regenerate);
+    assert.equal(replay.status, 200);
+    assert.deepEqual(
+      { reply: replay.reply, calls: generic.calls.length - before },
+      { reply: first.reply, calls: 2 },
+    );
+    assert.equal((await send(sendBody)).reply, original.reply, "a retry of Send keeps its own reply");
+
+    const second = await send({ ...regenerate, regenerationId: randomUUID() });
+    assert.equal(second.status, 200);
+    assert.ok(second.reply);
+    assert.notEqual(second.reply, first.reply);
+    assert.equal(generic.calls.length, before + 3);
+    assert.deepEqual((await history(sendBody.id)).map(({ id }) => id), [
+      sendBody.messages[0].id, original.reply, first.reply, second.reply,
+    ]);
+  } finally {
+    setMcpMode(serverId, "echo", "ask");
+  }
+});
+
+test("a call left dispatching by a stopped process has a visible outcome even without a saved reply", async () => {
+  for (const firstRead of ["history", "retry"]) {
+    const chatId = randomUUID();
+    const user = prompt("mcp");
+    const turn = beginTurn(chatId, USER_ID, [user], new Redactor(null));
+    assert.ok(turn.ok);
+    const callId = randomUUID();
+    const toolCallId = randomUUID();
+    const server = getServer(USER_ID, serverId);
+    assert.ok(server?.pin);
+    const before = generic.calls.length;
+    getDb().insert(schema.mcpCalls).values({
+      id: callId,
+      userId: USER_ID,
+      chatId,
+      replyId: turn.write.id,
+      toolCallId,
+      submissionId: user.id,
+      serverId,
+      serverRevision: server.revision,
+      approvedHash: server.pin.hash,
+      toolName: "echo",
+      alias: "mcp_fixture_echo",
+      mode: "always",
+      args: '{"text":"fixture input"}',
+      status: "dispatching",
+      display: JSON.stringify({ serverLabel: "Flow fixture", origin: new URL(generic.urls.bearer).origin }),
+      claimedBy: "stopped-process",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }).run();
+
+    const checkHistory = async () => {
+      const saved = await reply(chatId, turn.write.id);
+      assert.equal(cards(saved)[0]?.data.state.status, "unknown");
+      assert.deepEqual(toolParts(saved).map(({ input }) => input), [{ text: "fixture input" }]);
+    };
+    if (firstRead === "history") await checkHistory();
+    const retried = await send({ id: chatId, messages: [user] });
+    assert.equal(retried.status, 200);
+    assert.equal(retried.reply, turn.write.id);
+    assert.ok(retried.raw.includes(MCP_UNKNOWN_TEXT), "a replay shows the recorded outcome");
+    assert.equal(generic.calls.length, before, "recovery never dispatches again");
+    await checkHistory();
+
+    const next = await send({ id: chatId, messages: [user, await reply(chatId, turn.write.id), prompt("plain")] });
+    assert.equal(next.status, 200, "the recovered reply is on a usable saved path");
+    assert.equal(generic.calls.length, before);
+  }
+});
+
+test("calls proposed on Continue still belong to the regeneration action", async () => {
+  assert.equal(setMcpMode(serverId, "inject", "off").kind, "saved");
+  try {
+    const sendBody = { id: randomUUID(), messages: [prompt("mcp-inject")] };
+    const before = generic.calls.length;
+    const original = await send(sendBody);
+    assert.equal(original.status, 200);
+    assert.ok(original.reply);
+    assert.equal(cards(await reply(sendBody.id, original.reply)).length, 0);
+
+    assert.equal(setMcpMode(serverId, "inject", "ask").kind, "saved");
+    const regenerate = { ...sendBody, trigger: "regenerate-message", regenerationId: randomUUID() };
+    const first = await send(regenerate);
+    assert.equal(first.status, 200);
+    assert.ok(first.reply);
+    const saved = await reply(sendBody.id, first.reply);
+    const [inject] = cards(saved);
+    assert.equal(inject?.data.toolName, "inject");
+    assert.ok(inject.data.approvalId);
+    assert.equal((await decide(inject.data.approvalId, true)).status, 200);
+
+    const continued = await send({ ...sendBody, messages: [...sendBody.messages, saved] });
+    assert.equal(continued.status, 200);
+    assert.equal(continued.reply, first.reply);
+    const [done, waiting] = cards(await reply(sendBody.id, first.reply));
+    assert.deepEqual([done?.data.state.status, waiting?.data.state.status], ["succeeded", "waiting"]);
+    assert.equal(generic.calls.length, before + 1);
+    assert.equal((await send(regenerate)).reply, first.reply);
+    assert.notEqual((await send(sendBody)).reply, first.reply, "a retry of Send never adopts the regeneration");
+    assert.equal(generic.calls.length, before + 1);
+  } finally {
+    setMcpMode(serverId, "inject", "ask");
   }
 });

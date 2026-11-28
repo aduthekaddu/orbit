@@ -25,12 +25,12 @@ const candidate = (tools: McpToolDefinition[], diff: McpCatalogDiff = { added: t
 
 const fresh: McpServerView = {
   id: "s1", label: "Fixture server", url: "http://127.0.0.1:43123/mcp", origin: "http://127.0.0.1:43123", authKind: "bearer",
-  authSet: true, revision: 1, catalogState: "new", lastCheckedAt: null, lastOkAt: null, error: null, tools: [], candidate: null,
+  authSet: true, revision: 1, catalogState: "new", approvedHash: null, lastCheckedAt: null, lastOkAt: null, error: null, tools: [], candidate: null,
   createdAt: AT, updatedAt: AT,
 };
 const tested: McpServerView = { ...fresh, lastCheckedAt: AT, lastOkAt: AT, candidate: candidate([echo, removeNote]) };
 const ready: McpServerView = {
-  ...tested, catalogState: "ready", candidate: candidate([echo, removeNote], { added: [], changed: [], removed: [] }),
+  ...tested, catalogState: "ready", approvedHash: HASH, candidate: candidate([echo, removeNote], { added: [], changed: [], removed: [] }),
   tools: [{ ...echo, alias: "mcp_ab12cd34_echo", mode: "ask" }, { ...removeNote, alias: "mcp_ab12cd34_remove_note", mode: "ask" }],
 };
 
@@ -95,7 +95,24 @@ test("Test connection lists the tools for review with origin, auth, hints, descr
     assert.ok(text.includes(expected), expected);
   }
   assert.ok(decode(html).includes('"required"'), "the review shows the schema");
+  assert.equal([...html.matchAll(/<details[^>]*>\s*<summary/g)].length, 2, "each schema can be opened on demand");
   assert.ok(!text.includes(ALWAYS_SENTENCE), "no selector before approval");
+});
+
+test("a permission request sends the revision and hash of the displayed catalog", async () => {
+  const old = { ...ready, approvedHash: HASH };
+  const changed = { ...ready, revision: 2, approvedHash: FRESH };
+  const store = createMcpServers([old]);
+  const sent = serve({
+    "PUT /api/mcp/servers/s1/permissions": () => Response.json({ error: "Server tools changed" }, { status: 409 }),
+    "GET /api/mcp/servers": () => Response.json({ servers: [changed] }),
+  });
+  await store.setMode("s1", "echo", "always");
+  assert.deepEqual(sent[0].body, { toolName: "echo", mode: "always", approvedHash: HASH, revision: 1 });
+  assert.equal(store.getSnapshot().rows[0].server.revision, 2);
+  assert.equal(store.getSnapshot().rows[0].server.tools[0].mode, "ask");
+  assert.equal(store.getSnapshot().rows[0].modeError, "Server tools changed");
+  assert.deepEqual(sent.map((entry) => entry.method), ["PUT", "GET"]);
 });
 
 test("a failed test shows the fixed error and the server's saved state", async () => {
@@ -148,7 +165,7 @@ test("a mode change shows at once, saves the server's answer, and goes back with
   const saving = store.setMode("s1", "echo", "always");
   assert.equal(store.getSnapshot().rows[0].saving.get("echo"), "always");
   await saving;
-  assert.deepEqual(sent[0].body, { toolName: "echo", mode: "always" });
+  assert.deepEqual(sent[0].body, { toolName: "echo", mode: "always", approvedHash: HASH, revision: 1 });
   assert.equal(store.getSnapshot().rows[0].server.tools[0].mode, "always");
   answer = () => Response.json({ error: "Not found" }, { status: 404 });
   await store.setMode("s1", "remove_note", "off");

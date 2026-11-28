@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import http from "node:http";
 import test, { after, before } from "node:test";
 import { startMockMcp, type GenericMockMcp, type MockMcp } from "../../../scripts/qa/mock-mcp.mjs";
 import { getDb } from "../db";
-import { user } from "../db/schema";
-import { authHeaders, authReady, authSecrets, McpAuthError, openOAuth, sealAuth } from "./auth";
+import { chats, user } from "../db/schema";
+import { authHeaders, authReady, authSecrets, McpAuthError, OAuthRequestError, openOAuth, sealAuth } from "./auth";
+import { claimCall, decideCall, recordCall } from "./calls";
 import { discoverCatalog } from "./discover";
 import { beginSignIn, completeSignIn, OAUTH_CALLBACK_PATH, pkcePair, stateHash } from "./oauth";
-import { createServer, getServer, updateServer, type McpServerRecord } from "./store";
+import { approveCatalog, createServer, getServer, serverView, setToolMode, updateServer, type McpServerRecord } from "./store";
 
 const sqlite = getDb().$client;
 const owner = "oauth-owner";
@@ -26,7 +27,7 @@ before(async () => {
   delete process.env.ORBIT_PUBLIC_URL;
   mock = await startMockMcp({ generic: true });
   generic = mock.generic;
-  for (const id of [owner, other]) getDb().insert(user).values({ id, name: id, email: `${id}@orbit.test` }).run();
+  for (const id of [owner, other]) getDb().insert(user).values({ id, name: id, email: `${id}@orbit.test`, role: id === owner ? "admin" : "member" }).run();
 });
 
 after(async () => {
@@ -175,9 +176,13 @@ test("an expired access token refreshes once during setup; a refused refresh ask
   expireAccess(id, { refreshToken: "refused-refresh-token" });
   await assert.rejects(authHeaders(record(id), "private"), (error: unknown) => error instanceof McpAuthError && error.message === "Sign in again");
   assert.equal(generic.tokenRequests(), tokenRequests + 2);
+  assert.equal(serverView(record(id)).authSet, false, "Tools offers Sign in after the issuer rejects the saved grant");
   const seen = generic.requests.length;
   assert.deepEqual(await discoverCatalog(record(id), "private"), { ok: false, code: "sign-in" });
   assert.equal(generic.requests.length, seen, "a failed refresh opens no connection");
+  assert.equal(generic.tokenRequests(), tokenRequests + 2, "the rejected refresh token is not reused");
+  await signedIn(id);
+  assert.ok((await discoverCatalog(record(id), "private")).ok, "sign-in recovers from the rejected grant");
 });
 
 test("a public policy refuses the loopback issuer and token endpoint before any request", async () => {
@@ -189,7 +194,7 @@ test("a public policy refuses the loopback issuer and token endpoint before any 
   await signedIn(id);
   expireAccess(id);
   const before = generic.tokenRequests();
-  await assert.rejects(authHeaders(record(id), "public"), McpAuthError);
+  await assert.rejects(authHeaders(record(id), "public"), (error: unknown) => error instanceof OAuthRequestError && error.code === "blocked");
   assert.equal(generic.tokenRequests(), before, "the refresh never reached the loopback token endpoint");
   assert.equal(before, tokenRequests + 1);
 });
@@ -213,8 +218,12 @@ test("replacing the URL or auth kind drops the tokens; the replacement never rec
 
 // A second issuer whose metadata the test sets, to check each discovered URL against the network policy.
 async function issuerFixture() {
-  const config = { resource: "", issuer: "", tokenEndpoint: "", redirectMetadata: false };
-  const server = http.createServer((request, response) => {
+  const config = {
+    resource: "", issuer: "", tokenEndpoint: "", redirectMetadata: false,
+    expiresIn: 3_600, canRefresh: true, beforeRefresh: async (response: http.ServerResponse) => !response.destroyed,
+  };
+  let refreshRequests = 0;
+  const server = http.createServer(async (request, response) => {
     const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const json = (body: unknown) => response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
     if (request.url === "/mcp") {
@@ -229,6 +238,18 @@ async function issuerFixture() {
       });
     } else if (request.url === "/register" && request.method === "POST") {
       response.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ client_id: "issuer-fixture-client", token_endpoint_auth_method: "none" }));
+    } else if (request.url === "/token" && request.method === "POST") {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const form = new URLSearchParams(Buffer.concat(chunks).toString());
+      if (form.get("grant_type") === "refresh_token") {
+        refreshRequests += 1;
+        if (!await config.beforeRefresh(response) || response.destroyed) return;
+      }
+      json({
+        token_type: "Bearer", expires_in: config.expiresIn, access_token: randomUUID(),
+        ...(config.canRefresh ? { refresh_token: randomUUID() } : {}),
+      });
     } else {
       response.writeHead(404).end();
     }
@@ -236,8 +257,164 @@ async function issuerFixture() {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  return { origin, config, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
+  async function signIn(id: string) {
+    const started = await beginSignIn(record(id), session, "private");
+    assert.equal(started.kind, "started");
+    const state = new URL(started.authorizationUrl).searchParams.get("state")!;
+    const outcome = await completeSignIn({ userId: owner, sessionId: session, network: "private", state, code: "fixture-code" });
+    assert.equal(outcome.kind, "signed-in");
+  }
+  return { origin, config, signIn, refreshRequests: () => refreshRequests, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
 }
+
+test("a 60-second OAuth token works immediately after sign-in and refresh", async () => {
+  const fixture = await issuerFixture();
+  try {
+    fixture.config.expiresIn = 60;
+    const id = addOAuth(`${fixture.origin}/mcp`);
+    await fixture.signIn(id);
+    assert.ok((await authHeaders(record(id), "private")).Authorization);
+    assert.equal(fixture.refreshRequests(), 0);
+    expireAccess(id);
+    assert.ok((await authHeaders(record(id), "private")).Authorization);
+    assert.ok((await authHeaders(record(id), "private")).Authorization);
+    assert.equal(fixture.refreshRequests(), 1);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("an OAuth access token without a refresh token works until expiry", async () => {
+  const fixture = await issuerFixture();
+  try {
+    fixture.config.expiresIn = 30;
+    fixture.config.canRefresh = false;
+    const id = addOAuth(`${fixture.origin}/mcp`);
+    await fixture.signIn(id);
+    assert.ok((await authHeaders(record(id), "private")).Authorization);
+    expireAccess(id);
+    await assert.rejects(authHeaders(record(id), "private"), McpAuthError);
+    assert.equal(fixture.refreshRequests(), 0);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("aborting the first OAuth refresh waiter does not cancel a concurrent waiter", { timeout: 5_000 }, async () => {
+  const fixture = await issuerFixture();
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  try {
+    fixture.config.beforeRefresh = async () => {
+      arrived.resolve();
+      await release.promise;
+      return true;
+    };
+    const id = addOAuth(`${fixture.origin}/mcp`);
+    await fixture.signIn(id);
+    expireAccess(id);
+    const stopped = assert.rejects(authHeaders(record(id), "private", controller.signal), { name: "AbortError" });
+    await arrived.promise;
+    const survivor = authHeaders(record(id), "private");
+    const survivingAuthorization = survivor.then((headers) => Boolean(headers.Authorization), () => false);
+    controller.abort();
+    await stopped;
+    release.resolve();
+    assert.equal(await survivingAuthorization, true);
+    assert.equal(fixture.refreshRequests(), 1);
+  } finally {
+    release.resolve();
+    await fixture.close();
+  }
+});
+
+test("a refresh waiter never receives credentials for a replaced endpoint", { timeout: 5_000 }, async () => {
+  const fixture = await issuerFixture();
+  const replacement = await issuerFixture();
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  try {
+    fixture.config.beforeRefresh = async () => {
+      arrived.resolve();
+      await release.promise;
+      return true;
+    };
+    const id = addOAuth(`${fixture.origin}/mcp`);
+    await fixture.signIn(id);
+    expireAccess(id);
+    const first = authHeaders(record(id), "private").then(() => false, (error: unknown) => error instanceof McpAuthError);
+    await arrived.promise;
+    const second = authHeaders(record(id), "private").then(() => false, (error: unknown) => error instanceof McpAuthError);
+    assert.ok(updateServer(owner, id, "private", { url: `${replacement.origin}/mcp` }).ok);
+    await replacement.signIn(id);
+    release.resolve();
+    assert.deepEqual(await Promise.all([first, second]), [true, true]);
+    assert.ok((await authHeaders(record(id), "private")).Authorization);
+    assert.equal(replacement.refreshRequests(), 0);
+  } finally {
+    release.resolve();
+    await Promise.all([fixture.close(), replacement.close()]);
+  }
+});
+
+test("a temporary issuer failure leaves the refresh grant usable", async () => {
+  const fixture = await issuerFixture();
+  try {
+    const id = addOAuth(`${fixture.origin}/mcp`);
+    await fixture.signIn(id);
+    expireAccess(id);
+    fixture.config.beforeRefresh = async (response) => {
+      response.destroy();
+      return false;
+    };
+    await assert.rejects(authHeaders(record(id), "private"), (error: unknown) => error instanceof OAuthRequestError && error.code === "unreachable");
+    assert.equal(serverView(record(id)).authSet, true);
+    fixture.config.beforeRefresh = async (response) => {
+      response.writeHead(503).end();
+      return false;
+    };
+    await assert.rejects(authHeaders(record(id), "private"), (error: unknown) => error instanceof OAuthRequestError && error.code === "unreachable");
+    assert.equal(serverView(record(id)).authSet, true);
+    fixture.config.beforeRefresh = async () => true;
+    assert.ok((await authHeaders(record(id), "private")).Authorization);
+    assert.equal(fixture.refreshRequests(), 3);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("a new OAuth sign-in requires fresh catalog approval and expires old consent", async () => {
+  const id = addOAuth();
+  await signedIn(id);
+  const { revision } = record(id);
+  const catalog = await discoverCatalog(record(id), "private");
+  assert.ok(catalog.ok);
+  assert.equal(approveCatalog(owner, id, revision, { revision, candidateHash: catalog.hash }, catalog).kind, "approved");
+  assert.equal(setToolMode(owner, id, { toolName: "echo", mode: "always", approvedHash: catalog.hash, revision }).kind, "saved");
+  const chatId = randomUUID();
+  const replyId = randomUUID();
+  const submissionId = randomUUID();
+  getDb().insert(chats).values({ id: chatId, userId: owner, title: "OAuth fixture", headId: replyId, createdAt: new Date(), updatedAt: new Date() }).run();
+  const call = recordCall({
+    id: randomUUID(), userId: owner, chatId, replyId, submissionId, toolCallId: randomUUID(), serverId: id,
+    serverRevision: revision, approvedHash: catalog.hash, alias: "mcp_fixture_delete_note", toolName: "delete_note",
+    mode: "ask", args: '{"id":"1"}', display: JSON.stringify({ serverLabel: "OAuth fixture", origin: new URL(generic.urls.oauth).origin }),
+  });
+  assert.equal(decideCall(owner, call.id, true).kind, "recorded");
+  await signedIn(id);
+  const reconnected = serverView(record(id));
+  assert.equal(reconnected.catalogState, "new");
+  assert.equal(reconnected.revision, revision + 1);
+  assert.deepEqual(reconnected.tools, []);
+  assert.equal(reconnected.candidate, null);
+  assert.deepEqual(claimCall(owner, call.id), { claimed: false, state: { status: "expired", reason: "connection-changed" } });
+  const fresh = await discoverCatalog(record(id), "private");
+  assert.ok(fresh.ok);
+  const approved = approveCatalog(owner, id, reconnected.revision, { revision: reconnected.revision, candidateHash: fresh.hash }, fresh);
+  assert.equal(approved.kind, "approved");
+  assert.equal(approved.server.tools.find((tool) => tool.name === "echo")?.mode, "ask");
+});
 
 test("discovered issuers, resources and endpoints pass the same checks as the server URL", async () => {
   const fixture = await issuerFixture();

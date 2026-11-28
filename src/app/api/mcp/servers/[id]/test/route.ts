@@ -30,6 +30,7 @@ export async function POST(request: Request, context: Context) {
     const written = recordDiscovery(userId, server.id, server.revision, discovery.ok ? { ok: true, catalog: discovery } : discovery);
     if (written.kind === "missing") return notFound();
     if (written.kind === "stale") return Response.json({ error: "Connection changed" }, { status: 409 });
+    if (written.kind === "invalid") return remoteFailure("invalid");
     if (!discovery.ok) return remoteFailure(discovery.code);
     return Response.json(candidateView(written.server, discovery) satisfies McpCandidateView);
   } catch (error) {
