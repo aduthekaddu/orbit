@@ -12,8 +12,10 @@ test("a shortened text file says how much of it the model got", () => {
 test("each omission names the file and the reason", () => {
   assert.equal(outcomeLine({ id: "b", name: "chart.png", kind: "image", status: "omitted", reason: "unsupported" }), "chart.png left out: this model can't read this kind of file");
   assert.equal(outcomeLine({ id: "c", name: "old.pdf", kind: "pdf", status: "omitted", reason: "deleted" }), "old.pdf left out: file deleted");
-  assert.equal(earlierLine({ included: 3, partial: 1, omitted: 2 }), "Earlier files: 1 shortened, 2 left out");
+  assert.equal(earlierLine({ included: 3, partial: 1, omitted: 2 }), "Earlier files: 2 left out");
   assert.equal(earlierLine({ included: 3, partial: 0, omitted: 0 }), null);
+  // A long file stays shortened on every later turn, and the reply that first got it already said so.
+  assert.equal(earlierLine({ included: 0, partial: 1, omitted: 0 }), null);
 });
 
 test("the reply shows only what was cut, and ignores a part it cannot read", () => {

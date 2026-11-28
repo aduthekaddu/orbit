@@ -93,7 +93,8 @@ function FilesAction({ chatId }: { chatId: string }) {
       {button}
       <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
         <DialogPortal>
-          <DialogOverlay />
+          {/* The panel sits beside the chat, so the chat, an open artifact, and the prompt stay readable behind it. */}
+          <DialogOverlay className="bg-transparent backdrop-blur-none" />
           <DialogPrimitive.Content
             aria-describedby={undefined}
             onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus(); }}

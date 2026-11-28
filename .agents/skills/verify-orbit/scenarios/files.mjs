@@ -124,6 +124,22 @@ async function proxyBoundaries(page, origin, step) {
   await oversized.body?.cancel();
 }
 
+// The desktop panel sits beside the chat, so the chat stays readable behind it, and closing it returns focus to Files.
+async function filesPanel(page, trigger, step) {
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "Files" });
+  const viewport = page.viewportSize();
+  const settled = await eventually(() => panel.boundingBox(), (box) => !!box && Math.abs(box.x + box.width - viewport.width) < 1, {
+    timeoutMs: 3000, what: "the Files panel to finish sliding in",
+  }).catch(() => null);
+  const overlay = await page.locator("[data-slot=dialog-overlay], [data-files-overlay]").last().evaluate((element) => getComputedStyle(element).backdropFilter).catch(() => "missing");
+  step("the Files panel opens inside the viewport and leaves the chat behind it unblurred",
+    !!settled && settled.x >= 0 && overlay === "none", `panel ${JSON.stringify(settled)}, overlay backdrop-filter ${overlay}`);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden", timeout: 3000 });
+  step("Escape closes the Files panel and returns focus to Files", await trigger.evaluate((element) => element === document.activeElement));
+}
+
 export default async function files({ page, origin, mockUrl, step, useProvider }) {
   assert.equal(new URL(mockUrl).hostname, "127.0.0.1");
   await useProvider();
@@ -169,5 +185,6 @@ export default async function files({ page, origin, mockUrl, step, useProvider }
   step("the ordinary file-less chat still gets a mock reply", text.length > 0);
   const filesAction = page.getByRole("button", { name: "Files", exact: true });
   step("a file-less saved chat still has a Files action", await observed(filesAction), "Files action missing");
+  await filesPanel(page, filesAction, step);
   await proxyBoundaries(page, origin, step);
 }

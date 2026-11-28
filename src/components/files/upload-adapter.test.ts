@@ -115,3 +115,14 @@ test("a failed removal leaves one notice", async () => {
   await eventually(() => adapter.notice(), Boolean, { timeoutMs: 1000, what: "notice" });
   assert.equal(adapter.notice(), "Could not remove keep.txt");
 });
+
+test("a clipboard image with no name leaves the name to the server, and the chip takes the receipt's", async () => {
+  const calls = holdFetch();
+  const adapter = createUploadAdapter({ onSent: () => {} });
+  const add = drain(adapter.add({ file: new File([Uint8Array.of(0x89, 0x50)], "", { type: "image/png" }) }) as AsyncGenerator<PendingAttachment, void>);
+  await eventually(() => calls.length, (n) => n === 1, { timeoutMs: 1000, what: "the upload" });
+  assert.equal(calls[0]!.url.searchParams.get("name"), "", "the server picks a name with the sniffed extension");
+  calls[0]!.answer(201, { id: "22222222-2222-4222-8222-222222222222", name: "image.png", kind: "image", mediaType: "image/png", size: 2, textChars: null });
+  await add.done;
+  assert.equal(add.seen.at(-1)?.name, "image.png");
+});

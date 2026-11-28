@@ -106,6 +106,7 @@ export function createUploadAdapter({ onSent }: { onSent: (receipt: FileReceipt)
 
     async *add({ file }): AsyncGenerator<PendingAttachment, void> {
       const id = crypto.randomUUID();
+      // A pasted screenshot can have no name. The server names it from its sniffed type, and the chip takes that name.
       const name = file.name || "image";
       const base = { id, type: attachmentType(file), name, contentType: file.type, file };
       uploads.set(id, { state: { status: "queued" }, controller: null, wake: null });
@@ -113,7 +114,7 @@ export function createUploadAdapter({ onSent }: { onSent: (receipt: FileReceipt)
       emit();
       while (true) {
         yield { ...base, status: { type: "running", reason: "uploading", progress: 0 } };
-        const outcome = await transfer(id, file, name);
+        const outcome = await transfer(id, file, file.name);
         const state = uploads.get(id)?.state;
         if (outcome === "ready" && state?.status === "ready") {
           yield { ...base, name: state.receipt.name, status: { type: "requires-action", reason: "composer-send" } };
