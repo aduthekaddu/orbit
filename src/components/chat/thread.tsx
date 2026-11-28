@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ThreadPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowDownIcon } from "@phosphor-icons/react";
 import { Figure } from "@/components/figure";
@@ -34,7 +34,14 @@ function anchorClamp() {
 // starts, so until the first message arrives the layout follows what the server saw: saved messages or none.
 type ThreadView = "empty" | "loading" | "messages";
 
-export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory }: { ready: boolean; needsOwnConnection: boolean; focusMessageId?: string | null; hasHistory: boolean }) {
+export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, actions = null }: {
+  ready: boolean;
+  needsOwnConnection: boolean;
+  focusMessageId?: string | null;
+  hasHistory: boolean;
+  /** The saved chat's actions. They render in the header, or over the thread's top edge when the header is hidden. */
+  actions?: ReactNode;
+}) {
   const view = useAuiState((state): ThreadView => (state.thread.messages.length > 0 ? "messages" : hasHistory ? "loading" : "empty"));
   // Saved messages open at the bottom, except a ?m= search hit, which centers. A chat that started empty skips that
   // first scroll: its first prompt is already at the top, and assistant-ui never anchors the first message, so the
@@ -121,6 +128,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory }
           )}
         </ThreadPrimitive.Viewport>
         {view === "messages" ? <ThreadMap viewport={viewport} stripSlot={promptsSlot} /> : null}
+        {actions}
       </ThreadPrimitive.Root>
     </TooltipProvider>
   );

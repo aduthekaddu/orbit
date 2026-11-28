@@ -17,6 +17,7 @@ import type { ModelChoice } from "@/lib/model-choice";
 import type { ListedModel } from "@/lib/model-list";
 import { choiceLabel, modelLevels, SEARCH_AFTER_ROWS, shownModels, switchModel, type ModelList } from "@/lib/model-picker";
 import type { Loaded } from "@/lib/request-json";
+import { UNKNOWN_CAPS, type Caps } from "@/lib/file-chips";
 import { cn } from "@/lib/utils";
 
 type Picker = {
@@ -27,6 +28,8 @@ type Picker = {
   lists: ModelLists;
   load: (connectionId: string) => void;
   known: KnownLevels | null;
+  open: boolean;
+  setOpen: (open: boolean) => void;
 };
 
 // The levels the server knew for the choice it resolved, so the chip reads right before the list loads.
@@ -60,12 +63,34 @@ export function ModelChoiceProvider({
   children: ReactNode;
 }) {
   const { lists, load } = useModelLists();
+  // Held here, so a file chip's Choose model opens the same picker as the chip.
+  const [open, setOpen] = useState(false);
   const knownConnection = known?.connectionId;
   // The route knows a model's levels only after its list loads once since the server started.
   useEffect(() => {
     if (knownConnection) load(knownConnection);
   }, [knownConnection, load]);
-  return <PickerContext.Provider value={{ choice, choose: onChoose, connections, canManageConnections, lists, load, known }}>{children}</PickerContext.Provider>;
+  return <PickerContext.Provider value={{ choice, choose: onChoose, connections, canManageConnections, lists, load, known, open, setOpen }}>{children}</PickerContext.Provider>;
+}
+
+/** What the chosen model reads, from its loaded list. A custom model, or a list that has not loaded, reads as unknown. */
+export function useChoiceCaps(): Caps {
+  const picker = useContext(PickerContext);
+  const choice = picker?.choice;
+  if (!picker || !choice) return UNKNOWN_CAPS;
+  const list = loadedList(listOf(picker.lists, choice.connectionId));
+  const caps = list?.models.find((model) => model.id === choice.model)?.caps;
+  return caps ? { images: caps.images, pdf: caps.pdf } : UNKNOWN_CAPS;
+}
+
+/** Opens the composer's model picker, or null outside a chat. */
+export function useOpenModelPicker(): (() => void) | null {
+  const picker = useContext(PickerContext);
+  if (!picker) return null;
+  return () => {
+    picker.setOpen(true);
+    for (const item of picker.connections) picker.load(item.id);
+  };
 }
 
 function choiceLevels({ choice, connections, lists, known }: Picker): Effort[] | null {
@@ -82,9 +107,8 @@ const chipClass =
 export function ModelChip() {
   const picker = useContext(PickerContext);
   const desktop = useDesktop();
-  const [open, setOpen] = useState(false);
   if (!picker) return <span />;
-  const { choice, connections, load } = picker;
+  const { choice, connections, load, open, setOpen } = picker;
   const levels = choiceLevels(picker);
   const label = choice ? choiceLabel(choice.model, levels?.length === 0 ? null : choice.effort) : "Model";
 
