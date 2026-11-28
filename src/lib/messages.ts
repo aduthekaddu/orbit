@@ -6,6 +6,8 @@ import { replaceTextPart, replaceTextParts } from "./chat-parts";
 import { getDb } from "./db";
 import { assistantHasVisiblePart } from "./genui/spec";
 import { artifacts, chats, messages, providerConnections } from "./db/schema";
+import { fileIdFromUrl } from "./files/limits";
+import { chatBlobs, claimPromptFiles, reclaimBlobs } from "./files/store";
 import { isPath, pathTo, toRepository, type StoredMessage } from "./chat-tree";
 import { EFFORT_OUTCOMES, isEffort, type EffortOutcome } from "./effort";
 import type { ReplyRecord } from "./model-choice";
@@ -247,7 +249,7 @@ export type ChatWritePlan = ReplyPlan | { error: "invalid-edit" | "no-prompt" | 
 
 export type BeginTurnResult =
   | { ok: true; chat: typeof chats.$inferSelect; write: ReplyPlan; messagesBeforeTurn: number }
-  | { ok: false; error: "not-found" | "invalid-edit" | "no-prompt" | "cross-chat" | "stale" };
+  | { ok: false; error: "not-found" | "invalid-edit" | "no-prompt" | "cross-chat" | "stale" | "file-unavailable" };
 
 class TurnRefused extends Error {
   constructor(readonly reason: Exclude<BeginTurnResult, { ok: true }>["error"]) {
@@ -255,9 +257,21 @@ class TurnRefused extends Error {
   }
 }
 
+// The file ids a saved message references, which an edit of it may keep.
+function referencedFileIds(chatId: string, messageId: string | undefined): Set<string> {
+  if (!messageId) return new Set();
+  const saved = savedText(chatId, messageId);
+  const parts = saved ? JSON.parse(saved.parts) as unknown : [];
+  return new Set((Array.isArray(parts) ? parts : []).flatMap((part) => {
+    const id = part && typeof part === "object" && (part as { type?: unknown }).type === "file" ? fileIdFromUrl((part as { url?: unknown }).url) : null;
+    return id ? [id] : [];
+  }));
+}
+
 /**
  * Starts a turn in one transaction: it creates the chat when it does not exist yet, then plans the write with
- * planChatWrite. A refused plan rolls the whole transaction back, so a chat row exists only with its first prompt.
+ * planChatWrite, then claims the files of a prompt it inserted. A refused plan or claim rolls the whole transaction
+ * back, so a chat row exists only with its first prompt and a file belongs to the prompt that sent it.
  * Another user's chat, or a regenerate of a chat that is gone, is not-found and writes nothing.
  */
 export function beginTurn(
@@ -279,8 +293,17 @@ export function beginTurn(
         const now = new Date();
         db.insert(chats).values({ id: chatId, userId, title: "New chat", createdAt: now, updatedAt: now }).run();
       }
+      const prompt = incoming.findLast((message) => message.role === "user");
+      const promptIsNew = prompt !== undefined && !db.select({ id: messages.id }).from(messages).where(eq(messages.id, prompt.id)).get();
       const write = planChatWrite(chatId, incoming, redact, trigger, editMessageId);
       if ("error" in write) throw new TurnRefused(write.error);
+      if (promptIsNew && write.prompt.id === prompt.id) {
+        const refused = claimPromptFiles({
+          userId, chatId, messageId: prompt.id, parts: JSON.parse(write.prompt.saved.parts),
+          retainable: referencedFileIds(chatId, editMessageId),
+        });
+        if (refused) throw new TurnRefused(refused);
+      }
       const chat = db.select().from(chats).where(eq(chats.id, chatId)).get();
       if (!chat) throw new Error("The chat row is missing inside its own turn");
       return { ok: true, chat, write, messagesBeforeTurn };
@@ -475,17 +498,23 @@ export function renameChat(id: string, userId: string, title: string, redact: Re
 /**
  * Deletes the user's chat in one transaction. Artifacts and messages go first, so the artifacts_fts_ad and
  * messages_fts_ad triggers remove each one from search. Memories keep their row and lose the source through
- * ON DELETE SET NULL. False when it is not theirs.
+ * ON DELETE SET NULL. Its file rows cascade, and each blob no live row needs is removed after the commit. False when
+ * it is not theirs.
  */
 export function deleteChat(id: string, userId: string): boolean {
   const db = getDb();
-  return db.transaction(() => {
-    if (!getChatForUser(id, userId)) return false;
+  const blobs = db.transaction(() => {
+    if (!getChatForUser(id, userId)) return null;
+    // The chat's file rows cascade with it, so their blobs are read first and reclaimed once the delete commits.
+    const files = chatBlobs(id);
     db.delete(artifacts).where(eq(artifacts.chatId, id)).run();
     db.delete(messages).where(eq(messages.chatId, id)).run();
     db.delete(chats).where(and(eq(chats.id, id), eq(chats.userId, userId))).run();
-    return true;
+    return files;
   });
+  if (!blobs) return false;
+  reclaimBlobs(blobs);
+  return true;
 }
 
 export function getChatForUser(id: string, userId: string) {
