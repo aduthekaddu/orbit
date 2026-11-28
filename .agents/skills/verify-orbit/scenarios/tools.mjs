@@ -524,6 +524,56 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     step("a second new chat starts with Web search on", fresh && freshLabel === "Tools", `on ${fresh}, label ${freshLabel}`);
     await page.keyboard.press("Escape");
 
+    // --- A first send whose answer is lost ----------------------------------------------------------
+    // The server saves the chat, but the page never sees the reply id. One read of the chat settles the switches.
+    const lostId = new URL(page.url()).pathname.split("/").pop();
+    chats.push(lostId);
+    let lostOnce = false;
+    const loseFirstSend = async (route) => {
+      if (lostOnce || route.request().method() !== "POST") return route.fallback();
+      lostOnce = true;
+      await (await route.fetch()).body();
+      return route.abort("connectionreset");
+    };
+    await page.route("**/api/chat", loseFirstSend);
+    try {
+      const lostRead = page.waitForResponse((response) => pathOf(response) === `/api/chats/${lostId}` && response.request().method() === "GET", { timeout: 15_000 });
+      await composer(page).fill("[qa:tools] lost");
+      await composer(page).press("Enter");
+      const read = await lostRead;
+      tray = await openToolsPopover();
+      const memory = toolSwitch(tray, "Memory");
+      await eventually(() => memory.isEnabled(), Boolean, { timeoutMs: 10_000, what: "the Memory switch to unlock" });
+      const lostPatch = page.waitForResponse((response) => pathOf(response) === `/api/chats/${lostId}` && response.request().method() === "PATCH", { timeout: 10_000 });
+      await memory.click();
+      const patched = await lostPatch;
+      step(
+        "after a first send whose answer was lost, one read finds the saved chat and Memory off saves through PATCH",
+        read.status() === 200 && patched.ok() && isDeepStrictEqual(patched.request().postDataJSON(), { toolsOff: ["memory"], toolsOn: [] }),
+        `read ${read.status()}, PATCH ${patched.status()} ${JSON.stringify(patched.request().postDataJSON())}`,
+      );
+      await page.keyboard.press("Escape");
+      await tray.waitFor({ state: "hidden" });
+    } finally {
+      await page.unroute("**/api/chat", loseFirstSend);
+    }
+    // The lost send leaves its prompt on screen, so the reply is found by its text, not by counting replies.
+    offset = logSize();
+    await composer(page).fill("[qa:tools] again");
+    await composer(page).press("Enter");
+    const againTurn = await sentTurn("[qa:tools] again", offset);
+    const againReply = page.locator('[data-message-role="assistant"]').filter({ hasText: /^tools:/ }).last();
+    await againReply.waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
+    const againTools = replyTools(await againReply.innerText());
+    evidence.push({ check: "after a lost first send, Memory off", ...againTurn, reply: againTools });
+    step(
+      "the next reply in that chat follows the switches: no remember or forget, Web search kept",
+      !againTurn.tools.includes("remember") && !againTurn.tools.includes("forget") && againTurn.tools.includes("web_search") && !againTurn.savedNotes
+        && !againTools.includes("remember") && againTools.includes("web_search"),
+      `request ${againTurn.tools.join(", ")}; reply ${againTools.join(", ")}; saved notes ${againTurn.savedNotes}`,
+    );
+
     // --- Saved chat: Memory off ---------------------------------------------------------------------
     await page.goto(`${origin}/c/${memoryChat}`);
     await composerReady();
@@ -541,7 +591,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     const memoryTime = (order) => order.find(({ id }) => id === memoryChat)?.updatedAt ?? null;
     step(
       "turning Memory off sends only that switch, saves with PATCH 200, and leaves the chat order, the sidebar order, and the chat's updatedAt unchanged",
-      memoryPatch.status() === 200 && isDeepStrictEqual(memoryBody, { toolsOff: ["memory"], toolsOn: [] }) && orderBefore[0]?.id === draftId && isDeepStrictEqual(ids(orderBefore), ids(orderAfter)) && memoryTime(orderBefore) !== null && memoryTime(orderBefore) === memoryTime(orderAfter) &&
+      memoryPatch.status() === 200 && isDeepStrictEqual(memoryBody, { toolsOff: ["memory"], toolsOn: [] }) && orderBefore[0]?.id === lostId && isDeepStrictEqual(ids(orderBefore), ids(orderAfter)) && memoryTime(orderBefore) !== null && memoryTime(orderBefore) === memoryTime(orderAfter) &&
         sidebarBefore.length > 1 && isDeepStrictEqual(sidebarBefore, sidebarAfter),
       `status ${memoryPatch.status()}, body ${JSON.stringify(memoryBody)}, first ${orderBefore[0]?.id}, order kept ${isDeepStrictEqual(ids(orderBefore), ids(orderAfter))}, sidebar ${JSON.stringify(sidebarBefore)} -> ${JSON.stringify(sidebarAfter)}, updatedAt ${memoryTime(orderBefore)} -> ${memoryTime(orderAfter)}`,
     );
