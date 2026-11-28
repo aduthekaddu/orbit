@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0ec29783-90c7-45dc-bbe5-6aeafd629b5f",
+  "id": "eea96be1-1ccb-4825-b2c1-c7081f8f73f3",
   "prevId": "ac600409-ddc7-4130-9097-4e4e2b2d8a67",
   "tables": {
     "account": {
@@ -129,6 +129,213 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "artifacts": {
+      "name": "artifacts",
+      "columns": {
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text_ordinal": {
+          "name": "text_ordinal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "block_index": {
+          "name": "block_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "derived_title": {
+          "name": "derived_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_title": {
+          "name": "user_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lineage_id": {
+          "name": "lineage_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "artifacts_id_unique": {
+          "name": "artifacts_id_unique",
+          "columns": [
+            "id"
+          ],
+          "isUnique": true
+        },
+        "artifacts_message_slot_idx": {
+          "name": "artifacts_message_slot_idx",
+          "columns": [
+            "message_id",
+            "text_ordinal",
+            "block_index"
+          ],
+          "isUnique": true
+        },
+        "artifacts_user_updated_idx": {
+          "name": "artifacts_user_updated_idx",
+          "columns": [
+            "user_id",
+            "updated_at",
+            "seq"
+          ],
+          "isUnique": false
+        },
+        "artifacts_user_lineage_idx": {
+          "name": "artifacts_user_lineage_idx",
+          "columns": [
+            "user_id",
+            "lineage_id",
+            "created_at",
+            "seq"
+          ],
+          "isUnique": false
+        },
+        "artifacts_chat_idx": {
+          "name": "artifacts_chat_idx",
+          "columns": [
+            "chat_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "artifacts_user_id_user_id_fk": {
+          "name": "artifacts_user_id_user_id_fk",
+          "tableFrom": "artifacts",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "artifacts_chat_id_chats_id_fk": {
+          "name": "artifacts_chat_id_chats_id_fk",
+          "tableFrom": "artifacts",
+          "tableTo": "chats",
+          "columnsFrom": [
+            "chat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "artifacts_message_id_messages_id_fk": {
+          "name": "artifacts_message_id_messages_id_fk",
+          "tableFrom": "artifacts",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "artifacts_slot_nonneg": {
+          "name": "artifacts_slot_nonneg",
+          "value": "\"artifacts\".\"text_ordinal\" >= 0 AND \"artifacts\".\"block_index\" >= 0"
+        },
+        "artifacts_kind_language": {
+          "name": "artifacts_kind_language",
+          "value": "(\"artifacts\".\"kind\" = 'html' AND \"artifacts\".\"language\" = 'html') OR (\"artifacts\".\"kind\" = 'svg' AND \"artifacts\".\"language\" = 'svg') OR (\"artifacts\".\"kind\" = 'react' AND \"artifacts\".\"language\" IN ('jsx', 'tsx'))"
+        }
+      }
+    },
     "chats": {
       "name": "chats",
       "columns": {
@@ -195,14 +402,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "disabled_tools": {
-          "name": "disabled_tools",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
         }
       },
       "indexes": {
@@ -363,6 +562,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "artifacts_backfilled_at": {
+          "name": "artifacts_backfilled_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },
@@ -1149,73 +1355,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "tool_status": {
-      "name": "tool_status",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tool_id": {
-          "name": "tool_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "last_ok_at": {
-          "name": "last_ok_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "last_failed_at": {
-          "name": "last_failed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "tool_status_user_id_user_id_fk": {
-          "name": "tool_status_user_id_user_id_fk",
-          "tableFrom": "tool_status",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "tool_status_user_id_tool_id_pk": {
-          "columns": [
-            "user_id",
-            "tool_id"
-          ],
-          "name": "tool_status_user_id_tool_id_pk"
-        }
-      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
