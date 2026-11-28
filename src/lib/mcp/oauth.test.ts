@@ -358,6 +358,32 @@ test("a refresh waiter never receives credentials for a replaced endpoint", { ti
   }
 });
 
+test("a temporary OAuth refresh failure uses the saved access token until expiry", async (t) => {
+  const fixture = await issuerFixture();
+  try {
+    const id = addOAuth(`${fixture.origin}/mcp`);
+    await fixture.signIn(id);
+    const initial = await authHeaders(record(id), "private");
+    const expiresAt = openOAuth(record(id))?.tokens?.expiresAt;
+    assert.ok(expiresAt);
+    let now = expiresAt - 1_000;
+    t.mock.method(Date, "now", () => now);
+    fixture.config.beforeRefresh = async (response) => {
+      response.writeHead(503).end();
+      return false;
+    };
+
+    const fallback = await authHeaders(record(id), "private");
+    assert.ok(fallback.Authorization === initial.Authorization, "setup uses the unexpired access token");
+    assert.equal(fixture.refreshRequests(), 1);
+    now = expiresAt;
+    await assert.rejects(authHeaders(record(id), "private"), (error: unknown) => error instanceof OAuthRequestError && error.code === "unreachable");
+    assert.equal(fixture.refreshRequests(), 2);
+  } finally {
+    await fixture.close();
+  }
+});
+
 test("a temporary issuer failure leaves the refresh grant usable", async () => {
   const fixture = await issuerFixture();
   try {
