@@ -462,6 +462,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await reader.reader.goBack();
       const readerBack = await readerSettled((state) => !state.open || state.path !== redact(sharePath), "Back to close the public artifact or leave the page");
       step(`${width}x${height}: Back closes the public artifact and stays on the shared page`, readerBack.path === redact(sharePath) && !readerBack.open, JSON.stringify(readerBack));
+      await shot(`public-back-${width}`, reader.reader);
       await reader.reader.goForward();
       const readerForward = await readerSettled((state) => state.open, "Forward to open the public artifact again");
       step(`${width}x${height}: Forward opens the public artifact again`, readerForward.path === redact(sharePath) && readerForward.open, JSON.stringify(readerForward));
@@ -469,6 +470,15 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await reader.reader.goBack();
       const readerLeft = await readerSettled((state) => state.path !== redact(sharePath), "Back to leave the shared page");
       step(`${width}x${height}: after Close, one Back leaves the shared page for the page before it`, readerLeft.path === "/login", JSON.stringify(readerLeft));
+      await reader.reader.goForward();
+      await clickWhenHydrated(readerOpen, "the phone artifact card to hydrate before a reload");
+      await panel.waitFor(WAIT);
+      await reader.reader.reload();
+      const readerReloaded = await readerSettled((state) => state.open, "the public artifact to open again after a reload");
+      await reader.reader.goBack();
+      const readerReloadBack = await readerSettled((state) => !state.open || state.path !== redact(sharePath), "Back to close the public artifact after a reload");
+      step(`${width}x${height}: a reload keeps the public artifact open, and Back then closes it on the shared page`,
+        readerReloaded.open && readerReloadBack.path === redact(sharePath) && !readerReloadBack.open, JSON.stringify({ readerReloaded, readerReloadBack }));
       await reader.reader.close();
     }
 

@@ -239,6 +239,7 @@ export default async function artifacts({ page, origin, step, shot }) {
   await mobile.goBack();
   const back = await settled((state) => state.path !== chatPath || !state.dialog, "phone Back to close the artifact or leave the chat");
   step("phone Back closes the full-screen artifact and stays in the chat", back.path === chatPath && back.artifact === null && !back.dialog, `opened ${JSON.stringify(opened)}, after Back ${JSON.stringify(back)}`);
+  await shot("phone-back", mobile);
   await mobile.goForward();
   const forward = await settled((state) => state.dialog, "phone Forward to open the artifact again");
   step("phone Forward opens the same artifact again", forward.path === chatPath && forward.artifact === opened.artifact && forward.dialog, JSON.stringify(forward));
@@ -259,6 +260,42 @@ export default async function artifacts({ page, origin, step, shot }) {
   await mobile.goBack();
   const leftAfterDouble = await settled((state) => state.path !== chatPath, "phone Back to leave the chat after a double Close");
   step("after a double Close, one Back leaves the chat for the page before it", leftAfterDouble.path === "/tools", JSON.stringify(leftAfterDouble));
+  await mobile.goForward();
+  await tapOpen();
+  await mobile.reload();
+  await sheet.waitFor();
+  await eventually(() => hydrated(mobileClose), Boolean, { timeoutMs: 15_000, what: "the phone Close button to hydrate after a reload" });
+  const reloaded = await where();
+  await mobileClose.tap();
+  const reloadClosed = await settled((state) => !state.dialog, "phone Close after a reload");
+  step("phone reload keeps the artifact open, and Close then stays in the chat",
+    reloaded.dialog && reloaded.artifact === opened.artifact && reloadClosed.path === chatPath && reloadClosed.artifact === null && !reloadClosed.dialog,
+    `after reload ${JSON.stringify(reloaded)}, after Close ${JSON.stringify(reloadClosed)}`);
+  await mobile.goBack();
+  const leftAfterReload = await settled((state) => state.path !== chatPath, "phone Back to leave the chat after a reload and Close");
+  step("after a reload and Close, one Back leaves the chat for the page before it", leftAfterReload.path === "/tools", JSON.stringify(leftAfterReload));
+  await mobile.goForward();
+  await tapOpen();
+  // A reply that ends calls router.refresh(), and Next then rewrites the open entry's history state.
+  await mobile.evaluate(() => {
+    window.orbitStateBeforeRefresh = window.history.state;
+    window.next.router.refresh();
+  });
+  await eventually(() => mobile.evaluate(() => window.history.state !== window.orbitStateBeforeRefresh), Boolean, { timeoutMs: 15_000, what: "the router refresh to rewrite the history entry" });
+  await mobile.goBack();
+  const refreshBack = await settled((state) => !state.dialog || state.path !== chatPath, "phone Back after a router refresh");
+  await mobile.goForward();
+  await settled((state) => state.dialog, "phone Forward after a router refresh");
+  await mobile.reload();
+  await sheet.waitFor();
+  await eventually(() => hydrated(mobileClose), Boolean, { timeoutMs: 15_000, what: "the phone Close button to hydrate after a refresh and a reload" });
+  await mobileClose.tap();
+  const refreshClosed = await settled((state) => !state.dialog, "phone Close after a refresh and a reload");
+  await mobile.goBack();
+  const refreshLeft = await settled((state) => state.path !== chatPath, "phone Back to leave the chat after a refresh");
+  step("after a router refresh, Back, Forward, a reload and Close, one Back leaves the chat for the page before it",
+    refreshBack.path === chatPath && !refreshBack.dialog && refreshClosed.path === chatPath && !refreshClosed.dialog && refreshLeft.path === "/tools",
+    JSON.stringify({ refreshBack, refreshClosed, refreshLeft }));
   await phone.close();
 
   // No mock scenario streams reasoning, so save a reply whose reasoning drafts an HTML block the way the chat route saves one.
