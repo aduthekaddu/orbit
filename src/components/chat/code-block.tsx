@@ -1,24 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { Highlight } from "prism-react-renderer";
 import type { CodeHeaderProps, SyntaxHighlighterProps } from "@assistant-ui/react-markdown";
-import { CaretDownIcon, CheckIcon, CopyIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CheckIcon, CopyIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { artifactKey, artifactKind, isArtifactLanguage } from "@/lib/artifacts/detect";
 import { artifactTitle } from "@/lib/artifacts/title";
 import { useArtifact } from "@/components/artifacts/use-artifact";
 import { codeBodyStart, replaceCode } from "@/lib/chat-parts";
 import { cn } from "@/lib/utils";
-import { ScrollFade } from "@/components/ui/scroll-fade";
 import { ArtifactCard } from "./artifact-card";
 import { useCodeEdit } from "./code-edit-context";
-import { orbitCodeTheme } from "./code-theme";
 import { EditorFooter } from "./editor-footer";
+import { codeHeaderClass, HighlightedCode } from "./highlighted-code";
 import { useCopy } from "./use-copy";
-
-// Past this many lines a block opens capped at COLLAPSED_LINES, so one answer cannot become a wall of code.
-const COLLAPSE_AFTER = 20;
-const COLLAPSED_LINES = 14;
 
 const headerButton = "flex h-6 pointer-coarse:h-11 items-center rounded-md px-2 text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
@@ -85,7 +79,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
   return (
     <div
       className={cn(
-        "mt-4 flex h-8 pointer-coarse:h-11 items-center justify-between rounded-t-lg border border-b-0 bg-surface-sunken pr-1 pl-3 transition-colors duration-150 ease-orbit",
+        codeHeaderClass,
         active && "border-primary/40",
       )}
     >
@@ -171,57 +165,10 @@ export function SyntaxHighlighter({
   node,
   standalone = false,
 }: Omit<SyntaxHighlighterProps, "components"> & Partial<Pick<SyntaxHighlighterProps, "components">> & { standalone?: boolean }) {
-  const [expanded, setExpanded] = useState(false);
   const { start, active, artifact, wrapped } = useCodeBlock(language, code, node);
 
   if (active) return <CodeEditor code={code} start={start} language={language} />;
   // The artifact card in CodeHeader stands in for the code until someone edits it.
   if (artifact) return null;
-
-  const source = code.replace(/\n$/, "");
-  const lines = source.split("\n").length;
-  const collapsible = lines > COLLAPSE_AFTER;
-  const capped = collapsible && !expanded;
-  return (
-    <div className={cn("overflow-hidden border bg-surface-sunken", standalone ? "rounded-lg" : "mb-4 rounded-b-lg")}>
-      <div className="relative">
-        <ScrollFade
-          axis="x"
-          fade="var(--surface-sunken)"
-          className={cn(capped && "overflow-hidden")}
-          style={capped ? { maxHeight: `calc(${COLLAPSED_LINES} * 1.5rem + 0.75rem)` } : undefined}
-        >
-          <Highlight code={source} language={language} theme={orbitCodeTheme}>
-            {({ tokens, getLineProps, getTokenProps }) => (
-              <pre className={cn("px-3 py-3 font-mono text-code", wrapped ? "w-full whitespace-pre-wrap break-words" : "w-max min-w-full")}>
-                <code>
-                  {tokens.map((line, i) => (
-                    <div key={i} {...getLineProps({ line })}>
-                      {line.map((token, key) => (
-                        <span key={key} {...getTokenProps({ token })} />
-                      ))}
-                    </div>
-                  ))}
-                </code>
-              </pre>
-            )}
-          </Highlight>
-        </ScrollFade>
-        {capped && (
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-surface-sunken" />
-        )}
-      </div>
-      {collapsible && (
-        <button
-          type="button"
-          onClick={() => setExpanded(!expanded)}
-          aria-expanded={expanded}
-          className="flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 border-t text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
-        >
-          {expanded ? "Show less" : <span><span className="num">{lines - COLLAPSED_LINES}</span> more lines</span>}
-          <CaretDownIcon weight="regular" className={cn("size-3 transition-transform duration-200 ease-orbit", expanded && "rotate-180")} />
-        </button>
-      )}
-    </div>
-  );
+  return <HighlightedCode code={code} language={language} wrapped={wrapped} standalone={standalone} />;
 }

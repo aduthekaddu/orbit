@@ -35,3 +35,10 @@ test("a markdown image whose URL is stripped leaves its alt text", () => {
   assert.doesNotMatch(markup, /<img\b|<a\b/);
   assert.match(markup, />x<\/p>/);
 });
+
+test("a link with an unsafe scheme in any case keeps only its text", () => {
+  const markup = renderMarkdown("[Open](JaVaScRiPt:alert%281%29) and [Data](data:text/html,x)");
+
+  assert.doesNotMatch(markup, /<a\b|href=/);
+  assert.match(markup, />Open and Data<\/p>/);
+});
