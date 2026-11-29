@@ -15,7 +15,8 @@ const ALLOWED = new Map([
 test("components read the live chat through useChatHandle, not useAISDKChat", () => {
   const callers = globSync("src/**/*.{ts,tsx}")
     .filter((file) => !/\.test\.tsx?$/.test(file))
-    .filter((file) => /\buseAISDKChat\s*\(/.test(readFileSync(file, "utf8")));
+    // Any mention counts, so an aliased import or a call with a type argument cannot slip past.
+    .filter((file) => /\buseAISDKChat\b/.test(readFileSync(file, "utf8")));
   assert.deepEqual(
     callers.filter((file) => !ALLOWED.has(file)),
     [],

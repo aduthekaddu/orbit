@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useSyncExternalStore, type Ref } from "react";
 import Link from "next/link";
-import { AuiIf, ComposerPrimitive, useAuiState } from "@assistant-ui/react";
+import { AuiIf, ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowUpIcon, StopIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { composerKeyAction } from "@/lib/composer-keys";
@@ -23,6 +23,7 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
   const reconnecting = reply.kind === "reconnecting";
   const stopping = reply.kind === "stopping";
   const files = useComposerFiles();
+  const aui = useAui();
   const running = useAuiState((state) => state.thread.isRunning) || reconnecting || stopping;
   const input = useRef<HTMLTextAreaElement | null>(null);
   const setInput = useCallback((element: HTMLTextAreaElement | null) => {
@@ -55,10 +56,11 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
         data-chat-composer=""
         cancelOnEscape={false}
         onKeyDown={(event) => {
-          const action = composerKeyAction(event.nativeEvent, { running, canStop: reply.canStop });
+          const action = composerKeyAction(event.nativeEvent, { running, canStop: reply.canStop, canCancel: aui.composer.getState().canCancel });
           if (action === null) return;
           event.preventDefault();
           if (action === "stop") stop();
+          if (action === "cancel") aui.composer.cancel();
         }}
         placeholder="Ask anything"
         rows={1}

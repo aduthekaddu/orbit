@@ -21,7 +21,7 @@ Preconditions:
 - `node .agents/skills/verify-orbit/verify.mjs doctor` prints `doctor ok`.
 - `signupOpen` is `yes`. An empty sandbox from launch has this. If it is `no`, the drive fails and the reason is a user already in the sandbox database.
 
-- **First visit.** `/login` on an instance with no account answers 307 to `/signup`, because nobody can sign in yet. The drive checks the status and the location.
+- **First visit.** `/login` on an instance with no account answers 307 to `/signup`, because nobody can sign in yet. The drive checks the status and the location. The signup form shows no **Sign in** link until then, and the drive checks that too.
 - **Open the form.** Visit `/signup`. The drive checks HTTP 200 and the text `Create account`.
 - **Create the account.** The drive posts name `Verify`, email `verify@orbit.local`, and the fixture password to `/api/auth/sign-up/email` with `Origin: http://127.0.0.1:<port>`. Status 200.
 - **Land in a draft.** `GET /` with the session cookie returns 302 or 307 to `/c/<id>?new`. `GET` that path returns 200 and the text `Connect a provider`. Launch gives the server no provider settings, so the draft shows the provider form and not the composer.

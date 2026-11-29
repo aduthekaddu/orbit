@@ -739,6 +739,13 @@ async function driveSignup() {
     writeEvidence("signup", lines);
     fail("signup page is not usable");
   }
+  // Before the first account, /login only leads back to this form, so the form offers no Sign in link.
+  const loopsBack = page.text.includes('href="/login"');
+  lines.push(`signup page links to /login before the first account ${loopsBack ? "yes" : "no"}`);
+  if (loopsBack) {
+    writeEvidence("signup", lines);
+    fail("the first-run signup form links to /login, which redirects back to it");
+  }
   const created = await request("/api/auth/sign-up/email", {
     method: "POST",
     cookies,
