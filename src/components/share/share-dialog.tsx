@@ -65,11 +65,9 @@ function noticeText(state: ShareFlow, status: LinkStatus): { text: string; alert
   if (candidate.status === "ready" && candidate.changed) {
     return { text: status === "current" ? "The chat changed. The link already shows the new preview." : "The chat changed. Check the new preview, then try again.", alert: false };
   }
-  if (notice?.kind === "published") {
+  if (notice?.kind === "published" && status !== "expired") {
     if (notice.created) return { text: "Link created. Copy it to share.", alert: false };
-    // The branch on screen can change while the update runs, and the link then shows the copy that was sent.
-    const showsPreview = candidate.status === "ready" && candidate.preview.previewHash === notice.previewHash;
-    return { text: showsPreview ? "Link updated. It now shows the preview." : "Link updated.", alert: false };
+    return { text: status === "current" ? "Link updated. It now shows the preview." : "Link updated.", alert: false };
   }
   if (notice?.kind === "stopped") return { text: "Sharing stopped. The old link no longer works.", alert: false };
   return null;
