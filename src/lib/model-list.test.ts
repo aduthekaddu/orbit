@@ -154,6 +154,7 @@ test("an Anthropic model list parses into context, images, and effort levels, fo
   assert.equal(opus.label, "Claude Opus 5.5");
   assert.deepEqual({ ...opus.caps, efforts: inEffortOrder(opus.caps.efforts) }, {
     images: true,
+    pdf: true,
     tools: true,
     reasoning: true,
     contextTokens: 1_000_000,
@@ -219,9 +220,9 @@ test("an Anthropic entry that names its effort levels but not whether thinking c
 test("an OpenRouter-style entry gets its badges, and a capability the list does not name stays unknown", async () => {
   const from = seen.length;
   const models = await listModels(openai("conn-router"), "router-key", NO_REDACTOR);
-  assert.deepEqual(byId(models, "router/reasoner").caps, { images: true, tools: true, reasoning: true, contextTokens: 131072, efforts: null });
+  assert.deepEqual(byId(models, "router/reasoner").caps, { images: true, pdf: false, tools: true, reasoning: true, contextTokens: 131072, efforts: null });
   assert.equal(byId(models, "window-model").caps.contextTokens, 32768);
-  assert.deepEqual(byId(models, "plain-model").caps, { images: null, tools: null, reasoning: null, contextTokens: null, efforts: null });
+  assert.deepEqual(byId(models, "plain-model").caps, { images: null, pdf: null, tools: null, reasoning: null, contextTokens: null, efforts: null });
   assert.equal(byId(models, "no-reasoning").caps.reasoning, false);
   assert.deepEqual(effortLevels("openai-compatible", byId(models, "no-reasoning").caps), []);
   const request = seen.slice(from).find((entry) => entry.path === "/v1/models");
@@ -326,3 +327,25 @@ for (const [index, { shape, body, models }] of payloads.entries()) {
     assert.deepEqual(fetch.mock.calls.map((c) => String(c.arguments[0])), [`${url}/models`]);
   });
 }
+
+test("PDF support comes only from a PDF-specific entry, never from image or generic file input", async (t) => {
+  mockFetch(t, () => json({
+    data: [
+      { id: "lists-pdf", architecture: { input_modalities: ["text", "image", "pdf"] } },
+      { id: "lists-file", architecture: { input_modalities: ["text", "image", "file"] } },
+      { id: "lists-nothing" },
+    ],
+  }));
+  const models = await listModels(openai("conn-pdf-caps"), "pdf-key", NO_REDACTOR);
+  assert.deepEqual(["lists-pdf", "lists-file", "lists-nothing"].map((id) => byId(models, id).caps.pdf), [true, false, null]);
+  mockFetch(t, () => json({
+    data: [
+      { id: "claude-reads-pdf", capabilities: { image_input: { supported: true }, pdf_input: { supported: true } } },
+      { id: "claude-images-only", capabilities: { image_input: { supported: true }, pdf_input: { supported: false } } },
+      { id: "claude-silent" },
+    ],
+    has_more: false,
+  }));
+  const claude = await listModels(anthropic("conn-claude-pdf-caps"), ANTHROPIC_KEY, NO_REDACTOR);
+  assert.deepEqual(["claude-reads-pdf", "claude-images-only", "claude-silent"].map((id) => byId(claude, id).caps.pdf), [true, false, null]);
+});

@@ -4,6 +4,7 @@ import { registerHooks } from "node:module";
 import path from "node:path";
 import test, { after, before, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
+import { digest, filePart } from "../../../scripts/qa/files-fixtures.mjs";
 import { LOCAL_AUTH_URL } from "@/lib/auth-origins";
 import { createTestAccount, createTwoAccounts } from "@/lib/auth-test-helpers";
 import { seedTestConnection } from "@/lib/connection-fixture";
@@ -35,7 +36,7 @@ const adminGithubToken = crypto.randomUUID();
 const adminSearxng = "https://search.example";
 
 type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Response | Promise<Response>;
-type Spec = { route: string; method: string; status: number; params?: Record<string, string>; query?: string; input?: object; body?: unknown; reaches?: boolean; turn?: boolean };
+type Spec = { route: string; method: string; status: number; params?: Record<string, string>; query?: string; input?: object; raw?: Uint8Array; body?: unknown; reaches?: boolean; turn?: boolean };
 type Accounts = Awaited<ReturnType<typeof createTwoAccounts>>;
 type Subject = Accounts["member"] & { chat: string; connection: string };
 
@@ -54,6 +55,7 @@ const hooks = registerHooks({
 
 const routeFiles = fs.readdirSync(apiDir, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith("/route.ts"));
 const routes = new Map<string, Handler>();
+const fileOperations = ["files GET", "files POST", "files/[id] GET", "files/[id] DELETE"];
 const sqlite = getDb().$client;
 let accounts: Accounts;
 let adminConnection: string;
@@ -117,10 +119,11 @@ function routeRequest(spec: Omit<Spec, "status">, cookie?: string) {
   const headers = new Headers({ origin });
   if (cookie) headers.set("cookie", cookie);
   if (spec.input) headers.set("content-type", "application/json");
+  if (spec.raw) headers.set("content-type", "text/plain");
   return handler(new Request(new URL(`/api/${pathname}${spec.query ?? ""}`, origin), {
     method: spec.method,
     headers,
-    body: spec.input ? JSON.stringify(spec.input) : undefined,
+    body: spec.raw ? Uint8Array.from(spec.raw) : spec.input ? JSON.stringify(spec.input) : undefined,
   }), { params: Promise.resolve(params) });
 }
 
@@ -326,7 +329,11 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
       input: { ...chatBody(subject.chat, "shared-prompt", `Where is ${canary}?`), modelChoice: { connectionId: adminConnection, model: "admin-model", effort: "medium" } },
     },
   ];
-  const covered = new Set(["setup GET", "auth/[...all] GET", "auth/[...all] POST", ...specs.map(({ route, method }) => `${route} ${method}`)]);
+  const covered = new Set([
+    "setup GET", "auth/[...all] GET", "auth/[...all] POST",
+    ...specs.map(({ route, method }) => `${route} ${method}`),
+    ...fileOperations.filter((operation) => routes.has(operation)),
+  ]);
   assert.deepEqual([...routes.keys()].sort(), [...covered].sort());
   assert.deepEqual(await (await routeRequest({ route: "setup", method: "GET" })).json(), { signupOpen: false });
 
@@ -438,6 +445,105 @@ test("every API handler has a session and cross-account behavior check in every 
   } finally {
     for (const { viewer } of subjects.values()) sqlite.prepare("DELETE FROM user WHERE id = ?").run(viewer.id);
     sqlite.prepare("UPDATE instance_settings SET hosting_mode = 'personal'").run();
+  }
+});
+
+test("file upload, list, download, preview and delete are private in every hosting mode", async (t) => {
+  const { admin } = accounts;
+  const bytes = Buffer.from("private ownership fixture");
+  const missing = crypto.randomUUID();
+  for (const mode of hostingModes) {
+    await t.test(mode.kind, async (subtest) => {
+      const absent = fileOperations.filter((operation) => !routes.has(operation));
+      assert.deepEqual(absent, [], "the private file handlers must be registered in this ownership matrix");
+      const member = await createTestAccount({ role: "member", name: "File fixture", email: `files-${mode.kind}@orbit.test` });
+      seedTestConnection(member.viewer.id, { baseUrl: provider, apiKey: crypto.randomUUID(), model: memberModel });
+      const providerFetch = subtest.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+      const chatIds: Array<{ id: string; owner: UserId }> = [];
+      try {
+        assert.ok(saveInstance(admin.viewer.id, { hostingMode: mode.kind }).ok);
+        const upload = (name: string, cookie?: string) => routeRequest({
+          route: "files", method: "POST", raw: bytes,
+          query: `?${new URLSearchParams({ name, uploadKey: crypto.randomUUID() })}`,
+        }, cookie);
+        const list = (cookie?: string, q?: string) => routeRequest({
+          route: "files", method: "GET", query: q === undefined ? "" : `?${new URLSearchParams({ q })}`,
+        }, cookie);
+        const atId = (id: string, method: string, cookie?: string, query = "") => routeRequest({
+          route: "files/[id]", method, params: { id }, query,
+        }, cookie);
+        for (const response of [await upload("outsider.txt"), await list(), await atId(missing, "GET"), await atId(missing, "DELETE")]) {
+          assert.equal(response.status, 401);
+          await response.body?.cancel();
+        }
+
+        async function placeSentFile(owner: typeof admin, name: string) {
+          const result = await upload(name, owner.cookie);
+          assert.equal(result.status, 201);
+          const receipt = await result.json() as { id: string };
+          const chat = crypto.randomUUID();
+          const prompt = crypto.randomUUID();
+          chatIds.push({ id: chat, owner: owner.viewer.id });
+          sqlite.transaction(() => {
+            sqlite.prepare("INSERT INTO chats(id, user_id, created_at, updated_at) VALUES (?, ?, 1, 1)").run(chat, owner.viewer.id);
+            sqlite.prepare("INSERT INTO messages(id, chat_id, role, content, parts, position, created_at) VALUES (?, ?, 'user', '', '[]', 0, 1)").run(prompt, chat);
+            sqlite.prepare("UPDATE attachments SET state = 'sent', chat_id = ?, message_id = ? WHERE id = ?").run(chat, prompt, receipt.id);
+          })();
+          return receipt.id;
+        }
+
+        const a = await placeSentFile(admin, "literal%_admin.txt");
+        const b = await placeSentFile(member, "literal%_member.txt");
+        const other = await placeSentFile(member, "literalABmember.txt");
+        for (const [actor, own, foreign] of [[admin, a, b], [member, b, a]] as const) {
+          const all = await list(actor.cookie);
+          assert.equal(all.status, 200);
+          const items = (await all.json() as { items: Array<{ id: string }> }).items.map(({ id }) => id);
+          assert.ok(items.includes(own));
+          assert.ok(!items.includes(foreign));
+          const searched = await list(actor.cookie, "%_");
+          assert.equal(searched.status, 200);
+          assert.deepEqual((await searched.json() as { items: Array<{ id: string }> }).items.map(({ id }) => id), [own]);
+          assert.equal(items.includes(other), actor.viewer.id === member.viewer.id);
+          for (const [method, query] of [["GET", ""], ["GET", "?preview=1"], ["DELETE", ""]]) {
+            const foreignResponse = await atId(foreign, method, actor.cookie, query);
+            const missingResponse = await atId(missing, method, actor.cookie, query);
+            assert.equal(foreignResponse.status, 404);
+            assert.equal(missingResponse.status, 404);
+            assert.equal(await foreignResponse.text(), await missingResponse.text());
+          }
+          const download = await atId(own, "GET", actor.cookie);
+          assert.equal(download.status, 200);
+          assert.equal(digest(Buffer.from(await download.arrayBuffer())), digest(bytes));
+          const refused: number[] = [];
+          const foreignName = actor.viewer.id === admin.viewer.id ? "literal%_member.txt" : "literal%_admin.txt";
+          for (const id of [foreign, missing]) {
+            const draft = crypto.randomUUID();
+            const part = filePart(id, foreignName, "text/plain");
+            const response = await routeRequest({ route: "chat", method: "POST", input: {
+              id: draft, trigger: "submit-message", messages: [{ id: crypto.randomUUID(), role: "user", parts: [part] }],
+            } }, actor.cookie);
+            assert.ok([400, 404].includes(response.status), "the draft refuses an unavailable file");
+            refused.push(response.status);
+            await response.body?.cancel();
+            assert.equal(sqlite.prepare("SELECT count(*) FROM chats WHERE id = ?").pluck().get(draft), 0);
+            assert.equal(findReplyRun(draft, actor.viewer.id), null);
+          }
+          assert.equal(refused[0], refused[1], "foreign and absent file claims are indistinguishable");
+        }
+        assert.equal(providerFetch.mock.callCount(), 0, "unavailable file claims never call the mock provider");
+        const removed = await atId(a, "DELETE", admin.cookie);
+        assert.ok(removed.ok);
+        await removed.body?.cancel();
+        const stillPrivate = await atId(b, "GET", member.cookie);
+        assert.equal(stillPrivate.status, 200);
+        assert.equal(digest(Buffer.from(await stillPrivate.arrayBuffer())), digest(bytes));
+      } finally {
+        for (const { id, owner } of chatIds) deleteChat(id, owner);
+        sqlite.prepare("DELETE FROM user WHERE id = ?").run(member.viewer.id);
+        sqlite.prepare("UPDATE instance_settings SET hosting_mode = 'personal'").run();
+      }
+    });
   }
 });
 

@@ -5,6 +5,8 @@ export async function register() {
     const { backfillArtifacts } = await import("./lib/artifacts/backfill");
     const { skipped, ...counts } = backfillArtifacts();
     if (!skipped) console.info("[artifacts] backfill finished", counts);
+    const { startFileSweep } = await import("./lib/files/sweep");
+    startFileSweep();
     const { startDreamScheduler } = await import("./lib/memory/schedule");
     startDreamScheduler();
     const { sandboxEnabled } = await import("./lib/sandbox/enabled");

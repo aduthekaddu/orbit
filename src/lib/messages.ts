@@ -6,6 +6,8 @@ import { replaceTextPart, replaceTextParts } from "./chat-parts";
 import { getDb } from "./db";
 import { assistantHasVisiblePart } from "./genui/spec";
 import { artifacts, chats, messages, providerConnections } from "./db/schema";
+import { fileIdFromUrl } from "./files/limits";
+import { chatBlobs, claimPromptFiles, reclaimBlobs } from "./files/store";
 import { isPath, pathTo, toRepository, type StoredMessage } from "./chat-tree";
 import { EFFORT_OUTCOMES, isEffort, type EffortOutcome } from "./effort";
 import type { ReplyRecord } from "./model-choice";
@@ -66,25 +68,29 @@ export function plainText(markdown: string): string {
     .trim();
 }
 
-/** A one-line sidebar title from the first message: plainText cut to 80 characters. */
-export function chatTitle(text: string): string {
-  const plain = plainText(text);
+function shortenChatTitle(plain: string): string {
   if (plain.length <= 80) return plain;
   const cut = plain.slice(0, 80);
   const space = cut.lastIndexOf(" ");
   return `${(space > 50 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-export function redactChatTitle(text: string, redact: Redactor): string {
-  return redact.text(chatTitle(redact.text(text)));
+/** A one-line sidebar title from the first message. */
+export function chatTitle(text: string): string {
+  return shortenChatTitle(plainText(text));
 }
 
-export function touchChat(id: string, title?: string, redact?: Redactor) {
+export function redactChatTitle(text: string, redact: Redactor, source: "message" | "filename" = "message"): string {
+  const masked = redact.text(text);
+  const title = source === "filename" ? shortenChatTitle(masked.replace(/\s+/g, " ").trim()) : chatTitle(masked);
+  return redact.text(title);
+}
+
+export function touchChat(id: string, fallbackTitle?: string) {
   const db = getDb();
   const existing = db.select().from(chats).where(eq(chats.id, id)).get();
   if (!existing) return;
-  const clean = title ? (redact ? redactChatTitle(title, redact) : chatTitle(title)) : "";
-  const nextTitle = clean && existing.title === "New chat" ? clean : existing.title;
+  const nextTitle = fallbackTitle && existing.title === "New chat" ? fallbackTitle : existing.title;
   db.update(chats).set({ title: nextTitle, updatedAt: new Date() }).where(eq(chats.id, id)).run();
 }
 
@@ -247,7 +253,7 @@ export type ChatWritePlan = ReplyPlan | { error: "invalid-edit" | "no-prompt" | 
 
 export type BeginTurnResult =
   | { ok: true; chat: typeof chats.$inferSelect; write: ReplyPlan; messagesBeforeTurn: number }
-  | { ok: false; error: "not-found" | "invalid-edit" | "no-prompt" | "cross-chat" | "stale" };
+  | { ok: false; error: "not-found" | "invalid-edit" | "no-prompt" | "cross-chat" | "stale" | "file-unavailable" };
 
 class TurnRefused extends Error {
   constructor(readonly reason: Exclude<BeginTurnResult, { ok: true }>["error"]) {
@@ -255,9 +261,22 @@ class TurnRefused extends Error {
   }
 }
 
+// A reloaded edit can echo the saved filename, which may have been masked when the prompt was stored.
+export function referencedFiles(chatId: string, messageId: string | undefined): Map<string, string> {
+  if (!messageId) return new Map();
+  const parts = storedUserFileParts(chatId, [messageId]).get(messageId);
+  if (!Array.isArray(parts)) return new Map();
+  return new Map(parts.flatMap((part) => {
+    if (part?.type !== "file" || typeof part.filename !== "string") return [];
+    const id = fileIdFromUrl(part.url);
+    return id ? [[id, part.filename]] : [];
+  }));
+}
+
 /**
  * Starts a turn in one transaction: it creates the chat when it does not exist yet, then plans the write with
- * planChatWrite. A refused plan rolls the whole transaction back, so a chat row exists only with its first prompt.
+ * planChatWrite, then claims the files of a prompt it inserted. A refused plan or claim rolls the whole transaction
+ * back, so a chat row exists only with its first prompt and a file belongs to the prompt that sent it.
  * Another user's chat, or a regenerate of a chat that is gone, is not-found and writes nothing.
  */
 export function beginTurn(
@@ -279,8 +298,17 @@ export function beginTurn(
         const now = new Date();
         db.insert(chats).values({ id: chatId, userId, title: "New chat", createdAt: now, updatedAt: now }).run();
       }
+      const prompt = incoming.findLast((message) => message.role === "user");
+      const promptIsNew = prompt !== undefined && !db.select({ id: messages.id }).from(messages).where(eq(messages.id, prompt.id)).get();
       const write = planChatWrite(chatId, incoming, redact, trigger, editMessageId);
       if ("error" in write) throw new TurnRefused(write.error);
+      if (promptIsNew && write.prompt.id === prompt.id) {
+        const refused = claimPromptFiles({
+          userId, chatId, messageId: prompt.id, parts: prompt.parts,
+          retainable: referencedFiles(chatId, editMessageId),
+        });
+        if (refused) throw new TurnRefused(refused);
+      }
       const chat = db.select().from(chats).where(eq(chats.id, chatId)).get();
       if (!chat) throw new Error("The chat row is missing inside its own turn");
       return { ok: true, chat, write, messagesBeforeTurn };
@@ -437,6 +465,19 @@ export function storedAssistantParts(chatId: string, ids: string[]): Map<string,
   return new Map(rows.map((row) => [row.id, JSON.parse(row.parts) as UIMessage["parts"]]));
 }
 
+/**
+ * The saved parts of this chat's user messages, among `ids`, that have a file part. The model input reads files from
+ * these rather than from the request, which can omit or alter the parts of a message the chat already stores.
+ */
+export function storedUserFileParts(chatId: string, ids: string[]): Map<string, UIMessage["parts"]> {
+  if (ids.length === 0) return new Map();
+  const rows = getDb().select({ id: messages.id, parts: messages.parts })
+    .from(messages)
+    .where(and(eq(messages.chatId, chatId), eq(messages.role, "user"), inArray(messages.id, ids), sql`${messages.parts} LIKE '%"type":"file"%'`))
+    .all();
+  return new Map(rows.map((row) => [row.id, JSON.parse(row.parts) as UIMessage["parts"]]));
+}
+
 export function listMessages(chatId: string): UIMessage[] {
   return storedMessages(chatId).map(({ parentId: _parentId, ...message }) => message);
 }
@@ -475,17 +516,23 @@ export function renameChat(id: string, userId: string, title: string, redact: Re
 /**
  * Deletes the user's chat in one transaction. Artifacts and messages go first, so the artifacts_fts_ad and
  * messages_fts_ad triggers remove each one from search. Memories keep their row and lose the source through
- * ON DELETE SET NULL. False when it is not theirs.
+ * ON DELETE SET NULL. Its file rows cascade, and each blob no live row needs is removed after the commit. False when
+ * it is not theirs.
  */
 export function deleteChat(id: string, userId: string): boolean {
   const db = getDb();
-  return db.transaction(() => {
-    if (!getChatForUser(id, userId)) return false;
+  const blobs = db.transaction(() => {
+    if (!getChatForUser(id, userId)) return null;
+    // The chat's file rows cascade with it, so their blobs are read first and reclaimed once the delete commits.
+    const files = chatBlobs(id);
     db.delete(artifacts).where(eq(artifacts.chatId, id)).run();
     db.delete(messages).where(eq(messages.chatId, id)).run();
     db.delete(chats).where(and(eq(chats.id, id), eq(chats.userId, userId))).run();
-    return true;
+    return files;
   });
+  if (!blobs) return false;
+  reclaimBlobs(blobs);
+  return true;
 }
 
 export function getChatForUser(id: string, userId: string) {

@@ -28,6 +28,9 @@ import { RunCard } from "@/components/tools/run-card";
 import { useEditTarget } from "./chat-id";
 import { BranchPicker } from "./branch-picker";
 import { COPIED_MS } from "./use-copy";
+import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
+import { FileContextLine } from "@/components/files/file-context";
+import { MessageAttachments } from "@/components/files/message-attachments";
 
 type PartComponents = NonNullable<MessagePrimitiveTypes.Parts.Props["components"]>;
 
@@ -58,7 +61,7 @@ const assistantParts: PartComponents = {
   Reasoning,
   Empty: Pending,
   tools: { Override: RunCard },
-  data: { by_name: { "reply-end": ReplyEnd } },
+  data: { by_name: { "reply-end": ReplyEnd, "file-context": FileContextLine } },
 };
 
 const userParts: PartComponents = { Text: PlainText };
@@ -173,6 +176,7 @@ function UserMessage() {
   const id = useAuiState((s) => s.message.id);
   const last = useAuiState((s) => s.message.isLast);
   const editing = useAuiState((s) => s.message.composer.isEditing);
+  const hasText = useAuiState((s) => s.message.parts.some((part) => part.type === "text" && part.text.trim() !== ""));
   const reconnecting = last && reply.kind === "reconnecting";
   const lost = last && !running && reply.kind === "lost";
   if (editing) return <UserEditComposer busy={busy} />;
@@ -184,6 +188,8 @@ function UserMessage() {
     // -mt-4 pt-4 leaves the gap above the bubble as it was, but turnAnchor="top" pins this root's top edge, so the
     // pinned bubble sits 16px under the header instead of against it. scroll-mt-2 keeps prompt jumps at 24px.
     <MessagePrimitive.Root data-turn-id={id} data-message-id={id} tabIndex={-1} className="group/message mx-auto -mt-4 flex w-full scroll-mt-2 pt-4 outline-none max-w-chat animate-rise flex-col items-end gap-1.5">
+
+      <MessageAttachments />
       <div className="flex w-full flex-wrap items-end justify-end gap-1.5">
         <ActionBarPrimitive.Root className={cn("flex pointer-coarse:order-last", hoverActionsClass)}>
           <CopyAction />
@@ -193,11 +199,13 @@ function UserMessage() {
             </ActionBarPrimitive.Edit>
           </IconAction>
         </ActionBarPrimitive.Root>
-        <div className="flex min-w-0 max-w-[min(85%,calc(100%-4rem))] justify-end pointer-coarse:max-w-none pointer-coarse:basis-full">
-          <div className="min-w-0 rounded-2xl border bg-surface-raised px-3.5 py-2 text-prose break-words whitespace-pre-wrap pointer-coarse:max-w-[85%]">
-            <UserText key={id} />
+        {hasText ? (
+          <div className="flex min-w-0 max-w-[min(85%,calc(100%-4rem))] justify-end pointer-coarse:max-w-none pointer-coarse:basis-full">
+            <div className="min-w-0 rounded-2xl border bg-surface-raised px-3.5 py-2 text-prose break-words whitespace-pre-wrap pointer-coarse:max-w-[85%]">
+              <UserText key={id} />
+            </div>
           </div>
-        </div>
+        ) : null}
         <div className="flex basis-full justify-end empty:hidden pointer-coarse:basis-auto">
           <BranchPicker />
         </div>
@@ -283,27 +291,37 @@ function UserText() {
 function UserEditComposer({ busy }: { busy: boolean }) {
   const id = useAuiState((s) => s.message.id);
   const editTarget = useEditTarget();
+  const files = useComposerFiles();
+  // Enter submits the form, and Send sends on click without a submit, so both name the edited message. The server lets
+  // an edit keep only that message's files.
+  const submit = (event: { preventDefault: () => void }) => {
+    if (busy || !files.ready) return event.preventDefault();
+    editTarget(id);
+  };
   return (
     <MessagePrimitive.Root className="mx-auto flex w-full max-w-chat animate-rise justify-end">
       <ComposerPrimitive.Root
-        onSubmit={(event) => {
-          if (busy) return event.preventDefault();
-          editTarget(id);
-        }}
-        className="flex max-w-[85%] min-w-64 flex-col overflow-hidden rounded-2xl border border-primary/40 bg-surface-raised"
+        {...files.dropHandlers}
+        onSubmit={submit}
+        className="relative flex max-w-[85%] min-w-64 flex-col overflow-hidden rounded-2xl border border-primary/40 bg-surface-raised"
       >
+        <DraftAttachments files={files} />
         <ComposerPrimitive.Input
           autoFocus
           rows={1}
           cancelOnEscape
           disabled={busy}
           aria-label="Edit message"
+          addAttachmentOnPaste={false}
+          onPaste={files.onPaste}
           className="block max-h-60 max-w-full resize-none bg-transparent px-3.5 pt-2 text-field outline-none field-sizing-content scrollbar-thin"
         />
         <div className="flex items-center justify-end gap-1 px-2 py-2">
+          <AttachButton files={files} disabled={busy} className="mr-auto size-7" />
           <ComposerPrimitive.Cancel onClick={() => editTarget(null)} className={buttonVariants({ variant: "ghost", size: "xs" })}>Cancel</ComposerPrimitive.Cancel>
-          <ComposerPrimitive.Send disabled={busy} className={buttonVariants({ size: "xs" })}>Send</ComposerPrimitive.Send>
+          <ComposerPrimitive.Send disabled={busy || !files.ready} onClick={submit} className={buttonVariants({ size: "xs" })}>Send</ComposerPrimitive.Send>
         </div>
+        <DropTarget files={files} />
       </ComposerPrimitive.Root>
     </MessagePrimitive.Root>
   );

@@ -14,9 +14,12 @@ import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
 import { connectionApiKey, mayManageConnections, pickableConnection } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
-import { beginTurn, chatExists, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, setChatDisabledTools, storedAssistantParts, storedMessageIds, textFromParts, touchChat } from "@/lib/messages";
+import { beginTurn, chatExists, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, referencedFiles, setChatDisabledTools, storedAssistantParts, storedMessageIds, storedUserFileParts, textFromParts, touchChat } from "@/lib/messages";
 import { chatChoice, NOTHING_PINNED, resolveChoice, sameChoice, setChatChoice, type ReplyRecord } from "@/lib/model-choice";
-import { cachedCaps } from "@/lib/model-list";
+import { FILE_CONTEXT_PART, FILE_LIMITS, fileIdFromUrl } from "@/lib/files/limits";
+import { branchHasFiles, FILE_INSTRUCTIONS, fileContextPart, projectFiles, type FileCaps } from "@/lib/files/model-input";
+import { admitPromptFiles, type PromptFile } from "@/lib/files/store";
+import { cachedCaps, listModels } from "@/lib/model-list";
 import { providerFetch, refuseDownloads } from "@/lib/net-guard";
 import { knownAdaptiveThinking, languageModelFor } from "@/lib/provider";
 import { settleReasoningTimes, stampReasoningTimes, stripOrbitTiming } from "@/lib/reasoning-time";
@@ -68,30 +71,48 @@ const UNRESOLVED = {
 
 const TEXT_TOO_LONG = "text-too-long";
 
-// Orbit's composer sends only text. A file part with a remote URL would make the AI SDK fetch that URL from the server.
-const USER_PART_TYPE = r.literal("text");
-const PART_TYPE = r.text(LIMITS.partType);
+const textTotal = (parts: { text?: string }[]) => parts.reduce((total, part) => total + (part.text?.length ?? 0), 0);
 
-const partsSchema = (type: typeof USER_PART_TYPE | typeof PART_TYPE, textMax: number) =>
-  r
-    .list(r.looseObject({ type, text: r.text(textMax).optional() }), LIMITS.partsPerMessage)
-    .refine((parts) => parts.reduce((total, part) => total + (part.text?.length ?? 0), 0) <= textMax, {
-      message: TEXT_TOO_LONG,
-    })
-    .optional();
+// A new user part is text, or a reference to the owner's upload as POST /api/files answered it. Any other file part,
+// a remote URL among them, would make the AI SDK fetch that URL from the server, and an inline one would skip the store.
+const userFileSchema = r.object({
+  type: r.literal("file"),
+  url: r.text(64).refine((url) => fileIdFromUrl(url) !== null),
+  mediaType: r.text(LIMITS.partType).min(1),
+  filename: r.text(FILE_LIMITS.nameChars * 2).min(1),
+}).strict();
+
+const userPartsSchema = r
+  .list(r.discriminatedUnion("type", [r.looseObject({ type: r.literal("text"), text: r.text(LIMITS.userMessageText).optional() }), userFileSchema]), LIMITS.partsPerMessage)
+  .refine((parts) => textTotal(parts.map((part) => (part.type === "text" ? part : {}))) <= LIMITS.userMessageText, { message: TEXT_TOO_LONG })
+  .refine((parts) => {
+    const ids = parts.flatMap((part) => (part.type === "file" ? [part.url] : []));
+    return ids.length <= FILE_LIMITS.filesPerMessage && new Set(ids).size === ids.length;
+  })
+  .optional();
+
+const otherPartsSchema = r
+  .list(r.looseObject({ type: r.text(LIMITS.partType), text: r.text(LIMITS.assistantText).optional() }), LIMITS.partsPerMessage)
+  .refine((parts) => textTotal(parts) <= LIMITS.assistantText, { message: TEXT_TOO_LONG })
+  .optional();
 
 const addedMessageSchema = r.discriminatedUnion("role", [
   r.object({
     id: r.text(LIMITS.id).min(1),
     role: r.literal("user"),
-    parts: partsSchema(USER_PART_TYPE, LIMITS.userMessageText),
+    parts: userPartsSchema,
   }),
   r.object({
     id: r.text(LIMITS.id).min(1),
     role: r.enum(["assistant", "system"]),
-    parts: partsSchema(PART_TYPE, LIMITS.assistantText),
+    parts: otherPartsSchema,
   }),
 ]);
+
+const BINARY_REFUSED = {
+  image: { false: "This model can't read images. Choose another model or remove the image.", null: "This model may not read images. Choose a model that does, or remove the image." },
+  pdf: { false: "This model can't read PDFs. Choose another model or remove the PDF.", null: "PDF support for this model is unknown. Choose a model that reads PDFs, or remove the PDF." },
+} as const;
 
 export async function POST(request: Request) {
   const session = await sessionFrom(request);
@@ -113,10 +134,17 @@ export async function POST(request: Request) {
   if (!existingChat && chatExists(chatId)) return Response.json({ error: "Not found" }, { status: 404 });
 
   const storedIds = storedMessageIds(chatId);
+  const promptFiles: PromptFile[] = [];
   for (const message of parsed.data.messages) {
     if (storedIds.has(message.id)) continue;
     const added = addedMessageSchema.safeParse(message);
-    if (added.success) continue;
+    if (added.success) {
+      if (added.data.role !== "user") continue;
+      for (const part of added.data.parts ?? []) {
+        if (part.type === "file") promptFiles.push({ id: fileIdFromUrl(part.url)!, filename: part.filename, mediaType: part.mediaType });
+      }
+      continue;
+    }
     if (added.error.issues.some((issue) => (issue.code === "too_big" && issue.path.at(-1) === "text") || issue.message === TEXT_TOO_LONG)) {
       return Response.json({ error: "Message is too long." }, { status: 413 });
     }
@@ -177,6 +205,29 @@ export async function POST(request: Request) {
       { ownProvider: connection.userId === userId, instance, github },
     );
     logRequestError = (message) => redact.logError("chat request error", message);
+    // The caps the last model list gave this choice. A miss lists the models once, as the picker would.
+    let fileCaps: FileCaps | null = null;
+    const capsForFiles = async (): Promise<FileCaps | null> => {
+      fileCaps ??= cachedCaps(connection.id, choice.model)
+        ?? (await listModels(connection, apiKey, redact, { fetch }), cachedCaps(connection.id, choice.model))
+        ?? { images: null, pdf: null };
+      return fileCaps;
+    };
+    // A new prompt's files are checked before the turn writes anything. beginTurn claims them again in its transaction.
+    if (promptFiles.length > 0) {
+      const admitted = admitPromptFiles(userId, chatId, promptFiles, referencedFiles(chatId, parsed.data.editMessageId));
+      if (!admitted.ok) return Response.json({ error: admitted.error }, { status: 400 });
+      if (admitted.binary.size > 0) {
+        const caps = await capsForFiles();
+        if (replyWasDiscarded(run) || !accountExists(userId) || (existingChat && !getChatForUser(chatId, userId))) {
+          return Response.json({ error: "Not found" }, { status: 404 });
+        }
+        for (const kind of admitted.binary) {
+          const supported = kind === "image" ? caps?.images : caps?.pdf;
+          if (supported !== true) return Response.json({ error: BINARY_REFUSED[kind][supported === false ? "false" : "null"] }, { status: 400 });
+        }
+      }
+    }
     const incoming = parsed.data.messages;
     // No await from here to storedAssistantParts, so the turn's rows and the saved reply it continues are one read.
     const turn = beginTurn(chatId, userId, incoming, inputRedact, parsed.data.trigger, parsed.data.editMessageId);
@@ -189,6 +240,9 @@ export async function POST(request: Request) {
       }
       if (turn.error === "no-prompt") {
         return Response.json({ error: "A chat request needs a user message." }, { status: 400 });
+      }
+      if (turn.error === "file-unavailable") {
+        return Response.json({ error: "A file is no longer available. Attach it again." }, { status: 400 });
       }
       if (turn.error === "cross-chat") {
         return Response.json({ error: "A message id belongs to a different chat." }, { status: 409 });
@@ -212,14 +266,17 @@ export async function POST(request: Request) {
     const firstUser = incoming.find((message) => message.role === "user");
     const lastUser = incoming.findLast((message) => message.role === "user");
     const title = textFromParts(firstUser?.parts).trim();
-    if (title) touchChat(chat.id, title, inputRedact);
-    else touchChat(chat.id);
+    // A file-only first prompt names the chat after its first file. Only typed text starts a generated title.
+    const firstFile = firstUser?.parts?.find((part): part is typeof part & { filename: string } => part.type === "file" && typeof (part as { filename?: unknown }).filename === "string");
+    const fallbackTitle = title ? redactChatTitle(title, inputRedact)
+      : firstFile ? redactChatTitle(firstFile.filename, inputRedact, "filename") : "";
+    touchChat(chat.id, fallbackTitle);
     if (title) {
       startChatTitle({
         messagesBeforeTurn,
         chatId: chat.id,
         firstMessage: title,
-        fallbackTitle: redactChatTitle(title, inputRedact),
+        fallbackTitle,
         model: languageModelFor({ connection, apiKey, model: choice.model, chatId: chat.id, fetch }),
         call: titleCallOptions(connection.kind, levels, adaptiveThinking),
         inputRedact,
@@ -234,6 +291,29 @@ export async function POST(request: Request) {
       role: message.role,
       parts: (message.role === "assistant" ? stored.get(message.id) ?? message.parts ?? [] : message.parts ?? []) as UIMessage["parts"],
     })) as UIMessage[];
+    // Use saved file references and keep the matching text as typed. The path check has already compared any echoes.
+    const savedFiles = storedUserFileParts(chat.id, incoming.filter((message) => message.role === "user").map((message) => message.id));
+    const branch = savedFiles.size === 0 ? uiMessages : uiMessages.map((message) => {
+      const saved = message.role === "user" ? savedFiles.get(message.id) : undefined;
+      if (!Array.isArray(saved)) return message;
+      const parts = saved.map((part, index) => {
+        const submitted = message.parts[index];
+        return part?.type === "text" && submitted?.type === "text" ? submitted : part;
+      });
+      return { ...message, parts };
+    });
+    const files = branchHasFiles(branch)
+      ? projectFiles({
+        userId, chatId: chat.id, messages: branch,
+        caps: branch.some((message) => message.role === "user" && message.parts.some((part) => part.type === "file" && part.mediaType !== "text/plain"))
+          ? (await capsForFiles()) ?? { images: null, pdf: null }
+          : { images: null, pdf: null },
+      })
+      : null;
+    // A reply saves its file context first. A continued reply replaces the one it had.
+    const withFileContext = (parts: unknown) => files && Array.isArray(parts)
+      ? [fileContextPart(files.context), ...parts.filter((part) => part?.type !== FILE_CONTEXT_PART)]
+      : parts;
 
     const effort = effortCallOptions(connection.kind, choice.effort, levels, adaptiveThinking);
     let dropped = false;
@@ -267,10 +347,10 @@ export async function POST(request: Request) {
     const tools = loaded.tools;
     const recalled = memoryActive ? await recall(userId, textFromParts(lastUser?.parts), 3) : [];
     const notes = quotedMemoryNotes(recalled.map((hit) => hit.memory));
-    const instructions = [toolInstructionFor("render_ui"), ARTIFACT_INSTRUCTIONS, ...toolInstructionsFor(tools).filter((line) => line !== RENDER_UI_SYSTEM)]
+    const instructions = [toolInstructionFor("render_ui"), ARTIFACT_INSTRUCTIONS, files ? FILE_INSTRUCTIONS : null, ...toolInstructionsFor(tools).filter((line) => line !== RENDER_UI_SYSTEM)]
       .filter((part) => part !== null)
       .join("\n\n");
-    const modelMessages = await convertToModelMessages(stripOrbitTiming(uiMessages), { tools });
+    const modelMessages = await convertToModelMessages(stripOrbitTiming(files?.messages ?? uiMessages), { tools });
     signal.throwIfAborted();
     const result = streamText({
       model: languageModelFor({ connection, apiKey, model: choice.model, chatId: chat.id, fetch, onDropped: () => { dropped = true; } }),
@@ -331,13 +411,13 @@ export async function POST(request: Request) {
           }
           const record = recordReply();
           if (!interrupted) {
-            if (finishChatReply(write, parts, redact, record)) touchChat(chat.id);
+            if (finishChatReply(write, withFileContext(parts), redact, record)) touchChat(chat.id);
             return;
           }
           if (!Array.isArray(parts)) return;
           const reason = isAborted && signal.reason === "stopped" ? "stopped" : "failed";
           const endPart: ReplyEndPart = { type: "data-reply-end", data: { reason } };
-          if (finishChatReply(write, [...parts, endPart], redact, record)) {
+          if (finishChatReply(write, withFileContext([...parts, endPart]), redact, record)) {
             savedEndReason = reason;
             touchChat(chat.id);
           }
@@ -347,7 +427,8 @@ export async function POST(request: Request) {
       },
     });
 
-    return respond(write.id, uiStream.pipeThrough(redactUIMessageStream(redact)), () => savedEndReason);
+    const live = files ? uiStream.pipeThrough(afterStart(fileContextPart(files.context) as UIMessageChunk)) : uiStream;
+    return respond(write.id, live.pipeThrough(redactUIMessageStream(redact)), () => savedEndReason);
   } catch (error) {
     await closeTools();
     if (signal.aborted && run.identity) {
@@ -365,4 +446,18 @@ export async function POST(request: Request) {
   } finally {
     if (!detached) releaseReplyRun(run);
   }
+}
+
+// Sends one chunk right after the stream's start, so an open tab shows the reply's file context as the saved reply will.
+function afterStart(chunk: UIMessageChunk) {
+  let sent = false;
+  return new TransformStream<UIMessageChunk, UIMessageChunk>({
+    transform(part, controller) {
+      controller.enqueue(part);
+      if (!sent && part.type === "start") {
+        sent = true;
+        controller.enqueue(chunk);
+      }
+    },
+  });
 }
