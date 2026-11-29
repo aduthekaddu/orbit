@@ -411,6 +411,31 @@ function viewportRun(context, { label, touch, page }) {
     step(`${label}: Enter on Undo restores the row and focuses it`, onRow, `focus ${await focusAt()}`);
   }
 
+  // A menu opened with the mouse and pressed with Enter counts as a keyboard delete. New chat from Undo still focuses
+  // the new draft's composer, because only the draft that deleting the open chat opens leaves focus on Undo.
+  async function mixedInputDeletes(id, title, home) {
+    const opened = await menu(id, title);
+    await opened.remove.hover();
+    await page.keyboard.press("Enter");
+    const onUndo = await eventually(undoFocused, Boolean, { timeoutMs: 3_000, what: "focus on Undo" }).catch(() => false);
+    step(`${label}: Enter on Delete in a menu opened with the mouse puts focus on Undo`, onUndo, `focus ${await focusAt()}`);
+    await toast().getByRole("button", { name: "Undo" }).click({ timeout: 3_000 }).catch(() => {});
+    await need(rowLink(await list(), id), `restored row ${id}`, 5_000);
+
+    await deleteByKeyboard(id);
+    await eventually(undoFocused, Boolean, { timeoutMs: 3_000, what: "focus on Undo" }).catch(() => false);
+    const before = page.url();
+    await page.keyboard.press("Control+Shift+O");
+    const draftUrl = await eventually(() => page.url(), (url) => url !== before && draftId(url) !== null, { timeoutMs: 10_000, what: "a draft after New chat" }).catch(() => page.url());
+    await composer.waitFor({ timeout: 10_000 });
+    const typing = await eventually(() => composer.evaluate((element) => element === document.activeElement), Boolean, { timeoutMs: 3_000, what: "focus in the composer" }).catch(() => false);
+    step(`${label}: New chat from Undo after a keyboard delete focuses the new draft's composer`, draftId(draftUrl) !== null && typing, `draft ${draftUrl}, focus ${await focusAt()}`);
+    await toast().getByRole("button", { name: "Undo" }).click({ timeout: 3_000 }).catch(() => {});
+    await need(rowLink(await list(), id), `restored row ${id}`, 5_000);
+    await page.goto(`${origin}/c/${home}`);
+    await composer.waitFor({ timeout: 15_000 });
+  }
+
   async function deleteStreamingAndUndo(id, title) {
     await page.goto(`${origin}/c/${id}`);
     await composer.waitFor({ timeout: 15_000 });
@@ -651,6 +676,7 @@ function viewportRun(context, { label, touch, page }) {
       await composer.waitFor({ timeout: 15_000 });
       await keyboardDeleteOpen(first);
       await keyboardDeleteInactive(reloaded);
+      await mixedInputDeletes(reloaded, `Other ${label}`, first);
     }
     await deleteStreamingAndUndo(first, renamed);
     await deleteStreamingAndExpire(first, renamed);
