@@ -15,8 +15,6 @@ function oomKills(slice: string) {
 }
 
 async function sample(index: number, code: string) {
-  const slice = process.env.PROBE_KERNEL_COUNTER === "true" ? `orbit242lane${index % 4}.slice` : undefined;
-  const before = slice ? oomKills(slice) : undefined;
   const docker = new Docker();
   const create = docker.createContainer.bind(docker);
   const started = new Date().toISOString();
@@ -27,10 +25,6 @@ async function sample(index: number, code: string) {
   const errors: string[] = [];
   docker.createContainer = async (options) => {
     limit = options.HostConfig?.Memory ?? 0;
-    if (slice) {
-      assert.ok(options.HostConfig);
-      options.HostConfig.CgroupParent = slice;
-    }
     const container = await create(options);
     id = container.id;
     const inspect = container.inspect.bind(container);
@@ -65,28 +59,34 @@ async function sample(index: number, code: string) {
   const runtime = output.oomKilled ? [] : execFileSync("sudo", [
     "journalctl", "--no-pager", "--since", started, "--unit", "containerd", "--unit", "docker",
   ], { encoding: "utf8", timeout: 5000 }).split("\n").filter((line) => line.includes(id));
-  const kernelKillCount = slice && before !== undefined ? oomKills(slice) - before : undefined;
-  if (kernelKillCount !== undefined) assert.equal(kernelKillCount, code === fixture ? 1 : 0);
   if (code === control || !output.oomKilled || index % 50 === 0) console.log(JSON.stringify({
     index, id, fixture: code === fixture ? "memory" : "explicit-exit",
     limit, result: output.oomKilled ?? "undefined", durationMs: output.durationMs,
-    inspected, flagged, errors, history, kernel, kernelKillCount, unit, runtime,
+    inspected, flagged, errors, history, kernel, unit, runtime,
   }));
   if (code === control) assert.equal(output.oomKilled, undefined);
   return output.oomKilled === true;
 }
 
 async function main() {
+  const counter = () => oomKills("system.slice");
+  const beforeControl = counter();
   await sample(0, control);
+  assert.equal(counter() - beforeControl, 0);
   const count = Number(process.env.PROBE_COUNT ?? 100);
-  const memory = await Promise.all([0, 1, 2, 3].map(async (lane) => {
-    let failures = 0;
-    for (let index = lane + 1; index <= count; index += 4) {
-      if (!(await sample(index, fixture))) failures += 1;
-    }
-    return failures;
-  }));
-  const failed = memory.reduce((total, count) => total + count, 0);
+  let failed = 0;
+  let counted = 0;
+  for (let index = 1; index <= count; index += 4) {
+    const before = counter();
+    const results = await Promise.all([0, 1, 2, 3].map((offset) => sample(index + offset, fixture)));
+    const kernelKills = counter() - before;
+    assert.equal(kernelKills, 4, "the kernel must record every memory kill in the four-container batch");
+    counted += kernelKills;
+    const unsigned = results.filter((confirmed) => !confirmed).length;
+    failed += unsigned;
+    if (unsigned) console.log(JSON.stringify({ firstSample: index, kernelKills, dockerConfirmed: 4 - unsigned }));
+  }
+  console.log(`kernel recorded ${counted} OOM kills`);
   console.log(`memory result: ${count - failed} confirmed, ${failed} undefined`);
   assert.equal(failed, 0);
 }

@@ -1,7 +1,7 @@
 name: Issue 242 memory probe
 on:
   push:
-    branches: [ci/issue-242-memory-probe]
+    branches: [ci/issue-242-kernel-proof]
 permissions:
   contents: read
 jobs:
@@ -37,17 +37,7 @@ jobs:
           uname -r
       - name: Pull the pinned sandbox images
         run: grep -oE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' src/lib/sandbox/images.ts | xargs -n1 docker pull
-      - name: Give each probe lane a kernel OOM counter
-        run: |
-          for lane in 0 1 2 3; do
-            unit="orbit242lane${lane}.slice"
-            printf '[Slice]\nMemoryAccounting=yes\n' | sudo tee "/run/systemd/system/$unit" >/dev/null
-          done
-          sudo systemctl daemon-reload
-          sudo systemctl start orbit242lane{0,1,2,3}.slice
-          cat /sys/fs/cgroup/orbit242lane{0,1,2,3}.slice/memory.events
       - name: Run the unchanged 1 GiB fixture and explicit exit control
         env:
           PROBE_COUNT: 500
-          PROBE_KERNEL_COUNTER: "true"
         run: node --import tsx scripts/qa/issue-242-memory-probe.ts
