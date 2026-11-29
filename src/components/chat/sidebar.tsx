@@ -1,10 +1,11 @@
 "use client";
 
-import { useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
 import { authClient } from "@/lib/auth-client";
+import { homePath, newDraftId } from "@/lib/home-path";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
 import type { Role } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,11 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const today = useToday();
+  // A link to `/` would show an empty page while `/` redirects, so the link names its target. The server and the
+  // browser would mint different draft ids, so the id comes after hydration, and each page gets a fresh one.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  useEffect(() => setDraftId(newDraftId()), [pathname]);
+  const homeHref = draftId === null ? "/" : homePath(chats, draftId);
   const groups = today === null ? [{ label: null, chats }] : groupChatsByRecency(chats, today);
 
   function remove(chat: ChatSummary, active: boolean) {
@@ -66,7 +72,7 @@ export function Sidebar({
   return (
     <div className="flex h-full w-64 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-14">
-        <Link href="/" onClick={onNavigate} className="mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <Link href={homeHref} onClick={onNavigate} className="mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           <OrbitMark className="size-5" />
           <span className="text-sm font-medium tracking-tight">orbit</span>
         </Link>
