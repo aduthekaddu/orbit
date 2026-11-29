@@ -8,7 +8,7 @@ import { artifactKind, isArtifactLanguage, type ArtifactKind, type ArtifactLangu
 import type { Redactor } from "../chat-errors";
 import { maskedArtifactTitle } from "./title";
 
-export type ExtractedArtifact = {
+type ArtifactBlock = {
   /** 0-based index among the message's text parts. */
   textOrdinal: number;
   /** The `data-code-index` rehypeCodeBlocks gives the block, counting every rendered code block in the part. */
@@ -18,8 +18,9 @@ export type ExtractedArtifact = {
   kind: ArtifactKind;
   language: ArtifactLanguage;
   code: string;
-  derivedTitle: string;
 };
+
+export type ExtractedArtifact = ArtifactBlock & { derivedTitle: string };
 
 // The chat renders a text part with react-markdown, which builds this processor with these remark-rehype options
 // (createProcessor in node_modules/react-markdown/lib/index.js), and with the plugins in src/components/chat/markdown-text.tsx.
@@ -59,10 +60,10 @@ function renderedBlocks(markdown: string) {
   return blocks;
 }
 
-/** The HTML, SVG, and React blocks of a message's parts, keyed the way the thread renders them, with masked titles. */
-export function extractArtifacts(parts: unknown, redact: Redactor): ExtractedArtifact[] {
+/** The HTML, SVG, and React blocks of a message's parts, in the order the thread renders them. */
+export function extractArtifactBlocks(parts: unknown): ArtifactBlock[] {
   if (!Array.isArray(parts)) return [];
-  const found: ExtractedArtifact[] = [];
+  const found: ArtifactBlock[] = [];
   let textOrdinal = 0;
   for (const part of parts) {
     if (!part || typeof part !== "object") continue;
@@ -73,10 +74,14 @@ export function extractArtifacts(parts: unknown, redact: Redactor): ExtractedArt
       const kind = artifactKind(block.language)!;
       found.push({
         textOrdinal, blockIndex: block.index, artifactPosition: found.length,
-        kind, language: block.language, code: block.code, derivedTitle: maskedArtifactTitle({ kind, code: block.code }, redact),
+        kind, language: block.language, code: block.code,
       });
     }
     textOrdinal++;
   }
   return found;
+}
+
+export function extractArtifacts(parts: unknown, redact: Redactor): ExtractedArtifact[] {
+  return extractArtifactBlocks(parts).map((block) => ({ ...block, derivedTitle: maskedArtifactTitle(block, redact) }));
 }

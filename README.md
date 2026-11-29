@@ -203,4 +203,10 @@ You need a Cloudflare account with a domain on it. The free plan covers tunnels 
 
 For Team, add each member’s email to the Access Allow policy before sending their Orbit invite. For Community, you can run without Access or use an Allow policy with **Include → Login Methods → One-time PIN**. This lets anyone who can receive the PIN reach Orbit. Orbit still applies the signup setting you chose. [Cloudflare Access policies](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/)
 
+#### Allow signed-out readers to open share links
+
+If you want links to work for readers outside Access, keep the hostname-wide Access application and its Allow policy. Add a self-hosted Access application on the same hostname for `/s/*` and `/_next/static/*` with **Bypass → Include → Everyone**. The first path serves shared pages and frames. The second serves the scripts, styles, and fonts they load. More specific paths take precedence over the hostname-wide policy. [Cloudflare application paths](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/) · [Bypass a public endpoint](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/common-policies/#bypass-a-public-endpoint)
+
+In a fresh browser session, open a published link and its artifact. Check that the link and its static assets load. Visit `/` and `/api/chats` in the same session and confirm that both still redirect to Access.
+
 A plain `docker compose up` starts no tunnel. Orbit stays on `127.0.0.1:3210` on your machine either way. With an `https` public URL, the session cookie is marked `Secure`, and browsers still accept it on `http://127.0.0.1:3210`. See [Security](SECURITY.md#cloudflare-access) for what Access protects.

@@ -188,6 +188,22 @@ export const chats = sqliteTable(
   (table) => [index("chats_user_id_idx").on(table.userId)],
 );
 
+export const shares = sqliteTable("shares", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  chatId: text("chat_id").notNull().references(() => chats.id, { onDelete: "cascade" }),
+  token: text("token").notNull(),
+  title: text("title").notNull(),
+  snapshot: text("snapshot").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+}, (table) => [
+  uniqueIndex("shares_chat_idx").on(table.chatId),
+  uniqueIndex("shares_token_idx").on(table.token),
+  index("shares_owner_updated_idx").on(table.userId, table.updatedAt, table.chatId),
+]);
+
 export const messages = sqliteTable(
   "messages",
   {

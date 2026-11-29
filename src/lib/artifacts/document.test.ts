@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { artifactKind } from "./detect";
-import { artifactDocument, type ArtifactTheme } from "./document";
+import { artifactDocument, artifactSource, type ArtifactTheme } from "./document";
 
 const CSP = "default-src 'none'; script-src 'unsafe-inline' https://esm.sh; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'";
 
@@ -40,6 +40,16 @@ test("only supported fenced code languages are artifacts", () => {
   assert.equal(artifactKind("jsx"), "react");
   assert.equal(artifactKind("tsx"), "react");
   assert.equal(artifactKind("python"), undefined);
+});
+
+test("artifact source prepares JSX and TypeScript for the sandbox without executing the module", () => {
+  const code = 'throw new Error("Runtime only"); export default function Page(): React.ReactNode { return <h1>Overview</h1>; }';
+  const document = artifactDocument("react", artifactSource("react", code));
+  assert.match(document, /__jsx/);
+  assert.match(document, /Overview/);
+  assert.match(document, /Runtime only/);
+  assert.doesNotMatch(document, /React\.ReactNode|<h1>Overview/);
+  assert.equal(artifactSource("html", "<h1>Overview</h1>"), "<h1>Overview</h1>");
 });
 
 test("React default export handling preserves regexes, strings, and named function references", () => {

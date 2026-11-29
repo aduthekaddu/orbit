@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getDb } from "./index";
 
-const direct = ["account", "artifacts", "chats", "hidden_models", "mcp_calls", "mcp_servers", "mcp_tool_permissions", "memories", "memory_runs", "provider_connections", "session", "tool_status", "user_github", "user_preferences"];
+const direct = ["account", "artifacts", "chats", "hidden_models", "mcp_calls", "mcp_servers", "mcp_tool_permissions", "memories", "memory_runs", "provider_connections", "session", "shares", "tool_status", "user_github", "user_preferences"];
 const derived = [
   "artifacts_fts", "artifacts_fts_config", "artifacts_fts_data", "artifacts_fts_docsize", "artifacts_fts_idx",
   "memories_fts", "memories_fts_config", "memories_fts_data", "memories_fts_docsize", "memories_fts_idx",
@@ -26,6 +26,7 @@ test("every SQLite table has an owner or a documented instance purpose, and user
     for (const table of direct) cascade(table, "user_id", "user");
     cascade("invites", "created_by", "user");
     cascade("messages", "chat_id", "chats");
+    cascade("shares", "chat_id", "chats");
 
     for (const [id, role] of [["alpha", "admin"], ["beta", "member"]]) {
       sqlite.prepare("INSERT INTO user (id, name, email, role) VALUES (?, ?, ?, ?)").run(id, id, `${id}@orbit.test`, role);
@@ -37,6 +38,8 @@ test("every SQLite table has an owner or a documented instance purpose, and user
       sqlite.prepare("INSERT INTO user_github (user_id, updated_at) VALUES (?, 1)").run(id);
       sqlite.prepare("INSERT INTO tool_status (user_id, tool_id, last_ok_at) VALUES (?, 'web_search', 1)").run(id);
       sqlite.prepare("INSERT INTO chats (id, user_id, created_at, updated_at) VALUES (?, ?, 1, 1)").run(id, id);
+      sqlite.prepare("INSERT INTO shares (id, user_id, chat_id, token, title, snapshot, created_at, updated_at) VALUES (?, ?, ?, ?, 'Shared chat', '{}', 1, 1)")
+        .run(id, id, id, id.padEnd(43, "_"));
       sqlite.prepare("INSERT INTO messages (id, chat_id, role, content, parts, position, created_at) VALUES (?, ?, 'user', ?, '[]', 0, 1)").run(id, id, `${id}message`);
       sqlite.prepare(`INSERT INTO artifacts (id, user_id, chat_id, message_id, text_ordinal, block_index, kind, language, code, derived_title, user_title, lineage_id, created_at, updated_at)
         VALUES (?, ?, ?, ?, 0, 0, 'html', 'html', ?, 'Page', ?, ?, 1, 1)`).run(id, id, id, id, `<p>${id}artifact</p>`, `${id}title`, id);

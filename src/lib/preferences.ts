@@ -1,9 +1,11 @@
 import { cache } from "react";
 import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import { DEFAULT_APPEARANCE, parseAppearance, type Appearance } from "./appearance";
 import { getDb } from "./db";
 import { userPreferences } from "./db/schema";
 import { getSession, type UserId } from "./session";
+import { PUBLIC_SHARE_HEADER } from "./share/public-http";
 
 export const MEMORY_PREFERENCES = ["on", "off"] as const;
 export type MemoryPreference = (typeof MEMORY_PREFERENCES)[number];
@@ -35,6 +37,7 @@ export function getMemoryEnabled(userId: UserId): boolean {
 }
 
 export const appearanceForRequest = cache(async (): Promise<Appearance> => {
+  if ((await headers()).get(PUBLIC_SHARE_HEADER) === "1") return DEFAULT_APPEARANCE;
   const session = await getSession();
   return session ? parseAppearance(getPreferences(session.user.id)) : DEFAULT_APPEARANCE;
 });

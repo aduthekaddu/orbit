@@ -10,10 +10,11 @@ import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { artifactKey } from "@/lib/artifacts/detect";
 import { getDb, type OrbitDb } from "@/lib/db";
-import { artifacts, chats, messages, user } from "@/lib/db/schema";
+import { artifacts, chats, messages, shares, user } from "@/lib/db/schema";
 import { fileRefPart } from "@/lib/files/limits";
 import { claimPromptFiles, uploadFile } from "@/lib/files/store";
 import { parseViewer } from "@/lib/policy";
+import { sharePreviewSchema } from "@/lib/share/contract";
 import { proxy } from "@/proxy";
 
 const origin = "https://orbit.example";
@@ -147,7 +148,12 @@ async function featureModule(relativePath: string, behavior: string) {
   return import(url.href);
 }
 
-async function ownerRequest(method: "POST" | "PUT" | "DELETE" | "GET", body?: unknown, viewer: string | null = owner.id) {
+async function ownerRequest(
+  method: "POST" | "PUT" | "DELETE" | "GET",
+  body?: unknown,
+  viewer: string | null = owner.id,
+  raw?: string,
+) {
   const [file, pathname] = {
     POST: ["./chats/[id]/share/preview/route.ts", previewPath],
     PUT: ["./chats/[id]/share/route.ts", sharePath],
@@ -158,7 +164,7 @@ async function ownerRequest(method: "POST" | "PUT" | "DELETE" | "GET", body?: un
   const headers = new Headers();
   if (viewer) headers.set("x-test-viewer", viewer);
   if (body !== undefined) headers.set("content-type", "application/json");
-  const request = new Request(origin + pathname, { method, headers, body: JSON.stringify(body) });
+  const request = new Request(origin + pathname, { method, headers, body: raw ?? JSON.stringify(body) });
   const response: Response = await handler(request, { params: Promise.resolve({ id: chatId }) });
   return response;
 }
@@ -211,6 +217,8 @@ test("preview follows the selected branch and rejects unknown and foreign leaves
   for (const leafId of ["no-such-leaf", "second-leaf"]) {
     assert.deepEqual(await json(await ownerRequest("POST", { leafId }), 404), { error: "Not found" });
   }
+  db.update(messages).set({ parentId: "missing-parent" }).where(eq(messages.id, leafId)).run();
+  assert.deepEqual(await json(await ownerRequest("POST", previewRequest), 404), { error: "Not found" });
 });
 
 test("publication matches the reviewed snapshot and exposes only public file, tool and artifact fields", async () => {
@@ -223,6 +231,7 @@ test("publication matches the reviewed snapshot and exposes only public file, to
 
   const { share, token } = await publish({ ...publishRequest, previewHash: result.previewHash });
   const reader = await publicShare(token);
+  assert.equal(db.select({ snapshot: shares.snapshot }).from(shares).get()?.snapshot, JSON.stringify(result.snapshot));
   assert.deepEqual(reader, { snapshot: result.snapshot, updatedAt: share.updatedAt });
   assert.equal(JSON.stringify(reader.snapshot), JSON.stringify(result.snapshot));
   excludesPrivateContent(JSON.stringify(reader));
@@ -322,11 +331,11 @@ test("an anonymous artifact request gets a private 404 for an unused token", asy
 });
 
 test("the proxy lets anonymous readers reach a share page with a fresh nonce and privacy headers", async (t) => {
-  t.mock.method(console, "warn", () => {});
+  const warn = t.mock.method(console, "warn", () => {});
   const token = "A".repeat(43);
   const url = new URL(`/s/${token}`, origin);
   async function visit() {
-    const response = await proxy(new NextRequest(url));
+    const response = await proxy(new NextRequest(url, { headers: { host: url.host } }));
     assert.equal(response.headers.get("location"), null, "a public share request does not redirect to sign in");
     assert.deepEqual(response.headers.getSetCookie(), []);
     assert.match(response.headers.get("cache-control") ?? "", /\bno-store\b/);
@@ -336,8 +345,130 @@ test("the proxy lets anonymous readers reach a share page with a fresh nonce and
     const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
     assert.ok(nonce, "the public page's script policy has a nonce");
     assert.match(csp, /frame-ancestors 'none'/);
+    assert.ok(csp.includes(`frame-src ${origin}/s/${token}/frame/`));
     assert.equal(response.headers.get("x-middleware-request-content-security-policy"), csp);
     return nonce;
   }
   assert.notEqual(await visit(), await visit());
+  const edgeRequest = new NextRequest(`https://localhost:3210/s/${token}`, { headers: { host: url.host } });
+  assert.ok((await proxy(edgeRequest)).headers.get("content-security-policy")?.includes(`frame-src ${origin}/s/${token}/frame/`));
+  assert.equal((await proxy(new NextRequest(`${origin}/s/${token}/frame/0`))).headers.get("content-security-policy"), null);
+  assert.equal(warn.mock.callCount(), 0);
+});
+
+test("the shared-contract fixture parses and pins the hash of its UTF-8 JSON", () => {
+  const fixture = sharePreviewSchema.parse({
+    snapshot: {
+      version: 1, title: "Packing list",
+      messages: [{ id: "m0", role: "user", parts: [{ type: "text", text: "Check this list." }, { type: "file" }] }],
+      artifacts: [],
+    },
+    leftOut: { files: 1, reasoning: 0, toolDetails: 0 },
+    previewHash: "345e6a74ee976a26903889acf694de6470099885397068d1f8721255768ee07a",
+    share: null,
+  });
+  assert.equal(snapshotHash(fixture.snapshot), fixture.previewHash);
+});
+
+test("widget and tool projection keeps only display fields and terminal outcomes", async () => {
+  const button = { type: "Button", props: { label: "Check", action: "note", note: "Ready" }, children: [] };
+  const render = (output: unknown, state = "output-available") => ({ type: "tool-render_ui", state, output });
+  const spec = {
+    root: "card",
+    state: { note: "private-initial-value" },
+    elements: {
+      card: {
+        type: "Card",
+        props: { title, privateProp: "private-widget-prop" },
+        children: ["button", "callout"],
+        on: { press: { action: "private-widget-action" } },
+      },
+      callout: { type: "Callout", props: { tone: "info", text: "Choose Check", statePath: "/note" }, children: [] },
+      button,
+      unused: { type: "Text", props: { content: "private-orphan" }, children: [] },
+    },
+  };
+  db.update(messages).set({ parts: JSON.stringify([
+    render({ ok: true, spec }),
+    render({ ok: true, spec: { ...spec, root: "missing" } }),
+    render({ ok: true, spec }, "input-available"),
+    render({ ok: false, spec, error: "private-widget-error" }),
+    { type: "tool-web_search", state: "output-available", output: { ok: false, error: "private-search-error" } },
+    { type: "dynamic-tool", toolName: "github_private_name", state: "output-available", output: { value: "private-github-result" } },
+    { type: "dynamic-tool", toolName: "private-alias", state: "output-denied" },
+    { type: "tool-mcp_fixture", state: "approval-responded", approval: { id: "private-id", approved: false } },
+    { type: "file", filename: "private-legacy-name", url: "https://private.example/legacy" },
+    { type: "file", url: "data:text/plain,private-inline" },
+    { type: "source-url", url: "https://private.example/source" },
+    { type: "custom-private-part", value: "private-unknown" },
+  ]) }).where(eq(messages.id, leafId)).run();
+
+  const result = sharePreviewSchema.parse(await preview());
+  assert.deepEqual(result.leftOut, { files: 3, reasoning: 0, toolDetails: 4 });
+  assert.deepEqual(result.snapshot.messages[1].parts, [
+    { type: "widget", spec: { root: "card", elements: {
+      card: { type: "Card", props: { title }, children: ["button", "callout"] },
+      button,
+      callout: spec.elements.callout,
+    } } },
+    { type: "tool", label: "Web search", outcome: "failed" },
+    { type: "tool", label: "GitHub", outcome: "succeeded" },
+    { type: "tool", label: "Tool", outcome: "cancelled" },
+    { type: "tool", label: "Remote tool", outcome: "cancelled" },
+    { type: "file" },
+    { type: "file" },
+  ]);
+  assert.deepEqual(result.snapshot.artifacts, []);
+  assert.equal(JSON.stringify(result.snapshot).includes("private-"), false);
+  const { token } = await publish({ ...publishRequest, previewHash: result.previewHash });
+  assert.equal(JSON.stringify((await publicShare(token)).snapshot), JSON.stringify(result.snapshot));
+});
+
+test("owner routes bound and validate bodies before any publication", async () => {
+  for (const [method, body] of [
+    ["POST", { leafId: "", snapshot: {} }],
+    ["POST", { leafId, token: "client-token" }],
+    ["POST", { leafId: "x".repeat(101) }],
+    ["PUT", { ...publishRequest, snapshot: expectedSnapshot }],
+    ["PUT", { ...publishRequest, expiry: "2d" }],
+    ["PUT", { ...publishRequest, previewHash: "F".repeat(64) }],
+    ["PUT", { ...publishRequest, previewHash: "f".repeat(63) + "\n" }],
+  ] as const) {
+    assert.deepEqual(await json(await ownerRequest(method, body), 400), { error: "Invalid share request" });
+  }
+  for (const method of ["POST", "PUT"] as const) {
+    assert.deepEqual(await json(await ownerRequest(method, undefined, owner.id, "{broken"), 400), { error: "Invalid share request" });
+    assert.deepEqual(await json(await ownerRequest(method, { leafId: "x".repeat(4096) }), 413), { error: "Request body is too large." });
+  }
+  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
+});
+
+test("preview and publish enforce the 5 MiB limit on complete UTF-8 snapshot bytes", async () => {
+  const maxBytes = 5 * 1024 * 1024;
+  const empty = { version: 1, title, messages: [{ id: "m0", role: "user", parts: [{ type: "text", text: "" }] }], artifacts: [] };
+  const available = maxBytes - Buffer.byteLength(JSON.stringify(empty));
+  const text = "é".repeat(Math.floor(available / 2)) + "a".repeat(available % 2);
+  const save = (text: string) => db.update(messages).set({ parts: JSON.stringify([{ type: "text", text }]) }).where(eq(messages.id, rootId)).run();
+  save(text);
+  const result = await json(await ownerRequest("POST", { leafId: rootId }));
+  assert.equal(Buffer.byteLength(JSON.stringify(result.snapshot)), maxBytes);
+  assert.equal((await ownerRequest("PUT", { leafId: rootId, expiry: "never", previewHash: result.previewHash })).status, 200);
+  const before = db.select({ snapshot: shares.snapshot }).from(shares).get()?.snapshot;
+
+  save(text + "a");
+  for (const [method, input] of [["POST", { leafId: rootId }], ["PUT", { leafId: rootId, expiry: "1d", previewHash: result.previewHash }]] as const) {
+    assert.deepEqual(await json(await ownerRequest(method, input), 413), { error: "Share snapshot is too large." });
+  }
+  assert.equal(db.select({ snapshot: shares.snapshot }).from(shares).get()?.snapshot, before);
+});
+
+test("concurrent creates converge and a chat delete makes the published frame unavailable", async () => {
+  const [first, second] = await Promise.all([publish(), publish()]);
+  assert.equal(first.token, second.token);
+  assert.equal(db.select().from(shares).all().length, 1);
+  assert.equal((await frame(first.token)).status, 200);
+  db.delete(chats).where(eq(chats.id, chatId)).run();
+  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
+  assert.equal(await publicShare(first.token), null);
+  assert.equal((await frame(first.token)).status, 404);
 });
