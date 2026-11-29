@@ -59,6 +59,13 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await settle(() => hydrated(locator), Boolean, what, 15_000);
       await locator.click();
     }
+    async function pressArtifactButton(panel) {
+      // The button can be stable inside the iframe while the opening animation still moves the frame.
+      await panel.evaluate((dialog) => Promise.all(dialog.getAnimations().map((animation) => animation.finished)));
+      const frame = panel.frameLocator('iframe[title="Artifact preview"]');
+      await frame.getByRole("button", { name: "Press me" }).click(WAIT);
+      await frame.getByText("Pressed", { exact: true }).waitFor(WAIT);
+    }
     async function newContext(options = {}, cookies = []) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
       if (cookies.length) await context.addCookies(cookies);
@@ -210,9 +217,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     await first.dialog.getByRole("button", { name: `Open ${SHARE_ARTIFACT_TITLE}`, exact: true }).click();
     const previewArtifact = page.getByRole("dialog", { name: SHARE_ARTIFACT_TITLE });
     await previewArtifact.waitFor(WAIT);
-    const previewFrame = previewArtifact.frameLocator('iframe[title="Artifact preview"]');
-    await previewFrame.getByRole("button", { name: "Press me" }).click(WAIT);
-    await previewFrame.getByText("Pressed", { exact: true }).waitFor(WAIT);
+    await pressArtifactButton(previewArtifact);
     step("the unpublished preview runs the reviewed artifact locally", (await previewArtifact.locator("iframe[srcdoc]").count()) === 1);
     await shot("preview-artifact");
     await previewArtifact.getByRole("button", { name: "Close", exact: true }).click();
@@ -281,9 +286,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     await publicPanel.waitFor(WAIT);
     step("the public artifact loads its frame URL in a sandbox",
       (await publicPanel.locator("iframe").getAttribute("src")) === `/s/${tokenOf(url)}/frame/0` && (await publicPanel.locator("iframe").getAttribute("sandbox")) === "allow-scripts");
-    const publicFrame = publicPanel.frameLocator("iframe");
-    await publicFrame.getByRole("button", { name: "Press me" }).click(WAIT);
-    await publicFrame.getByText("Pressed", { exact: true }).waitFor(WAIT);
+    await pressArtifactButton(publicPanel);
     step("the public artifact runs and its button works", true);
     const frame = await settle(() => out.reader.frames().find((candidate) => candidate.url().includes("/frame/0")), Boolean, "the public frame");
     const isolation = await frame.evaluate(() => {
@@ -389,8 +392,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await panel.waitFor(WAIT);
       // The panel zooms in as it opens, so its box is read once the animation ends.
       const box = await settle(() => panel.boundingBox(), (value) => value !== null && value.width >= width - 1 && value.height >= height - 1, "the phone artifact panel to fill the screen", 5_000).catch(() => panel.boundingBox());
-      await panel.frameLocator("iframe").getByRole("button", { name: "Press me" }).click(WAIT);
-      await panel.frameLocator("iframe").getByText("Pressed", { exact: true }).waitFor(WAIT);
+      await pressArtifactButton(panel);
       step(`${width}x${height}: the public artifact opens full screen and runs`,
         box !== null && box.width >= width - 1 && box.height >= height - 1 && await fits(reader.reader), JSON.stringify(box));
       await shot(`public-artifact-${width}`, reader.reader);
