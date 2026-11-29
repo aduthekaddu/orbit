@@ -138,6 +138,21 @@ test("publishing reports the result, and a failure keeps the press available", (
   assert.equal(named(markup, "Create link")[0]?.ariaDisabled, false);
 });
 
+test("an update that lands after the branch changed does not claim the link shows the new preview", () => {
+  const sent = ready(link("z"), preview("a"), [{ type: "publish" }]);
+  const moved = [
+    { type: "leaf", leaf: { kind: "saved", id: "leaf-2" } },
+    { type: "preview-loaded", leafId: "leaf-2", preview: preview("b") },
+    { type: "published", share: link("a") },
+  ].reduce<ShareFlow>((state, event) => shareTransition(state, event as ShareEvent), sent);
+  const markup = paint(moved);
+  assert.equal(status(markup), "outdated");
+  assert.match(markup, /role="status"[^>]*>Link updated\.</);
+  assert.doesNotMatch(markup, /It now shows the preview/);
+  const stayed = shareTransition(sent, { type: "published", share: link("a") });
+  assert.match(paint(stayed), /role="status"[^>]*>Link updated\. It now shows the preview\.</);
+});
+
 test("Stop sharing asks before it removes the link, then says the old link is dead", () => {
   const asked = ready(link("a"), preview(), [{ type: "stop" }]);
   const markup = paint(asked);

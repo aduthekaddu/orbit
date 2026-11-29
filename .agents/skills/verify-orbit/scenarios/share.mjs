@@ -450,13 +450,30 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     const staleRefresh = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/share/preview"), WAIT);
     const staleUpdate = await publishFrom(page, update.dialog, "Update link");
     await update.dialog.getByText("The chat changed. Check the new preview, then try again.", { exact: true }).waitFor(WAIT);
+    step("after a stale Update, focus comes back to Update link once the new preview loads",
+      await settle(() => focused(page), (name) => name === "Update link", "focus on Update link", 5_000).then(() => true, () => false));
     const fresh = await (await staleRefresh).json();
     const keptRow = rows(chatId)[0];
     step("a stale Update answers 409 and keeps the old copy, URL and expiry",
       staleUpdate.status === 409 && keptRow.snapshot === stored && keptRow.token === tokenOf(url) && keptRow.expires_at === null);
     await update.dialog.getByRole("combobox", { name: "Expires" }).click();
     await page.getByRole("option", { name: "1 day", exact: true }).click();
-    const updated = await publishFrom(page, update.dialog, "Update link", "Link updated. It now shows the preview.");
+    // The PUT is held until the dialog has refused to close, so the check needs no timer.
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/chats/*/share", async (route) => {
+      if (route.request().method() === "PUT") await held;
+      await route.continue();
+    });
+    const pendingUpdate = publishFrom(page, update.dialog, "Update link", "Link updated. It now shows the preview.");
+    await update.dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
+    await page.keyboard.press("Escape");
+    step("while an update is sending, Escape keeps the dialog open and it shows no close button",
+      await update.dialog.isVisible() && (await update.dialog.getByRole("button", { name: "Close", exact: true }).count()) === 0
+        && (await update.dialog.getByRole("button", { name: "Updating link", exact: true }).getAttribute("aria-busy")) === "true");
+    release();
+    const updated = await pendingUpdate;
+    await page.unroute("**/api/chats/*/share");
     const updatedRow = rows(chatId)[0];
     const day = 86_400_000;
     step("the explicit Update replaces the copy at the same URL with a one-day expiry",
