@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { NotePencilIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
@@ -93,6 +93,8 @@ export function AppShell({
   const [sidebar, setSidebar] = useState({ collapsed: initialCollapsed, animate: false });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [leaving, setLeaving] = useState<string | null>(null);
+  // Counts the navigations `leave` started, so their commit ends the wait even when the path stays the same.
+  const [navigations, setNavigations] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
@@ -120,9 +122,14 @@ export function AppShell({
   const removedIds: ReadonlySet<string> = new Set([...hidden, ...deletedIds]);
   const visibleChats = chats.flatMap((chat) => (removedIds.has(chat.id) ? [] : [withTitle(chat, titleEdits.get(chat.id))]));
 
-  useEffect(() => {
+  // The commit that shows the next page ends the wait before it paints, so a phone keeps the drawer on screen until
+  // then. `/new` only redirects to a new draft, so a wait for it lasts until the draft arrives. A navigation that
+  // overtakes the wait, such as Undo going back to the deleted chat, ends it too.
+  useLayoutEffect(() => {
+    if (pathname === "/new") return;
     setDrawerOpen(false);
-  }, [pathname]);
+    setLeaving(null);
+  }, [pathname, navigations]);
 
   // CSS hides the drawer on desktop, but an open modal would still block every click.
   useEffect(() => {
@@ -168,28 +175,41 @@ export function AppShell({
     else setDrawerOpen((open) => !open);
   }
 
-  // `leaving` marks the tapped sidebar row. The push runs inside this transition, so `leaving` clears and the drawer
-  // closes in the commit that shows the new page, and a phone keeps the tapped row on screen until then. A link to the
-  // page already on screen, such as a chat opened at one message, closes the drawer at once and navigates as before.
-  function followLink(href: string, event: NavigateEvent) {
-    if (new URL(href, window.location.href).pathname === window.location.pathname) {
-      setDrawerOpen(false);
-      return;
-    }
-    event.preventDefault();
+  const onScreen = (href: string) => new URL(href, window.location.href).pathname === window.location.pathname;
+
+  // `leaving` marks the control whose page is on its way.
+  function leave(href: string) {
     if (href === leaving) return;
     setLeaving(href);
     startTransition(() => {
       router.push(href);
-      setLeaving(null);
-      setDrawerOpen(false);
+      setNavigations((count) => count + 1);
     });
+  }
+
+  // A link to the page already on screen, such as a chat opened at one message, closes the drawer at once and
+  // navigates as before.
+  function followLink(href: string, event: NavigateEvent) {
+    if (onScreen(href)) {
+      setDrawerOpen(false);
+      return;
+    }
+    event.preventDefault();
+    leave(href);
+  }
+
+  function pick(href: string) {
+    if (onScreen(href)) {
+      setDrawerOpen(false);
+      router.push(href);
+    } else {
+      leave(href);
+    }
   }
 
   // A draft gets its chats row only when its first message commits, so New chat writes nothing.
   function newChat() {
-    setDrawerOpen(false);
-    router.push("/new");
+    leave("/new");
   }
 
   useShortcuts({
@@ -343,10 +363,7 @@ export function AppShell({
     const wasOpen = pathname === `/c/${chat.id}`;
     dispatchDelete({ type: "delete", chat, wasOpen });
     commitDeletes();
-    if (wasOpen) {
-      setDrawerOpen(false);
-      router.push("/new");
-    }
+    if (wasOpen) leave("/new");
   }
 
   function undoDelete() {
@@ -482,8 +499,7 @@ export function AppShell({
           chats={visibleChats}
           role={role}
           hiddenChatIds={removedIds}
-          onNewChat={newChat}
-          onAction={() => setDrawerOpen(false)}
+          onPick={pick}
         />
 
         {drawerOpen ? null : notices}

@@ -104,7 +104,14 @@ export function Sidebar({
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" onClick={onNewChat} aria-label="New chat" className="text-muted-foreground hover:text-foreground">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onNewChat}
+              aria-label="New chat"
+              aria-busy={leaving === "/new" || undefined}
+              className={cn("text-muted-foreground hover:text-foreground", leaving === "/new" && "bg-accent text-foreground transition-none")}
+            >
               <NotePencilIcon weight="light" className="size-[18px]" />
             </Button>
           </TooltipTrigger>
