@@ -413,6 +413,19 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       step(`${width}x${height}: the Share sheet keeps Update, Copy and Stop sharing on screen with no sideways scroll`,
         await fits(ownerPhone) && controls.update && controls.copy && controls.stop, JSON.stringify(controls));
       await shot(`sheet-${width}`, ownerPhone);
+      await sheet.dialog.getByRole("combobox", { name: "Expires" }).click();
+      await ownerPhone.getByRole("option", { name: "7 days", exact: true }).click();
+      await ownerPhone.getByRole("listbox").waitFor({ state: "hidden", ...WAIT });
+      const outside = { x: width / 2, y: (await sheet.dialog.boundingBox()).y / 2 };
+      await ownerPhone.touchscreen.tap(outside.x, outside.y);
+      await sheet.dialog.getByRole("group", { name: "Unsaved expiry" }).waitFor(WAIT);
+      const answers = { keep: await onScreen("Keep editing"), discard: await onScreen("Discard") };
+      step(`${width}x${height}: a tap outside with an unsaved expiry asks in the sheet, with Keep editing and Discard on screen`,
+        answers.keep && answers.discard, JSON.stringify(answers));
+      await shot(`sheet-ask-${width}`, ownerPhone);
+      await ownerPhone.touchscreen.tap(outside.x, outside.y);
+      step(`${width}x${height}: a second tap outside closes the sheet and saves nothing`,
+        await sheet.dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false) && rows(chatId)[0].expires_at === null);
       await phone.close();
 
       const reader = await readPublic(anon, url, viewport);
@@ -493,6 +506,52 @@ export default async function share({ page, origin, step, shot, useProvider, sig
         && Math.abs(updatedRow.expires_at - (updatedRow.updated_at + day)) <= 1 && updatedRow.snapshot === JSON.stringify(fresh.snapshot),
       JSON.stringify({ status: updated.status, expiry: updated.sent.expiry, delta: updatedRow.expires_at - updatedRow.updated_at }));
     await shot("updated");
+    const writes = [];
+    const onWrite = (request) => { if (request.method() !== "GET" && request.url().endsWith("/share")) writes.push(request.method()); };
+    page.on("request", onWrite);
+    const expiresOf = (dialog) => dialog.getByRole("combobox", { name: "Expires" });
+    async function pickExpiry(dialog, label) {
+      await expiresOf(dialog).click();
+      await page.getByRole("option", { name: label, exact: true }).click();
+      await page.getByRole("listbox").waitFor({ state: "hidden", ...WAIT });
+    }
+    const unchanged = () => writes.length === 0 && rows(chatId)[0].expires_at === updatedRow.expires_at && rows(chatId)[0].updated_at === updatedRow.updated_at;
+    await pickExpiry(update.dialog, "7 days");
+    step("a new expiry reads as not saved, says when the link still ends, and drops the Link updated line",
+      await linkStatusOf(update.dialog) === "unsaved"
+        && await update.dialog.getByText(/^The link still ends on .+\. Update it to save the new expiry\.$/).isVisible()
+        && await update.dialog.getByText(/^Link updated/).count() === 0,
+      (await update.dialog.locator('section[aria-label="Link"]').innerText()).replace(/https?:\S+/g, "<link>").replace(/\s*\n\s*/g, " | "));
+    await shot("expiry-unsaved");
+    const unsaved = update.dialog.getByRole("group", { name: "Unsaved expiry" });
+    await page.keyboard.press("Escape");
+    step("Escape with an unsaved expiry keeps the dialog open and asks, with focus on Keep editing",
+      await unsaved.waitFor({ timeout: 5_000 }).then(() => true, () => false)
+        && await settle(() => focused(page), (name) => name === "Keep editing", "focus on Keep editing", 5_000).then(() => true, () => false));
+    await shot("expiry-ask");
+    await unsaved.getByRole("button", { name: "Keep editing", exact: true }).click();
+    step("Keep editing ends the question, keeps the pick, and gives focus back to a working Update link",
+      await unsaved.count() === 0 && (await expiresOf(update.dialog).innerText()).trim() === "7 days"
+        && await update.dialog.getByRole("button", { name: "Update link", exact: true }).getAttribute("aria-disabled") === null
+        && await settle(() => focused(page), (name) => name === "Update link", "focus on Update link", 5_000).then(() => true, () => false));
+    await update.dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await unsaved.waitFor(WAIT);
+    const closeAsked = await settle(() => focused(page), (name) => name === "Keep editing", "focus on Keep editing", 5_000).then(() => true, () => false);
+    await unsaved.getByRole("button", { name: "Discard", exact: true }).click();
+    await update.dialog.waitFor({ state: "hidden", ...WAIT });
+    step("the Close button asks too and moves focus to Keep editing, and Discard closes with no request and the one-day expiry kept",
+      closeAsked && unchanged(), writes.join(" "));
+    const reopened = await openShare(page);
+    step("reopening after Discard shows the saved 1 day and its end date",
+      (await expiresOf(reopened.dialog).innerText()).trim() === "1 day" && await reopened.dialog.getByText(/^Ends /).isVisible());
+    await pickExpiry(reopened.dialog, "30 days");
+    await page.keyboard.press("Escape");
+    await unsaved.waitFor(WAIT);
+    await page.keyboard.press("Escape");
+    step("a second Escape while it asks closes without a request, so the question never traps the owner",
+      await reopened.dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false) && unchanged(), writes.join(" "));
+    page.off("request", onWrite);
+    await openShare(page);
     await closeDialog(page);
     await page.route("**/share/preview", (route) => route.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ error: "Share snapshot is too large." }) }));
     const tooLarge = await openShare(page);
@@ -590,6 +649,12 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     const stopGroup = recreate.dialog.getByRole("group", { name: "Stop sharing" });
     await stopGroup.waitFor(WAIT);
     step("Stop sharing in the chat asks first and moves focus to Cancel", await settle(() => focused(page), (name) => name === "Cancel", "focus on Cancel", 5_000).then(() => true, () => false));
+    await stopGroup.getByRole("button", { name: "Cancel", exact: true }).click();
+    step("Cancel keeps the link and gives focus back to Stop sharing",
+      await stopGroup.count() === 0 && rows(chatId).length === 1
+        && await settle(() => focused(page), (name) => name === "Stop sharing", "focus on Stop sharing", 5_000).then(() => true, () => false));
+    await recreate.dialog.getByRole("button", { name: "Stop sharing", exact: true }).click();
+    await stopGroup.waitFor(WAIT);
     const revokedFromChat = page.waitForResponse((response) => response.request().method() === "DELETE" && response.url().endsWith("/share"), WAIT);
     await stopGroup.getByRole("button", { name: "Stop sharing", exact: true }).click();
     const chatDelete = await revokedFromChat;
