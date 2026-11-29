@@ -225,6 +225,24 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### home-link
+
+Issue #333. Loads `/` as a document, then clicks the `orbit` link in the sidebar at 400 ms latency: from an older chat, from the newest chat, and from a page whose sidebar lists a newer chat. Then it deletes every chat and clicks the link from a draft, which must open a new draft. It records every frame from the click until the target chat shows its composer, and prints a `settled` line with the time and a `requests` line with the RSC requests the click sent.
+
+Pass lines include:
+
+```
+PASS from an older chat: lands on the target
+PASS from an older chat: the URL never reads /
+PASS from an older chat: the main area is never empty
+PASS to a newer chat the sidebar lists: lands on the target
+PASS with no chats: lands on the target
+PASS opening a draft adds no chat row
+PASS signed out, / redirects to /login
+```
+
+Screenshots: `from-older.png`, `empty-workspace.png`.
+
 ### chat-manage and thread-polish
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
