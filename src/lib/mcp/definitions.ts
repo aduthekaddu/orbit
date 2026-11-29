@@ -12,6 +12,9 @@ class Invalid extends Error {}
 
 const HINTS = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const satisfies readonly (keyof McpHints)[];
 const REF_KEYS = new Set(["$ref", "$dynamicRef", "$recursiveRef"]);
+const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"]);
+const LITERAL_VALUES = new Set(["default", "const", "enum", "examples"]);
+type SchemaPosition = "schema" | "map" | "literal";
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const ALIAS = /^mcp_[a-z0-9_]{1,60}$/;
 
@@ -20,21 +23,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Copies plain JSON with sorted keys. Object.fromEntries defines "__proto__" as data, so a key cannot reach the prototype.
-function canonical(value: unknown, depth: number): JsonValue {
+function canonical(value: unknown, depth: number, position: SchemaPosition = "schema"): JsonValue {
   if (value === null || typeof value === "boolean" || typeof value === "string") return value;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new Invalid();
     return value;
   }
   if (depth >= MCP_LIMITS.schemaDepth) throw new Invalid();
-  if (Array.isArray(value)) return value.map((item) => canonical(item, depth + 1));
+  if (Array.isArray(value)) return value.map((item) => canonical(item, depth + 1, position));
   if (!isRecord(value) || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) throw new Invalid();
   const keys = Object.keys(value).sort();
   return Object.fromEntries(keys.map((key) => {
     const item = value[key];
-    // A schema may point inside itself. A reference to another document would need a fetch Orbit never makes.
-    if (REF_KEYS.has(key) && (typeof item !== "string" || !item.startsWith("#"))) throw new Invalid();
-    return [key, canonical(item, depth + 1)];
+    // A map's keys are names, not keywords. Its values can be schemas and still need the reference check.
+    // Literal values stay data at every depth. All positions keep the same copying and size checks.
+    if (position === "schema" && REF_KEYS.has(key) && (typeof item !== "string" || !item.startsWith("#"))) {
+      throw new Invalid();
+    }
+    const next = position === "literal" || (position === "schema" && LITERAL_VALUES.has(key)) ? "literal"
+      : position === "schema" && SCHEMA_MAPS.has(key) ? "map" : "schema";
+    return [key, canonical(item, depth + 1, next)];
   }));
 }
 

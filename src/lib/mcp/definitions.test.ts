@@ -69,6 +69,34 @@ test("a list is rejected as a whole for too many tools, size, duplicates, extern
   assert.ok(parseCatalog([{ ...echo, inputSchema: { type: "object", $defs: { a: { type: "string" } }, properties: { a: { $ref: "#/$defs/a" } } } }]).ok, "a local ref stays");
 });
 
+test("reference-like keys in property maps and annotation data stay literal", () => {
+  const literal = { $ref: "literal value", $dynamicRef: 17, $recursiveRef: false };
+  const inputSchema = {
+    type: "object",
+    properties: { $ref: { type: "string" } },
+    patternProperties: { $dynamicRef: { type: "boolean" } },
+    $defs: { $recursiveRef: { type: "string" } },
+    dependentSchemas: { $ref: { type: "object" } },
+    default: literal, const: literal, enum: [literal], examples: [literal],
+  };
+  const result = parsed([{ ...echo, inputSchema }]);
+  assert.deepEqual(result[0].inputSchema, inputSchema);
+});
+
+test("actual schema references inside maps and arrays still require a local fragment", () => {
+  const local = { $ref: "#/$defs/safe" };
+  const external = { $ref: "https://schemas.example.invalid/external" };
+  for (const nested of [
+    { properties: { $ref: external } },
+    { patternProperties: { $dynamicRef: external } },
+    { $defs: { $recursiveRef: external } },
+    { dependentSchemas: { $ref: external } },
+    { allOf: [external] },
+    { items: [external] },
+  ]) assert.deepEqual(parseCatalog([{ ...echo, inputSchema: { type: "object", ...nested } }]), { ok: false, error: "invalid" });
+  assert.ok(parseCatalog([{ ...echo, inputSchema: { type: "object", $defs: { safe: { type: "string" } }, properties: { $ref: local } } }]).ok);
+});
+
 test("a __proto__ key stays data and does not change the prototype", () => {
   const raw = JSON.parse('[{"name":"echo","inputSchema":{"type":"object","properties":{"__proto__":{"type":"string"}}}}]');
   const [tool] = parsed(raw);
