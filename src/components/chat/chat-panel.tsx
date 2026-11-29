@@ -130,7 +130,6 @@ export function ChatPanel({
   const rows = useMemo(() => initialHistory.messages.map(({ parentId, message }) => ({ id: message.id, parentId })), [initialHistory]);
   const savedIds = useMemo(() => new Set(rows.map((message) => message.id)), [rows]);
   const headId = focusedHead(rows, initialHistory.headId, focusMessageId);
-  const leaves = useMemo(() => otherLeaves(rows, headId), [rows, headId]);
   const transport = useMemo(() => orbitChatTransport(chatId, {
     editMessageId: () => {
       const id = editMessageId.current;
@@ -200,7 +199,7 @@ export function ChatPanel({
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
         <ReplyLink link={link} historyLoaded={historyLoaded} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
-          <LastWrittenBranches thread={runtime.thread} leaves={leaves} headId={headId} />
+          <LastWrittenBranches thread={runtime.thread} rows={rows} headId={headId} live={liveReplyId !== null} />
           <ArtifactProvider chatId={chatId} initialArtifacts={initialArtifacts}>
             <StoppedRunSync chatId={chatId} stopped={stopped}>
               <ArtifactWorkspace>
@@ -235,19 +234,30 @@ export function ChatPanel({
 }
 
 // The runtime opens a branch that was off screen at load on its first reply. Showing every other leaf, oldest first,
-// and then the head makes each branch open on the one written last below it, as a reload or a search hit does.
-// Rendered inside ReplyLink so this runs before ReplyLink resumes a live reply, which would block a switch.
-function LastWrittenBranches({ thread, leaves, headId }: { thread: ThreadRuntime; leaves: string[]; headId: string | null }) {
-  const loaded = useAuiState((state) =>
-    !state.thread.isLoading && !state.thread.isRunning && (headId === null || state.thread.messages.some((message) => message.id === headId)),
-  );
+// and then the last message on screen makes each branch open on the one written last below it, as a reload or a
+// search hit does. A switch to a message with replies below it would open one of them, so a head that has some waits
+// for its live reply to end, or is left as it is. Rendered inside ReplyLink so this runs before ReplyLink resumes a
+// live reply, which would block a switch.
+function LastWrittenBranches({ thread, rows, headId, live }: {
+  thread: ThreadRuntime;
+  rows: readonly { id: string; parentId: string | null }[];
+  headId: string | null;
+  live: boolean;
+}) {
+  const shown = useAuiState((state) => {
+    const { isLoading, isRunning, messages } = state.thread;
+    if (isLoading || isRunning || (headId !== null && !messages.some((message) => message.id === headId))) return undefined;
+    return messages.at(-1)?.id ?? null;
+  });
   // Once only: a later run would undo the branches picked since the load.
   const done = useRef(false);
   useEffect(() => {
-    if (!loaded || done.current) return;
+    if (shown === undefined || done.current) return;
+    const leaves = shown === null ? [] : otherLeaves(rows, shown);
+    if (leaves === null && live) return;
     done.current = true;
-    if (headId === null || leaves.length === 0) return;
-    for (const id of [...leaves, headId]) thread.getMessageById(id).switchToBranch({ branchId: id });
-  }, [loaded, leaves, headId, thread]);
+    if (shown === null || !leaves?.length) return;
+    for (const id of [...leaves, shown]) thread.getMessageById(id).switchToBranch({ branchId: id });
+  }, [shown, rows, live, thread]);
   return null;
 }

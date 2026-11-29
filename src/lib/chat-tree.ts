@@ -54,14 +54,14 @@ export function focusedHead(
   return head;
 }
 
-// `messages` must be in creation order. Returns every leaf but the head, oldest first, or none when the head has
+// `messages` must be in creation order. Returns every leaf but `headId`, oldest first, or null when `headId` has
 // messages below it.
 export function otherLeaves(
   messages: readonly { id: string; parentId: string | null }[],
-  headId: string | null,
-): string[] {
+  headId: string,
+): string[] | null {
   const parents = new Set(messages.map((message) => message.parentId));
-  if (headId === null || parents.has(headId)) return [];
+  if (parents.has(headId)) return null;
   return messages.filter((message) => message.id !== headId && !parents.has(message.id)).map((message) => message.id);
 }
 
