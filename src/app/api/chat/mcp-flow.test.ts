@@ -8,6 +8,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import test, { after, before } from "node:test";
 import { eq } from "drizzle-orm";
+import { filePart } from "../../../../scripts/qa/files-fixtures.mjs";
 import { startMockMcp, type GenericMockMcp, type MockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
 import { Redactor } from "@/lib/chat-errors";
 import { seedTestConnection } from "@/lib/connection-fixture";
@@ -191,6 +192,42 @@ test("an Ask call waits on a stored card, sends once after Allow, and retried re
     assert.ok(retried.raw.includes('"type":"finish"'));
   }
   assert.equal(generic.calls.length, run.before + 1, "a retry never starts another model turn or call");
+});
+
+test("a file-bearing prompt can continue an Ask call on the same saved reply", async () => {
+  const files = await import("../files/route");
+  const query = new URLSearchParams({ name: "fixture.txt", uploadKey: randomUUID() });
+  const uploaded = await files.POST(new Request(`http://127.0.0.1/api/files?${query}`, {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: "Synthetic attachment for the combined chat flow.",
+  }));
+  assert.equal(uploaded.status, 201);
+  const receipt = await uploaded.json() as { id: string; name: string; mediaType: string };
+  const chatId = randomUUID();
+  const user = prompt("mcp");
+  user.parts.push(filePart(receipt.id, receipt.name, receipt.mediaType));
+  const before = generic.calls.length;
+  const first = await send({ id: chatId, messages: [user] });
+  assert.equal(first.status, 200);
+  assert.ok(first.reply);
+  assert.match(first.raw, /data-file-context/);
+  assert.match(first.raw, /data-mcp-call/);
+  const saved = await reply(chatId, first.reply);
+  const [card] = cards(saved);
+  assert.equal(card?.data.text, "Waiting for approval");
+  assert.ok(card?.data.approvalId);
+  assert.equal(generic.calls.length, before);
+  assert.equal((await decide(card.data.approvalId, true)).status, 200);
+  const resumed = await send({ id: chatId, messages: [user, await reply(chatId, first.reply)] });
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.reply, first.reply);
+  assert.deepEqual(generic.calls.slice(before), [{ name: "echo", args: { text: "hello fixture" } }]);
+  const done = await reply(chatId, first.reply);
+  assert.equal(cards(done)[0]?.data.text, "Succeeded");
+  assert.equal(done.parts.filter((part) => part.type === "data-file-context").length, 1);
+  const row = getDb().select().from(schema.attachments).where(eq(schema.attachments.id, receipt.id)).get();
+  assert.equal(row?.messageId, user.id);
 });
 
 test("two Continues of one reply at the same time share one run and one dispatch", async () => {

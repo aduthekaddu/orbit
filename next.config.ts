@@ -3,6 +3,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["better-sqlite3", "dockerode", "sqlite-vec"],
+  experimental: {
+    // The proxy buffers at most this much of a request body and passes on a truncated body above it. The headroom
+    // sits above the 10 MiB upload and 32 MiB chat caps, so the route always sees enough bytes to refuse an oversize one.
+    proxyClientMaxBodySize: 40 * 1024 * 1024,
+  },
   async headers() {
     return [
       {
@@ -12,7 +17,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
         ],
       },
-      ...["/", "/new", "/login", "/signup", "/settings", "/admin", "/memory", "/tools", "/artifacts", "/c/:id", "/invite/:token"].map((source) => ({
+      ...["/", "/new", "/login", "/signup", "/settings", "/admin", "/memory", "/tools", "/artifacts", "/files", "/c/:id", "/invite/:token"].map((source) => ({
         source,
         headers: [
           { key: "Content-Security-Policy", value: "frame-src 'none'; frame-ancestors 'none'" },

@@ -5,6 +5,7 @@ CREATE TABLE `mcp_calls` (
 	`reply_id` text NOT NULL,
 	`tool_call_id` text NOT NULL,
 	`submission_id` text NOT NULL,
+	`regeneration_id` text,
 	`server_id` text NOT NULL,
 	`server_revision` integer NOT NULL,
 	`approved_hash` text NOT NULL,

@@ -1,1 +1,0 @@
-ALTER TABLE `mcp_calls` ADD `regeneration_id` text;

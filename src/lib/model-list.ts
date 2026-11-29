@@ -7,6 +7,7 @@ import { OPENCODE_GO_BASE_URL, OPENCODE_GO_MODELS_URL, openCodeSessionHeader } f
 
 export type ModelCaps = {
   images: boolean | null; // null means the provider did not say
+  pdf: boolean | null; // only a PDF-specific entry counts; image or generic file input does not
   tools: boolean | null;
   reasoning: boolean | null;
   contextTokens: number | null;
@@ -20,7 +21,7 @@ const MODEL_CAPS_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_ANTHROPIC_PAGES = 20;
 
-const UNKNOWN_CAPS: ModelCaps = { images: null, tools: null, reasoning: null, contextTokens: null, efforts: null };
+const UNKNOWN_CAPS: ModelCaps = { images: null, pdf: null, tools: null, reasoning: null, contextTokens: null, efforts: null };
 
 const supported = z.object({ supported: z.boolean() }).partial().optional().catch(undefined);
 const tokens = z.number().int().positive().optional().catch(undefined);
@@ -34,6 +35,7 @@ const anthropicPage = z.object({
       capabilities: z
         .object({
           image_input: supported,
+          pdf_input: supported,
           thinking: z
             .object({ supported: z.boolean().optional(), types: z.object({ disabled: supported, adaptive: supported }).optional() })
             .partial()
@@ -69,6 +71,7 @@ function anthropicModel(entry: AnthropicEntry): ListedModel {
     label: entry.display_name ?? entry.id,
     caps: {
       images: capabilities?.image_input?.supported ?? null,
+      pdf: capabilities?.pdf_input?.supported ?? null,
       // Every model the Models API lists takes tools.
       tools: true,
       reasoning: capabilities?.thinking?.supported ?? null,
@@ -122,6 +125,7 @@ function openAiModel(item: unknown): ListedModel | null {
     label: entry.name || id,
     caps: {
       images: modalities ? modalities.includes("image") : null,
+      pdf: modalities ? modalities.includes("pdf") : null,
       tools: parameters ? parameters.includes("tools") : null,
       reasoning: explicit ?? listedReasoning,
       contextTokens: entry.context_length ?? entry.context_window ?? null,

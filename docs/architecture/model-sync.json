@@ -1,10 +1,10 @@
 {
-  "src/app/api/chat/route.ts POST": "e940a01dcfed2b607f24454aa733fe00a8ba42beaf474005c8aeb28da6870778",
+  "src/app/api/chat/route.ts POST": "b7e8a4cee1d595b9645078863c1dd6e3258321760ffaa1c6774dfd8fe209ca11",
   "src/lib/chat-parts.ts replaceTextParts": "065af95baa15a5abefb0ef7912537991ec768de615b08102da21958ca443b309",
   "src/lib/chat-tree.ts isPath": "6079fdb2e7244ec44b62f930b2a810625f0f50ca50d255b313e6765874b30ca8",
   "src/lib/genui/spec.ts assistantHasVisiblePart": "07c8c236dc87ea744a4843a514fa938da0a6cb55f32e77e8ddd4378324c33dc4",
   "src/lib/genui/spec.ts settleInterruptedParts": "621627203d26c0dc23e1601106f8c15d93489c9e6e70a1b89fa615cf0f597284",
-  "src/lib/messages.ts beginTurn": "e60b671c96e1785853f6ef711f602188cf80a7dbf2674b85a35ca284df5e9663",
+  "src/lib/messages.ts beginTurn": "45616f704e9cc41dfe9f24787141278c9fe32aae336dc9d99b12dd207541068d",
   "src/lib/messages.ts finishChatReply": "ea6f1ae29bc86b5331fe4b6d2309777a6c069a6c7340faff6f1d197aefc33b08",
   "src/lib/messages.ts insertMessage": "4af8aa3ade1daa327dd076cb3c9ea6ee9a6b9cde4d468aff5b2a1bc8a89d2dc3",
   "src/lib/messages.ts matchesIncomingBody": "c97e93082e7ecc92fd4570379b01f18e539c86a9eea483941a6e157d05a150fd",

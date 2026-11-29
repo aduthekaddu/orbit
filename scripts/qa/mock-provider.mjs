@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -476,6 +477,59 @@ If the certificate request fails, the error almost always names the reason, and 
 Copy the database with the SQLite backup command, not with a plain file copy, because a copy taken while the server writes can be torn in half. Keep seven nightly copies and one weekly copy, and test a restore on your laptop once a month, since a backup you have never restored is only a guess about the future.
 `;
 
+const ATTACHMENT_TEXT = /^\{"attachment":/;
+
+function digestOf(base64) {
+  return createHash("sha256").update(Buffer.from(base64, "base64")).digest("hex");
+}
+
+// The user parts that carry file input, in either wire format: OpenAI image_url and file, Anthropic image and document,
+// and the JSON attachment notes Orbit writes for text files and left-out files.
+function fileParts(body) {
+  const parts = [];
+  for (const message of Array.isArray(body?.messages) ? body.messages : []) {
+    if (message?.role !== "user" || !Array.isArray(message.content)) continue;
+    for (const part of message.content) {
+      if (!part || typeof part !== "object") continue;
+      const url = part.image_url?.url ?? part.file?.file_data;
+      if (typeof url === "string" && url.startsWith("data:")) parts.push({ type: part.type, mediaType: url.slice(5, url.indexOf(";")), digest: digestOf(url.slice(url.indexOf(",") + 1)) });
+      else if (part.source?.type === "base64") parts.push({ type: part.type, mediaType: part.source.media_type, digest: digestOf(part.source.data) });
+      else if (part.type === "text" && ATTACHMENT_TEXT.test(part.text ?? "")) {
+        let note = {};
+        try {
+          note = JSON.parse(part.text).attachment ?? {};
+        } catch {
+          note = {};
+        }
+        parts.push({ type: "attachment", included: note.includedCharacters ?? null, total: note.totalCharacters ?? null, omitted: typeof note.note === "string" && note.note.includes("not included") });
+      }
+    }
+  }
+  return parts;
+}
+
+function fileSummary(body) {
+  const parts = fileParts(body);
+  if (parts.length === 0) return null;
+  return {
+    images: parts.filter((part) => (part.mediaType ?? "").startsWith("image/")).length,
+    pdfs: parts.filter((part) => part.mediaType === "application/pdf").length,
+    attachments: parts.filter((part) => part.type === "attachment").length,
+    parts,
+  };
+}
+
+// The body without file bytes or attachment text, for the request log.
+function withoutFileContent(body) {
+  return JSON.parse(JSON.stringify(body, (key, value) => {
+    if (typeof value !== "string") return value;
+    if (value.startsWith("data:")) return `data:<sha256 ${digestOf(value.slice(value.indexOf(",") + 1))}>`;
+    if (key === "data" && value.length > 64) return `<sha256 ${digestOf(value)}>`;
+    if (key === "text" && ATTACHMENT_TEXT.test(value)) return "<attachment note>";
+    return value;
+  }));
+}
+
 function textOf(content) {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -765,8 +819,11 @@ function malformedResponse(res) {
 }
 
 // OpenRouter-style capability fields, so a model list can show badges and enable effort levels.
+// The default model reads images and PDFs, mock-reasoner reads images only, and mock-text reads neither, so a drive can
+// check each composer outcome for an attachment.
 const OPENAI_MODELS = [
-  { id: MODEL, object: "model", capabilities: { reasoning: false } },
+  { id: MODEL, object: "model", capabilities: { reasoning: false }, architecture: { input_modalities: ["text", "image", "pdf"], output_modalities: ["text"] } },
+  { id: "mock-text", object: "model", capabilities: { reasoning: false }, architecture: { input_modalities: ["text"], output_modalities: ["text"] } },
   {
     id: "mock-reasoner",
     object: "model",
@@ -789,6 +846,7 @@ function claudeModel({ id, name, createdAt, context, efforts, thinking }) {
     max_tokens: 64000,
     capabilities: {
       image_input: { supported: true },
+      pdf_input: { supported: true },
       thinking: {
         supported: true,
         types: {
@@ -1020,6 +1078,8 @@ const server = http.createServer((req, res) => {
     return;
   }
   let raw = "";
+  // A multibyte character can span two chunks, so the body is decoded as one UTF-8 stream.
+  req.setEncoding("utf8");
   req.on("data", (part) => {
     raw += part;
   });
@@ -1037,7 +1097,10 @@ const server = http.createServer((req, res) => {
     const requestLog = process.env.MOCK_REQUEST_LOG ?? path.join(process.cwd(), ".verify", "mock-requests.jsonl");
     fs.mkdirSync(path.dirname(requestLog), { recursive: true });
     const headers = Object.fromEntries(LOGGED_HEADERS.map((name) => [name, req.headers[name] ?? null]));
-    fs.appendFileSync(requestLog, `${JSON.stringify({ at: new Date().toISOString(), scenario, headers, body })}\n`);
+    // A file-bearing request logs derived counts and digests in place of its bytes and attachment text.
+    const files = fileSummary(body);
+    const logged = files ? withoutFileContent(body) : body;
+    fs.appendFileSync(requestLog, `${JSON.stringify({ at: new Date().toISOString(), scenario, headers, body: logged, ...(files ? { files } : {}) })}\n`);
     if (typeof body.model === "string") answeringModel.set(res, body.model);
     if (route === "anthropic") {
       claudeReply(res, body, raw, scenario);
@@ -1254,6 +1317,11 @@ const server = http.createServer((req, res) => {
     }
     if (scenario === "markdown") {
       textResponse(res, markdownReply);
+      return;
+    }
+    if (scenario === "files-echo") {
+      const seen = fileSummary(body);
+      textResponse(res, seen ? `Received ${seen.images} images, ${seen.pdfs} PDFs, and ${seen.attachments} attachment notes.` : "Received no files.");
       return;
     }
     if (scenario === "plain" || scenario === "recover") {

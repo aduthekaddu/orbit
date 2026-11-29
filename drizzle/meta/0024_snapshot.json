@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6e70a211-d79a-41f3-b706-9a0855fb459c",
+  "id": "2f75a227-091e-48ca-8900-d6c23d721b5c",
   "prevId": "0ec29783-90c7-45dc-bbe5-6aeafd629b5f",
   "tables": {
     "account": {
@@ -333,6 +333,197 @@
         "artifacts_kind_language": {
           "name": "artifacts_kind_language",
           "value": "(\"artifacts\".\"kind\" = 'html' AND \"artifacts\".\"language\" = 'html') OR (\"artifacts\".\"kind\" = 'svg' AND \"artifacts\".\"language\" = 'svg') OR (\"artifacts\".\"kind\" = 'react' AND \"artifacts\".\"language\" IN ('jsx', 'tsx'))"
+        }
+      }
+    },
+    "attachments": {
+      "name": "attachments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "upload_key": {
+          "name": "upload_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "media_type": {
+          "name": "media_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text_chars": {
+          "name": "text_chars",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "attachments_user_key_idx": {
+          "name": "attachments_user_key_idx",
+          "columns": [
+            "user_id",
+            "upload_key"
+          ],
+          "isUnique": true
+        },
+        "attachments_user_created_idx": {
+          "name": "attachments_user_created_idx",
+          "columns": [
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "attachments_chat_idx": {
+          "name": "attachments_chat_idx",
+          "columns": [
+            "chat_id"
+          ],
+          "isUnique": false
+        },
+        "attachments_user_sha_idx": {
+          "name": "attachments_user_sha_idx",
+          "columns": [
+            "user_id",
+            "sha256"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "attachments_user_id_user_id_fk": {
+          "name": "attachments_user_id_user_id_fk",
+          "tableFrom": "attachments",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "attachments_chat_id_chats_id_fk": {
+          "name": "attachments_chat_id_chats_id_fk",
+          "tableFrom": "attachments",
+          "tableTo": "chats",
+          "columnsFrom": [
+            "chat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "attachments_message_id_messages_id_fk": {
+          "name": "attachments_message_id_messages_id_fk",
+          "tableFrom": "attachments",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "attachments_size": {
+          "name": "attachments_size",
+          "value": "\"attachments\".\"size\" > 0 AND \"attachments\".\"size\" = cast(\"attachments\".\"size\" as integer)"
+        },
+        "attachments_kind": {
+          "name": "attachments_kind",
+          "value": "\"attachments\".\"kind\" IN ('image', 'pdf', 'text')"
+        },
+        "attachments_text_chars": {
+          "name": "attachments_text_chars",
+          "value": "(\"attachments\".\"kind\" = 'text' AND \"attachments\".\"text_chars\" IS NOT NULL AND \"attachments\".\"text_chars\" >= 0) OR (\"attachments\".\"kind\" <> 'text' AND \"attachments\".\"text_chars\" IS NULL)"
+        },
+        "attachments_state": {
+          "name": "attachments_state",
+          "value": "(\"attachments\".\"state\" = 'pending' AND \"attachments\".\"chat_id\" IS NULL AND \"attachments\".\"message_id\" IS NULL) OR (\"attachments\".\"state\" IN ('sent', 'deleted') AND \"attachments\".\"chat_id\" IS NOT NULL AND \"attachments\".\"message_id\" IS NOT NULL)"
         }
       }
     },
@@ -713,552 +904,6 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
-    },
-    "mcp_calls": {
-      "name": "mcp_calls",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "chat_id": {
-          "name": "chat_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "reply_id": {
-          "name": "reply_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tool_call_id": {
-          "name": "tool_call_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "submission_id": {
-          "name": "submission_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "server_revision": {
-          "name": "server_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "approved_hash": {
-          "name": "approved_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tool_name": {
-          "name": "tool_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "alias": {
-          "name": "alias",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "args": {
-          "name": "args",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "display": {
-          "name": "display",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "claimed_by": {
-          "name": "claimed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "mcp_calls_tool_call_idx": {
-          "name": "mcp_calls_tool_call_idx",
-          "columns": [
-            "user_id",
-            "chat_id",
-            "reply_id",
-            "tool_call_id"
-          ],
-          "isUnique": true
-        },
-        "mcp_calls_server_status_idx": {
-          "name": "mcp_calls_server_status_idx",
-          "columns": [
-            "user_id",
-            "server_id",
-            "status"
-          ],
-          "isUnique": false
-        },
-        "mcp_calls_chat_status_idx": {
-          "name": "mcp_calls_chat_status_idx",
-          "columns": [
-            "chat_id",
-            "status"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "mcp_calls_user_id_user_id_fk": {
-          "name": "mcp_calls_user_id_user_id_fk",
-          "tableFrom": "mcp_calls",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "mcp_calls_chat_id_chats_id_fk": {
-          "name": "mcp_calls_chat_id_chats_id_fk",
-          "tableFrom": "mcp_calls",
-          "tableTo": "chats",
-          "columnsFrom": [
-            "chat_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "mcp_calls_mode": {
-          "name": "mcp_calls_mode",
-          "value": "\"mcp_calls\".\"mode\" IN ('ask', 'always')"
-        },
-        "mcp_calls_status": {
-          "name": "mcp_calls_status",
-          "value": "\"mcp_calls\".\"status\" IN ('waiting', 'allowed', 'dispatching', 'succeeded', 'failed', 'denied', 'expired', 'not-sent', 'unknown')"
-        },
-        "mcp_calls_reason": {
-          "name": "mcp_calls_reason",
-          "value": "(\"mcp_calls\".\"status\" = 'expired' AND coalesce(\"mcp_calls\".\"reason\", '') IN ('permission-changed', 'turned-off', 'disconnected', 'catalog-changed', 'connection-changed', 'policy', 'skipped', 'sign-in')) OR (\"mcp_calls\".\"status\" = 'not-sent' AND coalesce(\"mcp_calls\".\"reason\", '') IN ('unreachable', 'catalog-changed', 'sign-in', 'invalid')) OR (\"mcp_calls\".\"status\" NOT IN ('expired', 'not-sent') AND \"mcp_calls\".\"reason\" IS NULL)"
-        },
-        "mcp_calls_waiting_ask": {
-          "name": "mcp_calls_waiting_ask",
-          "value": "\"mcp_calls\".\"status\" <> 'waiting' OR \"mcp_calls\".\"mode\" = 'ask'"
-        },
-        "mcp_calls_claim": {
-          "name": "mcp_calls_claim",
-          "value": "\"mcp_calls\".\"status\" <> 'dispatching' OR \"mcp_calls\".\"claimed_by\" IS NOT NULL"
-        }
-      }
-    },
-    "mcp_servers": {
-      "name": "mcp_servers",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "auth_kind": {
-          "name": "auth_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "auth": {
-          "name": "auth",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "oauth_state_hash": {
-          "name": "oauth_state_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "oauth_state_expires_at": {
-          "name": "oauth_state_expires_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "catalog_state": {
-          "name": "catalog_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'new'"
-        },
-        "candidate_definitions": {
-          "name": "candidate_definitions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "candidate_hash": {
-          "name": "candidate_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "approved_definitions": {
-          "name": "approved_definitions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "approved_hash": {
-          "name": "approved_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "last_checked_at": {
-          "name": "last_checked_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "last_ok_at": {
-          "name": "last_ok_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "mcp_servers_id_user_idx": {
-          "name": "mcp_servers_id_user_idx",
-          "columns": [
-            "id",
-            "user_id"
-          ],
-          "isUnique": true
-        },
-        "mcp_servers_user_idx": {
-          "name": "mcp_servers_user_idx",
-          "columns": [
-            "user_id",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "mcp_servers_oauth_state_idx": {
-          "name": "mcp_servers_oauth_state_idx",
-          "columns": [
-            "oauth_state_hash"
-          ],
-          "isUnique": true,
-          "where": "\"mcp_servers\".\"oauth_state_hash\" IS NOT NULL"
-        }
-      },
-      "foreignKeys": {
-        "mcp_servers_user_id_user_id_fk": {
-          "name": "mcp_servers_user_id_user_id_fk",
-          "tableFrom": "mcp_servers",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "mcp_servers_label": {
-          "name": "mcp_servers_label",
-          "value": "length(\"mcp_servers\".\"label\") BETWEEN 1 AND 40"
-        },
-        "mcp_servers_url": {
-          "name": "mcp_servers_url",
-          "value": "length(\"mcp_servers\".\"url\") BETWEEN 1 AND 2000"
-        },
-        "mcp_servers_auth_kind": {
-          "name": "mcp_servers_auth_kind",
-          "value": "\"mcp_servers\".\"auth_kind\" IN ('none', 'bearer', 'oauth')"
-        },
-        "mcp_servers_auth": {
-          "name": "mcp_servers_auth",
-          "value": "(\"mcp_servers\".\"auth_kind\" = 'none' AND \"mcp_servers\".\"auth\" IS NULL) OR (\"mcp_servers\".\"auth_kind\" = 'bearer' AND \"mcp_servers\".\"auth\" IS NOT NULL) OR \"mcp_servers\".\"auth_kind\" = 'oauth'"
-        },
-        "mcp_servers_oauth_state": {
-          "name": "mcp_servers_oauth_state",
-          "value": "(\"mcp_servers\".\"oauth_state_hash\" IS NULL) = (\"mcp_servers\".\"oauth_state_expires_at\" IS NULL)"
-        },
-        "mcp_servers_revision": {
-          "name": "mcp_servers_revision",
-          "value": "\"mcp_servers\".\"revision\" >= 1"
-        },
-        "mcp_servers_catalog_state": {
-          "name": "mcp_servers_catalog_state",
-          "value": "\"mcp_servers\".\"catalog_state\" IN ('new', 'ready', 'changed')"
-        },
-        "mcp_servers_pin": {
-          "name": "mcp_servers_pin",
-          "value": "(\"mcp_servers\".\"catalog_state\" = 'new') = (\"mcp_servers\".\"approved_hash\" IS NULL) AND (\"mcp_servers\".\"approved_hash\" IS NULL) = (\"mcp_servers\".\"approved_definitions\" IS NULL)"
-        },
-        "mcp_servers_candidate": {
-          "name": "mcp_servers_candidate",
-          "value": "(\"mcp_servers\".\"candidate_hash\" IS NULL) = (\"mcp_servers\".\"candidate_definitions\" IS NULL)"
-        },
-        "mcp_servers_error_code": {
-          "name": "mcp_servers_error_code",
-          "value": "\"mcp_servers\".\"error_code\" IS NULL OR \"mcp_servers\".\"error_code\" IN ('blocked', 'redirect', 'credentials', 'timeout', 'unreachable', 'too-many', 'invalid', 'sign-in')"
-        }
-      }
-    },
-    "mcp_tool_permissions": {
-      "name": "mcp_tool_permissions",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tool_name": {
-          "name": "tool_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "mcp_tool_permissions_user_id_user_id_fk": {
-          "name": "mcp_tool_permissions_user_id_user_id_fk",
-          "tableFrom": "mcp_tool_permissions",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "mcp_tool_permissions_server_id_user_id_mcp_servers_id_user_id_fk": {
-          "name": "mcp_tool_permissions_server_id_user_id_mcp_servers_id_user_id_fk",
-          "tableFrom": "mcp_tool_permissions",
-          "tableTo": "mcp_servers",
-          "columnsFrom": [
-            "server_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "id",
-            "user_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "mcp_tool_permissions_user_id_server_id_tool_name_pk": {
-          "columns": [
-            "user_id",
-            "server_id",
-            "tool_name"
-          ],
-          "name": "mcp_tool_permissions_user_id_server_id_tool_name_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "mcp_tool_permissions_mode": {
-          "name": "mcp_tool_permissions_mode",
-          "value": "\"mcp_tool_permissions\".\"mode\" IN ('off', 'always')"
-        }
-      }
     },
     "memories": {
       "name": "memories",

@@ -37,7 +37,7 @@ test("choosing Custom with no model shows the empty custom field", () => {
   assert.equal(showsModelInput(models, "", true), true);
 });
 
-const caps = (overrides: Partial<ListedModel["caps"]> = {}): ListedModel["caps"] => ({ images: null, tools: null, reasoning: null, contextTokens: null, efforts: null, ...overrides });
+const caps = (overrides: Partial<ListedModel["caps"]> = {}): ListedModel["caps"] => ({ images: null, pdf: null, tools: null, reasoning: null, contextTokens: null, efforts: null, ...overrides });
 const opus: ListedModel = { id: "claude-opus-5-5", label: "Claude Opus 5.5", caps: caps({ efforts: ["low", "medium", "high", "xhigh", "max"] }) };
 const haiku: ListedModel = { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", caps: caps({ efforts: [] }) };
 const reasoner: ListedModel = { id: "mock-reasoner", label: "Mock Reasoner", caps: caps({ reasoning: true }) };

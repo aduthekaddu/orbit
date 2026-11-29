@@ -14,6 +14,11 @@ import type { Effort } from "@/lib/effort";
 import type { ModelChoice } from "@/lib/model-choice";
 import { ArtifactProvider } from "@/components/artifacts/use-artifact";
 import { ArtifactWorkspace } from "@/components/artifacts/artifact-panel";
+import { ChatFilesProvider, createChatFilesStore, type ChatFileMap } from "@/components/files/chat-files";
+import { UploadsProvider } from "@/components/files/draft-attachments";
+import { createUploadAdapter } from "@/components/files/upload-adapter";
+import { orbitCreateMessage } from "@/lib/file-message";
+import { ChatActionsMount } from "./chat-actions";
 import { ChatIdProvider } from "./chat-id";
 import { dropNewParam } from "./draft-url";
 import { ModelChoiceProvider } from "./model-picker";
@@ -27,12 +32,14 @@ const NONE_OFF: string[] = [];
 
 // One object for every render, so ArtifactProvider does not read a missing prop as fresh rows.
 const NO_ARTIFACTS: Record<string, StoredChatArtifact> = {};
+const NO_FILES: ChatFileMap = {};
 
 export function ChatPanel({
   chatId,
   isDraft = false,
   initialHistory,
   initialArtifacts = NO_ARTIFACTS,
+  initialFiles = NO_FILES,
   focusMessageId,
   choice: resolvedChoice,
   choiceLevels = null,
@@ -50,6 +57,8 @@ export function ChatPanel({
   initialHistory: ReturnType<typeof toRepository>;
   /** The chat's saved artifact rows by block key, across every branch. */
   initialArtifacts?: Record<string, StoredChatArtifact>;
+  /** Display metadata for every file the chat's messages reference, on every branch, by canonical id. */
+  initialFiles?: ChatFileMap;
   focusMessageId: string | null;
   choice: ModelChoice | null;
   choiceLevels?: Effort[] | null;
@@ -100,6 +109,14 @@ export function ChatPanel({
     if (!isDraft) dropNewParam(chatId);
   }, [chatId, isDraft]);
   const [tools] = useState(() => createToolsStore({ chatId, initialDisabledTools, draft: isDraft }));
+  const [files] = useState(() => createChatFilesStore(initialFiles));
+  const [uploads] = useState(() => createUploadAdapter({ onSent: files.seed }));
+  useEffect(() => files.hydrate(initialFiles), [files, initialFiles]);
+  // A draft gets its chat actions once POST /api/chat commits its row, before the refresh that ends the draft.
+  const [saved, setSaved] = useState(!isDraft);
+  useEffect(() => {
+    if (!isDraft) setSaved(true);
+  }, [isDraft]);
   // A first send that lost its reply id still saved the row, which the refresh after it finds.
   useEffect(() => {
     if (!isDraft) tools.chatCreated(initialDisabledTools);
@@ -129,6 +146,7 @@ export function ChatPanel({
     // A reply ID proves POST /api/chat committed the chat and its prompt, so a reload must open the saved chat.
     onReplyId: (replyId) => {
       if (draft.current) dropNewParam(chatId);
+      setSaved(true);
       tools.chatCreated();
       link.accept(replyId);
     },
@@ -156,7 +174,8 @@ export function ChatPanel({
   }), [headId, initialHistory]);
   const runtime = useChatRuntime({
     id: chatId,
-    adapters: { history },
+    adapters: { history, attachments: uploads },
+    toCreateMessage: orbitCreateMessage,
     transport,
     isSendDisabled: state.kind === "reconnecting" || state.kind === "stopping",
     // An MCP card gives the runtime its answer only after the server recorded it. Once every request in the reply's
@@ -191,7 +210,17 @@ export function ChatPanel({
                   onChoose={setPicked}
                 >
                   <ToolsProvider store={tools} availableTools={availableTools}>
-                    <Thread ready={choice !== null} needsOwnConnection={needsOwnConnection} focusMessageId={focusMessageId} hasHistory={initialHistory.messages.length > 0} />
+                    <ChatFilesProvider store={files}>
+                      <UploadsProvider adapter={uploads}>
+                        <Thread
+                          ready={choice !== null}
+                          needsOwnConnection={needsOwnConnection}
+                          focusMessageId={focusMessageId}
+                          hasHistory={initialHistory.messages.length > 0}
+                          actions={saved ? <ChatActionsMount chatId={chatId} /> : null}
+                        />
+                      </UploadsProvider>
+                    </ChatFilesProvider>
                   </ToolsProvider>
                 </ModelChoiceProvider>
               </ArtifactWorkspace>

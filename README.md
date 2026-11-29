@@ -126,7 +126,8 @@ Every variable is optional.
 | `ORBIT_DREAM_HOUR` | `3` | Seed the nightly memory hour on install or upgrade. Change it under **Admin > Dreaming**. The Docker image runs UTC unless `TZ` is set, so 3 means 03:00 UTC there. |
 | `ORBIT_SANDBOX` | Off | Source builds use `on` to enable `run_code`. Compose requires the [sandbox override](#enable-the-code-sandbox). Settings shows whether it is on. |
 | `DOCKER_HOST` | Local Docker socket for source builds | Configure the local connection for source builds. Default Compose omits it. The sandbox override sets a private proxy. Remote Docker hosts are unsupported. |
-| `ORBIT_DATA_DIR` | `./data` | Where Orbit keeps `orbit.db`, `secret-key`, and `auth-secret`. |
+| `ORBIT_DATA_DIR` | `./data` | Where Orbit keeps `orbit.db`, `secret-key`, `auth-secret`, and uploaded files in `files/`. |
+| `ORBIT_FILES_MAX_MB` | `1024` | Each account's file storage, in MiB. A file counts once for each upload of it until it is deleted. |
 | `BETTER_AUTH_SECRET` | Generated into `data/auth-secret` | The key that signs session cookies. |
 | `BETTER_AUTH_URL` | `http://127.0.0.1:3210` | The URL you open Orbit at. |
 | `ORBIT_TRUSTED_ORIGINS` | Empty | Extra origins, separated by commas, that may sign in and send API writes. Needed when you serve Orbit on another port or host. Sign-in accepts wildcard patterns. An API write the browser marks `same-origin` passes; every other write matches each origin exactly, not as a wildcard. |
@@ -136,6 +137,8 @@ Every variable is optional.
 ### Back up your data
 
 Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
+
+Uploaded files live in `files/` inside the same directory, so copy it with `orbit.db`. A restore that has the database but lost a file shows that file as missing in its chat, and later replies leave it out. The Compose bind mount already covers `files/`.
 
 ### Memory embeddings
 

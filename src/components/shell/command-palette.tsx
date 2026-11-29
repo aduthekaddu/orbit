@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { Command, defaultFilter } from "cmdk";
-import { BrainIcon, ChatCircleIcon, CubeIcon, GearSixIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, WrenchIcon } from "@phosphor-icons/react";
+import { BrainIcon, ChatCircleIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, WrenchIcon } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ScrollFade } from "@/components/ui/scroll-fade";
 import { chatLabel, type ChatSummary } from "@/components/chat/chat-row-menu";
@@ -130,6 +130,10 @@ export function CommandPalette({
                 <Command.Item value="Artifacts" onSelect={() => run(() => router.push("/artifacts"))} className={itemClass}>
                   <CubeIcon weight="light" className="size-4" />
                   Artifacts
+                </Command.Item>
+                <Command.Item value="Files" onSelect={() => run(() => router.push("/files"))} className={itemClass}>
+                  <PaperclipIcon weight="light" className="size-4" />
+                  Files
                 </Command.Item>
                 {role === "admin" ? (
                   <Command.Item value="Admin" onSelect={() => run(() => router.push("/admin"))} className={itemClass}>

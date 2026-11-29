@@ -27,7 +27,8 @@ Init == phase = "idle" /\ kind = "send" /\ visible = FALSE /\ stored = "none" /\
 \* code: src/lib/messages.ts beginTurn
 \* code: src/lib/messages.ts planChatWrite
 \* Trigger submit-message stores the new prompt and moves head_id to it. beginTurn creates the chat row in the
-\* same transaction when this is its first prompt, and rolls it back when planChatWrite refuses the write.
+\* same transaction when this is its first prompt, and rolls it back when planChatWrite refuses the write or the
+\* prompt's file references cannot be claimed.
 YouSend ==
   /\ attached /\ phase \in {"idle", "failed"}
   /\ UNCHANGED attached

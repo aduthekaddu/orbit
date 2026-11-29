@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cb1fde40-bead-43bb-80fd-b69cd75cff7c",
-  "prevId": "6e70a211-d79a-41f3-b706-9a0855fb459c",
+  "id": "dcfd3ebe-a717-4616-9cb8-1d12dde6d3af",
+  "prevId": "2f75a227-091e-48ca-8900-d6c23d721b5c",
   "tables": {
     "account": {
       "name": "account",
@@ -333,6 +333,197 @@
         "artifacts_kind_language": {
           "name": "artifacts_kind_language",
           "value": "(\"artifacts\".\"kind\" = 'html' AND \"artifacts\".\"language\" = 'html') OR (\"artifacts\".\"kind\" = 'svg' AND \"artifacts\".\"language\" = 'svg') OR (\"artifacts\".\"kind\" = 'react' AND \"artifacts\".\"language\" IN ('jsx', 'tsx'))"
+        }
+      }
+    },
+    "attachments": {
+      "name": "attachments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "upload_key": {
+          "name": "upload_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "media_type": {
+          "name": "media_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text_chars": {
+          "name": "text_chars",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "attachments_user_key_idx": {
+          "name": "attachments_user_key_idx",
+          "columns": [
+            "user_id",
+            "upload_key"
+          ],
+          "isUnique": true
+        },
+        "attachments_user_created_idx": {
+          "name": "attachments_user_created_idx",
+          "columns": [
+            "user_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "attachments_chat_idx": {
+          "name": "attachments_chat_idx",
+          "columns": [
+            "chat_id"
+          ],
+          "isUnique": false
+        },
+        "attachments_user_sha_idx": {
+          "name": "attachments_user_sha_idx",
+          "columns": [
+            "user_id",
+            "sha256"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "attachments_user_id_user_id_fk": {
+          "name": "attachments_user_id_user_id_fk",
+          "tableFrom": "attachments",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "attachments_chat_id_chats_id_fk": {
+          "name": "attachments_chat_id_chats_id_fk",
+          "tableFrom": "attachments",
+          "tableTo": "chats",
+          "columnsFrom": [
+            "chat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "attachments_message_id_messages_id_fk": {
+          "name": "attachments_message_id_messages_id_fk",
+          "tableFrom": "attachments",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "attachments_size": {
+          "name": "attachments_size",
+          "value": "\"attachments\".\"size\" > 0 AND \"attachments\".\"size\" = cast(\"attachments\".\"size\" as integer)"
+        },
+        "attachments_kind": {
+          "name": "attachments_kind",
+          "value": "\"attachments\".\"kind\" IN ('image', 'pdf', 'text')"
+        },
+        "attachments_text_chars": {
+          "name": "attachments_text_chars",
+          "value": "(\"attachments\".\"kind\" = 'text' AND \"attachments\".\"text_chars\" IS NOT NULL AND \"attachments\".\"text_chars\" >= 0) OR (\"attachments\".\"kind\" <> 'text' AND \"attachments\".\"text_chars\" IS NULL)"
+        },
+        "attachments_state": {
+          "name": "attachments_state",
+          "value": "(\"attachments\".\"state\" = 'pending' AND \"attachments\".\"chat_id\" IS NULL AND \"attachments\".\"message_id\" IS NULL) OR (\"attachments\".\"state\" IN ('sent', 'deleted') AND \"attachments\".\"chat_id\" IS NOT NULL AND \"attachments\".\"message_id\" IS NOT NULL)"
         }
       }
     },

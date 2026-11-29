@@ -28,6 +28,7 @@ export type ModelList = { models: ListedModel[]; hidden: string[] };
 
 const caps: z.ZodType<ModelCaps> = z.object({
   images: z.boolean().nullable(),
+  pdf: z.boolean().nullable(),
   tools: z.boolean().nullable(),
   reasoning: z.boolean().nullable(),
   contextTokens: z.number().nullable(),

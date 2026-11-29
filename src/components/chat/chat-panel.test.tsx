@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import type { ComponentType, ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { useChat } from "@ai-sdk/react";
+import { AssistantRuntimeProvider } from "@assistant-ui/react";
+import { useAISDKRuntime } from "@assistant-ui/react-ai-sdk";
+import type { UIMessage } from "ai";
+import { filePart } from "../../../scripts/qa/files-fixtures.mjs";
+import { ChatFilesProvider, createChatFilesStore, type ChatFileMap } from "@/components/files/chat-files";
 import { toRepository, type StoredMessage } from "@/lib/chat-tree";
 import type { PublicConnection } from "@/lib/connections";
 import type { ModelChoice } from "@/lib/model-choice";
 import { ChatPanel } from "./chat-panel";
+import { Thread } from "./thread";
 
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "b1" };
 
@@ -55,4 +65,53 @@ test("the composer chip names the chat's model and effort and opens the picker i
 test("a chat whose choice cannot resolve still shows a chip that opens the picker", () => {
   const html = firstPaint(saved, undefined, null);
   assert.match(html, /<button type="button" data-model-chip="true"[^>]*aria-haspopup="dialog"[^>]*>.*Model</);
+});
+
+// ChatPanel's runtime loads saved messages in an effect after hydration, so its first paint holds a skeleton. A runtime
+// that starts with the saved message renders the same Thread on the server, through the SDK's own message converter.
+function SavedThread({ messages, files = {} }: { messages: UIMessage[]; files?: ChatFileMap }) {
+  const runtime = useAISDKRuntime(useChat({ messages }));
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ChatFilesProvider store={createChatFilesStore(files)}>
+        <Thread ready needsOwnConnection={false} hasHistory />
+      </ChatFilesProvider>
+    </AssistantRuntimeProvider>
+  );
+}
+
+test("a saved file-only message exposes its private attachment instead of an empty bubble", () => {
+  const file = filePart("4ed98ed4-cdbf-4922-a090-aa701c291c4f", "private-file-fixture.txt", "text/plain");
+  const html = renderToString(<SavedThread messages={[{ id: "only-file", role: "user", parts: [file] }]} />);
+  assert.ok(html.includes(file.filename), "the user can identify the stored attachment in the chat runtime");
+  assert.equal(html.includes("data:text/plain"), false);
+  assert.match(html, /aria-label="Download private-file-fixture\.txt"[^>]*href="\/api\/files\/4ed98ed4-cdbf-4922-a090-aa701c291c4f"|href="\/api\/files\/4ed98ed4-cdbf-4922-a090-aa701c291c4f"[^>]*aria-label="Download private-file-fixture\.txt"/);
+});
+
+test("a saved file the owner deleted reads File deleted and offers no download", () => {
+  const id = "4ed98ed4-cdbf-4922-a090-aa701c291c4f";
+  const file = filePart(id, "chart.png", "image/png");
+  const html = renderToString(<SavedThread
+    messages={[{ id: "u1", role: "user", parts: [{ type: "text", text: "What does this show?" }, file] }]}
+    files={{ [id]: { name: "chart.png", kind: "image", mediaType: "image/png", size: 68, textChars: null, state: "deleted", messageId: "u1" } }}
+  />);
+  assert.ok(html.includes("File deleted"));
+  assert.equal(html.includes(`href="/api/files/${id}"`), false);
+  assert.equal(html.includes("?preview=1"), false);
+});
+
+test("a saved chat's actions expose a second action with no files", async () => {
+  const source = path.resolve("src/components/chat/chat-actions.tsx");
+  assert.ok(fs.existsSync(source), "the shared ChatActions toolbar and its action slot are missing");
+  const { ChatActions } = await import(source) as { ChatActions: ComponentType<{ chatId: string; children: ReactNode }> };
+  const html = renderToString(
+    <AppRouterContext.Provider value={router}>
+      <PathnameContext.Provider value="/c/c1">
+        <SearchParamsContext.Provider value={new URLSearchParams()}>
+          <ChatActions chatId="c1"><button type="button">Second chat action</button></ChatActions>
+        </SearchParamsContext.Provider>
+      </PathnameContext.Provider>
+    </AppRouterContext.Provider>,
+  );
+  assert.ok(html.includes("Second chat action"), "the second action is available when the file count is zero");
 });

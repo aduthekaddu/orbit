@@ -305,6 +305,36 @@ export const toolStatus = sqliteTable("tool_status", {
   lastError: text("last_error"),
 }, (table) => [primaryKey({ columns: [table.userId, table.toolId] })]);
 
+// One upload. Its state decides whether it belongs to a chat: a pending row has no chat or message, a sent or deleted
+// row has both. A deleted row keeps its place in the chat so every copy of the part can say the file is gone.
+export const attachments = sqliteTable("attachments", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  uploadKey: text("upload_key").notNull(),
+  name: text("name").notNull(),
+  kind: text("kind", { enum: ["image", "pdf", "text"] }).notNull(),
+  mediaType: text("media_type").notNull(),
+  size: integer("size").notNull(),
+  sha256: text("sha256").notNull(),
+  textChars: integer("text_chars"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  state: text("state", { enum: ["pending", "sent", "deleted"] }).notNull(),
+  chatId: text("chat_id").references(() => chats.id, { onDelete: "cascade" }),
+  messageId: text("message_id").references(() => messages.id, { onDelete: "cascade" }),
+}, (table) => [
+  uniqueIndex("attachments_user_key_idx").on(table.userId, table.uploadKey),
+  index("attachments_user_created_idx").on(table.userId, table.createdAt, table.id),
+  index("attachments_chat_idx").on(table.chatId),
+  index("attachments_user_sha_idx").on(table.userId, table.sha256),
+  check("attachments_size", sql`${table.size} > 0 AND ${table.size} = cast(${table.size} as integer)`),
+  check("attachments_kind", sql`${table.kind} IN ('image', 'pdf', 'text')`),
+  check("attachments_text_chars", sql`(${table.kind} = 'text' AND ${table.textChars} IS NOT NULL AND ${table.textChars} >= 0) OR (${table.kind} <> 'text' AND ${table.textChars} IS NULL)`),
+  check(
+    "attachments_state",
+    sql`(${table.state} = 'pending' AND ${table.chatId} IS NULL AND ${table.messageId} IS NULL) OR (${table.state} IN ('sent', 'deleted') AND ${table.chatId} IS NOT NULL AND ${table.messageId} IS NOT NULL)`,
+  ),
+]);
+
 // Slice 23. A user's remote MCP server. `auth` holds the encrypted credential blob (src/lib/mcp/auth.ts), never
 // plaintext. `revision` grows when the URL or auth identity is replaced. The pin (`approved_*`) exists exactly when
 // the catalog is reviewed (`ready` or `changed`); the last tested list (`candidate_*`) stays for the review screen.

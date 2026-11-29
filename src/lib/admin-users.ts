@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { getDb, type OrbitDb } from "./db";
 import { providerConnections, user } from "./db/schema";
+import { reclaimOwner } from "./files/store";
 import { clearModelCaps } from "./model-list";
 import { parseViewer, type UserId } from "./policy";
 import { deleteUserAfterReplies } from "./reply-runs";
@@ -51,6 +52,7 @@ export function removeMember(id: string): Promise<RemoveMemberResult> {
     }, { behavior: "immediate" });
     if (!removed.ok) return removed;
     for (const connection of removed.connections) clearModelCaps(connection.id);
+    reclaimOwner(id);
     clearGithubToolCache(id);
     return { ok: true };
   });
