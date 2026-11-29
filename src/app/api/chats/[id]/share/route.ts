@@ -1,3 +1,4 @@
+import { getChatForUser } from "@/lib/messages";
 import { LIMITS, r } from "@/lib/route-schema";
 import { sessionFrom, unauthorized } from "@/lib/session";
 import { SHARE_EXPIRIES, SHARE_HASH_PATTERN, SHARE_LINK_CHANGED, shareRevisionTag } from "@/lib/share/contract";
@@ -46,12 +47,15 @@ export async function PUT(request: Request, context: ChatParams) {
   if (!session) return unauthorized();
   const params = paramsSchema.safeParse(await context.params);
   if (!params.success) return shareNotFound();
+  const chatId = params.data.id;
+  const userId = session.user.id;
+  if (!getChatForUser(chatId, userId)) return shareNotFound();
   const input = await readShareBody(request, publishSchema);
   if (!input.ok) return input.response;
   const match = readRevision(request);
   if (!match.ok) return match.response;
 
-  const result = publishShare({ ...input.data, revision: match.revision, chatId: params.data.id, userId: session.user.id });
+  const result = publishShare({ ...input.data, revision: match.revision, chatId, userId });
   if (result.kind === "stale") return staleLink();
   if (result.kind === "changed") {
     return Response.json({ error: "Preview changed", ...result.preview }, { status: 409, headers: SHARE_NO_STORE });
@@ -66,9 +70,12 @@ export async function DELETE(request: Request, context: ChatParams) {
   if (!session) return unauthorized();
   const params = paramsSchema.safeParse(await context.params);
   if (!params.success) return shareNotFound();
+  const chatId = params.data.id;
+  const userId = session.user.id;
+  if (!getChatForUser(chatId, userId)) return shareNotFound();
   const match = readRevision(request);
   if (!match.ok) return match.response;
-  const result = revokeShare({ revision: match.revision, chatId: params.data.id, userId: session.user.id });
+  const result = revokeShare({ revision: match.revision, chatId, userId });
   if (result.kind === "not-found") return shareNotFound();
   if (result.kind === "stale") return staleLink();
   return new Response(null, { status: 204, headers: revisionHeaders(result.revision) });

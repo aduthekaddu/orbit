@@ -394,10 +394,17 @@ test("only the owner can manage a link, and revoke kills the old token even afte
   const first = await publish(publishRequest);
   assert.deepEqual(await json(await ownerRequest("GET", undefined, other.id)), { shares: [] });
   for (const [method, body] of [["POST", previewRequest], ["PUT", publishRequest], ["DELETE", undefined]] as const) {
-    assert.deepEqual(await json(await ownerRequest(method, body, other.id), 404), { error: "Not found" });
     assert.equal((await ownerRequest(method, body, null)).status, 401);
+    const revisions = method === "POST" ? [null] : [null, "*", 0, first.revision];
+    for (const revision of revisions) {
+      const response = await ownerRequest(method, body, other.id, undefined, revision);
+      assert.equal(response.status, 404, `${method} with If-Match ${revision}`);
+      assert.equal(response.headers.get("etag"), null);
+      assert.deepEqual(await response.json(), { error: "Not found" });
+    }
   }
   assert.equal((await ownerRequest("GET", undefined, null)).status, 401);
+  assert.deepEqual(await json(await chatLink()), { revision: first.revision, share: first.share });
   assert.ok(await publicShare(first.token), "foreign management requests leave the publication live");
 
   for (let attempt = 0; attempt < 2; attempt++) {
