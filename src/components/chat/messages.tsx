@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ComponentType, type Ref } from "react";
 import { flushSync } from "react-dom";
 import {
   ActionBarPrimitive,
@@ -26,6 +26,7 @@ import { ReplyLabel } from "./reply-label";
 import { useReplyLink } from "./reply-link";
 import { RunCard } from "@/components/tools/run-card";
 import { useEditTarget } from "./chat-id";
+import { useReturnFocus } from "./use-return-focus";
 import { BranchPicker } from "./branch-picker";
 import { COPIED_MS } from "./use-copy";
 import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
@@ -81,10 +82,10 @@ function CopyAction() {
 const hoverActionsClass =
   "transition-opacity duration-150 ease-orbit pointer-fine:opacity-0 pointer-fine:group-hover/message:opacity-100 focus-within:opacity-100 focus-within:transition-none";
 
-function EditAction({ onClick, label = "Edit reply" }: { onClick: () => void; label?: string }) {
+function EditAction({ onClick, label = "Edit reply", ref }: { onClick: () => void; label?: string; ref?: Ref<HTMLButtonElement> }) {
   return (
     <IconAction label={label}>
-      <button type="button" aria-label={label} onClick={onClick} className={iconActionClass}>
+      <button ref={ref} type="button" aria-label={label} onClick={onClick} className={iconActionClass}>
         <PencilSimpleIcon />
       </button>
     </IconAction>
@@ -117,6 +118,7 @@ function AssistantMessage() {
       .join("\n\n"),
   );
   const [editing, setEditing] = useState(false);
+  const editButton = useReturnFocus<HTMLButtonElement>(editing);
 
   return (
     <MessagePrimitive.Root data-message-role="assistant" data-message-id={messageId} className="group/message relative mx-auto w-full max-w-chat animate-rise">
@@ -143,7 +145,7 @@ function AssistantMessage() {
           {busy ? null : (
             <ActionBarPrimitive.Root hideWhenRunning className={cn("flex gap-0.5", !last && !failed && hoverActionsClass)}>
               {text && <CopyAction />}
-              {text && !failed && <EditAction onClick={() => setEditing(true)} />}
+              {text && !failed && <EditAction ref={editButton} onClick={() => setEditing(true)} />}
               {failed ? (
                 <ActionBarPrimitive.Reload asChild>
                   <Button variant="outline" size="xs">

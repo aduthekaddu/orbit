@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Composer } from "./composer";
 import { messageByRole } from "./messages";
+import { BranchFocus } from "./branch-picker";
 import { ThreadMap } from "./thread-map";
 
 const STARTERS = [
@@ -94,12 +95,14 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
                 {view === "loading" ? (
                   <MessagesSkeleton />
                 ) : (
-                  <ThreadPrimitive.Messages>
-                    {({ message }) => {
-                      const Message = messageByRole[message.role];
-                      return <Message />;
-                    }}
-                  </ThreadPrimitive.Messages>
+                  <BranchFocus>
+                    <ThreadPrimitive.Messages>
+                      {({ message }) => {
+                        const Message = messageByRole[message.role];
+                        return <Message />;
+                      }}
+                    </ThreadPrimitive.Messages>
+                  </BranchFocus>
                 )}
               </div>
               {/* Below the fade everything is opaque, and the strip holds its height while messages load and while the

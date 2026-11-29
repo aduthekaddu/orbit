@@ -21,6 +21,9 @@ const TITLE_MAX = 120;
 
 type ChatAction = "rename" | "delete";
 
+/** How a delete was chosen: by the last key or pointer press inside the open menu. */
+export type DeleteInput = "keyboard" | "pointer";
+
 // The dropdown and the sheet list the same actions.
 const CHAT_ACTIONS = [
   { action: "rename", label: "Rename", Icon: PencilSimpleIcon, className: "" },
@@ -68,7 +71,7 @@ export function ChatRow({
   active: boolean;
   onNavigate?: () => void;
   onRename: (title: string) => void;
-  onDelete: () => void;
+  onDelete: (input: DeleteInput) => void;
 }) {
   const coarse = useCoarsePointer();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -79,6 +82,15 @@ export function ChatRow({
   const link = useRef<HTMLAnchorElement>(null);
   // The action picked in the menu, read when the menu returns focus.
   const chosen = useRef<ChatAction | null>(null);
+  const chosenBy = useRef<DeleteInput>("pointer");
+  const noteInput = {
+    onKeyDown: () => {
+      chosenBy.current = "keyboard";
+    },
+    onPointerDown: () => {
+      chosenBy.current = "pointer";
+    },
+  };
   // Enter, Escape and blur all end a rename; only the first one counts.
   const ended = useRef(false);
   const refocusLink = useRef(false);
@@ -105,11 +117,12 @@ export function ChatRow({
       ended.current = false;
       setRenaming(true);
     } else {
-      onDelete();
+      onDelete(chosenBy.current);
     }
   }
 
   function setMenu(open: boolean) {
+    if (open) chosenBy.current = "pointer";
     setMenuOpen(open);
     if (!open && chosen.current === null) setReturning(true);
   }
@@ -182,7 +195,7 @@ export function ChatRow({
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent onCloseAutoFocus={closeAutoFocus}>
             <SheetTitle className="truncate px-5 pt-4 pb-1 text-muted-foreground">{label}</SheetTitle>
-            <div role="menu" aria-label={label} className="flex flex-col p-2">
+            <div role="menu" aria-label={label} {...noteInput} className="flex flex-col p-2">
               {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
                 <button
                   key={action}
@@ -204,7 +217,7 @@ export function ChatRow({
       ) : (
         <DropdownMenu open={menuOpen} onOpenChange={setMenu}>
           <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-          <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus}>
+          <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus} {...noteInput}>
             {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
               <DropdownMenuItem key={action} onSelect={() => choose(action)} className={className}>
                 <Icon weight="light" className="size-4" />

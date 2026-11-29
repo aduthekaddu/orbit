@@ -15,7 +15,8 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { groupChatsByRecency } from "@/components/shell/chat-groups";
 import { serverTodaySnapshot, subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd } from "@/components/shell/shortcuts";
-import { ChatRow, focusChatRow, type ChatSummary } from "./chat-row-menu";
+import { focusUndo } from "@/components/shell/undo-toast";
+import { ChatRow, focusChatRow, type ChatSummary, type DeleteInput } from "./chat-row-menu";
 
 // Null on the server: its timezone is not the reader's, so buckets are computed only in the browser.
 function useToday() {
@@ -54,13 +55,16 @@ export function Sidebar({
   const today = useToday();
   const groups = today === null ? [{ label: null, chats }] : groupChatsByRecency(chats, today);
 
-  function remove(chat: ChatSummary, active: boolean) {
+  function remove(chat: ChatSummary, active: boolean, input: DeleteInput) {
     const order = groups.flatMap((group) => group.chats);
     const index = order.findIndex((item) => item.id === chat.id);
     const neighbor = order[index + 1] ?? order[index - 1];
     onDelete(chat);
-    // Deleting the open chat opens a draft, whose composer takes focus. Otherwise the row's place does.
-    if (!active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
+    // The pressed menu item goes with its row. From the keyboard, focus moves to Undo, which holds the toast open
+    // while it has focus. Otherwise deleting the open chat opens a draft, whose composer takes focus, and deleting
+    // another chat focuses the row in its place.
+    if (input === "keyboard") window.setTimeout(focusUndo, 0);
+    else if (!active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
   }
 
   return (
@@ -117,7 +121,7 @@ export function Sidebar({
                   active={active}
                   onNavigate={onNavigate}
                   onRename={(title) => onRename(chat, title)}
-                  onDelete={() => remove(chat, active)}
+                  onDelete={(input) => remove(chat, active, input)}
                 />
               );
             })}

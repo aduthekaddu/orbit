@@ -46,6 +46,15 @@ export function useUndoCountdown<T extends object>(subject: T | null, onExpire: 
   return setPaused;
 }
 
+/** Focuses Undo in whichever copy of the toast is on screen: on the page or in the open drawer. */
+export function focusUndo() {
+  document.querySelector<HTMLElement>("[data-undo-toast] button")?.focus();
+}
+
+export function undoHasFocus() {
+  return document.activeElement?.closest("[data-undo-toast]") != null;
+}
+
 export function UndoToast({ onUndo, onPausedChange }: { onUndo: () => void; onPausedChange: (paused: boolean) => void }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -62,6 +71,7 @@ export function UndoToast({ onUndo, onPausedChange }: { onUndo: () => void; onPa
   return (
     <div
       role="status"
+      data-undo-toast=""
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
