@@ -60,7 +60,7 @@ function LinkRow({ share }: { share: ShareSummary }) {
   const { copied, failed, copy } = useCopy();
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-surface-sunken py-1.5 pr-1.5 pl-3">
-      <p className="min-w-0 flex-1 font-mono text-meta break-all select-all">{share.url}</p>
+      <p data-evidence-redact className="min-w-0 flex-1 font-mono text-meta break-all select-all">{share.url}</p>
       {isExpired(share, Date.now()) ? <span className="text-meta text-muted-foreground">Expired</span> : null}
       <span aria-live="polite" className="sr-only">{copied ? "Copied" : failed ? "Copy failed" : ""}</span>
       <Button variant="outline" size="sm" onClick={() => copy(share.url)} className="pointer-coarse:h-11">
