@@ -294,8 +294,11 @@ function UserEditComposer({ busy }: { busy: boolean }) {
   const files = useComposerFiles();
   // Enter submits the form, and Send sends on click without a submit, so both name the edited message. The server lets
   // an edit keep only that message's files.
+  // An edit the composer will not send, such as a blank one, must not name its message. Escape closes the editor
+  // without clearing the target, so the next plain send would carry it and the server would refuse it.
+  const canSend = useAuiState((s) => s.message.composer.canSend);
   const submit = (event: { preventDefault: () => void }) => {
-    if (busy || !files.ready) return event.preventDefault();
+    if (busy || !files.ready || !canSend) return event.preventDefault();
     editTarget(id);
   };
   return (
