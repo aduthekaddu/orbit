@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { NotePencilIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { chatLabel, focusChatRow, type ChatSummary } from "@/components/chat/chat-row-menu";
-import { Sidebar } from "@/components/chat/sidebar";
+import { Sidebar, type NavigateEvent } from "@/components/chat/sidebar";
 import type { Role } from "@/lib/session";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, type ChatDeleteEvent } from "./chat-delete";
@@ -92,6 +92,7 @@ export function AppShell({
   // `animate` turns on at the first toggle, so the server-rendered state never slides on load.
   const [sidebar, setSidebar] = useState({ collapsed: initialCollapsed, animate: false });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
@@ -165,6 +166,24 @@ export function AppShell({
   function toggleSidebar() {
     if (window.matchMedia(DESKTOP_QUERY).matches) setCollapsed(!sidebar.collapsed);
     else setDrawerOpen((open) => !open);
+  }
+
+  // `leaving` marks the tapped sidebar row. The push runs inside this transition, so `leaving` clears and the drawer
+  // closes in the commit that shows the new page, and a phone keeps the tapped row on screen until then. A link to the
+  // page already on screen, such as a chat opened at one message, closes the drawer at once and navigates as before.
+  function followLink(href: string, event: NavigateEvent) {
+    if (new URL(href, window.location.href).pathname === window.location.pathname) {
+      setDrawerOpen(false);
+      return;
+    }
+    event.preventDefault();
+    if (href === leaving) return;
+    setLeaving(href);
+    startTransition(() => {
+      router.push(href);
+      setLeaving(null);
+      setDrawerOpen(false);
+    });
   }
 
   // A draft gets its chats row only when its first message commits, so New chat writes nothing.
@@ -378,6 +397,8 @@ export function AppShell({
     onRename: renameChat,
     onDelete: deleteChat,
     beforeSignOut: settleDeletes,
+    leaving,
+    onNavigate: followLink,
   };
 
   return (
@@ -418,7 +439,7 @@ export function AppShell({
               className="fixed inset-y-0 left-0 z-50 border-r bg-background shadow-float outline-none duration-200 ease-orbit data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
             >
               <DialogTitle className="sr-only">Chats</DialogTitle>
-              <Sidebar {...sidebarProps} onNavigate={() => setDrawerOpen(false)} />
+              <Sidebar {...sidebarProps} />
               {drawerOpen ? notices : null}
             </DialogPrimitive.Content>
           </DialogPortal>

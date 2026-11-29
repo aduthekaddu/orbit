@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducer, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
+import Link, { type LinkProps } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
 import { authClient } from "@/lib/auth-client";
@@ -22,6 +22,8 @@ function useToday() {
   return useSyncExternalStore(subscribeToday, todaySnapshot, serverTodaySnapshot);
 }
 
+export type NavigateEvent = Parameters<NonNullable<LinkProps["onNavigate"]>>[0];
+
 const footerLinkClass =
   "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11";
 
@@ -35,6 +37,7 @@ export function Sidebar({
   onDelete,
   beforeSignOut,
   onCollapse,
+  leaving,
   onNavigate,
 }: {
   chats: ChatSummary[];
@@ -47,8 +50,10 @@ export function Sidebar({
   /** Runs before Sign out ends the session. */
   beforeSignOut: () => Promise<boolean>;
   onCollapse?: () => void;
-  /** Called when a link is followed, including the current page's, which changes no route. */
-  onNavigate?: () => void;
+  /** The link whose page is on its way. Its row looks pressed until that page arrives. */
+  leaving: string | null;
+  /** Called when a link is followed, including the current page's. `event.preventDefault()` takes the navigation over. */
+  onNavigate: (href: string, event: NavigateEvent) => void;
 }) {
   const pathname = usePathname();
   const today = useToday();
@@ -66,8 +71,13 @@ export function Sidebar({
   return (
     <div className="flex h-full w-64 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-14">
-        <Link href="/" onClick={onNavigate} className="mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-          <OrbitMark className="size-5" />
+        <Link
+          href="/"
+          onNavigate={(event) => onNavigate("/", event)}
+          aria-busy={leaving === "/" || undefined}
+          className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", leaving === "/" && "bg-accent")}
+        >
+          <OrbitMark className="size-5" busy={leaving !== null} />
           <span className="text-sm font-medium tracking-tight">orbit</span>
         </Link>
         {onCollapse && (
@@ -109,13 +119,15 @@ export function Sidebar({
           <div key={group.label ?? "all"} className="flex flex-col gap-px">
             {group.label && <h2 className="px-2.5 pb-1 text-meta font-medium text-muted-foreground">{group.label}</h2>}
             {group.chats.map((chat) => {
-              const active = pathname === `/c/${chat.id}`;
+              const href = `/c/${chat.id}`;
+              const active = pathname === href;
               return (
                 <ChatRow
                   key={chat.id}
                   chat={chat}
                   active={active}
-                  onNavigate={onNavigate}
+                  pending={leaving === href}
+                  onNavigate={(event) => onNavigate(href, event)}
                   onRename={(title) => onRename(chat, title)}
                   onDelete={() => remove(chat, active)}
                 />
@@ -139,9 +151,10 @@ export function Sidebar({
           <Link
             key={href}
             href={href}
-            onClick={onNavigate}
+            onNavigate={(event) => onNavigate(href, event)}
             aria-current={pathname === href ? "page" : undefined}
-            className={cn(footerLinkClass, pathname === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+            aria-busy={leaving === href || undefined}
+            className={cn(footerLinkClass, pathname === href || leaving === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
           >
             <Icon weight="light" className="size-[18px] shrink-0" />
             {label}

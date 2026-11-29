@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link, { type LinkProps } from "next/link";
 import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
@@ -60,13 +60,16 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
 export function ChatRow({
   chat,
   active,
+  pending = false,
   onNavigate,
   onRename,
   onDelete,
 }: {
   chat: ChatSummary;
   active: boolean;
-  onNavigate?: () => void;
+  /** The chat is on its way after a tap on this row. */
+  pending?: boolean;
+  onNavigate?: LinkProps["onNavigate"];
   onRename: (title: string) => void;
   onDelete: () => void;
 }) {
@@ -141,7 +144,7 @@ export function ChatRow({
         "group/row relative flex items-center rounded-md transition-colors",
         active
           ? "bg-accent text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-sun"
-          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", menuOpen && "bg-accent text-foreground"),
+          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", (menuOpen || pending) && "bg-accent text-foreground"),
       )}
     >
       {renaming ? (
@@ -169,9 +172,10 @@ export function ChatRow({
         <Link
           ref={link}
           href={href}
-          onClick={onNavigate}
+          onNavigate={onNavigate}
           data-chat-link={chat.id}
           aria-current={active ? "page" : undefined}
+          aria-busy={pending || undefined}
           className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:py-3"
         >
           {label}
