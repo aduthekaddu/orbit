@@ -1,5 +1,5 @@
 import { AssistantChatTransport } from "@assistant-ui/react-ai-sdk";
-import type { UIMessage, UIMessageChunk } from "ai";
+import { generateId, type UIMessage, type UIMessageChunk } from "ai";
 import type { ModelChoice } from "./model-choice";
 import { SERVER_TIME_HEADER } from "./thought-time";
 
@@ -97,6 +97,7 @@ export function orbitChatTransport(
         messages,
         trigger,
         messageId,
+        regenerationId: trigger === "regenerate-message" ? generateId() : undefined,
         editMessageId: trigger === "submit-message" ? options?.editMessageId?.() ?? undefined : undefined,
         modelChoice: options?.modelChoice?.() ?? undefined,
         disabledTools: options?.disabledTools?.(),

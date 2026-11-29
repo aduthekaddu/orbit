@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { readEnv } from "./env";
@@ -69,6 +69,14 @@ function encryptionKey(): Buffer {
   if (fromEnv) return parseKey(fromEnv, "ORBIT_SECRET_KEY");
   const file = keyFile();
   return parseKey(readOrCreateSecretFile(file), file);
+}
+
+/**
+ * A key for one purpose, derived from this server's secret key and the purpose's label, so it never equals the
+ * encryption key or another purpose's key. It changes when the secret key changes.
+ */
+export function derivedKey(label: string): Buffer {
+  return createHmac("sha256", encryptionKey()).update(`orbit:${label}`).digest();
 }
 
 export function encryptSecret(plain: string, aad = ASSOCIATED_DATA): string {

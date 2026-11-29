@@ -1,12 +1,14 @@
 import { Redactor } from "./chat-errors";
 import { listConnections, pickableConnectionOwner, redactionSecrets, toPublicConnection, type ConnectionSecrets, type PickableConnection } from "./connections";
 import { getInstance, type InstanceSearchSecrets } from "./instance-settings";
+import { mcpRedactionSecrets } from "./mcp/store";
 import type { Viewer } from "./session";
 import { getGithub, type UserGithubSecrets } from "./user-github";
 
 export function requestRedactor(viewer: Viewer, instance?: InstanceSearchSecrets, github: UserGithubSecrets = getGithub(viewer.id)): Redactor {
   const visibleInstance = viewer.role === "admin" ? (instance ?? getInstance()) : null;
-  return new Redactor(visibleInstance, github, ...redactionSecrets(viewer.id));
+  const mcp = mcpRedactionSecrets(viewer.id).map((apiKey) => ({ apiKey }));
+  return new Redactor(visibleInstance, github, ...redactionSecrets(viewer.id), ...mcp);
 }
 
 export function modelRedactors(viewer: Viewer, provider: ConnectionSecrets, {

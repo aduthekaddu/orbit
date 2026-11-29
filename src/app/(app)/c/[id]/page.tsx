@@ -6,7 +6,7 @@ import { getModelDefaults } from "@/lib/connections";
 import { effortLevels } from "@/lib/effort";
 import { getInstance } from "@/lib/instance-settings";
 import { cachedCaps } from "@/lib/model-list";
-import { chatExists, getChatForUser, messageRepository, parseDisabledTools } from "@/lib/messages";
+import { chatExists, getChatForUser, parseDisabledTools } from "@/lib/messages";
 import { NOTHING_PINNED, resolveChoice } from "@/lib/model-choice";
 import { policyFor } from "@/lib/policy";
 import { artifactHistory } from "@/lib/artifacts/history";
@@ -18,6 +18,9 @@ import { publicConnections } from "@/lib/request-redactor";
 import { focusedHead, toRepository } from "@/lib/chat-tree";
 import { findActiveReplyRun } from "@/lib/reply-runs";
 import { listToolViews } from "@/lib/tools/status";
+import { chatHistory } from "@/lib/mcp/history";
+import { listServerViews } from "@/lib/mcp/store";
+import { mcpSheetTools } from "@/components/tools/mcp-view";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +39,7 @@ export default async function ChatPage({
   // `?new` opens a draft only for an id no one has used. Another user's chat, or a deleted one without `?new`, is a 404.
   const isDraft = chat === null;
   if (isDraft && (query.new === undefined || id.length > LIMITS.id || chatExists(id))) notFound();
-  const saved = isDraft ? toRepository([], null) : messageRepository(id);
+  const saved = isDraft ? toRepository([], null) : chatHistory(session.user, id);
   const repository = artifactHistory(saved, typeof query.artifact === "string" ? query.artifact : undefined);
   const initialArtifacts = isDraft ? {} : listChatArtifacts(session.user.id, id);
   const initialFiles = isDraft ? {} : chatFiles(session.user.id, id);
@@ -69,9 +72,12 @@ export default async function ChatPage({
       </div>
     );
   }
-  const availableTools = listToolViews(session.user)
-    .filter((tool) => tool.setup.state === "ready" && tool.toggleable)
-    .map((tool) => ({ id: tool.id, label: tool.label }));
+  const availableTools = [
+    ...listToolViews(session.user)
+      .filter((tool) => tool.setup.state === "ready" && tool.toggleable)
+      .map((tool) => ({ id: tool.id, label: tool.label })),
+    ...mcpSheetTools(listServerViews(session.user.id)),
+  ];
   return (
     <div className="min-h-0 flex-1">
       <ChatPanel

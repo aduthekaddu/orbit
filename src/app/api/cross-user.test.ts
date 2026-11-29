@@ -28,6 +28,8 @@ const adminPrompt = "admin-prompt";
 const adminReply = "admin-reply";
 const memberChat = "member-chat";
 const adminArtifact = "admin-artifact";
+const adminMcpServer = "admin-mcp-server";
+const adminApproval = "admin-mcp-approval";
 const canary = "accountsisolationcanary";
 const memberModel = "member-model";
 const provider = "https://fixture.invalid/v1";
@@ -95,6 +97,9 @@ before(async () => {
   message.run(adminPrompt, adminChat, null, "user", canary, JSON.stringify([{ type: "text", text: canary }]), 0);
   message.run(adminReply, adminChat, adminPrompt, "assistant", "Admin reply", '[{"type":"text","text":"Admin reply"}]', 1);
   artifact(adminArtifact, admin, adminChat, adminReply, `<p>${canary}</p>`);
+  sqlite.prepare("INSERT INTO mcp_servers (id, user_id, label, url, auth_kind, created_at, updated_at) VALUES (?, ?, 'Admin server', 'https://mcp.example/mcp', 'none', 1, 1)").run(adminMcpServer, admin);
+  sqlite.prepare(`INSERT INTO mcp_calls (id, user_id, chat_id, reply_id, tool_call_id, submission_id, server_id, server_revision, approved_hash, tool_name, alias, mode, args, status, display, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 'admin-call', ?, ?, 1, 'hash', 'echo', 'mcp_admin_echo', 'ask', '{}', 'waiting', '{}', 1, 1)`).run(adminApproval, admin, adminChat, adminReply, adminPrompt, adminMcpServer);
   adminNote = saveMemory(admin, { text: `Remember the ${canary}`, kind: "fact", source: "user", sourceChatId: adminChat }).id;
   const noteRow = sqlite.prepare("SELECT seq AS rowid, text FROM memories WHERE id = ?").get(adminNote) as { rowid: number; text: string };
   writeVectors([{ ...noteRow, vector: Array.from({ length: 768 }, (_, i) => Number(i === 0)) }]);
@@ -134,7 +139,7 @@ function artifact(id: string, userId: string, chatId: string, messageId: string,
 }
 
 function snapshot(id: UserId) {
-  const direct = ["account", "artifacts", "session", "chats", "provider_connections", "hidden_models", "memories", "memory_runs", "tool_status", "user_github", "user_preferences"];
+  const direct = ["account", "artifacts", "session", "chats", "provider_connections", "hidden_models", "memories", "memory_runs", "tool_status", "user_github", "user_preferences", "mcp_servers", "mcp_tool_permissions", "mcp_calls"];
   return {
     owned: direct.map((table) => sqlite.prepare(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY rowid`).all(id)),
     user: sqlite.prepare("SELECT * FROM user WHERE id = ?").get(id),
@@ -324,6 +329,16 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
     { route: "tools/[id]", method: "GET", status: 200, params: { id: "github" }, body: { id: "github", setup: { state: "missing", configure: "self" }, instruction: null, tools: [] } },
     { route: "tools/[id]/test", method: "POST", status: 409, params: { id: "github" }, body: { error: "Add a GitHub token." } },
     { route: "tools/[id]/test", method: "POST", status: 400, params: { id: "render_ui" } },
+    { route: "mcp/servers", method: "GET", status: 200, body: { servers: [] } },
+    { route: "mcp/servers", method: "POST", status: 201, input: { label: "Member server", url: "https://mcp.example/mcp", authKind: "none" } },
+    { route: "mcp/servers/[id]", method: "PATCH", status: 404, params: { id: adminMcpServer }, input: { label: "Taken" } },
+    { route: "mcp/servers/[id]", method: "DELETE", status: 404, params: { id: adminMcpServer } },
+    { route: "mcp/servers/[id]/test", method: "POST", status: 404, params: { id: adminMcpServer } },
+    { route: "mcp/servers/[id]/approve", method: "POST", status: 404, params: { id: adminMcpServer }, input: { candidateHash: "0".repeat(64), revision: 1 } },
+    { route: "mcp/servers/[id]/permissions", method: "PUT", status: 404, params: { id: adminMcpServer }, input: { toolName: "echo", mode: "always", approvedHash: "a".repeat(64), revision: 1 } },
+    { route: "mcp/servers/[id]/sign-in", method: "POST", status: 404, params: { id: adminMcpServer } },
+    { route: "mcp/oauth/callback", method: "GET", status: 303, query: "?state=admin-state&code=admin-code" },
+    { route: "mcp/approvals/[id]/decision", method: "POST", status: 404, params: { id: adminApproval }, input: { approved: true } },
     {
       route: "chat", method: "POST", status: sharedStatus, reaches: shared, turn: shared,
       input: { ...chatBody(subject.chat, "shared-prompt", `Where is ${canary}?`), modelChoice: { connectionId: adminConnection, model: "admin-model", effort: "medium" } },
@@ -383,7 +398,8 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
       await Promise.allSettled(afterTasks);
       assertScopedTurn(turns.at(-1), "admin-model");
     } else {
-      const body = await response.json();
+      // The OAuth callback answers a browser with a redirect to Tools; its location must not name the admin's server.
+      const body = spec.status === 303 ? { location: response.headers.get("location") } : await response.json();
       if (spec.body !== undefined) assert.deepEqual(body, spec.body, label);
       if (spec.route === "chats" && spec.method === "GET") assert.deepEqual(body.chats.map((chat: { id: string }) => chat.id), [subject.chat], label);
       if (spec.route === "chats" && spec.method === "POST") assert.equal(sqlite.prepare("SELECT user_id FROM chats WHERE id = ?").pluck().get(body.id), member, label);
@@ -397,6 +413,8 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
         const search = body.tools[0];
         assert.deepEqual({ status: search.status, health: search.health, configureHref: search.configureHref }, { status: "untested", health: { state: "untested" }, configureHref: null }, label);
       }
+      if (spec.route === "mcp/servers" && spec.method === "POST") assert.equal(sqlite.prepare("SELECT user_id FROM mcp_servers WHERE id = ?").pluck().get(body.id), member, label);
+      if (spec.route.startsWith("mcp/")) assert.equal(JSON.stringify(body).includes(adminMcpServer), false, `${label} names the admin server`);
       if (spec.route === "tools/[id]" && spec.params?.id === "web_search") assert.deepEqual(body.tools.map((tool: { name: string }) => tool.name), ["web_search"], label);
       if (spec.route.startsWith("tools")) {
         for (const secret of [adminTavilyKey, adminGithubToken, adminSearxng]) assert.equal(JSON.stringify(body).includes(secret), false, `${label} holds an admin secret`);
@@ -660,4 +678,43 @@ test("hosting routes enforce connection ownership and signup across modes", asyn
   }
   assert.equal((await setMode({ hostingMode: "personal" })).status, 200);
   assert.deepEqual(await setup(), { signupOpen: false });
+});
+
+test("an MCP approval answers only its owner, who records one decision", async () => {
+  const admin = accounts.admin;
+  const member = await createTestAccount({ role: "member", name: "Member D", email: "member-d@orbit.test" });
+  const chat = "admin-decision-chat";
+  const call = "admin-decision-call";
+  try {
+    sqlite.prepare("INSERT INTO chats(id, user_id, title, created_at, updated_at, head_id) VALUES (?, ?, 'Decision', 1, 1, 'admin-decision-reply')").run(chat, admin.viewer.id);
+    const message = sqlite.prepare("INSERT INTO messages(id, chat_id, parent_id, role, content, parts, position, created_at) VALUES (?, ?, ?, ?, '', '[]', ?, 1)");
+    message.run("admin-decision-prompt", chat, null, "user", 0);
+    message.run("admin-decision-reply", chat, "admin-decision-prompt", "assistant", 1);
+    sqlite.prepare(`INSERT INTO mcp_servers (id, user_id, label, url, auth_kind, catalog_state, approved_definitions, approved_hash, created_at, updated_at)
+      VALUES ('admin-decision-server', ?, 'Admin server', 'https://mcp.example/mcp', 'none', 'ready', '[]', 'pin', 1, 1)`).run(admin.viewer.id);
+    sqlite.prepare(`INSERT INTO mcp_calls (id, user_id, chat_id, reply_id, tool_call_id, submission_id, server_id, server_revision, approved_hash, tool_name, alias, mode, args, status, display, created_at, updated_at)
+      VALUES (?, ?, ?, 'admin-decision-reply', 'decision-call', 'admin-decision-prompt', 'admin-decision-server', 1, 'pin', 'delete_note', 'mcp_admin_delete_note', 'ask', '{"id":"1"}', 'waiting', '{}', 1, 1)`)
+      .run(call, admin.viewer.id, chat);
+    const decide = (approved: boolean, cookie?: string) =>
+      routeRequest({ route: "mcp/approvals/[id]/decision", method: "POST", params: { id: call }, input: { approved } }, cookie);
+    const status = () => sqlite.prepare("SELECT status FROM mcp_calls WHERE id = ?").pluck().get(call);
+
+    assert.equal((await decide(true)).status, 401);
+    assert.equal((await decide(true, member.cookie)).status, 404, "another account's approval is hidden");
+    assert.equal(status(), "waiting", "a foreign answer records nothing");
+    const allowed = await decide(true, admin.cookie);
+    assert.equal(allowed.status, 200);
+    const body = await allowed.json();
+    assert.deepEqual({ callId: body.call.callId, approvalId: body.call.approvalId, state: body.call.state, text: body.call.text }, { callId: call, approvalId: call, state: { status: "allowed" }, text: "Allowed" });
+    assert.equal((await decide(true, admin.cookie)).status, 200, "the same answer again reads the stored decision");
+    const conflict = await decide(false, admin.cookie);
+    assert.equal(conflict.status, 409, "the opposite answer is refused");
+    assert.equal((await conflict.json()).call.state.status, "allowed");
+    assert.equal((await decide(false, member.cookie)).status, 404);
+    assert.equal(status(), "allowed");
+  } finally {
+    sqlite.prepare("DELETE FROM chats WHERE id = ?").run(chat);
+    sqlite.prepare("DELETE FROM mcp_servers WHERE id = 'admin-decision-server'").run();
+    sqlite.prepare("DELETE FROM user WHERE id = ?").run(member.viewer.id);
+  }
 });

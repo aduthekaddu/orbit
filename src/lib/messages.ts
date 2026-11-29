@@ -9,6 +9,7 @@ import { artifacts, chats, messages, providerConnections } from "./db/schema";
 import { fileIdFromUrl } from "./files/limits";
 import { chatBlobs, claimPromptFiles, reclaimBlobs } from "./files/store";
 import { isPath, pathTo, toRepository, type StoredMessage } from "./chat-tree";
+import { expireCalls } from "./mcp/calls";
 import { EFFORT_OUTCOMES, isEffort, type EffortOutcome } from "./effort";
 import type { ReplyRecord } from "./model-choice";
 import type { UserId } from "./policy";
@@ -153,10 +154,12 @@ function insertMessage(
   parentId: string | null,
   redact: Redactor,
   reply?: ReplyRecord,
+  recoveredAt?: Date,
 ) {
   const db = getDb();
   if (db.select().from(messages).where(eq(messages.id, message.id)).get()) return false;
-  if (!db.select().from(chats).where(eq(chats.id, chatId)).get()) return false;
+  const chat = db.select().from(chats).where(eq(chats.id, chatId)).get();
+  if (!chat) return false;
   const parent = parentId ? db.select().from(messages)
     .where(and(eq(messages.id, parentId), eq(messages.chatId, chatId))).get() : undefined;
   if (parentId && !parent) return false;
@@ -165,10 +168,12 @@ function insertMessage(
     id: message.id, chatId, parentId,
     role: message.role, content: body.content, parts: body.parts,
     position: parent ? parent.position + 1 : 0,
-    createdAt: new Date(),
+    createdAt: recoveredAt ?? new Date(),
     ...replyColumns(reply, redact),
   }).run();
-  db.update(chats).set({ headId: message.id }).where(eq(chats.id, chatId)).run();
+  if (!recoveredAt || chat.headId === parentId) {
+    db.update(chats).set({ headId: message.id }).where(eq(chats.id, chatId)).run();
+  }
   return true;
 }
 
@@ -247,6 +252,7 @@ export type ReplyPlan = {
   prompt: { id: string; saved: SavedText };
   /** The saved text of reply `id` when the stream continues that reply, or null for a new reply. */
   continues: SavedText | null;
+  recoveredAt?: Date;
 };
 
 export type ChatWritePlan = ReplyPlan | { error: "invalid-edit" | "no-prompt" | "cross-chat" | "stale" };
@@ -309,6 +315,8 @@ export function beginTurn(
         });
         if (refused) throw new TurnRefused(refused);
       }
+      // A new message, edit or regenerate supersedes every unsent MCP call in the chat but the reply it continues.
+      expireCalls({ by: "chat", userId, chatId, except: write.continues ? write.id : null }, "skipped", db);
       const chat = db.select().from(chats).where(eq(chats.id, chatId)).get();
       if (!chat) throw new Error("The chat row is missing inside its own turn");
       return { ok: true, chat, write, messagesBeforeTurn };
@@ -325,9 +333,19 @@ export function planChatWrite(
   redact: Redactor,
   trigger?: string,
   editMessageId?: string,
+  recovery?: { id: string; promptId: string; createdAt: Date },
 ): ChatWritePlan {
   const db = getDb();
   return db.transaction(() => {
+    if (recovery) {
+      const saved = db.select({ content: messages.content, parts: messages.parts }).from(messages).where(and(
+        eq(messages.chatId, chatId), eq(messages.id, recovery.promptId), eq(messages.role, "user"),
+      )).get();
+      if (!saved) return { error: "stale" };
+      return {
+        chatId, id: recovery.id, prompt: { id: recovery.promptId, saved }, continues: null, recoveredAt: recovery.createdAt,
+      } as ReplyPlan;
+    }
     if (editMessageId) {
       const tree = storedMessages(chatId);
       const target = tree.find((message) => message.id === editMessageId && message.role === "user");
@@ -387,7 +405,7 @@ export function finishChatReply(plan: ReplyPlan, parts: unknown, redact: Redacto
   return db.transaction(() => {
     if (!unchanged(savedText(plan.chatId, plan.prompt.id), plan.prompt.saved)) return false;
     if (!plan.continues) {
-      if (!insertMessage(plan.chatId, { id: plan.id, role: "assistant", parts }, plan.prompt.id, redact, reply)) return false;
+      if (!insertMessage(plan.chatId, { id: plan.id, role: "assistant", parts }, plan.prompt.id, redact, reply, plan.recoveredAt)) return false;
     } else {
       if (!unchanged(savedText(plan.chatId, plan.id), plan.continues)) return false;
       db.update(messages).set({ ...messageBody(parts, redact), ...replyColumns(reply, redact) })
@@ -572,7 +590,8 @@ export type SwitchedTools = { status: "saved"; disabledTools: string[] } | { sta
 /**
  * Turns tools off and on in the user's chat and answers its stored list. It reads and writes the row in one
  * transaction, so a switch another tab saved meanwhile stays. It leaves updated_at alone, so the sidebar order stays,
- * and refuses a list longer than LIMITS.disabledTools.
+ * and refuses a list longer than LIMITS.disabledTools. Turning an MCP server off expires its unsent calls in this
+ * chat in the same transaction, so none of them can be claimed after the switch.
  */
 export function switchChatTools(id: string, userId: string, { off, on }: ToolSwitches): SwitchedTools {
   return getDb().transaction((tx): SwitchedTools => {
@@ -583,6 +602,9 @@ export function switchChatTools(id: string, userId: string, { off, on }: ToolSwi
     if (disabledTools.length > LIMITS.disabledTools) return { status: "too-many" };
     const stored = JSON.stringify(disabledTools);
     if (stored !== chat.disabledTools) tx.update(chats).set({ disabledTools: stored }).where(eq(chats.id, id)).run();
+    for (const tool of off) {
+      if (tool.startsWith("mcp:")) expireCalls({ by: "chat-server", userId, chatId: id, serverId: tool.slice("mcp:".length) }, "turned-off", tx);
+    }
     return { status: "saved", disabledTools };
   }, { behavior: "immediate" });
 }

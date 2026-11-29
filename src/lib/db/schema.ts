@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const user = sqliteTable("user", {
   role: text("role", { enum: ["admin", "member"] }).notNull().default("member"),
@@ -334,3 +334,105 @@ export const attachments = sqliteTable("attachments", {
     sql`(${table.state} = 'pending' AND ${table.chatId} IS NULL AND ${table.messageId} IS NULL) OR (${table.state} IN ('sent', 'deleted') AND ${table.chatId} IS NOT NULL AND ${table.messageId} IS NOT NULL)`,
   ),
 ]);
+
+// Slice 23. A user's remote MCP server. `auth` holds the encrypted credential blob (src/lib/mcp/auth.ts), never
+// plaintext. `revision` grows when the URL or auth identity is replaced. The pin (`approved_*`) exists exactly when
+// the catalog is reviewed (`ready` or `changed`); the last tested list (`candidate_*`) stays for the review screen.
+export const mcpServers = sqliteTable(
+  "mcp_servers",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    url: text("url").notNull(),
+    authKind: text("auth_kind", { enum: ["none", "bearer", "oauth"] }).notNull(),
+    auth: text("auth"),
+    oauthStateHash: text("oauth_state_hash"),
+    oauthStateExpiresAt: integer("oauth_state_expires_at", { mode: "timestamp_ms" }),
+    revision: integer("revision").notNull().default(1),
+    catalogState: text("catalog_state", { enum: ["new", "ready", "changed"] }).notNull().default("new"),
+    candidateDefinitions: text("candidate_definitions"),
+    candidateHash: text("candidate_hash"),
+    approvedDefinitions: text("approved_definitions"),
+    approvedHash: text("approved_hash"),
+    lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
+    lastOkAt: integer("last_ok_at", { mode: "timestamp_ms" }),
+    errorCode: text("error_code"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // The parent key of the owner-matched foreign keys below.
+    uniqueIndex("mcp_servers_id_user_idx").on(table.id, table.userId),
+    index("mcp_servers_user_idx").on(table.userId, table.createdAt),
+    uniqueIndex("mcp_servers_oauth_state_idx").on(table.oauthStateHash).where(sql`${table.oauthStateHash} IS NOT NULL`),
+    check("mcp_servers_label", sql`length(${table.label}) BETWEEN 1 AND 40`),
+    check("mcp_servers_url", sql`length(${table.url}) BETWEEN 1 AND 2000`),
+    check("mcp_servers_auth_kind", sql`${table.authKind} IN ('none', 'bearer', 'oauth')`),
+    check("mcp_servers_auth", sql`(${table.authKind} = 'none' AND ${table.auth} IS NULL) OR (${table.authKind} = 'bearer' AND ${table.auth} IS NOT NULL) OR ${table.authKind} = 'oauth'`),
+    check("mcp_servers_oauth_state", sql`(${table.oauthStateHash} IS NULL) = (${table.oauthStateExpiresAt} IS NULL)`),
+    check("mcp_servers_revision", sql`${table.revision} >= 1`),
+    check("mcp_servers_catalog_state", sql`${table.catalogState} IN ('new', 'ready', 'changed')`),
+    check("mcp_servers_pin", sql`(${table.catalogState} = 'new') = (${table.approvedHash} IS NULL) AND (${table.approvedHash} IS NULL) = (${table.approvedDefinitions} IS NULL)`),
+    check("mcp_servers_candidate", sql`(${table.candidateHash} IS NULL) = (${table.candidateDefinitions} IS NULL)`),
+    check("mcp_servers_error_code", sql`${table.errorCode} IS NULL OR ${table.errorCode} IN ('blocked', 'redirect', 'credentials', 'timeout', 'unreachable', 'too-many', 'invalid', 'sign-in')`),
+  ],
+);
+
+// Off and Always for a pinned tool. Ask is the default and has no row.
+export const mcpToolPermissions = sqliteTable(
+  "mcp_tool_permissions",
+  {
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    serverId: text("server_id").notNull(),
+    toolName: text("tool_name").notNull(),
+    mode: text("mode", { enum: ["off", "always"] }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.serverId, table.toolName] }),
+    foreignKey({ columns: [table.serverId, table.userId], foreignColumns: [mcpServers.id, mcpServers.userId] }).onDelete("cascade"),
+    check("mcp_tool_permissions_mode", sql`${table.mode} IN ('off', 'always')`),
+  ],
+);
+
+// One remote tool call a reply proposed. For Ask, `id` is the AI SDK approval id the card submits. `server_id` has no
+// foreign key: the outcome stays with its chat after the server is disconnected. `status` moves only through
+// `transition` in src/lib/mcp/calls.ts, and `reason` is set exactly for the two statuses that carry one.
+export const mcpCalls = sqliteTable(
+  "mcp_calls",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    chatId: text("chat_id").notNull().references(() => chats.id, { onDelete: "cascade" }),
+    replyId: text("reply_id").notNull(),
+    toolCallId: text("tool_call_id").notNull(),
+    submissionId: text("submission_id").notNull(),
+    regenerationId: text("regeneration_id"),
+    serverId: text("server_id").notNull(),
+    serverRevision: integer("server_revision").notNull(),
+    approvedHash: text("approved_hash").notNull(),
+    toolName: text("tool_name").notNull(),
+    alias: text("alias").notNull(),
+    mode: text("mode", { enum: ["ask", "always"] }).notNull(),
+    args: text("args").notNull(),
+    status: text("status", { enum: ["waiting", "allowed", "dispatching", "succeeded", "failed", "denied", "expired", "not-sent", "unknown"] }).notNull(),
+    reason: text("reason"),
+    display: text("display").notNull(),
+    outcome: text("outcome"),
+    claimedBy: text("claimed_by"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    uniqueIndex("mcp_calls_tool_call_idx").on(table.userId, table.chatId, table.replyId, table.toolCallId),
+    index("mcp_calls_server_status_idx").on(table.userId, table.serverId, table.status),
+    index("mcp_calls_chat_status_idx").on(table.chatId, table.status),
+    check("mcp_calls_mode", sql`${table.mode} IN ('ask', 'always')`),
+    check("mcp_calls_status", sql`${table.status} IN ('waiting', 'allowed', 'dispatching', 'succeeded', 'failed', 'denied', 'expired', 'not-sent', 'unknown')`),
+    check("mcp_calls_reason", sql`(${table.status} = 'expired' AND coalesce(${table.reason}, '') IN ('permission-changed', 'turned-off', 'disconnected', 'catalog-changed', 'connection-changed', 'policy', 'skipped', 'sign-in')) OR (${table.status} = 'not-sent' AND coalesce(${table.reason}, '') IN ('unreachable', 'catalog-changed', 'sign-in', 'invalid')) OR (${table.status} NOT IN ('expired', 'not-sent') AND ${table.reason} IS NULL)`),
+    check("mcp_calls_waiting_ask", sql`${table.status} <> 'waiting' OR ${table.mode} = 'ask'`),
+    check("mcp_calls_claim", sql`${table.status} <> 'dispatching' OR ${table.claimedBy} IS NOT NULL`),
+  ],
+);

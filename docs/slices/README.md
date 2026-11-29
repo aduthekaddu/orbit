@@ -26,7 +26,7 @@ Orbit grows in slices. A slice is one pull request that ships one user-visible c
 | 20 | [Files](20.md) | `feat/files` | Planned |
 | 21 | [Artifacts page](21.md) | `feat/artifacts-page` | Shipped in #287 |
 | 22 | [Share links](22.md) | `feat/share-links` | Planned |
-| 23 | [Remote MCP servers](23.md) | `feat/mcp-servers` | Planned |
+| 23 | [Remote MCP servers](23.md) | `feat/mcp-servers` | Shipped in #293 |
 
 The design system and inline editing shipped between slices, in #3 and #5.
 
@@ -35,6 +35,8 @@ The design system and inline editing shipped between slices, in #3 and #5.
 Slice 3 comes first because it adds the browser drive to verify-orbit, and every later UI slice proves itself with that drive. Slices 4, 5, and 6 depend only on slice 3. Slice 7 adds the tool registry and the run card, so slices 8, 9, and 10 depend on it. Slice 11 depends on slice 10. Slice 12 can ship any time after slice 3, but it is last on purpose. The sandbox and GitHub tools should exist behind Cloudflare Access from the first day they are public.
 
 Slices 13 to 23 come from the [v1 plan](../design/v1-plan.md). Slice 13 can ship any time. Slice 14 comes first among the UI slices because 15 and 16 build on its type scale and themes, and 17 adds columns to its `user_preferences` table. Slice 17 creates `provider_connections`, which slice 18 shares or keeps private by hosting mode. Slice 18 comes before files, artifacts, sharing, and tool servers, so each new table has an owner from its first row. Slice 22 needs the `artifacts` table from slice 21 and the chat toolbar from slice 20. Slice 23 builds on the Tools page from slice 19, and it needs the hosting modes and the network guard from 18b, the second part of slice 18.
+
+Slices 20 and 23 both start their migrations at `0024`. Rebase the PR that lands second onto `main` and regenerate its unpublished migrations with `npm run db:generate`. Keep the migrations already on `main`. Test the upgrade with data from the first slice before merging the second.
 
 ## Build a slice in three turns
 
