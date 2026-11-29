@@ -1,0 +1,36 @@
+name: Issue 242 memory probe
+on:
+  push:
+    branches: [ci/issue-242-memory-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: Memory probe (${{ matrix.driver }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: [default, cgroupfs]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-orbit
+      - name: Select Docker cgroup driver
+        if: matrix.driver == 'cgroupfs'
+        run: |
+          sudo jq '."exec-opts" = ["native.cgroupdriver=cgroupfs"]' /etc/docker/daemon.json > "$RUNNER_TEMP/daemon.json"
+          sudo install -m 0644 "$RUNNER_TEMP/daemon.json" /etc/docker/daemon.json
+          sudo systemctl restart docker
+      - name: Record runner runtime
+        run: |
+          docker version --format '{{json .Server}}'
+          docker info --format 'driver={{.CgroupDriver}} cgroup={{.CgroupVersion}}'
+          containerd --version
+          uname -r
+      - name: Pull the pinned Python image
+        run: grep -oE 'python:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' src/lib/sandbox/images.ts | xargs -n1 docker pull
+      - name: Run the unchanged 1 GiB fixture and explicit exit control
+        run: node --import tsx scripts/qa/issue-242-memory-probe.ts
