@@ -564,6 +564,26 @@ test("a Button note in a widget share is one the owner can see in the preview", 
   assert.equal(unseen.json.includes("fixture-private-"), false);
 });
 
+test("a Button that hides itself when pressed does not publish the note it would have shown", async () => {
+  const { widget, json } = await projectedWidget({ root: "card", elements: {
+    card: { type: "Card", props: { title: "Once" }, children: ["once"] },
+    once: { type: "Button", props: { label: "Reveal", action: "note", note: "fixture-private-vanishing-note" }, children: [], visible: { $state: "/note", eq: "" } },
+  } });
+  assert.equal(widget, null);
+  assert.equal(json.includes("fixture-private-"), false);
+});
+
+test("a widget share refuses specs too large to check cheaply", async () => {
+  const chain = Object.fromEntries(Array.from({ length: 2001 }, (_, index) => [`c${index}`, index === 2000
+    ? callout("End")
+    : { type: "Card", props: { title: `Step ${index}` }, children: [`c${index + 1}`] }]));
+  assert.equal((await projectedWidget({ root: "c0", elements: chain })).widget, null, "more than 2,000 elements");
+
+  const buttons = Object.fromEntries(Array.from({ length: 51 }, (_, index) => [`b${index}`, { type: "Button", props: { label: `B${index}`, action: "note", note: `Note ${index}` }, children: [] }]));
+  const many = { root: "card", elements: { card: { type: "Card", props: { title: "Many" }, children: Object.keys(buttons) }, ...buttons } };
+  assert.equal((await projectedWidget(many)).widget, null, "more than 50 distinct Button notes");
+});
+
 test("a widget whose children loop only across two Button states is left out without failing the preview", async () => {
   const { widget } = await projectedWidget({ root: "card", elements: {
     card: { type: "Card", props: { title: "Toggle" }, children: ["go", "before", "after"] },

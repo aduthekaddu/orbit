@@ -29,8 +29,15 @@ const storedPart = z.object({
   approval: z.object({ approved: z.boolean().optional() }).optional().catch(undefined),
 });
 const widgetOutput = z.object({ ok: z.literal(true), spec: z.unknown() });
+/** Checking a spec costs more than linear time in its size (#300), so a widget larger than any drawn one is refused first. */
+const MAX_SPEC_ELEMENTS = 2000;
+/** Each distinct Button note is one more walk over the widget. */
+const MAX_NOTES = 50;
 /** A repeat needs state a share never has, and checking one can take exponential time (#300), so it is refused before parsing. */
-const repeatFree = z.object({ elements: z.record(z.string(), z.looseObject({ repeat: z.never().optional() })) });
+const checkable = z.object({
+  elements: z.record(z.string(), z.looseObject({ repeat: z.never().optional() }))
+    .refine((elements) => Object.keys(elements).length <= MAX_SPEC_ELEMENTS),
+});
 
 type WidgetElement = Spec["elements"][string];
 type PublicSpec = Extract<SharePart, { type: "widget" }>["spec"];
@@ -105,7 +112,7 @@ function shownWhen(notes: string[]): PublicRule {
  */
 function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
-  if (!result.success || !repeatFree.safeParse(result.data.spec).success) return null;
+  if (!result.success || !checkable.safeParse(result.data.spec).success) return null;
   const parsed = parseRenderSpec(result.data.spec);
   if (!parsed.ok) return null;
   const { spec } = parsed;
@@ -119,7 +126,7 @@ function publicWidget(output: unknown): SharePart | null {
       seen.set(key, entry);
       if (shown && element.type === "Button" && typeof element.props.note === "string" && !notes.includes(element.props.note)) notes.push(element.props.note);
     });
-    if (!drawable) return null;
+    if (!drawable || notes.length > MAX_NOTES) return null;
   }
   const kept = [...seen].filter(([, { shown }]) => shown.length > 0);
   if (kept.length === 0 || kept.length > MAX_DRAWN || !seen.get(spec.root)?.shown.length) return null;
@@ -139,13 +146,17 @@ function publicWidget(output: unknown): SharePart | null {
 }
 
 /**
- * Whether each shown Button's note shows somewhere once pressed: under the Button, unless a Callout in the tree reads
- * the note, and then in a reader shown while the note holds it.
+ * Whether each shown Button's note shows somewhere once pressed: under the Button while the Button still shows, unless
+ * a Callout in the tree reads the note, or in a reader shown while the note holds it.
  */
 function notesShow(widget: PublicSpec, kept: { element: PublicSpec["elements"][string]; shown: string[] }[]): boolean {
-  if (!calloutShowsNote(widget)) return true;
+  const inline = !calloutShowsNote(widget);
   const readers = kept.filter(({ element }) => element.type === "Callout" && element.props.statePath === NOTE_PATH);
-  return kept.every(({ element }) => element.type !== "Button" || readers.some(({ shown }) => shown.includes(String(element.props.note))));
+  return kept.every(({ element, shown }) => {
+    if (element.type !== "Button") return true;
+    const note = String(element.props.note);
+    return (inline && shown.includes(note)) || readers.some((reader) => reader.shown.includes(note));
+  });
 }
 
 function toolLabel(name: string): string {
