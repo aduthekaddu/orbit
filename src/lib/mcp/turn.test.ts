@@ -7,7 +7,7 @@ import { mcpServers, mcpToolPermissions, user } from "../db/schema";
 import { toolInstructionsFor, toolsForTurn } from "../tools";
 import { sealAuth } from "./auth";
 import { assignAliases, parseCatalog } from "./definitions";
-import { MCP_INSTRUCTION, mcpToolsForTurn } from "./turn";
+import { MCP_INSTRUCTION, mcpTurn } from "./turn";
 import { MCP_NOT_SENT_TEXT, type McpAuthKind, type McpCatalogState } from "./types";
 
 const owner = "turn-owner";
@@ -65,7 +65,7 @@ after(() => {
 });
 
 test("Off is left out, Ask needs approval, Always does not, and only reviewed, signed-in servers count", () => {
-  const tools = mcpToolsForTurn(owner, "private");
+  const tools = mcpTurn(owner, "private").tools;
   assert.equal(serverOf(tools, "fresh").length + serverOf(tools, "drifted").length + serverOf(tools, "oauth").length + serverOf(tools, "foreign").length, 0);
   const ready = Object.fromEntries(Object.entries(tools).filter(([name]) => serverOf(tools, "ready").includes(name)));
   const byTool = Object.fromEntries(Object.values(ready).map((tool) => [String(tool.description).split("\n")[0], tool]));
@@ -78,7 +78,7 @@ test("Off is left out, Ask needs approval, Always does not, and only reviewed, s
 });
 
 test("the definition carries the reviewed description and the exact pinned schema", async () => {
-  const tools = mcpToolsForTurn(owner, "private");
+  const tools = mcpTurn(owner, "private").tools;
   const echo = Object.values(tools).find((tool) => String(tool.description).startsWith(echoDescription));
   assert.ok(echo);
   assert.match(String(echo.description), /"echo" on the MCP server "Server (ready|local)" at /);
@@ -86,17 +86,17 @@ test("the definition carries the reviewed description and the exact pinned schem
 });
 
 test("a chat switch and the viewer's network each remove a server", () => {
-  const off = mcpToolsForTurn(owner, "private", ["mcp:ready"]);
+  const off = mcpTurn(owner, "private", ["mcp:ready"]).tools;
   assert.deepEqual(serverOf(off, "ready"), []);
   assert.equal(serverOf(off, "local").length, 3);
-  const publicOnly = mcpToolsForTurn(owner, "public");
+  const publicOnly = mcpTurn(owner, "public").tools;
   assert.deepEqual(serverOf(publicOnly, "local"), [], "a loopback server is outside public access");
   assert.equal(serverOf(publicOnly, "ready").length, 2);
 });
 
 test("building and running a turn's MCP tools sends nothing until dispatch exists", async () => {
   const before = fetches;
-  const tools = mcpToolsForTurn(owner, "private");
+  const tools = mcpTurn(owner, "private").tools;
   const [first] = Object.values(tools);
   const options: ToolExecutionOptions<undefined> = { toolCallId: "call", messages: [], context: undefined };
   await assert.rejects(Promise.resolve(first.execute?.({ text: "hello fixture" }, options)), new RegExp(MCP_NOT_SENT_TEXT));
