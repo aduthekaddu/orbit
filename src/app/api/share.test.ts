@@ -392,10 +392,12 @@ test("widget and tool projection keeps only display fields and terminal outcomes
     render({ ok: true, spec }),
     render({ ok: true, spec: { ...spec, root: "missing" } }),
     render({ ok: true, spec }, "input-available"),
+    { ...render({ ok: true, spec }), preliminary: true },
     render({ ok: false, spec, error: "private-widget-error" }),
     { type: "tool-web_search", state: "output-available", output: { ok: false, error: "private-search-error" } },
     { type: "dynamic-tool", toolName: "github_private_name", state: "output-available", output: { value: "private-github-result" } },
     { type: "dynamic-tool", toolName: "private-alias", state: "output-denied" },
+    { type: "dynamic-tool", toolName: "private-pending-alias", state: "output-available", preliminary: true },
     { type: "tool-mcp_fixture", state: "approval-responded", approval: { id: "private-id", approved: false } },
     { type: "file", filename: "private-legacy-name", url: "https://private.example/legacy" },
     { type: "file", url: "data:text/plain,private-inline" },
@@ -404,7 +406,7 @@ test("widget and tool projection keeps only display fields and terminal outcomes
   ]) }).where(eq(messages.id, leafId)).run();
 
   const result = sharePreviewSchema.parse(await preview());
-  assert.deepEqual(result.leftOut, { files: 3, reasoning: 0, toolDetails: 4 });
+  assert.deepEqual(result.leftOut, { files: 3, reasoning: 0, toolDetails: 5 });
   assert.deepEqual(result.snapshot.messages[1].parts, [
     { type: "widget", spec: { root: "card", elements: {
       card: { type: "Card", props: { title }, children: ["button", "callout"] },

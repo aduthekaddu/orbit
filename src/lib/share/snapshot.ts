@@ -23,6 +23,7 @@ const storedPart = z.object({
   text: z.unknown().optional(),
   toolName: z.unknown().optional(),
   state: z.unknown().optional(),
+  preliminary: z.unknown().optional(),
   output: z.unknown().optional(),
   errorText: z.unknown().optional(),
   approval: z.object({ approved: z.boolean().optional() }).optional().catch(undefined),
@@ -62,7 +63,7 @@ function toolOutcome(part: z.infer<typeof storedPart>, name: string) {
     case "approval-responded":
       return part.approval?.approved === false ? "cancelled" : "running";
     case "output-available":
-      return toolRunEnd({ state: part.state, output: part.output }, false, name).status;
+      return part.preliminary === true ? "running" : toolRunEnd({ state: part.state, output: part.output }, false, name).status;
     case "output-error":
       return toolRunEnd({ state: part.state, errorText: typeof part.errorText === "string" ? part.errorText : undefined }, false, name).status;
     default:
@@ -81,7 +82,7 @@ function sharePart(input: unknown, role: ShareMessage["role"], leftOut: LeftOut)
   }
   if (part.type === "reasoning") leftOut.reasoning++;
   if (part.type === `tool-${RENDER_UI_TOOL}` && role === "assistant") {
-    return part.state === "output-available" ? publicWidget(part.output) : null;
+    return part.state === "output-available" && part.preliminary !== true ? publicWidget(part.output) : null;
   }
   if (part.type !== "dynamic-tool" && !part.type.startsWith("tool-")) return null;
   leftOut.toolDetails++;
