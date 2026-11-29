@@ -39,6 +39,11 @@ async function holdRequests(context, pattern) {
 }
 
 export default async function settingsStatus({ page, origin, useProvider, step, shot }) {
+  // Later scenarios on the same sandbox expect no saved GitHub token, so this one puts the settings back when it ends.
+  const before = await page.request.get(`${origin}/api/settings`);
+  if (!before.ok()) throw new Error(`GET /api/settings returned ${before.status()}`);
+  const original = await before.json();
+  if (original.githubTokenSet) throw new Error("use a sandbox without a saved GitHub token");
   const mock = await startMockMcp();
   try {
     await useProvider();
@@ -147,6 +152,10 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
       }
     }
   } finally {
+    const restored = await page.request.put(`${origin}/api/settings`, { data: { githubToken: null, githubMcpUrl: original.githubMcpUrl } });
     await mock.close();
+    const after = await (await page.request.get(`${origin}/api/settings`)).json();
+    step("the scenario leaves no saved GitHub token and the original MCP URL", restored.ok() && after.githubTokenSet === false && after.githubMcpUrl === original.githubMcpUrl,
+      `PUT ${restored.status()}, githubTokenSet ${after.githubTokenSet}`);
   }
 }
