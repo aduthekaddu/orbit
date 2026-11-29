@@ -229,6 +229,27 @@ Screenshot: `too-long.png`.
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
 
+### sidebar-navigation
+
+Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion and once on a desktop. Each navigation prints a `measure` line with its times.
+
+Pass lines include:
+
+```
+PASS phone Settings: a cue shows within 100 ms of the tap
+PASS phone Settings: the cue stays until the page arrives
+PASS phone Settings: the old page never shows alone
+PASS phone Settings: nothing shifts
+PASS phone link to the open page closes the drawer at once
+PASS phone second tap on a waiting row sends no second navigation
+PASS phone reduced motion runs no animation of 20 ms or more
+PASS desktop Settings: a cue shows within 100 ms of the click
+```
+
+The home link has no "cue stays until the page arrives" line. `/` redirects, and Next shows an empty page before it follows the redirect (#333).
+
+Screenshots: `phone-settings-waiting.png`, `phone-settings-arrived.png`.
+
 ## Gotchas
 
 - The mock counts `fail-first` failures for each prompt text. `retry-stop` adds the time to the prompt, so a second run fails three times again.
