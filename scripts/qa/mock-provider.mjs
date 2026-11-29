@@ -842,6 +842,8 @@ function malformedResponse(res) {
   res.end();
 }
 
+const NO_THINKING_MODEL = "mock-ollama-no-thinking";
+
 // OpenRouter-style capability fields, so a model list can show badges and enable effort levels.
 // The default model reads images and PDFs, mock-reasoner reads images only, and mock-text reads neither, so a drive can
 // check each composer outcome for an attachment.
@@ -856,6 +858,8 @@ const OPENAI_MODELS = [
     architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] },
     supported_parameters: ["max_tokens", "reasoning", "include_reasoning", "tools", "tool_choice"],
   },
+  // Ollama lists a model without thinking with no capability fields, so Orbit still sends the effort.
+  { id: NO_THINKING_MODEL, object: "model", created: 1730000000, owned_by: "library" },
 ];
 
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -1128,6 +1132,10 @@ const server = http.createServer((req, res) => {
     if (typeof body.model === "string") answeringModel.set(res, body.model);
     if (route === "anthropic") {
       claudeReply(res, body, raw, scenario);
+      return;
+    }
+    if (body.model === NO_THINKING_MODEL && Object.hasOwn(body, "reasoning_effort")) {
+      json(res, 400, { error: { message: `${NO_THINKING_MODEL} does not support thinking`, type: "invalid_request_error", param: null, code: null } });
       return;
     }
     if (scenario === "remember") {
