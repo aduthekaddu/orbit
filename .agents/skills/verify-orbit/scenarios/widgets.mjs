@@ -443,6 +443,11 @@ export default async function widgets({ page, origin, step, shot }) {
     } else {
       step(`${label}: the editable text border turns solid on focus`, false, "no [role=textbox]");
     }
+    if (view.touch) {
+      // The surface clips overflow, so the button's own box must be 44px, not just its ::after hit area.
+      const save = await root.getByRole("button", { name: "Save note", exact: true }).boundingBox();
+      step(`${label}: Save note is at least 44px tall`, save !== null && save.height >= 44, JSON.stringify(save));
+    }
     return read;
   }
 
