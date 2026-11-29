@@ -19,9 +19,8 @@ const noSubscribe = () => () => {};
 
 export function Composer({ ready, needsOwnConnection = false, inputRef }: { ready: boolean; needsOwnConnection?: boolean; inputRef?: Ref<HTMLTextAreaElement> }) {
   const canCompose = useSyncExternalStore(noSubscribe, () => ready, () => false);
-  // The draft that a keyboard delete of the open chat opens leaves focus on Undo. Once someone puts focus in this
-  // composer, it takes focus on its own again, such as when a reply starts.
   const leavesUndoFocus = useContext(DraftLeavesUndoFocus);
+  // ComposerPrimitive.Input also gates its focus when a reply starts on autoFocus, so focusing it turns autoFocus back on.
   const [takesFocus, setTakesFocus] = useState(() => !leavesUndoFocus?.current);
   useEffect(() => {
     if (leavesUndoFocus) leavesUndoFocus.current = false;

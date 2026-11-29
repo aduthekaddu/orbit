@@ -59,8 +59,6 @@ export function Sidebar({
     const index = order.findIndex((item) => item.id === chat.id);
     const neighbor = order[index + 1] ?? order[index - 1];
     onDelete(chat, input);
-    // A keyboard delete moves focus to Undo. Otherwise deleting the open chat opens a draft, whose composer takes
-    // focus, and deleting another chat focuses the row in its place.
     if (input === "pointer" && !active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
   }
 

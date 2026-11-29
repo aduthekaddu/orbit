@@ -46,12 +46,10 @@ export function useUndoCountdown<T extends object>(subject: T | null, onExpire: 
   return setPaused;
 }
 
-/** Focuses Undo in whichever copy of the toast is on screen: on the page or in the open drawer. */
 export function focusUndo() {
   document.querySelector<HTMLElement>("[data-undo-toast] button")?.focus();
 }
 
-/** True from a keyboard delete of the open chat until the draft that delete opens mounts its composer. */
 export const DraftLeavesUndoFocus = createContext<RefObject<boolean> | null>(null);
 
 export function UndoToast({ onUndo, onPausedChange }: { onUndo: () => void; onPausedChange: (paused: boolean) => void }) {

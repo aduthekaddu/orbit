@@ -21,7 +21,6 @@ const TITLE_MAX = 120;
 
 type ChatAction = "rename" | "delete";
 
-/** How a delete was chosen: by the last key or pointer press inside the open menu. */
 export type DeleteInput = "keyboard" | "pointer";
 
 // The dropdown and the sheet list the same actions.

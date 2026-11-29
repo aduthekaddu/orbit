@@ -325,8 +325,6 @@ export function AppShell({
     const wasOpen = pathname === `/c/${chat.id}`;
     dispatchDelete({ type: "delete", chat, wasOpen });
     commitDeletes();
-    // The pressed menu item goes with its row, so a keyboard delete moves focus to Undo, which holds the toast open
-    // while it has focus. The draft that deleting the open chat opens leaves it there.
     if (input === "keyboard") {
       draftLeavesUndoFocus.current = wasOpen;
       window.setTimeout(focusUndo, 0);
@@ -389,94 +387,92 @@ export function AppShell({
   };
 
   return (
-    <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>
-      <HeaderSlotContext.Provider value={headerSlot}>
-        <div className="flex h-dvh overflow-hidden bg-background">
-          <a
-            href="#content"
-            onClick={skipToContent}
-            className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            {pathname.startsWith("/c/") ? "Skip to chat" : "Skip to content"}
-          </a>
-          <aside
-            inert={sidebar.collapsed}
-            className={cn(
-              "hidden shrink-0 overflow-hidden md:block",
-              sidebar.animate && "transition-[width] duration-200 ease-orbit",
-              sidebar.collapsed ? "w-0" : "w-64 border-r",
-            )}
-          >
-            <Sidebar {...sidebarProps} onCollapse={() => setCollapsed(true)} />
-          </aside>
+    <HeaderSlotContext.Provider value={headerSlot}>
+      <div className="flex h-dvh overflow-hidden bg-background">
+        <a
+          href="#content"
+          onClick={skipToContent}
+          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          {pathname.startsWith("/c/") ? "Skip to chat" : "Skip to content"}
+        </a>
+        <aside
+          inert={sidebar.collapsed}
+          className={cn(
+            "hidden shrink-0 overflow-hidden md:block",
+            sidebar.animate && "transition-[width] duration-200 ease-orbit",
+            sidebar.collapsed ? "w-0" : "w-64 border-r",
+          )}
+        >
+          <Sidebar {...sidebarProps} onCollapse={() => setCollapsed(true)} />
+        </aside>
 
-          <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
-            <DialogPortal>
-              <DialogOverlay className="md:hidden" />
-              <DialogPrimitive.Content
-                aria-describedby={undefined}
-                onOpenAutoFocus={(event) => {
-                  // Focusing the first button would pop its tooltip over the drawer.
-                  event.preventDefault();
-                  (event.currentTarget as HTMLElement).focus();
-                }}
-                onEscapeKeyDown={(event) => {
-                  // Escape in a rename field cancels the rename and keeps the drawer open.
-                  if (event.target instanceof HTMLElement && event.target.closest("[data-chat-rename]")) event.preventDefault();
-                }}
-                className="fixed inset-y-0 left-0 z-50 border-r bg-background shadow-float outline-none duration-200 ease-orbit data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
-              >
-                <DialogTitle className="sr-only">Chats</DialogTitle>
-                <Sidebar {...sidebarProps} onNavigate={() => setDrawerOpen(false)} />
-                {drawerOpen ? notices : null}
-              </DialogPrimitive.Content>
-            </DialogPortal>
-          </Dialog>
+        <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <DialogPortal>
+            <DialogOverlay className="md:hidden" />
+            <DialogPrimitive.Content
+              aria-describedby={undefined}
+              onOpenAutoFocus={(event) => {
+                // Focusing the first button would pop its tooltip over the drawer.
+                event.preventDefault();
+                (event.currentTarget as HTMLElement).focus();
+              }}
+              onEscapeKeyDown={(event) => {
+                // Escape in a rename field cancels the rename and keeps the drawer open.
+                if (event.target instanceof HTMLElement && event.target.closest("[data-chat-rename]")) event.preventDefault();
+              }}
+              className="fixed inset-y-0 left-0 z-50 border-r bg-background shadow-float outline-none duration-200 ease-orbit data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
+            >
+              <DialogTitle className="sr-only">Chats</DialogTitle>
+              <Sidebar {...sidebarProps} onNavigate={() => setDrawerOpen(false)} />
+              {drawerOpen ? notices : null}
+            </DialogPrimitive.Content>
+          </DialogPortal>
+        </Dialog>
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className={cn("flex h-11 shrink-0 items-center gap-1.5 border-b px-2", !sidebar.collapsed && "md:hidden")}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" onClick={openSidebar} aria-label="Open sidebar" className="text-muted-foreground hover:text-foreground">
-                    <SidebarSimpleIcon weight="light" className="size-[18px]" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="flex items-center gap-2">
-                  Open sidebar <ShortcutKbd name="sidebar" />
-                </TooltipContent>
-              </Tooltip>
-              <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
-              {/* Page actions, such as the thread's Prompts button on phones, render here. */}
-              <div ref={setHeaderSlot} className="contents" />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" onClick={newChat} aria-label="New chat" className="text-muted-foreground hover:text-foreground">
-                    <NotePencilIcon weight="light" className="size-[18px]" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="flex items-center gap-2">
-                  New chat <ShortcutKbd name="newChat" />
-                </TooltipContent>
-              </Tooltip>
-            </header>
-            <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-              {children}
-            </main>
-          </div>
-
-          <CommandPalette
-            open={paletteOpen}
-            onOpenChange={setPalette}
-            chats={visibleChats}
-            role={role}
-            hiddenChatIds={removedIds}
-            onNewChat={newChat}
-            onAction={() => setDrawerOpen(false)}
-          />
-
-          {drawerOpen ? null : notices}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className={cn("flex h-11 shrink-0 items-center gap-1.5 border-b px-2", !sidebar.collapsed && "md:hidden")}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" onClick={openSidebar} aria-label="Open sidebar" className="text-muted-foreground hover:text-foreground">
+                  <SidebarSimpleIcon weight="light" className="size-[18px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="flex items-center gap-2">
+                Open sidebar <ShortcutKbd name="sidebar" />
+              </TooltipContent>
+            </Tooltip>
+            <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
+            {/* Page actions, such as the thread's Prompts button on phones, render here. */}
+            <div ref={setHeaderSlot} className="contents" />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" onClick={newChat} aria-label="New chat" className="text-muted-foreground hover:text-foreground">
+                  <NotePencilIcon weight="light" className="size-[18px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="flex items-center gap-2">
+                New chat <ShortcutKbd name="newChat" />
+              </TooltipContent>
+            </Tooltip>
+          </header>
+          <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+            <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>{children}</DraftLeavesUndoFocus.Provider>
+          </main>
         </div>
-      </HeaderSlotContext.Provider>
-    </DraftLeavesUndoFocus.Provider>
+
+        <CommandPalette
+          open={paletteOpen}
+          onOpenChange={setPalette}
+          chats={visibleChats}
+          role={role}
+          hiddenChatIds={removedIds}
+          onNewChat={newChat}
+          onAction={() => setDrawerOpen(false)}
+        />
+
+        {drawerOpen ? null : notices}
+      </div>
+    </HeaderSlotContext.Provider>
   );
 }

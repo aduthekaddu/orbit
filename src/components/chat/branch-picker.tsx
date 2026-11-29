@@ -8,13 +8,10 @@ import { iconActionClass } from "./icon-action";
 import { useReplyLink } from "./reply-link";
 
 type Arrow = "previous" | "next";
-// The thread keys each message by its id, so a switch mounts another message, with its own picker, in this one's
-// place. Branches of one message share its parent, which names the place.
 type Switch = { parentId: string | null; arrow: Arrow };
 
 const LastSwitch = createContext<RefObject<Switch | null> | null>(null);
 
-/** Wraps the thread's messages, so the picker that a switch mounts takes focus from the pressed one. */
 export function BranchFocus({ children }: { children: ReactNode }) {
   const last = useRef<Switch | null>(null);
   return <LastSwitch.Provider value={last}>{children}</LastSwitch.Provider>;
@@ -29,7 +26,6 @@ export function BranchPicker() {
   const previous = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
 
-  // Focus stays on the pressed arrow, or moves to the other one when the switch reached the end.
   useLayoutEffect(() => {
     const pressed = last?.current;
     if (!last || !pressed || pressed.parentId !== parentId) return;
@@ -38,8 +34,8 @@ export function BranchPicker() {
     (same && !same.disabled ? same : other)?.focus();
   }, [last, parentId]);
 
-  // The switch runs here instead of in the primitive, inside flushSync, so the picker it mounts reads the pressed arrow
-  // and the record never outlives the press, even when the runtime declines the switch.
+  // assistant-ui keys messages by id, so a switch mounts a new picker in this one's place, and the primitive switches
+  // only after this handler. Switching here inside flushSync lets that picker read the pressed arrow during the press.
   const press = (arrow: Arrow) => (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     if (last) last.current = { parentId, arrow };
