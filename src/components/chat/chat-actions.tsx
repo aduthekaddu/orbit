@@ -12,7 +12,7 @@ import { useHeaderSlot } from "@/components/shell/header-slot";
 import { useDesktop } from "@/components/use-desktop";
 import { useChatFilesStore } from "@/components/files/chat-files";
 import { DeleteFileDialog, FileListView, useFileList } from "@/components/files/file-list";
-import { ShareAction } from "@/components/share/share-dialog";
+import { useShareAction } from "@/components/share/share-dialog";
 
 const headerButton = "text-muted-foreground hover:text-foreground";
 
@@ -60,14 +60,18 @@ export function ChatActionsMount({ chatId, savedIds }: { chatId: string; savedId
     observer.observe(header);
     return () => observer.disconnect();
   }, [headerSlot]);
-  if (place === null) return null;
-  const toolbar = (
-    <ChatActions chatId={chatId}>
-      <ShareAction chatId={chatId} savedIds={savedIds} />
-    </ChatActions>
+  const share = useShareAction(chatId, savedIds);
+  const toolbar = <ChatActions chatId={chatId}>{share.button}</ChatActions>;
+  let placed: ReactNode = null;
+  if (place === "header") placed = box ? createPortal(toolbar, box) : null;
+  else if (place === "thread") placed = <div className="absolute top-1.5 right-3 z-10 rounded-lg bg-background">{toolbar}</div>;
+  // The session sits beside the toolbar, not in it, so moving the toolbar never remounts an open dialog or its write.
+  return (
+    <>
+      {placed}
+      {share.session}
+    </>
   );
-  if (place === "header") return box ? createPortal(toolbar, box) : null;
-  return <div className="absolute top-1.5 right-3 z-10 rounded-lg bg-background">{toolbar}</div>;
 }
 
 function FilesAction({ chatId }: { chatId: string }) {

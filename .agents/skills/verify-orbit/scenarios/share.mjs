@@ -458,21 +458,32 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       staleUpdate.status === 409 && keptRow.snapshot === stored && keptRow.token === tokenOf(url) && keptRow.expires_at === null);
     await update.dialog.getByRole("combobox", { name: "Expires" }).click();
     await page.getByRole("option", { name: "1 day", exact: true }).click();
-    // The PUT is held until the dialog has refused to close, so the check needs no timer.
+    // The PUT is held until the dialog has been closed and reopened, so the check needs no timer.
     let release;
+    let puts = 0;
     const held = new Promise((resolve) => { release = resolve; });
     await page.route("**/api/chats/*/share", async (route) => {
-      if (route.request().method() === "PUT") await held;
+      if (route.request().method() === "PUT") {
+        puts += 1;
+        await held;
+      }
       await route.continue();
     });
     const pendingUpdate = publishFrom(page, update.dialog, "Update link", "Link updated. It now shows the preview.");
     await update.dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
     await page.keyboard.press("Escape");
-    step("while an update is sending, Escape keeps the dialog open and it shows no close button",
-      await update.dialog.isVisible() && (await update.dialog.getByRole("button", { name: "Close", exact: true }).count()) === 0
-        && (await update.dialog.getByRole("button", { name: "Updating link", exact: true }).getAttribute("aria-busy")) === "true");
+    await update.dialog.waitFor({ state: "hidden", ...WAIT });
+    await clickWhenHydrated(shareButton(page), "the Share button to reopen");
+    await update.dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
+    step("closing the dialog while an update is sending keeps it sending, and reopening shows that update", puts === 1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await update.dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
+    step("switching to the phone sheet mid-update keeps the same update on screen", await shareDialog(page).count() === 1);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await update.dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
     release();
     const updated = await pendingUpdate;
+    step("the reopened dialog sent no second update", puts === 1, `${puts} PUT requests`);
     await page.unroute("**/api/chats/*/share");
     const updatedRow = rows(chatId)[0];
     const day = 86_400_000;

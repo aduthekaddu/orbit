@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useAuiState } from "@assistant-ui/react";
 import { CheckIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { SHARE_EXPIRIES, type ChatShare } from "@/lib/share/contract";
@@ -62,7 +62,10 @@ function noticeText(state: ShareFlow): { text: string; alert: boolean } | null {
     const fallback = notice.action === "stop" ? "Could not stop sharing" : "Could not publish the link";
     return { text: notice.error ?? fallback, alert: true };
   }
-  if (candidate.status === "ready" && candidate.changed) return { text: "The chat changed. Check the new preview, then try again.", alert: false };
+  if (candidate.status === "ready" && candidate.changed) {
+    const current = state.link.status === "ready" && state.link.share?.snapshotHash === candidate.preview.previewHash;
+    return { text: current ? "The chat changed. The link already shows the new preview." : "The chat changed. Check the new preview, then try again.", alert: false };
+  }
   if (notice?.kind === "published") {
     if (notice.created) return { text: "Link created. Copy it to share.", alert: false };
     // The branch on screen can change while the update runs, and the link then shows the copy that was sent.
@@ -167,7 +170,7 @@ function LinkPanel({ state, dispatch, now, className }: { state: ShareFlow; disp
   useHandOff(panel, primaryRef, state.notice?.kind === "stopped" ? state.notice : null);
   useHandOff(panel, cancelRef, pending?.kind === "confirm-stop" ? pending : null);
   useHandOff(panel, stopRef, kept === 0 ? null : kept);
-  useHandOff(panel, primaryRef, candidate.status === "ready" && candidate.changed ? candidate : null);
+  useHandOff(panel, action ? primaryRef : copyRef, candidate.status === "ready" && candidate.changed ? candidate : null);
 
   const { label, dot } = STATUS[status];
   const line = statusLine(status, share);
@@ -301,13 +304,24 @@ function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
   return kind === "saved" && id !== null ? { kind, id } : { kind: kind === "saved" ? "unsaved" : kind };
 }
 
-/** One open dialog. The link loads once, the preview follows the branch on screen, and each request runs on entering its state. */
-function ShareSession({ chatId, leafKind, leafId, onWriting }: {
+/**
+ * One share session. It renders its own dialog or sheet and outlives a close, so closing never cancels a write and a
+ * resize between dialog and sheet keeps its state. The link loads once, the preview follows the branch on screen while
+ * open, and each request runs on entering its state.
+ */
+function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger }: {
   chatId: string;
-  leafKind: ShareLeaf["kind"];
-  leafId: string | null;
+  savedIds: ReadonlySet<string>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onWriting: (writing: boolean) => void;
+  trigger: RefObject<HTMLButtonElement | null>;
 }) {
+  const desktop = useDesktop();
+  const lastId = useAuiState((state) => state.thread.messages.at(-1)?.id ?? null);
+  const running = useAuiState((state) => state.thread.isRunning);
+  const leafKind: ShareLeaf["kind"] = running ? "running" : lastId !== null && savedIds.has(lastId) ? "saved" : "unsaved";
+  const leafId = leafKind === "saved" ? lastId : null;
   const [state, dispatch] = useReducer(shareTransition, leafOf(leafKind, leafId), startShare);
   const linkRequest = useLatestRequest();
   const previewRequest = useLatestRequest();
@@ -318,10 +332,7 @@ function ShareSession({ chatId, leafKind, leafId, onWriting }: {
 
   const { link, candidate, pending } = state;
   const writing = pending?.kind === "publish" || pending?.kind === "stop";
-  useEffect(() => {
-    onWriting(writing);
-    return () => onWriting(false);
-  }, [writing, onWriting]);
+  useEffect(() => onWriting(writing), [writing, onWriting]);
 
   useEffect(() => {
     if (link.status !== "loading") return;
@@ -332,13 +343,13 @@ function ShareSession({ chatId, leafKind, leafId, onWriting }: {
   }, [link, chatId, linkRequest]);
 
   useEffect(() => {
-    if (candidate.status !== "loading") return;
-    const { leafId } = candidate;
-    void requestPreview(chatId, leafId, previewRequest(), {
-      onOk: (preview) => dispatch({ type: "preview-loaded", leafId, preview }),
-      onFailed: (failure) => dispatch({ type: "preview-failed", leafId, tooLarge: failure.kind === "http" && failure.status === 413 }),
+    if (!open || candidate.status !== "loading") return;
+    const { leafId: previewed } = candidate;
+    void requestPreview(chatId, previewed, previewRequest(), {
+      onOk: (preview) => dispatch({ type: "preview-loaded", leafId: previewed, preview }),
+      onFailed: (failure) => dispatch({ type: "preview-failed", leafId: previewed, tooLarge: failure.kind === "http" && failure.status === 413 }),
     });
-  }, [candidate, chatId, previewRequest]);
+  }, [open, candidate, chatId, previewRequest]);
 
   useEffect(() => {
     if (pending?.kind === "publish") {
@@ -357,28 +368,6 @@ function ShareSession({ chatId, leafKind, leafId, onWriting }: {
     }
   }, [pending, chatId, writeRequest]);
 
-  return <ShareFlowView state={state} dispatch={dispatch} now={now} />;
-}
-
-/** The leaf is the last message on the branch on screen. Only a saved leaf with no reply running can be previewed. */
-function ShareBody({ chatId, savedIds, onWriting }: { chatId: string; savedIds: ReadonlySet<string>; onWriting: (writing: boolean) => void }) {
-  const leafId = useAuiState((state) => state.thread.messages.at(-1)?.id ?? null);
-  const running = useAuiState((state) => state.thread.isRunning);
-  const kind: ShareLeaf["kind"] = running ? "running" : leafId !== null && savedIds.has(leafId) ? "saved" : "unsaved";
-  return <ShareSession chatId={chatId} leafKind={kind} leafId={kind === "saved" ? leafId : null} onWriting={onWriting} />;
-}
-
-/** It loads nothing until opened, so a chat that is never shared never asks for a preview. */
-export function ShareAction({ chatId, savedIds }: { chatId: string; savedIds: ReadonlySet<string> }) {
-  const desktop = useDesktop();
-  const [open, setOpen] = useState(false);
-  // A write in flight keeps the dialog open, so a reopened dialog can never race it with a second write.
-  const [writing, setWriting] = useState(false);
-  const onOpenChange = (next: boolean) => {
-    if (!next && writing) return;
-    setOpen(next);
-  };
-  const trigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = (event: Event) => {
     event.preventDefault();
     trigger.current?.focus();
@@ -388,37 +377,64 @@ export function ShareAction({ chatId, savedIds }: { chatId: string; savedIds: Re
     event.preventDefault();
     (event.currentTarget as HTMLElement).focus();
   };
-  const body = open ? <ShareBody chatId={chatId} savedIds={savedIds} onWriting={setWriting} /> : null;
-  return (
-    <>
-      <Button ref={trigger} variant="ghost" size="icon-sm" aria-label="Share" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} className="text-muted-foreground hover:text-foreground">
-        <ShareNetworkIcon weight="light" className="size-[18px]" />
-      </Button>
-      {desktop ? (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-          <DialogContent
-            showCloseButton={!writing}
-            aria-describedby={undefined}
-            onOpenAutoFocus={focusSelf}
-            onCloseAutoFocus={restoreFocus}
-            className="flex h-share-dialog-height flex-col gap-0 p-0 sm:max-w-[min(var(--container-share-dialog),calc(100%-var(--spacing)*8))]"
-          >
-            <div className="flex shrink-0 items-center px-6 pt-5 pb-4">
-              <DialogTitle className="pr-8">Share chat</DialogTitle>
-            </div>
-            {body}
-          </DialogContent>
-        </Dialog>
-      ) : (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-          <SheetContent onCloseAutoFocus={restoreFocus} className="h-sheet-height">
-            <div className="flex shrink-0 items-center px-4 pt-4 pb-3">
-              <SheetTitle>Share chat</SheetTitle>
-            </div>
-            {body}
-          </SheetContent>
-        </Sheet>
-      )}
-    </>
+  const view = <ShareFlowView state={state} dispatch={dispatch} now={now} />;
+  return desktop ? (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        onOpenAutoFocus={focusSelf}
+        onCloseAutoFocus={restoreFocus}
+        className="flex h-share-dialog-height flex-col gap-0 p-0 sm:max-w-[min(var(--container-share-dialog),calc(100%-var(--spacing)*8))]"
+      >
+        <div className="flex shrink-0 items-center px-6 pt-5 pb-4">
+          <DialogTitle className="pr-8">Share chat</DialogTitle>
+        </div>
+        {view}
+      </DialogContent>
+    </Dialog>
+  ) : (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent onCloseAutoFocus={restoreFocus} className="h-sheet-height">
+        <div className="flex shrink-0 items-center px-4 pt-4 pb-3">
+          <SheetTitle>Share chat</SheetTitle>
+        </div>
+        {view}
+      </SheetContent>
+    </Sheet>
   );
+}
+
+/**
+ * The Share button and its session, returned apart. The toolbar moves between the header and the thread as the layout
+ * changes, which remounts the button, so the caller keeps `session` at a place that does not move and a write in flight
+ * survives the move. It loads nothing until opened, so a chat that is never shared never asks for a preview. Each open
+ * starts a fresh session, unless a write from the last one is still sending: then that session reopens and shows it.
+ */
+export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): { button: ReactNode; session: ReactNode } {
+  const [open, setOpen] = useState(false);
+  const [session, setSession] = useState(0);
+  const writing = useRef(false);
+  const onWriting = useCallback((value: boolean) => { writing.current = value; }, []);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const button = (
+    <Button
+      ref={trigger}
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Share"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={() => {
+        if (!writing.current) setSession((count) => count + 1);
+        setOpen(true);
+      }}
+      className="text-muted-foreground hover:text-foreground"
+    >
+      <ShareNetworkIcon weight="light" className="size-[18px]" />
+    </Button>
+  );
+  return {
+    button,
+    session: session > 0 ? <ShareSession key={session} chatId={chatId} savedIds={savedIds} open={open} onOpenChange={setOpen} onWriting={onWriting} trigger={trigger} /> : null,
+  };
 }
