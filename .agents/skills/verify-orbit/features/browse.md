@@ -225,6 +225,22 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### thinking-indicator
+
+Sends `[qa:think-slow]` and reads the running animations while the **Thinking** pill shows, then presses **Stop** and reads the **Thought** pill. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. With normal motion the pill holds a busy `OrbitMark`, and its satellite is the only looping motion in the reply. With reduced motion the pill still holds the mark, and nothing in the reply runs for 20 ms or more. After Stop the pill shows the still lightbulb.
+
+Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (the busy and looping lines only without reduced motion, the 20 ms line only with it):
+
+```
+PASS desktop the Thinking pill shows the OrbitMark
+PASS desktop the OrbitMark in the Thinking pill is busy
+PASS desktop the only looping motion in the reply is the OrbitMark satellite
+PASS desktop reduced nothing in the reply runs for 20 ms or more
+PASS desktop the Thought pill shows the still lightbulb
+```
+
+Screenshots: `<view>-thinking.png` and `<view>-thought.png`, with spaces as dashes.
+
 ### chat-manage and thread-polish
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
