@@ -210,6 +210,29 @@ PASS saved chat: no Jump to latest button over an empty thread
 
 Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashes.
 
+### sidebar-hydration
+
+Creates five chats and sets their `updated_at` in the sandbox database to now and 1, 3, 10, and 40 days ago, so the sidebar shows all five recency groups. The 10-day chat is renamed `Hover target <time>`. The browser runs in `Pacific/Kiritimati` while the sandbox server runs in UTC. One plain load lets the browser save the `orbit-time-zone` cookie. Then it opens the newest chat with the `/_next/static/chunks/**` scripts held, so the page shows its server HTML, moves the pointer over the hover target row, releases the scripts, and reads the sidebar ten animation frames after hydration. The pointer does not move again. Last, it clears the cookie and repeats the held load to check the first-visit path. It needs no mock provider.
+
+Pass lines:
+
+```
+PASS the hover target chat is renamed
+PASS the browser saves its time zone for the server
+PASS before hydration the pointer's row shows hover and its actions button
+PASS the server HTML already holds the recency headings
+PASS hydration keeps the same headings
+PASS hydration leaves the row in place
+PASS hydration keeps the row's element
+PASS after hydration the row still shows hover and its actions button with no pointer move
+PASS the console reports no hydration error
+PASS with no saved zone, the server HTML has no headings
+PASS with no saved zone, the browser adds the headings
+PASS with no saved zone, hydration still keeps the row's element
+```
+
+Screenshots: `held.png`, `hydrated.png`.
+
 ### long-message
 
 Posts 80,000 letters to `/api/chat`, then sends a 60,000 character message from the composer, then a short one.
