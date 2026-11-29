@@ -75,6 +75,8 @@ async function listedRows(scope) {
 }
 
 const noOverflow = (target) => target.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const isFocused = (locator) => locator.evaluate((node) => node === document.activeElement);
+const focusedElement = (target) => target.evaluate(() => document.activeElement?.outerHTML.slice(0, 80) ?? "none");
 const settle = (locator) => locator.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
 
 async function shortTargets(locators) {
@@ -378,6 +380,20 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
     await page.keyboard.press("ArrowRight");
     step("Enter opens a focused row and ArrowRight reaches the Diff tab", await UI.tab(library, "Diff").evaluate((node) => node === document.activeElement));
 
+    const firstRow = UI.rows(library).first();
+    const rowCount = await UI.rows(library).count();
+    const firstId = new URL(await firstRow.getAttribute("href"), origin).searchParams.get("id");
+    const { artifact: firstArtifact } = await json(await page.request.get(`${origin}/api/artifacts/${encodeURIComponent(firstId)}`), "the first row's artifact");
+    await firstRow.focus();
+    await page.keyboard.press("Enter");
+    await eventually(async () => query("id") === firstId && await UI.rename(library).isVisible() && await UI.title(library).innerText() === firstArtifact.title, Boolean, { timeoutMs: UI_WAIT, what: "Enter on the first row to open its detail" });
+    await page.keyboard.press("Tab");
+    step(`after Enter on the first of ${rowCount} rows, one Tab reaches Rename artifact`, rowCount >= 2 && await isFocused(UI.rename(library)), `${rowCount} rows, focus on ${await focusedElement(page)}`);
+    await page.keyboard.press("Escape");
+    await eventually(() => page.getByRole("tooltip").count(), (count) => count === 0, { timeoutMs: UI_WAIT, what: "the first Escape to close the Rename artifact tooltip" });
+    await page.keyboard.press("Escape");
+    step("Escape closes the Rename artifact tooltip, then returns focus to the opened row", await eventually(() => isFocused(firstRow), Boolean, { timeoutMs: UI_WAIT, what: "focus back on the opened row" }).then(() => true, () => false), `focus on ${await focusedElement(page)}`);
+
     await page.goto(`${origin}/artifacts?id=${encodeURIComponent(v1.id)}`);
     await (await need(UI.openInChat(library), "Open in chat link")).click();
     await page.waitForURL((url) => url.pathname === `/c/${state.chatId}`, { timeout: 10_000 });
@@ -622,11 +638,18 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
         await UI.back(phoneLibrary).tap();
         await need(UI.row(phoneLibrary, state.lineageId), `list after Back at ${label}`);
         step(`${label}: Back returns to the list`, query("id", phone.url()) === null, phone.url());
+        const rowFocused = () => eventually(() => isFocused(UI.row(phoneLibrary, state.lineageId)), Boolean, { timeoutMs: UI_WAIT, what: `focus on the Tally row at ${label}` }).then(() => true, () => false);
+        step(`${label}: Back puts focus on the opened row`, await rowFocused(), `focus on ${await focusedElement(phone)}`);
         await UI.row(phoneLibrary, state.lineageId).tap();
         await need(UI.back(phoneLibrary), `detail again at ${label}`);
         await phone.goBack();
         await need(UI.row(phoneLibrary, state.lineageId), `list after browser Back at ${label}`);
         step(`${label}: browser Back returns to the list`, query("id", phone.url()) === null && !await UI.back(phoneLibrary).isVisible(), phone.url());
+        await UI.row(phoneLibrary, state.lineageId).tap();
+        await need(UI.back(phoneLibrary), `detail before Escape at ${label}`);
+        await phone.keyboard.press("Escape");
+        const escaped = await eventually(() => query("id", phone.url()), (id) => id === null, { timeoutMs: UI_WAIT, what: `Escape to leave the detail at ${label}` }).then(() => true, () => false);
+        step(`${label}: Escape returns to the list with focus on the opened row`, escaped && await rowFocused(), `${phone.url()} focus on ${await focusedElement(phone)}`);
       } finally {
         await context.close();
       }
