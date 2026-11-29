@@ -19,6 +19,8 @@ Last, it saves a reply whose reasoning holds an HTML block before the reply's ow
 
 The layout checks use 1440 by 900 and 390 by 844 viewports. The phone preview must fill a dialog, and neither page may scroll horizontally.
 
+Browser Back follows the layout. At 1440 by 900 the scenario opens `/tools`, then the chat, opens an artifact beside the thread and presses Back, which must still land on `/tools`. On the phone it does the same with touch. Back must close the full-screen artifact and stay in the chat, and Forward must open the same `?artifact=` again. Close, and a double press on Close, must close it and stay in the chat, and one more Back must reach `/tools`.
+
 Proof goes in `.verify/evidence/artifacts/summary.txt` and the screenshots `html.png`, `svg.png`, `react-clicked.png`, `error.png`, `reloaded.png`, `mobile.png` and `reasoning-open.png`. When the reply has no card with **Open**, the scenario saves `before.png` and fails a step. Copy that evidence elsewhere under `.verify/` before a later run, since browse replaces the scenario's evidence folder.
 
 Run the real-provider check with `ORBIT_BASE_URL`, `ORBIT_API_KEY` and `ORBIT_MODEL` in the environment. The scenario connects that provider and makes `ORBIT_MODEL` the default:
