@@ -186,6 +186,23 @@ export default async function messageActions({ page, origin, step, shot }) {
   closed = await closesTo(artifactReply.locator("[data-artifact-card]").getByRole("button", { name: "Edit code", exact: true }), () => page.keyboard.press("Escape"), "Escape in an artifact's code editor");
   step("Escape in an artifact's code editor returns focus to the card's Edit code", closed.back, `focus ${closed.at}`);
 
+  const editArtifact = artifactReply.locator("[data-artifact-card]").getByRole("button", { name: "Edit code", exact: true });
+  const editorOpen = () => page.locator("textarea[aria-label^='Edit']").count();
+  for (const [opener, editor] of [[editReply, "reply editor"], [editCode, "code editor"], [editArtifact, "artifact's code editor"]]) {
+    for (const [tabs, button] of [[1, "Cancel"], [2, "Save"]]) {
+      const before = await replyText();
+      let pressedOn = "";
+      closed = await closesTo(opener, async () => {
+        for (let tab = 0; tab < tabs; tab++) await page.keyboard.press("Tab");
+        pressedOn = await focusAt();
+        await page.keyboard.press("Escape");
+      }, `Escape on ${button} in the ${editor}`);
+      const open = await editorOpen();
+      step(`Escape on ${button} in the ${editor} closes it and returns focus to its opener`, pressedOn === button && closed.back && open === 0 && (await replyText()) === before, `pressed on ${pressedOn}, focus ${closed.at}, open editors ${open}`);
+      if (open) await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    }
+  }
+
   const touch = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   try {
     await touch.addCookies(await page.context().cookies());
