@@ -83,11 +83,12 @@ export function ChatRow({
   // The action picked in the menu, read when the menu returns focus.
   const chosen = useRef<ChatAction | null>(null);
   const chosenBy = useRef<DeleteInput>("pointer");
+  // Capture, because a menu item runs its action from its own key handler, before the key bubbles to the menu.
   const noteInput = {
-    onKeyDown: () => {
+    onKeyDownCapture: () => {
       chosenBy.current = "keyboard";
     },
-    onPointerDown: () => {
+    onPointerDownCapture: () => {
       chosenBy.current = "pointer";
     },
   };

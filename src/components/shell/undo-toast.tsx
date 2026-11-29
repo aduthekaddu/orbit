@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState, type RefObject } from "react";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -51,9 +51,8 @@ export function focusUndo() {
   document.querySelector<HTMLElement>("[data-undo-toast] button")?.focus();
 }
 
-export function undoHasFocus() {
-  return document.activeElement?.closest("[data-undo-toast]") != null;
-}
+/** True from a keyboard delete of the open chat until the draft that delete opens mounts its composer. */
+export const DraftLeavesUndoFocus = createContext<RefObject<boolean> | null>(null);
 
 export function UndoToast({ onUndo, onPausedChange }: { onUndo: () => void; onPausedChange: (paused: boolean) => void }) {
   const [hovered, setHovered] = useState(false);

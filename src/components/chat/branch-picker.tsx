@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { BranchPickerPrimitive, useAuiState } from "@assistant-ui/react";
+import { createContext, useContext, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import { BranchPickerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { iconActionClass } from "./icon-action";
 import { useReplyLink } from "./reply-link";
@@ -22,6 +23,7 @@ export function BranchFocus({ children }: { children: ReactNode }) {
 export function BranchPicker() {
   const { kind } = useReplyLink();
   const busy = kind === "reconnecting" || kind === "stopping";
+  const aui = useAui();
   const parentId = useAuiState((s) => s.message.parentId);
   const last = useContext(LastSwitch);
   const previous = useRef<HTMLButtonElement>(null);
@@ -36,8 +38,13 @@ export function BranchPicker() {
     (same && !same.disabled ? same : other)?.focus();
   }, [last, parentId]);
 
-  const press = (arrow: Arrow) => () => {
+  // The switch runs here instead of in the primitive, inside flushSync, so the picker it mounts reads the pressed arrow
+  // and the record never outlives the press, even when the runtime declines the switch.
+  const press = (arrow: Arrow) => (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
     if (last) last.current = { parentId, arrow };
+    flushSync(() => aui.message.switchToBranch({ position: arrow }));
+    if (last) last.current = null;
   };
 
   return (
