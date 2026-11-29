@@ -306,6 +306,9 @@ function refusal({ notice, candidate }: ShareFlow): ShareNotice | CandidateState
   return (candidate.status === "loading" || candidate.status === "ready") && candidate.changed ? candidate : null;
 }
 
+/** The panel draws a changed preview's line only once that preview has loaded. */
+const drawn = (refused: ShareNotice | CandidateState) => !("status" in refused) || refused.status === "ready";
+
 function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
   return kind === "saved" && id !== null ? { kind, id } : { kind: kind === "saved" ? "unsaved" : kind };
 }
@@ -342,7 +345,7 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onReopen, trigger 
   const shownRefusal = useRef<typeof refused>(null);
   // A write that is sending, or one refused while the dialog was closed, must be on screen at the next open.
   useEffect(() => {
-    if (open) shownRefusal.current = refused;
+    if (open && (refused === null || drawn(refused))) shownRefusal.current = refused;
     onReopen(writing || (refused !== null && refused !== shownRefusal.current));
   }, [open, writing, refused, onReopen]);
 
