@@ -42,13 +42,19 @@ async function sample(index: number, code: string) {
     "events", "--since", started, "--until", new Date().toISOString(),
     "--filter", "container=" + id, "--format", "{{.Action}}"
   ], { encoding: "utf8", timeout: 5000 }).trim().split("\n");
-  const kernel = execFileSync("sudo", ["journalctl", "--dmesg", "--no-pager", "--since", started], {
+  const kernel = execFileSync("sudo", ["dmesg", "--color=never"], {
     encoding: "utf8", timeout: 5000, maxBuffer: 4 * 1024 * 1024
   }).split("\n").filter((line) => line.includes(id) && line.includes("oom-kill:"));
+  const unit = output.oomKilled ? [] : execFileSync("sudo", [
+    "journalctl", "--no-pager", "--unit", `docker-${id}.scope`,
+  ], { encoding: "utf8", timeout: 5000 }).trim().split("\n");
+  const runtime = output.oomKilled ? [] : execFileSync("sudo", [
+    "journalctl", "--no-pager", "--since", started, "--unit", "containerd", "--unit", "docker",
+  ], { encoding: "utf8", timeout: 5000 }).split("\n").filter((line) => line.includes(id));
   console.log(JSON.stringify({
     index, id, fixture: code === fixture ? "memory" : "explicit-exit",
     limit, result: output.oomKilled ?? "undefined", durationMs: output.durationMs,
-    inspected, flagged, errors, history, kernel,
+    inspected, flagged, errors, history, kernel, unit, runtime,
   }));
   if (code === control) assert.equal(output.oomKilled, undefined);
   return output.oomKilled === true;
@@ -56,15 +62,16 @@ async function sample(index: number, code: string) {
 
 async function main() {
   await sample(0, control);
+  const count = Number(process.env.PROBE_COUNT ?? 100);
   const memory = await Promise.all([0, 1, 2, 3].map(async (lane) => {
     let failures = 0;
-    for (let index = lane + 1; index <= 100; index += 4) {
+    for (let index = lane + 1; index <= count; index += 4) {
       if (!(await sample(index, fixture))) failures += 1;
     }
     return failures;
   }));
   const failed = memory.reduce((total, count) => total + count, 0);
-  console.log(`memory result: ${100 - failed} confirmed, ${failed} undefined`);
+  console.log(`memory result: ${count - failed} confirmed, ${failed} undefined`);
   assert.equal(failed, 0);
 }
 

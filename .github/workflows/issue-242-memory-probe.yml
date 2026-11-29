@@ -38,4 +38,25 @@ jobs:
       - name: Pull the pinned sandbox images
         run: grep -oE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' src/lib/sandbox/images.ts | xargs -n1 docker pull
       - name: Run the unchanged 1 GiB fixture and explicit exit control
+        env:
+          PROBE_COUNT: 240
         run: node --import tsx scripts/qa/issue-242-memory-probe.ts
+      - name: Build Orbit
+        if: matrix.driver == 'cgroupfs'
+        run: npm run build
+      - name: Check the original browser outcome scenario
+        if: matrix.driver == 'cgroupfs'
+        env:
+          ORBIT_SANDBOX: 'on'
+        run: |
+          trap 'node .agents/skills/verify-orbit/verify.mjs cleanup' EXIT
+          node .agents/skills/verify-orbit/verify.mjs launch --mock
+          node .agents/skills/verify-orbit/verify.mjs browse sandbox-outcome
+      - name: Keep browser evidence
+        if: always() && matrix.driver == 'cgroupfs'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: issue-242-sandbox-outcome
+          path: .verify/evidence/sandbox-outcome
+          include-hidden-files: true
+          if-no-files-found: ignore
