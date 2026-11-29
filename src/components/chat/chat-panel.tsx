@@ -19,6 +19,7 @@ import { UploadsProvider } from "@/components/files/draft-attachments";
 import { createUploadAdapter } from "@/components/files/upload-adapter";
 import { orbitCreateMessage } from "@/lib/file-message";
 import { ChatActionsMount } from "./chat-actions";
+import { ChatHandleProvider } from "./chat-handle";
 import { ChatIdProvider } from "./chat-id";
 import { dropNewParam } from "./draft-url";
 import { ModelChoiceProvider } from "./model-picker";
@@ -199,6 +200,7 @@ export function ChatPanel({
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
         <ReplyLink link={link} historyLoaded={historyLoaded} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
+          <ChatHandleProvider>
           <ArtifactProvider chatId={chatId} initialArtifacts={initialArtifacts}>
             <StoppedRunSync chatId={chatId} stopped={stopped}>
               <ArtifactWorkspace>
@@ -226,6 +228,7 @@ export function ChatPanel({
               </ArtifactWorkspace>
             </StoppedRunSync>
           </ArtifactProvider>
+          </ChatHandleProvider>
         </ReplyLink>
       </ChatIdProvider>
     </AssistantRuntimeProvider>
