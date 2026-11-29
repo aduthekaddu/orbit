@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import Docker from "dockerode";
 import { runCodeToEnd } from "../../src/lib/sandbox/run";
 
 const fixture = 'print("before-oom")\nx = bytearray(1024 * 1024 * 1024)';
 const control = "import sys\nsys.exit(137)";
 
+function oomKills(slice: string) {
+  const counters = readFileSync(`/sys/fs/cgroup/${slice}/memory.events`, "utf8");
+  const count = /^oom_kill (\d+)$/m.exec(counters);
+  assert.ok(count, "the parent slice must expose the kernel OOM kill count");
+  return Number(count[1]);
+}
+
 async function sample(index: number, code: string) {
+  const slice = process.env.PROBE_KERNEL_COUNTER === "true" ? `orbit242lane${index % 4}.slice` : undefined;
+  const before = slice ? oomKills(slice) : undefined;
   const docker = new Docker();
   const create = docker.createContainer.bind(docker);
   const started = new Date().toISOString();
@@ -17,6 +27,10 @@ async function sample(index: number, code: string) {
   const errors: string[] = [];
   docker.createContainer = async (options) => {
     limit = options.HostConfig?.Memory ?? 0;
+    if (slice) {
+      assert.ok(options.HostConfig);
+      options.HostConfig.CgroupParent = slice;
+    }
     const container = await create(options);
     id = container.id;
     const inspect = container.inspect.bind(container);
@@ -51,10 +65,12 @@ async function sample(index: number, code: string) {
   const runtime = output.oomKilled ? [] : execFileSync("sudo", [
     "journalctl", "--no-pager", "--since", started, "--unit", "containerd", "--unit", "docker",
   ], { encoding: "utf8", timeout: 5000 }).split("\n").filter((line) => line.includes(id));
-  console.log(JSON.stringify({
+  const kernelKillCount = slice && before !== undefined ? oomKills(slice) - before : undefined;
+  if (kernelKillCount !== undefined) assert.equal(kernelKillCount, code === fixture ? 1 : 0);
+  if (code === control || !output.oomKilled || index % 50 === 0) console.log(JSON.stringify({
     index, id, fixture: code === fixture ? "memory" : "explicit-exit",
     limit, result: output.oomKilled ?? "undefined", durationMs: output.durationMs,
-    inspected, flagged, errors, history, kernel, unit, runtime,
+    inspected, flagged, errors, history, kernel, kernelKillCount, unit, runtime,
   }));
   if (code === control) assert.equal(output.oomKilled, undefined);
   return output.oomKilled === true;
