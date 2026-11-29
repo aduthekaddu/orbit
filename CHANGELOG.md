@@ -4,6 +4,8 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- In **Share**, a new expiry you pick on a shared link now reads **Shared, expiry not saved** and says when the link still ends, until you press **Update link**. Closing the dialog first asks whether to discard the new expiry, and the old **Link updated** line no longer stays beside an unsaved change. (#326)
+
 - **Share** in a saved chat's toolbar shows the branch you are viewing as readers will see it, next to a panel that says whether the chat is shared, what is left out (files, reasoning, and tool details), and when the link expires. Nothing is published until you press **Create link**. Anyone with the link can then read a frozen copy without an account, try its widgets, and open its artifacts in a sandbox. When you view a different branch, the dialog says the link still shows the older version and offers **Update link**, which replaces the copy at the same link. A link can expire after 1, 7, or 30 days, **Renew link** brings an expired link back, and **Stop sharing** in the chat or in **Settings** under **Shared links** ends it for everyone. Settings shows a link as expired the moment it ends.
 
 - MCP tools accept Draft-07 tuple schemas without a draft declaration. When an OAuth refresh fails temporarily, Orbit can keep using the current access token until it expires. (#293)
