@@ -443,10 +443,10 @@ test("widget and tool projection keeps only display fields and terminal outcomes
   const result = sharePreviewSchema.parse(await preview());
   assert.deepEqual(result.leftOut, { files: 3, reasoning: 0, toolDetails: 5 });
   assert.deepEqual(result.snapshot.messages[1].parts, [
-    { type: "widget", spec: { root: "card", elements: {
-      card: { type: "Card", props: { title }, children: ["button", "callout"] },
-      button,
-      callout: spec.elements.callout,
+    { type: "widget", spec: { root: "e0", elements: {
+      e0: { type: "Card", props: { title }, children: ["e1", "e2"] },
+      e1: button,
+      e2: spec.elements.callout,
     } } },
     { type: "tool", label: "Web search", outcome: "failed" },
     { type: "tool", label: "GitHub", outcome: "succeeded" },
@@ -500,11 +500,9 @@ test("a widget child that two cards both show is shared with both cards", async 
 test("a widget share holds only the parts the chat can show, with their visibility conditions", async () => {
   const afterCheck = { $state: "/note", eq: "Ready" };
   const spec = { root: "card", elements: {
-    card: { type: "Card", props: { title: "Checklist" }, children: ["metric", "repeated", "hidden", "never", "button", "later"] },
+    card: { type: "Card", props: { title: "Checklist" }, children: ["metric", "hidden", "never", "button", "later"] },
     metric: { type: "Metric", props: { label: "Bags", value: 2 }, children: ["underMetric"] },
     underMetric: callout("fixture-private-under-metric"),
-    repeated: { type: "Card", props: { title: "Each item" }, children: ["perItem"], repeat: { statePath: "/items" } },
-    perItem: callout("fixture-private-repeat-item"),
     hidden: callout("fixture-private-visible-false", { visible: false }),
     never: callout("fixture-private-other-state", { visible: { $state: "/other" } }),
     button: { type: "Button", props: { label: "Check", action: "note", note: "Ready" }, children: [] },
@@ -514,8 +512,9 @@ test("a widget share holds only the parts the chat can show, with their visibili
   assert.ok(widget, "the widget is shared");
   assert.equal(json.includes("fixture-private-"), false, "a part the chat never shows stays out of the share");
   assert.equal(publicText(widget), chatText(spec));
-  assert.deepEqual(widget.elements.later, { type: "Callout", props: { tone: "info", text: "Shown after Check" }, children: [], visible: afterCheck });
-  assert.deepEqual(widget.elements.card.children, ["metric", "repeated", "button", "later"]);
+  const later = Object.values(widget.elements).find((element) => element.props.text === "Shown after Check");
+  assert.deepEqual(later, { type: "Callout", props: { tone: "info", text: "Shown after Check" }, children: [], visible: afterCheck });
+  assert.equal(widget.elements[widget.root].children?.length, 3, "the card keeps the metric, the button and the callout a click shows");
 });
 
 test("a widget share carries no condition text the renderer never reads", async () => {
@@ -528,24 +527,51 @@ test("a widget share carries no condition text the renderer never reads", async 
   const { widget, json } = await projectedWidget(spec);
   assert.ok(widget, "the widget is shared");
   assert.equal(json.includes("fixture-private-"), false, "condition operands stay out of the share");
-  assert.deepEqual(widget.elements.later.visible, { $state: "/note", eq: "Ready" });
-  assert.deepEqual(widget.elements.either.visible, { $state: "/note", eq: "Ready" });
+  const rules = Object.values(widget.elements).filter((element) => element.type === "Callout").map((element) => element.visible);
+  assert.deepEqual(rules, [{ $state: "/note", eq: "Ready" }, { $state: "/note", eq: "Ready" }]);
   assert.equal(publicText(widget), chatText(spec));
 });
 
-test("a widget share keeps the Button note where the chat puts it", async () => {
-  const spec = { root: "card", elements: {
+test("a widget share names its elements by position, so no key from the stored spec is published", async () => {
+  const spec = { root: "fixture-private-root-key", elements: {
+    "fixture-private-root-key": { type: "Card", props: { title: "Plan" }, children: ["fixture-private-child-key"] },
+    "fixture-private-child-key": callout("Bring water"),
+  } };
+  const { widget, json } = await projectedWidget(spec);
+  assert.ok(widget);
+  assert.equal(json.includes("fixture-private-"), false);
+  assert.deepEqual(Object.keys(widget.elements), ["e0", "e1"]);
+  assert.equal(publicText(widget), chatText(spec));
+});
+
+test("a Button note in a widget share is one the owner can see in the preview", async () => {
+  const quiet = await projectedWidget({ root: "card", elements: {
     card: { type: "Card", props: { title: "Checklist" }, children: ["button", "quiet"] },
     button: { type: "Button", props: { label: "Check", action: "note", note: "Ready" }, children: [] },
     quiet: { type: "Callout", props: { tone: "info", text: "fixture-private-hidden-note-reader", statePath: "/note" }, children: [], visible: false },
-  } };
-  const { widget, json } = await projectedWidget(spec);
-  assert.ok(widget, "the widget is shared");
-  const parsed = parseRenderSpec(spec);
-  assert.ok(parsed.ok);
-  assert.equal(calloutShowsNote(widget), calloutShowsNote(parsed.spec), "the Button shows its note inline only where the chat does");
-  assert.equal(json.includes("fixture-private-"), false, "the hidden callout's text stays out of the share");
-  assert.equal(publicText(widget), chatText(spec));
+  } });
+  assert.ok(quiet.widget, "a reader that never shows leaves the note under the Button");
+  assert.equal(calloutShowsNote(quiet.widget), false);
+  assert.equal(quiet.json.includes("fixture-private-"), false);
+
+  const unseen = await projectedWidget({ root: "card", elements: {
+    card: { type: "Card", props: { title: "Checklist" }, children: ["ready", "other", "reader"] },
+    ready: { type: "Button", props: { label: "Ready", action: "note", note: "fixture-private-unseen-note" }, children: [] },
+    other: { type: "Button", props: { label: "Other", action: "note", note: "Other" }, children: [] },
+    reader: { type: "Callout", props: { tone: "info", text: "Note", statePath: "/note" }, children: [], visible: { $state: "/note", eq: "Other" } },
+  } });
+  assert.equal(unseen.widget, null, "a note no state ever shows is never published");
+  assert.equal(unseen.json.includes("fixture-private-"), false);
+});
+
+test("a widget whose children loop only across two Button states is left out without failing the preview", async () => {
+  const { widget } = await projectedWidget({ root: "card", elements: {
+    card: { type: "Card", props: { title: "Toggle" }, children: ["go", "before", "after"] },
+    go: { type: "Button", props: { label: "Go", action: "note", note: "Went" }, children: [] },
+    before: { type: "Card", props: { title: "Before" }, children: ["after"], visible: { $state: "/note", eq: "" } },
+    after: { type: "Card", props: { title: "After" }, children: ["before"], visible: { $state: "/note", eq: "Went" } },
+  } });
+  assert.equal(widget, null);
 });
 
 test("a widget that would draw millions of elements is left out", async () => {
@@ -560,15 +586,15 @@ test("a widget whose root is an inherited key is left out and the rest of the br
   assert.equal(inherited.widget, null);
 });
 
-test("a repeat's item rule does not hide its container", async () => {
-  const repeated = { root: "list", elements: {
-    list: { type: "Card", props: { title: "Each item" }, children: ["item"], repeat: { statePath: "/items" }, visible: { $item: "done" } },
-    item: callout("fixture-private-repeat-item"),
-  } };
-  const { widget, json } = await projectedWidget(repeated);
-  assert.ok(widget, "the container is shared");
-  assert.equal(publicText(widget), chatText(repeated));
-  assert.equal(json.includes("fixture-private-"), false);
+test("a widget with a repeat is left out, since a share has no state to repeat over", async () => {
+  for (const statePath of ["/items", "/note"]) {
+    const { widget, json } = await projectedWidget({ root: "list", elements: {
+      list: { type: "Card", props: { title: "fixture-private-repeat-title" }, children: ["item"], repeat: { statePath }, visible: { $item: "done" } },
+      item: callout("fixture-private-repeat-item"),
+    } });
+    assert.equal(widget, null, statePath);
+    assert.equal(json.includes("fixture-private-"), false);
+  }
 });
 
 test("owner routes bound and validate bodies before any publication", async () => {
