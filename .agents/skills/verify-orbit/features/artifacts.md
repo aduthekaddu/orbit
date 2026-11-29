@@ -17,7 +17,7 @@ The scenario also checks the Code tab, Reload, Copy and Download, and verifies t
 
 Last, it saves a reply whose reasoning holds an HTML block before the reply's own HTML block. Thought must show no artifact card for its block, and the reply's **Open** must show the reply's HTML while Thought is open and after Thought closes.
 
-The layout checks use 1440 by 900 and 390 by 844 viewports. The phone preview must fill a dialog, and neither page may scroll horizontally.
+The layout checks use 1440 by 900 and 390 by 844 viewports. The phone preview must fill a dialog, and neither page may scroll horizontally. Closing the phone dialog must start the `exit` animation on `[data-slot=dialog-overlay]` and `[data-slot=dialog-content]` before the panel leaves the page.
 
 Proof goes in `.verify/evidence/artifacts/summary.txt` and the screenshots `html.png`, `svg.png`, `react-clicked.png`, `error.png`, `reloaded.png`, `mobile.png` and `reasoning-open.png`. When the reply has no card with **Open**, the scenario saves `before.png` and fails a step. Copy that evidence elsewhere under `.verify/` before a later run, since browse replaces the scenario's evidence folder.
 
