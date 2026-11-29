@@ -1,7 +1,7 @@
 "use client";
 
-import { useReducer, useRef, useState, useSyncExternalStore } from "react";
-import Link, { type LinkProps } from "next/link";
+import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
 import { authClient } from "@/lib/auth-client";
@@ -15,14 +15,12 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { groupChatsByRecency } from "@/components/shell/chat-groups";
 import { serverTodaySnapshot, subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd } from "@/components/shell/shortcuts";
-import { ChatRow, focusChatRow, type ChatSummary } from "./chat-row-menu";
+import { ChatRow, focusChatRow, type ChatSummary, type NavigateEvent } from "./chat-row-menu";
 
 // Null on the server: its timezone is not the reader's, so buckets are computed only in the browser.
 function useToday() {
   return useSyncExternalStore(subscribeToday, todaySnapshot, serverTodaySnapshot);
 }
-
-export type NavigateEvent = Parameters<NonNullable<LinkProps["onNavigate"]>>[0];
 
 const footerLinkClass =
   "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11";
@@ -67,6 +65,18 @@ export function Sidebar({
     // Deleting the open chat opens a draft, whose composer takes focus. Otherwise the row's place does.
     if (!active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
   }
+
+  // Every row gets these same functions, so a memoized row skips the render when only another row changed. They call
+  // the latest props, which a row reads only from its events.
+  const latest = useRef({ onNavigate, onRename, remove });
+  useLayoutEffect(() => {
+    latest.current = { onNavigate, onRename, remove };
+  });
+  const [rowHandlers] = useState(() => ({
+    navigate: (href: string, event: NavigateEvent) => latest.current.onNavigate(href, event),
+    rename: (chat: ChatSummary, title: string) => latest.current.onRename(chat, title),
+    remove: (chat: ChatSummary, active: boolean) => latest.current.remove(chat, active),
+  }));
 
   return (
     <div className="flex h-full w-64 flex-col">
@@ -127,9 +137,9 @@ export function Sidebar({
                   chat={chat}
                   active={active}
                   pending={leaving === href}
-                  onNavigate={(event) => onNavigate(href, event)}
-                  onRename={(title) => onRename(chat, title)}
-                  onDelete={() => remove(chat, active)}
+                  onNavigate={rowHandlers.navigate}
+                  onRename={rowHandlers.rename}
+                  onDelete={rowHandlers.remove}
                 />
               );
             })}

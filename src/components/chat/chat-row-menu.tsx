@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import Link, { type LinkProps } from "next/link";
 import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import type { listChats } from "@/lib/messages";
@@ -57,7 +57,11 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
   );
 }
 
-export function ChatRow({
+export type NavigateEvent = Parameters<NonNullable<LinkProps["onNavigate"]>>[0];
+
+// Memoized, so a tap that marks one row pending re-renders that row and not the whole list. The handlers take the
+// chat, so the sidebar can pass the same functions to every row.
+export const ChatRow = memo(function ChatRow({
   chat,
   active,
   pending = false,
@@ -69,9 +73,9 @@ export function ChatRow({
   active: boolean;
   /** The chat is on its way after a tap on this row. */
   pending?: boolean;
-  onNavigate?: LinkProps["onNavigate"];
-  onRename: (title: string) => void;
-  onDelete: () => void;
+  onNavigate?: (href: string, event: NavigateEvent) => void;
+  onRename: (chat: ChatSummary, title: string) => void;
+  onDelete: (chat: ChatSummary, active: boolean) => void;
 }) {
   const coarse = useCoarsePointer();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -108,7 +112,7 @@ export function ChatRow({
       ended.current = false;
       setRenaming(true);
     } else {
-      onDelete();
+      onDelete(chat, active);
     }
   }
 
@@ -130,7 +134,7 @@ export function ChatRow({
     if (ended.current) return;
     ended.current = true;
     const title = commit ? renameTitle(chat.title, input.current?.value ?? "") : null;
-    if (title !== null) onRename(title);
+    if (title !== null) onRename(chat, title);
     refocusLink.current = refocus;
     setRenaming(false);
   }
@@ -172,7 +176,7 @@ export function ChatRow({
         <Link
           ref={link}
           href={href}
-          onNavigate={onNavigate}
+          onNavigate={onNavigate && ((event) => onNavigate(href, event))}
           data-chat-link={chat.id}
           aria-current={active ? "page" : undefined}
           aria-busy={pending || undefined}
@@ -220,4 +224,4 @@ export function ChatRow({
       )}
     </div>
   );
-}
+});
