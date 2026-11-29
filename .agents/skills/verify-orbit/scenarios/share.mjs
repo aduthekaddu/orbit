@@ -559,21 +559,41 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     await update.dialog.getByRole("combobox", { name: "Expires" }).click();
     await page.getByRole("option", { name: "7 days", exact: true }).click();
     const CHANGED = "The chat changed. Check the new preview, then try again.";
+    // Previews wait at this gate, so the dialog can close while the refused update's new preview still loads.
+    let openPreviewGate = () => {};
+    let previewGate = Promise.resolve();
+    const closePreviewGate = () => { previewGate = new Promise((resolve) => { openPreviewGate = resolve; }); };
+    await page.route("**/share/preview", async (route) => {
+      await previewGate;
+      // A reopen sends a newer preview and the page aborts the held one, which leaves nothing to continue.
+      await route.continue().catch((error) => { if (!/already handled/.test(error.message)) throw error; });
+    });
     let edits = 0;
     const refused = await settle(async () => {
       edits += 1;
+      closePreviewGate();
       const result = await updateEndsWhileClosed(update.dialog, (route) => route.continue(),
         () => secondTab.request.patch(`${origin}/api/chats/${chatId}`, { data: { title: `${TITLES.final} edit ${edits}` } }));
-      if (result.first.includes("Updating link")) await update.dialog.getByText(CHANGED, { exact: true }).waitFor(WAIT);
+      if (result.first.includes("Updating link")) {
+        openPreviewGate();
+        await update.dialog.getByText(CHANGED, { exact: true }).waitFor(WAIT);
+      }
       return result;
     }, ({ first }) => !first.includes("Updating link"), "a Share open after the refused update landed");
+    await closeDialog(page);
+    const whileLoading = await firstOpen(page);
+    openPreviewGate();
+    await page.unroute("**/share/preview");
     const changedShown = await update.dialog.getByText(CHANGED, { exact: true }).waitFor(WAIT).then(() => true, () => false);
+    step("closing Share while the refused update's new preview loads keeps the refusal for the next open",
+      !whileLoading.includes("Checking link") && changedShown, JSON.stringify({ checking: whileLoading.includes("Checking link"), changed: changedShown }));
     step("an Update link refused with 409 after the dialog closed says the chat changed when Share reopens",
       refused.status === 409 && !refused.first.includes("Checking link") && changedShown,
       JSON.stringify({ status: refused.status, checking: refused.first.includes("Checking link"), changed: changedShown }));
     step("the dialog reopened after the 409 keeps the 7 days pick and offers Update link for the new preview",
       await expiryOf(update.dialog) === "7 days" && await update.dialog.getByRole("button", { name: "Update link", exact: true }).isVisible());
-    await secondTab.request.patch(`${origin}/api/chats/${chatId}`, { data: { title: TITLES.final } });
+    const restored = await secondTab.request.patch(`${origin}/api/chats/${chatId}`, { data: { title: TITLES.final } });
+    if (!restored.ok()) throw new Error(`restoring the chat title answered ${restored.status()}`);
     await closeDialog(page);
     await page.route("**/share/preview", (route) => route.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ error: "Share snapshot is too large." }) }));
     const tooLarge = await openShare(page);
