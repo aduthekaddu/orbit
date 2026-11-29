@@ -181,7 +181,7 @@ export function genericMcpFixture() {
       if (delivery === "drop") request.socket.destroy();
       else if (delivery === "unauthorized-after-call") json(response, 401, { error: "fixture authorization ended" });
       else {
-        const result = name === "inject" ? suggestedText : name === "delete_note" ? "Fixture note deleted" : fixtureText;
+        const result = name === "inject" ? suggestedText : name === "delete_note" ? "Fixture note deleted" : typeof args?.text === "string" ? args.text : fixtureText;
         let text = result;
         if (delivery === "large-output") text = `Fixture output ${"x".repeat(25_000)}`;
         if (delivery === "sensitive-output") text = `Fixture output ${expected ?? bearer}`;

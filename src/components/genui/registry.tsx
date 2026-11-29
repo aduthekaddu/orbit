@@ -1,6 +1,6 @@
 "use client";
 
-import { defineRegistry, useStateStore, useStateValue } from "@json-render/react";
+import { defineRegistry, useStateStore, useStateValue, type ComponentRegistry, type ComponentRenderProps } from "@json-render/react";
 import { ArrowDownIcon, ArrowUpIcon, CheckCircleIcon, InfoIcon, PencilSimpleIcon, WarningIcon, type Icon } from "@phosphor-icons/react";
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -236,6 +236,30 @@ function EditableText({
     </div>
   );
 }
+
+type TextProps = Parameters<typeof EditableText>[0];
+
+function StaticText({ label, content, format }: TextProps) {
+  const text = format === "code"
+    ? (
+      <ScrollFade axis="x" fade="var(--surface-sunken)" className="rounded-md border bg-surface-sunken">
+        <pre className="w-max min-w-full p-3 font-mono text-code">{content}</pre>
+      </ScrollFade>
+    )
+    : <p className="text-prose whitespace-pre-wrap break-words">{content}</p>;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {label ? <p className="text-meta text-muted-foreground">{label}</p> : null}
+      {text}
+    </div>
+  );
+}
+
+/** A shared copy renders Text as a text child, never as editable HTML, so a reader cannot change what they see. */
+export const readOnlyRegistry: ComponentRegistry = {
+  ...registry,
+  Text: ({ element }: ComponentRenderProps<TextProps>) => <StaticText {...element.props} />,
+};
 
 function CalloutView({
   tone,

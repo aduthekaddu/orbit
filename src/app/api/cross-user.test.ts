@@ -97,6 +97,12 @@ before(async () => {
   message.run(adminPrompt, adminChat, null, "user", canary, JSON.stringify([{ type: "text", text: canary }]), 0);
   message.run(adminReply, adminChat, adminPrompt, "assistant", "Admin reply", '[{"type":"text","text":"Admin reply"}]', 1);
   artifact(adminArtifact, admin, adminChat, adminReply, `<p>${canary}</p>`);
+  const adminShare = { route: "chats/[id]/share", method: "PUT", params: { id: adminChat } };
+  const preview = await routeRequest({ ...adminShare, route: "chats/[id]/share/preview", method: "POST", input: { leafId: adminReply } }, accounts.admin.cookie);
+  assert.equal(preview.status, 200);
+  const { previewHash } = await preview.json();
+  const published = await routeRequest({ ...adminShare, input: { leafId: adminReply, expiry: "never", previewHash } }, accounts.admin.cookie);
+  assert.equal(published.status, 200);
   sqlite.prepare("INSERT INTO mcp_servers (id, user_id, label, url, auth_kind, created_at, updated_at) VALUES (?, ?, 'Admin server', 'https://mcp.example/mcp', 'none', 1, 1)").run(adminMcpServer, admin);
   sqlite.prepare(`INSERT INTO mcp_calls (id, user_id, chat_id, reply_id, tool_call_id, submission_id, server_id, server_revision, approved_hash, tool_name, alias, mode, args, status, display, created_at, updated_at)
     VALUES (?, ?, ?, ?, 'admin-call', ?, ?, 1, 'hash', 'echo', 'mcp_admin_echo', 'ask', '{}', 'waiting', '{}', 1, 1)`).run(adminApproval, admin, adminChat, adminReply, adminPrompt, adminMcpServer);
@@ -139,7 +145,7 @@ function artifact(id: string, userId: string, chatId: string, messageId: string,
 }
 
 function snapshot(id: UserId) {
-  const direct = ["account", "artifacts", "session", "chats", "provider_connections", "hidden_models", "memories", "memory_runs", "tool_status", "user_github", "user_preferences", "mcp_servers", "mcp_tool_permissions", "mcp_calls"];
+  const direct = ["account", "artifacts", "session", "chats", "provider_connections", "hidden_models", "memories", "memory_runs", "tool_status", "user_github", "user_preferences", "mcp_servers", "mcp_tool_permissions", "mcp_calls", "shares"];
   return {
     owned: direct.map((table) => sqlite.prepare(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY rowid`).all(id)),
     user: sqlite.prepare("SELECT * FROM user WHERE id = ?").get(id),
@@ -197,6 +203,10 @@ test("admin access preserves a member's private data, live stream, and completed
       { route: "artifacts/[id]", method: "GET", params: { id: memberArtifact } },
       { route: "artifacts/[id]", method: "PATCH", params: { id: memberArtifact }, input: { title: "Fixture title" } },
       { route: "chats/[id]/artifacts", method: "GET", params: { id } },
+      { route: "chats/[id]/share", method: "GET", params: { id } },
+      { route: "chats/[id]/share/preview", method: "POST", params: { id }, input: { leafId: replyId } },
+      { route: "chats/[id]/share", method: "PUT", params: { id }, input: { leafId: replyId, expiry: "never", previewHash: "0".repeat(64) } },
+      { route: "chats/[id]/share", method: "DELETE", params: { id } },
       stream,
     ];
     for (const operation of operations) {
@@ -308,6 +318,11 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
     ...[adminChat, subject.chat].map((id) => ({ route: "chats/[id]/messages/[messageId]", method: "PATCH", status: 404, params: { id, messageId: adminReply }, input: { text: "New reply" } })),
     ...["", `?replyId=${adminReply}`].map((query) => ({ route: "chats/[id]/stream", method: "GET", status: 404, params: { id: adminChat }, query })),
     { route: "chats/[id]/stop", method: "POST", status: 404, params: { id: adminChat } },
+    { route: "chats/[id]/share", method: "GET", status: 404, params: { id: adminChat } },
+    { route: "chats/[id]/share/preview", method: "POST", status: 404, params: { id: adminChat }, input: { leafId: adminReply } },
+    { route: "chats/[id]/share", method: "PUT", status: 404, params: { id: adminChat }, input: { leafId: adminReply, expiry: "never", previewHash: "0".repeat(64) } },
+    { route: "chats/[id]/share", method: "DELETE", status: 404, params: { id: adminChat } },
+    { route: "shares", method: "GET", status: 200, body: { shares: [] } },
     { route: "chat", method: "POST", status: 404, input: chatBody(adminChat) },
     { route: "chat", method: "POST", status: 409, input: chatBody(subject.chat, adminPrompt) },
     { route: "search", method: "GET", status: 200, query: `?q=${canary}`, body: { hits: [] } },

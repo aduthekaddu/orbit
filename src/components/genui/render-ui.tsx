@@ -1,12 +1,12 @@
 "use client";
 
-import { JSONUIProvider, Renderer, createStateStore } from "@json-render/react";
+import { JSONUIProvider, Renderer, createStateStore, type ComponentRegistry } from "@json-render/react";
 import type { Spec } from "@json-render/core";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { CaretRightIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Component, useMemo, type ReactNode } from "react";
 import { disclosureBody, disclosureTrigger } from "@/components/chat/disclosure";
-import { CalloutShowsNote, registry } from "@/components/genui/registry";
+import { CalloutShowsNote, readOnlyRegistry, registry } from "@/components/genui/registry";
 import { ScrollFade } from "@/components/ui/scroll-fade";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calloutShowsNote, parseRenderSpec, type RenderOutcome } from "@/lib/genui/spec";
@@ -63,7 +63,7 @@ function Building() {
   );
 }
 
-class RenderBoundary extends Component<{ children: ReactNode; raw: unknown }, { error: string | null }> {
+class RenderBoundary extends Component<{ children: ReactNode; fallback: (error: string) => ReactNode }, { error: string | null }> {
   state = { error: null as string | null };
 
   static getDerivedStateFromError(error: unknown) {
@@ -71,20 +71,38 @@ class RenderBoundary extends Component<{ children: ReactNode; raw: unknown }, { 
   }
 
   render() {
-    if (this.state.error) return <Fallback error={this.state.error} raw={this.props.raw} />;
+    if (this.state.error) return this.props.fallback(this.state.error);
     return this.props.children;
   }
 }
 
-export function SpecView({ spec }: { spec: Spec }) {
+export function SpecView({ spec, components = registry }: { spec: Spec; components?: ComponentRegistry }) {
   const store = useMemo(() => createStateStore({ note: "" }), []);
   const calloutShows = useMemo(() => calloutShowsNote(spec), [spec]);
   return (
-    <JSONUIProvider registry={registry} store={store}>
+    <JSONUIProvider registry={components} store={store}>
       <CalloutShowsNote.Provider value={calloutShows}>
-        <Renderer spec={spec} registry={registry} />
+        <Renderer spec={spec} registry={components} />
       </CalloutShowsNote.Provider>
     </JSONUIProvider>
+  );
+}
+
+/** A shared copy shows no raw spec, so a view that fails to draw is one line with nothing behind it. */
+export function ReadOnlyWidget({ spec }: { spec: Spec }) {
+  return (
+    <RenderBoundary
+      fallback={() => (
+        <p data-genui-fallback className="flex items-center gap-1.5 text-sm text-destructive">
+          <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
+          Could not show this view
+        </p>
+      )}
+    >
+      <div data-genui className={surface}>
+        <SpecView spec={spec} components={readOnlyRegistry} />
+      </div>
+    </RenderBoundary>
   );
 }
 
@@ -126,7 +144,7 @@ function View({ props, end }: { props: ToolCallMessagePartProps; end: ToolRunEnd
     const checked = parseRenderSpec(candidate);
     if (checked.ok) {
       return (
-        <RenderBoundary key={toolCallId} raw={checked.spec}>
+        <RenderBoundary key={toolCallId} fallback={(error) => <Fallback error={error} raw={checked.spec} />}>
           <div data-genui className={surface}>
             <SpecView spec={checked.spec} />
           </div>

@@ -9,6 +9,7 @@ export const r = {
   requiredText: (max: number) => z.string().trim().min(1).max(max),
   list: <T extends z.ZodType>(item: T, max: number) => z.array(item).max(max),
   object: z.object,
+  strictObject: z.strictObject,
   looseObject: z.looseObject,
   enum: z.enum,
   literal: z.literal,
@@ -27,6 +28,9 @@ export const r = {
 
 export const LIMITS = {
   id: 100,
+  shareRequestBytes: 4_096,
+  shareHash: 64,
+  shareFrameIndex: 16,
   inviteToken: 128,
   url: 2048,
   secret: 4096,

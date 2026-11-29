@@ -167,6 +167,18 @@ A sent message shows its files above the bubble, outside the folded text: thumbn
 
 **Files** (paperclip, `Chat actions` toolbar) sits in the header, or over the thread's top right when the desktop sidebar hides the header. It opens a 24rem side panel on desktop, with no dim or blur so the chat stays readable, and a `Sheet` on a phone. `/files` uses the Artifacts page layout. Rows show the tile, the name as a link to its message, `size · date · chat`, and **Download** and **Delete**, 44px on a coarse pointer and never behind hover. **Delete** asks first, naming the file and the chat.
 
+### Share links
+
+**Share** (`ShareNetworkIcon`, `Chat actions` toolbar) opens a dialog of `max-w-share-dialog` and `h-share-dialog-height`, and the bottom sheet under 48rem. From 64rem the preview sits on the left at reading width and a `w-share-panel` column sits on the right. Below that the panel stacks above the preview. The panel comes first in the page order, so Tab reaches its controls before the preview's. The dialog takes focus itself on open.
+
+The panel reads top to bottom: a status with a 6px dot (**Not shared**, **Shared**, **Shared, older version**, or **Link expired**) and one sentence on who can read what, the **Left out** counts and the **Expires** select in one label column, the link in a sunken mono well with **Copy link**, then one action. Exactly one ivory button shows: **Create link**, **Update link** when the link shows another copy or the expiry changed, **Renew link** after expiry, else **Copy link**. **Stop sharing** sits under it in `text-destructive` and asks once inside the panel. Busy presses read `Creating link`, `Updating link`, or `Stopping`, stay focusable with `aria-disabled`, and ignore repeats. Closing the dialog does not stop a write that is sending: reopening it shows that write until it lands, and only then does a new open load a fresh preview. Focus moves to **Copy link** after a publish, to **Cancel** when Stop sharing asks, back to the action after a changed chat reloads the preview, and back to the Open button when an artifact closes.
+
+The share flow is the one place where copy explains: one status sentence says who can read the link and what the next press publishes, and the empty state says sharing can be stopped. These lines are consent, so they stay. Everything else follows the copy rule.
+
+The preview and `/s/<token>` render the same `SharedPage`: the title as `text-h2`, one `text-meta` line (`Read-only copy · Updated <date>`, or `· Preview` in the dialog), and the thread at `max-w-chat`. The public page adds a 48px top bar with the mono mark and **Shared chat**, on the same column as the thread. A missing, expired, or revoked link shows one 404 page that does not say which.
+
+Settings lists each link as a row with a status dot, the title, `Expires <date> · Updated <date>` or `Expired <date> · Updated <date>`, and **Copy link**, **Open chat** (**Open chat to renew** once expired), and **Stop sharing**. A row turns Expired at its end without a reload.
+
 ## json-render widgets
 
 A `render_ui` reply renders inline, as part of the answer. It has no run frame and no status word. `RenderUiPart` draws exactly one surface, `[data-genui]`: `bg-card`, `border`, `shadow-card`, `rounded-xl`, 16px padding (12px on phones), at most `max-w-chat`. Nothing inside it draws a border box or its own card. The only fills inside are the table header row, the status-tinted callout, and the sunken code well. Series take `--chart-1` onward in order. Code takes the `--syntax-*` tokens.

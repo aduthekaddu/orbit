@@ -48,6 +48,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Artifacts](./artifacts.md) previews HTML, SVG and React, checks frame isolation, and restores the selected preview after reload.
 - [Artifacts page](./artifacts-page.md) links artifact versions, renames and diffs them, and checks the private `/artifacts` library on desktop and phones.
 - [Files](./files.md) attaches files by paste, drop, and picker, retries a failed upload, opens the Files panel, and checks the upload size limits through the proxy.
+- [Share links](./share.md) previews a non-head branch with a file, an MCP call, a widget and an artifact, publishes it after a stale 409, reads it signed out and as another account, updates, expires, renews, and revokes it on desktop and phones.
 
 - [Web search](./web-search.md) calls a search tool, reads its results, keeps source links after reload, and shows failed and cancelled runs.
 - [Code sandbox](./sandbox.md) runs Python in real containers, shows code and output, rejects a network escape, and checks the real-provider hash.

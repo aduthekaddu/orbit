@@ -168,6 +168,7 @@ class Checkout {
     for (const file of [
       ".agents/skills/verify-orbit/verify.mjs",
       "scripts/qa/mock-provider.mjs",
+      "scripts/qa/share-fixture.mjs",
       "scripts/qa/mock-ollama.mjs",
       "scripts/qa/connect-provider.mjs",
       "scripts/qa/ci-e2e.sh",
