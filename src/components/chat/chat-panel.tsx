@@ -217,7 +217,7 @@ export function ChatPanel({
                           needsOwnConnection={needsOwnConnection}
                           focusMessageId={focusMessageId}
                           hasHistory={initialHistory.messages.length > 0}
-                          actions={saved ? <ChatActionsMount chatId={chatId} /> : null}
+                          actions={saved ? <ChatActionsMount chatId={chatId} savedIds={savedIds} /> : null}
                         />
                       </UploadsProvider>
                     </ChatFilesProvider>

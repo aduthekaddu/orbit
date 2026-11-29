@@ -12,6 +12,7 @@ import { useHeaderSlot } from "@/components/shell/header-slot";
 import { useDesktop } from "@/components/use-desktop";
 import { useChatFilesStore } from "@/components/files/chat-files";
 import { DeleteFileDialog, FileListView, useFileList } from "@/components/files/file-list";
+import { ShareAction } from "@/components/share/share-dialog";
 
 const headerButton = "text-muted-foreground hover:text-foreground";
 
@@ -34,7 +35,7 @@ const displayed = (element: Element | null) => element !== null && element.getCl
  * Puts ChatActions in the shell header while it shows, and over the thread's top edge, outside the scrolling messages,
  * when the desktop sidebar hides the header. Unknown until measured, so the server renders nothing here.
  */
-export function ChatActionsMount({ chatId }: { chatId: string }) {
+export function ChatActionsMount({ chatId, savedIds }: { chatId: string; savedIds: ReadonlySet<string> }) {
   const headerSlot = useHeaderSlot();
   const [place, setPlace] = useState<"header" | "thread" | null>(null);
   // The toolbar's own box leads the slot, so it keeps its place before Prompts however the two mount.
@@ -60,7 +61,11 @@ export function ChatActionsMount({ chatId }: { chatId: string }) {
     return () => observer.disconnect();
   }, [headerSlot]);
   if (place === null) return null;
-  const toolbar = <ChatActions chatId={chatId} />;
+  const toolbar = (
+    <ChatActions chatId={chatId}>
+      <ShareAction chatId={chatId} savedIds={savedIds} />
+    </ChatActions>
+  );
   if (place === "header") return box ? createPortal(toolbar, box) : null;
   return <div className="absolute top-1.5 right-3 z-10 rounded-lg bg-background">{toolbar}</div>;
 }
