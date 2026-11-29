@@ -8,3 +8,10 @@ test("artifact frame permits scripts and grants no other sandbox permissions", (
   assert.equal(/\bsandbox="([^"]*)"/.exec(markup)?.[1], "allow-scripts");
   assert.match(markup, /srcDoc=|srcdoc=/);
 });
+
+test("a frame URL loads in the same sandbox without an inline document", () => {
+  const markup = renderToStaticMarkup(<ArtifactFrame src="/s/token/frame/0" onError={() => {}} />);
+  assert.equal(/\bsandbox="([^"]*)"/.exec(markup)?.[1], "allow-scripts");
+  assert.equal(/\bsrc="([^"]*)"/.exec(markup)?.[1], "/s/token/frame/0");
+  assert.doesNotMatch(markup, /srcdoc=/i);
+});

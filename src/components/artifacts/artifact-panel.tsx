@@ -165,13 +165,8 @@ function ArtifactPreview({ artifact, onClose, onFix }: { artifact: Artifact; onC
     let active = true;
     async function prepare() {
       try {
-        let source = code;
-        if (kind === "react") {
-          const { transform } = await import("sucrase");
-          source = transform(source, { transforms: ["jsx", "typescript"], jsxRuntime: "automatic", production: true }).code;
-        }
-        const { artifactDocument } = await import("@/lib/artifacts/document");
-        const document = artifactDocument(kind, source, theme);
+        const { artifactDocument, artifactSource } = await import("@/lib/artifacts/document");
+        const document = artifactDocument(kind, artifactSource(kind, code), theme);
         if (active) setPreview({ status: "ready", document });
       } catch (cause) {
         if (active) setPreview({ status: "error", message: cause instanceof Error ? cause.message : String(cause) });

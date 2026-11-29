@@ -8,8 +8,10 @@ const frameMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("orbit-artifact-close") }),
 ]);
 
-export function ArtifactFrame({ document, onError, onClose }: {
-  document: string;
+/** A chat's own artifact runs from an inline document. A published one loads its frame URL from the server. */
+type FrameSource = { document: string; src?: never } | { src: string; document?: never };
+
+export function ArtifactFrame({ document, src, onError, onClose }: FrameSource & {
   onError: (message: string) => void;
   onClose?: () => void;
 }) {
@@ -25,5 +27,5 @@ export function ArtifactFrame({ document, onError, onClose }: {
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
   }, [onError, onClose]);
-  return <iframe ref={frame} title="Artifact preview" sandbox="allow-scripts" srcDoc={document} className="h-full w-full border-0 bg-background" />;
+  return <iframe ref={frame} title="Artifact preview" sandbox="allow-scripts" src={src} srcDoc={document} className="h-full w-full border-0 bg-background" />;
 }
