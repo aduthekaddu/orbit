@@ -231,7 +231,7 @@ Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a fi
 
 ### sidebar-navigation
 
-Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion and once on a desktop. Each navigation prints a `measure` line with its times.
+Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It first adds 300 older chats to the account, so the sidebar is as long as a long-used account's, and removes them at the end. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion and once on a desktop. Each navigation prints a `measure` line with its times.
 
 Pass lines include:
 

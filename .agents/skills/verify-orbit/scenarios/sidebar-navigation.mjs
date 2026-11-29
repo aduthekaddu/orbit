@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Issue 320: a tap on a sidebar link must show at once that its page is on its way, on the slow phone profile
@@ -11,6 +14,10 @@ const CUE_MS = 100;
 const NO_ROUND_TRIP_MS = SLOW_NETWORK.latency;
 const REDUCED_MOTION_MAX_MS = 20;
 const ARRIVAL_TIMEOUT_MS = 30_000;
+// A tap re-renders the sidebar, so a cost per chat row shows up only with a long list. The CI account already holds
+// many chats when this runs, so a short list here would pass locally and fail there.
+const OLDER_CHATS = 300;
+const DB_PATH = fileURLToPath(new URL("../../../../.verify/sandbox/data/orbit.db", import.meta.url));
 const DESTINATIONS = [
   { name: "Settings", path: "/settings" },
   { name: "Tools", path: "/tools" },
@@ -41,6 +48,29 @@ async function seedChat(page, origin, marker) {
   await page.locator('[data-message-role="assistant"]').getByText("pong", { exact: true }).waitFor({ timeout: 30_000 });
   await page.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 15_000 });
   return { path: new URL(page.url()).pathname, marker };
+}
+
+// Older than the seeded chats, so the newest chat and the home link's redirect stay the same. Returns the cleanup.
+function seedOlderChats(owner) {
+  const db = new Database(DB_PATH, { fileMustExist: true, timeout: 5_000 });
+  const ids = Array.from({ length: OLDER_CHATS }, () => `sidebar-older-${randomUUID()}`);
+  try {
+    const userId = db.prepare("SELECT user_id FROM chats WHERE id = ?").get(owner.path.split("/").pop()).user_id;
+    const insert = db.prepare("INSERT INTO chats (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)");
+    const start = Date.now() - 400 * 86_400_000;
+    db.transaction(() => ids.forEach((id, index) => insert.run(id, userId, `Older chat ${index + 1}`, start + index * 3_600_000, start + index * 3_600_000)))();
+  } finally {
+    db.close();
+  }
+  return () => {
+    const cleanup = new Database(DB_PATH, { fileMustExist: true, timeout: 5_000 });
+    try {
+      const remove = cleanup.prepare("DELETE FROM chats WHERE id = ?");
+      cleanup.transaction(() => ids.forEach((id) => remove.run(id)))();
+    } finally {
+      cleanup.close();
+    }
+  };
 }
 
 // Starts a per-frame record at the next pointerdown. `link` is the tapped link inside `scope`. It shows the wait
@@ -308,6 +338,11 @@ export default async function sidebarNavigation(context) {
   const stamp = Date.now().toString(36);
   const a = await seedChat(page, origin, `drawer-older-${stamp}`);
   const b = await seedChat(page, origin, `drawer-newer-${stamp}`);
-  await phoneRun(context, { a, b });
-  await desktopRun(context, { a });
+  const removeOlderChats = seedOlderChats(a);
+  try {
+    await phoneRun(context, { a, b });
+    await desktopRun(context, { a });
+  } finally {
+    removeOlderChats();
+  }
 }
