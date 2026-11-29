@@ -110,6 +110,26 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       if (revision) await dialog.getByText(`revision ${revision}.`).waitFor(WAIT);
       return { dialog, preview, request: response.request().postDataJSON(), status: response.status() };
     }
+    // The dialog's text in the render the click makes, before any request that render sends can answer.
+    async function firstOpen(target) {
+      await target.evaluate(() => {
+        window.__shareFirstRender = new Promise((resolve) => {
+          const observer = new MutationObserver(() => {
+            const dialog = document.querySelector('[role="dialog"]');
+            if (!dialog) return;
+            observer.disconnect();
+            resolve(dialog.textContent ?? "");
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+        });
+      });
+      await clickWhenHydrated(shareButton(target), "the Share button to reopen");
+      const text = await target.evaluate(() => window.__shareFirstRender);
+      const dialog = shareDialog(target);
+      await dialog.waitFor(WAIT);
+      await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+      return text;
+    }
     async function closeDialog(target) {
       await target.keyboard.press("Escape");
       await shareDialog(target).waitFor({ state: "hidden", ...WAIT });
@@ -457,6 +477,39 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     step("a stale Update answers 409 and keeps the old copy, URL and expiry",
       staleUpdate.status === 409 && keptRow.snapshot === stored && keptRow.token === tokenOf(url) && keptRow.expires_at === null);
     await update.dialog.getByRole("combobox", { name: "Expires" }).click();
+    await page.getByRole("option", { name: "1 day", exact: true }).click();
+    const expiryOf = (dialog) => dialog.getByRole("combobox", { name: "Expires" }).textContent();
+    let releaseFailure;
+    const failureHeld = new Promise((resolve) => { releaseFailure = resolve; });
+    await page.route("**/api/chats/*/share", async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      await failureHeld;
+      await route.abort("failed");
+    });
+    const failedPut = page.waitForEvent("requestfailed", { predicate: (request) => request.method() === "PUT" && request.url().endsWith("/share"), ...WAIT });
+    await update.dialog.getByRole("button", { name: "Update link", exact: true }).click();
+    await update.dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
+    await closeDialog(page);
+    releaseFailure();
+    await failedPut;
+    // An open that still shows "Updating link" came before the failure landed, so it closes and tries again.
+    const reopened = await settle(async () => {
+      const text = await firstOpen(page);
+      if (text.includes("Updating link")) await closeDialog(page);
+      return text;
+    }, (text) => !text.includes("Updating link"), "a Share open after the failed update landed");
+    step("an Update link that fails after the dialog closed shows the failure when Share reopens",
+      reopened.includes("Could not publish the link"), JSON.stringify({ failure: reopened.includes("Could not publish the link"), checking: reopened.includes("Checking link") }));
+    step("the reopened dialog keeps the 1 day pick and offers Update link again",
+      await expiryOf(update.dialog) === "1 day" && await update.dialog.getByRole("button", { name: "Update link", exact: true }).isVisible());
+    await shot("update-failed-while-closed");
+    await page.unroute("**/api/chats/*/share");
+    await closeDialog(page);
+    const afterFailure = await openShare(page, rev2);
+    await afterFailure.dialog.getByRole("button", { name: "Update link", exact: true }).waitFor(WAIT);
+    step("once the failure has been on screen, the next open starts fresh",
+      !(await afterFailure.dialog.getByText("Could not publish the link", { exact: true }).isVisible()) && await expiryOf(afterFailure.dialog) === "Never");
+    await afterFailure.dialog.getByRole("combobox", { name: "Expires" }).click();
     await page.getByRole("option", { name: "1 day", exact: true }).click();
     // The PUT is held until the dialog has been closed and reopened, so the check needs no timer.
     let release;
