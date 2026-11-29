@@ -130,6 +130,28 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
       return text;
     }
+    // Presses Update link and closes the dialog while the PUT is held. `meanwhile` runs while it is closed, then `end`
+    // answers the PUT, and Share reopens once the answer has reached the page.
+    async function updateEndsWhileClosed(dialog, end, meanwhile = async () => {}) {
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      await page.route("**/api/chats/*/share", async (route) => {
+        if (route.request().method() !== "PUT") return route.continue();
+        await gate;
+        await end(route);
+      });
+      const put = page.waitForRequest((request) => request.method() === "PUT" && request.url().endsWith("/share"), WAIT);
+      await dialog.getByRole("button", { name: "Update link", exact: true }).click();
+      const request = await put;
+      await dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
+      await closeDialog(page);
+      await meanwhile();
+      release();
+      const response = await request.response();
+      await response?.finished();
+      await page.unroute("**/api/chats/*/share");
+      return { status: response?.status() ?? null, first: await firstOpen(page) };
+    }
     async function closeDialog(target) {
       await target.keyboard.press("Escape");
       await shareDialog(target).waitFor({ state: "hidden", ...WAIT });
@@ -479,36 +501,24 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     await update.dialog.getByRole("combobox", { name: "Expires" }).click();
     await page.getByRole("option", { name: "1 day", exact: true }).click();
     const expiryOf = (dialog) => dialog.getByRole("combobox", { name: "Expires" }).textContent();
-    let releaseFailure;
-    const failureHeld = new Promise((resolve) => { releaseFailure = resolve; });
-    await page.route("**/api/chats/*/share", async (route) => {
-      if (route.request().method() !== "PUT") return route.continue();
-      await failureHeld;
-      await route.abort("failed");
-    });
-    const failedPut = page.waitForEvent("requestfailed", { predicate: (request) => request.method() === "PUT" && request.url().endsWith("/share"), ...WAIT });
-    await update.dialog.getByRole("button", { name: "Update link", exact: true }).click();
-    await update.dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
-    await closeDialog(page);
-    releaseFailure();
-    await failedPut;
-    // An open that still shows "Updating link" came before the failure landed, so it closes and tries again.
+    const NOT_PUBLISHED = "Could not publish the link";
+    // A first render that still shows "Updating link" opened before the answer landed. The answer then shows in the open
+    // dialog, and the next try presses Update link again.
     const reopened = await settle(async () => {
-      const text = await firstOpen(page);
-      if (text.includes("Updating link")) await closeDialog(page);
-      return text;
-    }, (text) => !text.includes("Updating link"), "a Share open after the failed update landed");
+      const result = await updateEndsWhileClosed(update.dialog, (route) => route.abort("failed"));
+      if (result.first.includes("Updating link")) await update.dialog.getByText(NOT_PUBLISHED, { exact: true }).waitFor(WAIT);
+      return result.first;
+    }, (first) => !first.includes("Updating link"), "a Share open after the failed update landed");
     step("an Update link that fails after the dialog closed shows the failure when Share reopens",
-      reopened.includes("Could not publish the link"), JSON.stringify({ failure: reopened.includes("Could not publish the link"), checking: reopened.includes("Checking link") }));
+      reopened.includes(NOT_PUBLISHED), JSON.stringify({ failure: reopened.includes(NOT_PUBLISHED), checking: reopened.includes("Checking link") }));
     step("the reopened dialog keeps the 1 day pick and offers Update link again",
       await expiryOf(update.dialog) === "1 day" && await update.dialog.getByRole("button", { name: "Update link", exact: true }).isVisible());
     await shot("update-failed-while-closed");
-    await page.unroute("**/api/chats/*/share");
     await closeDialog(page);
     const afterFailure = await openShare(page, rev2);
     await afterFailure.dialog.getByRole("button", { name: "Update link", exact: true }).waitFor(WAIT);
     step("once the failure has been on screen, the next open starts fresh",
-      !(await afterFailure.dialog.getByText("Could not publish the link", { exact: true }).isVisible()) && await expiryOf(afterFailure.dialog) === "Never");
+      !(await afterFailure.dialog.getByText(NOT_PUBLISHED, { exact: true }).isVisible()) && await expiryOf(afterFailure.dialog) === "Never");
     await afterFailure.dialog.getByRole("combobox", { name: "Expires" }).click();
     await page.getByRole("option", { name: "1 day", exact: true }).click();
     // The PUT is held until the dialog has been closed and reopened, so the check needs no timer.
@@ -546,6 +556,24 @@ export default async function share({ page, origin, step, shot, useProvider, sig
         && Math.abs(updatedRow.expires_at - (updatedRow.updated_at + day)) <= 1 && updatedRow.snapshot === JSON.stringify(fresh.snapshot),
       JSON.stringify({ status: updated.status, expiry: updated.sent.expiry, delta: updatedRow.expires_at - updatedRow.updated_at }));
     await shot("updated");
+    await update.dialog.getByRole("combobox", { name: "Expires" }).click();
+    await page.getByRole("option", { name: "7 days", exact: true }).click();
+    const CHANGED = "The chat changed. Check the new preview, then try again.";
+    let edits = 0;
+    const refused = await settle(async () => {
+      edits += 1;
+      const result = await updateEndsWhileClosed(update.dialog, (route) => route.continue(),
+        () => secondTab.request.patch(`${origin}/api/chats/${chatId}`, { data: { title: `${TITLES.final} edit ${edits}` } }));
+      if (result.first.includes("Updating link")) await update.dialog.getByText(CHANGED, { exact: true }).waitFor(WAIT);
+      return result;
+    }, ({ first }) => !first.includes("Updating link"), "a Share open after the refused update landed");
+    const changedShown = await update.dialog.getByText(CHANGED, { exact: true }).waitFor(WAIT).then(() => true, () => false);
+    step("an Update link refused with 409 after the dialog closed says the chat changed when Share reopens",
+      refused.status === 409 && !refused.first.includes("Checking link") && changedShown,
+      JSON.stringify({ status: refused.status, checking: refused.first.includes("Checking link"), changed: changedShown }));
+    step("the dialog reopened after the 409 keeps the 7 days pick and offers Update link for the new preview",
+      await expiryOf(update.dialog) === "7 days" && await update.dialog.getByRole("button", { name: "Update link", exact: true }).isVisible());
+    await secondTab.request.patch(`${origin}/api/chats/${chatId}`, { data: { title: TITLES.final } });
     await closeDialog(page);
     await page.route("**/share/preview", (route) => route.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ error: "Share snapshot is too large." }) }));
     const tooLarge = await openShare(page);
