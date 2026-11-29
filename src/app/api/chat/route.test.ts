@@ -9,6 +9,7 @@ import { format } from "node:util";
 import { pathToFileURL } from "node:url";
 import test, { after, before, type TestContext } from "node:test";
 import { digest, filePart, pdf, raster } from "../../../../scripts/qa/files-fixtures.mjs";
+import { eventually } from "@/lib/eventually.mjs";
 import { startMockMcp, type MockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
 import { Redactor } from "@/lib/chat-errors";
 import { getDb } from "@/lib/db";
@@ -23,6 +24,7 @@ import { discardReplyRun, findReplyRun, releaseReplyRun, replyResponse, reserveR
 import { encryptSecret } from "@/lib/secrets";
 import { getInstance, saveInstance } from "@/lib/instance-settings";
 import { getGithub, saveGithub } from "@/lib/user-github";
+import { clearGithubToolCache } from "@/lib/tools/github";
 import { parseViewer } from "@/lib/policy";
 import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
@@ -57,6 +59,8 @@ const anthropicBodies: AnthropicBody[] = [];
 const providerKeys: string[] = [];
 let providerBase = "";
 let failedAnthropicStream: http.ServerResponse | undefined;
+// Prompts whose stream sent message_start and then nothing, until the route aborts it.
+const heldAnthropicPrompts = new Set<string>();
 (globalThis as { __orbitAfter?: Promise<unknown>[] }).__orbitAfter = afterTasks;
 
 const hooks = registerHooks({
@@ -200,6 +204,11 @@ function answerAnthropic(res: http.ServerResponse, body: AnthropicBody) {
   const prompt = typeof last === "string" ? last : (last ?? []).map((block) => block.text ?? "").join("");
   if (prompt.includes("[thinking]")) {
     anthropicEvents(res, model, [{ type: "thinking", thinking: "Weighing the request." }, { type: "text", text: "Thoughtful reply." }]);
+    return;
+  }
+  if (prompt.includes("[hold]") || prompt.includes("[hold-empty-text]")) {
+    heldAnthropicPrompts.add(prompt);
+    anthropicEvents(res, model, prompt.includes("[hold-empty-text]") ? [{ type: "text", text: "" }] : [], "interrupted");
     return;
   }
   for (const [tag, target, stopReason] of [
@@ -749,6 +758,83 @@ for (const [kind, terminal] of [["stopped", "abort"], ["failed", "error"]]) {
     assert.equal(savedReplyRecord(chatId)?.model, "claude-opus-5");
   });
 }
+
+const stoppedEnd = { type: "data-reply-end", data: { reason: "stopped" } };
+
+async function stoppedBeforeVisiblePart(chatId: string, response: Response) {
+  const streamed = streamChunks(await response.text()) as Array<StreamChunk & { data?: unknown; messageId?: string }>;
+  await Promise.allSettled(afterTasks);
+  assert.deepEqual(streamed.filter(({ type }) => type === "data-reply-end").map(({ data }) => data), [stoppedEnd.data], "the live stream ends with one Stopped mark");
+  assert.equal(streamed.at(-1)?.type, "abort");
+  const reply = savedReply(chatId);
+  assert.ok(reply, "the stopped reply is saved");
+  assert.deepEqual(reply.parts, [stoppedEnd], "the saved reply holds only its Stopped mark");
+  assert.equal(streamed.find(({ type }) => type === "start")?.messageId, reply.id, "the live reply has the saved reply's id");
+  assert.equal(messages.getChatForUser(chatId, USER_ID)?.headId, reply.id, "the chat opens on the stopped reply");
+}
+
+for (const tag of ["[hold]", "[hold-empty-text]"]) {
+  test(`a reply stopped before its first visible part is saved with its Stopped mark: ${tag}`, { timeout: 10_000 }, async () => {
+    const chatId = `c-stopped-before-visible-${tag.slice(1, -1)}`;
+    const prompt = `${tag} stop before the first token`;
+    const response = await openAnthropic(chatId, [], prompt);
+    await eventually(() => heldAnthropicPrompts.has(prompt), Boolean, { timeoutMs: 5_000, what: "the provider holding the reply" });
+    assert.equal(stopReplyRun(chatId, USER_ID), true);
+    await stoppedBeforeVisiblePart(chatId, response);
+  });
+}
+
+async function stopDuringToolSetup(chatId: string, send: () => Promise<Response>, after: () => void = () => {}) {
+  clearGithubToolCache(USER_ID);
+  const hold = github.holdMethod("tools/list");
+  const pending = send();
+  try {
+    await hold.arrived;
+    assert.equal(stopReplyRun(chatId, USER_ID), true);
+    after();
+  } finally {
+    hold.release();
+  }
+  return pending;
+}
+
+test("a reply stopped while its turn sets up tools is saved with its Stopped mark", { timeout: 10_000 }, async () => {
+  const chatId = "c-stopped-during-setup";
+  const response = await stopDuringToolSetup(chatId, () => openAnthropic(chatId, [], "stop while the tools load"));
+  await stoppedBeforeVisiblePart(chatId, response);
+});
+
+test("a reply stopped and then discarded while its turn sets up tools saves nothing", { timeout: 10_000 }, async () => {
+  const chatId = "c-discarded-during-setup";
+  let discarded: Promise<void> = Promise.resolve();
+  const response = await stopDuringToolSetup(chatId, () => openAnthropic(chatId, [], "stop, then delete, while the tools load"), () => {
+    discarded = discardReplyRun(chatId);
+  });
+  await response.text();
+  await discarded;
+  await Promise.allSettled(afterTasks);
+  assert.equal(savedReply(chatId), undefined);
+});
+
+test("a Continue stopped while its turn sets up tools keeps the saved reply", { timeout: 10_000 }, async () => {
+  const chatId = "c-continue-stopped-during-setup";
+  await postAnthropic(chatId, [], "hello");
+  const before = savedReply(chatId);
+  assert.ok(before);
+  const response = await stopDuringToolSetup(chatId, () => route.POST(new Request("http://127.0.0.1/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      id: chatId,
+      trigger: "submit-message",
+      modelChoice: { connectionId: ANTHROPIC_ID, model: "claude-opus-5-5", effort: "high" },
+      messages: messages.listMessages(chatId),
+    }),
+  })));
+  await response.text();
+  await Promise.allSettled(afterTasks);
+  assert.deepEqual(savedReply(chatId), before);
+});
 
 test("an SDK warning marks effort adjusted before a stopped step can finish", { timeout: 10_000 }, async (t) => {
   const connection = getConnection(USER_ID, ANTHROPIC_ID);
