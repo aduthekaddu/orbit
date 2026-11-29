@@ -54,13 +54,16 @@ export const shareSummarySchema = z.strictObject({
   expiresAt: utcMilliseconds.nullable(),
   expiry: shareExpirySchema,
 });
+const snapshotHashSchema = z.string().length(64).regex(SHARE_HASH_PATTERN);
 export const sharePreviewSchema = z.strictObject({
   snapshot: shareSnapshotSchema,
   leftOut: leftOutSchema,
-  previewHash: z.string().length(64).regex(SHARE_HASH_PATTERN),
-  share: shareSummarySchema.nullable(),
+  previewHash: snapshotHashSchema,
 });
-export const shareResponseSchema = z.strictObject({ share: shareSummarySchema });
+/** One chat's link as its owner manages it. `snapshotHash` hashes the published bytes, so it equals a preview's hash exactly when the link shows that preview. */
+export const chatShareSchema = shareSummarySchema.extend({ snapshotHash: snapshotHashSchema });
+export const chatShareResponseSchema = z.strictObject({ share: chatShareSchema.nullable() });
+export const shareResponseSchema = z.strictObject({ share: chatShareSchema });
 export const shareListSchema = z.strictObject({ shares: z.array(shareSummarySchema) });
 
 export type SharePart = z.infer<typeof sharePartSchema>;
@@ -70,4 +73,5 @@ export type ShareExpiry = z.infer<typeof shareExpirySchema>;
 export type LeftOut = z.infer<typeof leftOutSchema>;
 export type PublicShare = z.infer<typeof publicShareSchema>;
 export type ShareSummary = z.infer<typeof shareSummarySchema>;
+export type ChatShare = z.infer<typeof chatShareSchema>;
 export type SharePreview = z.infer<typeof sharePreviewSchema>;

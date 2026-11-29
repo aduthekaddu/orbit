@@ -204,6 +204,9 @@ async function frame(token: string, n = "0", headers: Record<string, string> = f
   return response;
 }
 
+/** Settings lists a link without the hash of its copy. */
+const listed = ({ snapshotHash, ...summary }: { snapshotHash: string }) => (void snapshotHash, summary);
+
 function excludesPrivateContent(body: string) {
   for (const marker of [...privateMarkers, fileId]) assert.equal(body.includes(marker), false, `public content includes ${marker}`);
 }
@@ -231,7 +234,7 @@ test("publication matches the reviewed snapshot and exposes only public file, to
   assert.deepEqual(result.snapshot, expectedSnapshot);
   assert.deepEqual(result.leftOut, { files: 1, reasoning: 1, toolDetails: 2 });
   assert.equal(result.previewHash, snapshotHash(result.snapshot));
-  assert.equal(result.share, null);
+  assert.equal("share" in result, false);
   assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
 
   const { share, token } = await publish({ ...publishRequest, previewHash: result.previewHash });
@@ -260,18 +263,19 @@ test("a stale confirmation writes nothing and an update keeps the URL after a fr
   db.update(chats).set({ title: "Edited title" }).where(eq(chats.id, chatId)).run();
   const staleCreate = await json(await ownerRequest("PUT", { ...publishRequest, previewHash: oldTitle.previewHash }), 409);
   assert.equal(staleCreate.snapshot.title, "Edited title");
-  assert.equal(staleCreate.share, null);
+  assert.equal("share" in staleCreate, false);
+  assert.deepEqual(await json(await chatLink()), { share: null });
   assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
   const original = await publish({ ...publishRequest, previewHash: staleCreate.previewHash });
   const frozen = await publicShare(original.token);
   const next = await json(await ownerRequest("POST", { leafId: headId }));
-  assert.deepEqual(next.share, original.share);
+  assert.deepEqual(await json(await chatLink()), { share: original.share });
   db.update(chats).set({ title: "Latest title" }).where(eq(chats.id, chatId)).run();
 
   t.mock.timers.tick(day);
   const staleUpdate = await json(await ownerRequest("PUT", { leafId: headId, expiry: "1d", previewHash: next.previewHash }), 409);
   assert.equal(staleUpdate.snapshot.title, "Latest title");
-  assert.deepEqual(staleUpdate.share, original.share);
+  assert.deepEqual(await json(await chatLink()), { share: original.share });
   assert.deepEqual(await publicShare(original.token), frozen);
   assert.equal((await frame(original.token)).status, 200);
 
@@ -281,7 +285,34 @@ test("a stale confirmation writes nothing and an update keeps the URL after a fr
   assert.equal(updated.share.expiresAt, new Date(publishedAt + 2 * day).toISOString());
   assert.deepEqual((await publicShare(updated.token)).snapshot, staleUpdate.snapshot);
   assert.equal((await frame(updated.token)).status, 404, "the new branch has no artifact at that index");
-  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [updated.share] });
+  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [listed(updated.share)] });
+});
+
+async function chatLink(viewer: string | null = owner.id) {
+  const { GET } = await featureModule("./chats/[id]/share/route.ts", "GET /api/chats/[id]/share must report the chat's link");
+  const headers = new Headers(viewer ? { "x-test-viewer": viewer } : {});
+  const response: Response = await GET(new Request(origin + sharePath, { headers }), { params: Promise.resolve({ id: chatId }) });
+  return response;
+}
+
+test("the owner reads a chat's link apart from its preview, with the hash of the copy it shows", async () => {
+  assert.deepEqual(await json(await chatLink()), { share: null });
+  const first = await preview();
+  assert.equal("share" in first, false, "a preview holds only the candidate copy");
+  const { share } = await publish({ ...publishRequest, previewHash: first.previewHash });
+  const link = await json(await chatLink());
+  assert.deepEqual(link, { share });
+  assert.equal(link.share.snapshotHash, first.previewHash, "the link shows the copy that was previewed");
+
+  db.update(chats).set({ title: "Edited title" }).where(eq(chats.id, chatId)).run();
+  const edited = await preview();
+  assert.notEqual(edited.previewHash, link.share.snapshotHash, "an edit after publishing leaves the link on the older copy");
+  assert.deepEqual(await json(await chatLink()), link);
+
+  assert.equal((await chatLink(other.id)).status, 404);
+  assert.equal((await chatLink(null)).status, 401);
+  assert.equal((await ownerRequest("DELETE")).status, 204);
+  assert.deepEqual(await json(await chatLink()), { share: null });
 });
 
 test("links expire at the boundary, including the frame, and can be renewed at the same URL", async (t) => {
@@ -299,7 +330,7 @@ test("links expire at the boundary, including the frame, and can be renewed at t
     t.mock.timers.tick(1);
     assert.equal(await publicShare(renewed.token), null);
     assert.equal((await frame(renewed.token)).status, 404);
-    assert.deepEqual(await json(await ownerRequest("GET")), { shares: [renewed.share] });
+    assert.deepEqual(await json(await ownerRequest("GET")), { shares: [listed(renewed.share)] });
   }
 });
 
@@ -370,7 +401,6 @@ test("the shared-contract fixture parses and pins the hash of its UTF-8 JSON", (
     },
     leftOut: { files: 1, reasoning: 0, toolDetails: 0 },
     previewHash: "345e6a74ee976a26903889acf694de6470099885397068d1f8721255768ee07a",
-    share: null,
   });
   assert.equal(snapshotHash(fixture.snapshot), fixture.previewHash);
 });

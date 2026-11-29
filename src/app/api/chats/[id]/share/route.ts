@@ -2,7 +2,7 @@ import { LIMITS, r } from "@/lib/route-schema";
 import { sessionFrom, unauthorized } from "@/lib/session";
 import { SHARE_EXPIRIES, SHARE_HASH_PATTERN } from "@/lib/share/contract";
 import { SHARE_NO_STORE, readShareBody, shareNotFound, shareSnapshotError } from "@/lib/share/owner-http";
-import { publishShare, revokeShare } from "@/lib/share/store";
+import { chatShare, publishShare, revokeShare } from "@/lib/share/store";
 
 const paramsSchema = r.object({ id: r.text(LIMITS.id).min(1) });
 const publishSchema = r.strictObject({
@@ -12,6 +12,16 @@ const publishSchema = r.strictObject({
 });
 
 type ChatParams = { params: Promise<{ id: string }> };
+
+export async function GET(request: Request, context: ChatParams) {
+  const session = await sessionFrom(request);
+  if (!session) return unauthorized();
+  const params = paramsSchema.safeParse(await context.params);
+  if (!params.success) return shareNotFound();
+  const result = chatShare({ chatId: params.data.id, userId: session.user.id });
+  if (result.kind !== "found") return shareNotFound();
+  return Response.json({ share: result.share }, { headers: SHARE_NO_STORE });
+}
 
 export async function PUT(request: Request, context: ChatParams) {
   const session = await sessionFrom(request);

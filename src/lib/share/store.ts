@@ -1,11 +1,11 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { resolveAuthBaseUrl } from "../auth-origins";
 import { getDb } from "../db";
 import { shares } from "../db/schema";
 import { getChatForUser } from "../messages";
 import type { UserId } from "../policy";
-import { shareSnapshotSchema, type PublicShare, type ShareExpiry, type SharePreview, type ShareSummary } from "./contract";
+import { shareSnapshotSchema, type ChatShare, type PublicShare, type ShareExpiry, type ShareSummary } from "./contract";
 import { shareExpiresAt, shareExpiryFor } from "./expiry";
 import { isShareToken } from "./public-http";
 import { snapshotForShare } from "./snapshot";
@@ -39,16 +39,22 @@ function ownedShare({ userId, chatId }: ChatOwner) {
   return and(eq(shares.userId, userId), eq(shares.chatId, chatId));
 }
 
-function previewWithShare(input: ChatOwner, { snapshot, leftOut, previewHash }: Pick<SharePreview, "snapshot" | "leftOut" | "previewHash">): SharePreview {
-  const current = getDb().select(summaryFields).from(shares).where(ownedShare(input)).get();
-  return { snapshot, leftOut, previewHash, share: current ? toSummary(current) : null };
-}
-
 export function previewShare(input: ShareBranch) {
   return getDb().transaction(() => {
     const candidate = snapshotForShare(input);
     if (candidate.kind !== "ready") return candidate;
-    return { kind: "preview", preview: previewWithShare(input, candidate) } as const;
+    const { snapshot, leftOut, previewHash } = candidate;
+    return { kind: "preview", preview: { snapshot, leftOut, previewHash } } as const;
+  });
+}
+
+/** The chat's link with the hash of the bytes it serves, or null before the first publish and after a revoke. */
+export function chatShare(input: ChatOwner): { kind: "found"; share: ChatShare | null } | { kind: "not-found" } {
+  return getDb().transaction(() => {
+    if (!getChatForUser(input.chatId, input.userId)) return { kind: "not-found" };
+    const row = getDb().select({ ...summaryFields, snapshot: shares.snapshot }).from(shares).where(ownedShare(input)).get();
+    const share = row ? { ...toSummary(row), snapshotHash: createHash("sha256").update(row.snapshot).digest("hex") } : null;
+    return { kind: "found", share };
   });
 }
 
@@ -57,7 +63,8 @@ export function publishShare(input: PublishRequest) {
     const candidate = snapshotForShare(input);
     if (candidate.kind !== "ready") return candidate;
     if (candidate.previewHash !== input.previewHash) {
-      return { kind: "changed", preview: previewWithShare(input, candidate) } as const;
+      const { snapshot, leftOut, previewHash } = candidate;
+      return { kind: "changed", preview: { snapshot, leftOut, previewHash } } as const;
     }
 
     const { userId, chatId, expiry } = input;
@@ -75,7 +82,7 @@ export function publishShare(input: PublishRequest) {
       set: published,
       setWhere: eq(shares.userId, userId),
     }).returning(summaryFields).get();
-    return row ? { kind: "published", share: toSummary(row) } as const : { kind: "not-found" } as const;
+    return row ? { kind: "published", share: { ...toSummary(row), snapshotHash: candidate.previewHash } } as const : { kind: "not-found" } as const;
   }, { behavior: "immediate" });
 }
 
