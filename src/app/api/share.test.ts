@@ -6,13 +6,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before, beforeEach } from "node:test";
 import { pathToFileURL } from "node:url";
+import type { Spec } from "@json-render/core";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ReadOnlyWidget, SpecView } from "@/components/genui/render-ui";
 import { artifactKey } from "@/lib/artifacts/detect";
 import { getDb, type OrbitDb } from "@/lib/db";
 import { artifacts, chats, messages, shares, user } from "@/lib/db/schema";
 import { fileRefPart } from "@/lib/files/limits";
 import { claimPromptFiles, uploadFile } from "@/lib/files/store";
+import { parseRenderSpec } from "@/lib/genui/spec";
 import { parseViewer } from "@/lib/policy";
 import { sharePreviewSchema } from "@/lib/share/contract";
 import { proxy } from "@/proxy";
@@ -424,6 +429,63 @@ test("widget and tool projection keeps only display fields and terminal outcomes
   assert.equal(JSON.stringify(result.snapshot).includes("private-"), false);
   const { token } = await publish({ ...publishRequest, previewHash: result.previewHash });
   assert.equal(JSON.stringify((await publicShare(token)).snapshot), JSON.stringify(result.snapshot));
+});
+
+/** A shared widget draws what the chat drew: the same text before any click, and the same state-driven parts after one. */
+async function projectedWidget(spec: unknown) {
+  db.update(messages).set({ parts: JSON.stringify([{ type: "tool-render_ui", state: "output-available", output: { ok: true, spec } }]) })
+    .where(eq(messages.id, leafId)).run();
+  const result = sharePreviewSchema.parse(await preview());
+  const widget = result.snapshot.messages[1]?.parts.find((part) => part.type === "widget");
+  return { widget: widget?.type === "widget" ? widget.spec : null, json: JSON.stringify(result.snapshot) };
+}
+const drawnText = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(node).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+function chatText(spec: unknown) {
+  const parsed = parseRenderSpec(spec);
+  assert.ok(parsed.ok, "the fixture is a widget the chat draws");
+  return drawnText(createElement(SpecView, { spec: parsed.spec }));
+}
+const publicText = (spec: Spec) => drawnText(createElement(ReadOnlyWidget, { spec }));
+const callout = (text: string, extra: Record<string, unknown> = {}) => ({ type: "Callout", props: { tone: "info", text }, children: [], ...extra });
+
+test("a widget child that two cards both show is shared with both cards", async () => {
+  const spec = { root: "card", elements: {
+    card: { type: "Card", props: { title: "Two lists" }, children: ["left", "right"] },
+    left: { type: "Card", props: { title: "Left" }, children: ["shared"] },
+    right: { type: "Card", props: { title: "Right" }, children: ["shared"] },
+    shared: callout("Shown under both"),
+  } };
+  const { widget } = await projectedWidget(spec);
+  assert.ok(widget, "a child with two parents keeps the widget in the share");
+  assert.equal(publicText(widget), chatText(spec));
+  assert.equal(publicText(widget).split("Shown under both").length - 1, 2);
+
+  const cycle = { root: "card", elements: {
+    card: { type: "Card", props: { title: "Loop" }, children: ["inner"] },
+    inner: { type: "Card", props: { title: "Inner" }, children: ["card"] },
+  } };
+  assert.equal((await projectedWidget(cycle)).widget, null, "a widget whose children loop back is left out");
+});
+
+test("a widget share holds only the parts the chat can show, with their visibility conditions", async () => {
+  const afterCheck = { $state: "/note", eq: "Ready" };
+  const spec = { root: "card", elements: {
+    card: { type: "Card", props: { title: "Checklist" }, children: ["metric", "repeated", "hidden", "never", "button", "later"] },
+    metric: { type: "Metric", props: { label: "Bags", value: 2 }, children: ["underMetric"] },
+    underMetric: callout("fixture-private-under-metric"),
+    repeated: { type: "Card", props: { title: "Each item" }, children: ["perItem"], repeat: { statePath: "/items" } },
+    perItem: callout("fixture-private-repeat-item"),
+    hidden: callout("fixture-private-visible-false", { visible: false }),
+    never: callout("fixture-private-other-state", { visible: { $state: "/other" } }),
+    button: { type: "Button", props: { label: "Check", action: "note", note: "Ready" }, children: [] },
+    later: callout("Shown after Check", { visible: afterCheck }),
+  } };
+  const { widget, json } = await projectedWidget(spec);
+  assert.ok(widget, "the widget is shared");
+  assert.equal(json.includes("fixture-private-"), false, "a part the chat never shows stays out of the share");
+  assert.equal(publicText(widget), chatText(spec));
+  assert.deepEqual(widget.elements.later, { type: "Callout", props: { tone: "info", text: "Shown after Check" }, children: [], visible: afterCheck });
+  assert.deepEqual(widget.elements.card.children, ["metric", "repeated", "button", "later"]);
 });
 
 test("owner routes bound and validate bodies before any publication", async () => {

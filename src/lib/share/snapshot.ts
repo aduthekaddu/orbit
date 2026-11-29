@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import type { Spec } from "@json-render/core";
+import { VisibilityConditionStrictSchema, evaluateVisibility, type Spec, type VisibilityCondition } from "@json-render/core";
 import { z } from "zod";
 import { artifactKey } from "../artifacts/detect";
 import { extractArtifactBlocks } from "../artifacts/extract";
 import { listChatArtifacts } from "../artifacts/store";
 import { pathTo } from "../chat-tree";
-import { RENDER_UI_TOOL } from "../genui/catalog";
+import { RENDER_UI_TOOL, catalog } from "../genui/catalog";
 import { NOTE_PATH, parseRenderSpec } from "../genui/spec";
 import { getChatForUser, messageRepository } from "../messages";
 import type { UserId } from "../policy";
@@ -30,24 +30,75 @@ const storedPart = z.object({
 });
 const widgetOutput = z.object({ ok: z.literal(true), spec: z.unknown() });
 
+type WidgetElement = Spec["elements"][string];
+
+/** Only a component with a slot draws its children. A repeat draws none, since a widget's only state is the Button note. */
+function drawnChildren(element: WidgetElement): string[] {
+  const { components } = catalog.data;
+  const component = Object.hasOwn(components, element.type) ? components[element.type as keyof typeof components] : undefined;
+  return component && "slots" in component && component.slots.length > 0 && !element.repeat ? element.children ?? [] : [];
+}
+
+/**
+ * Walks the elements a widget draws while the note holds `note`, once per key, as the renderer would. Returns false when
+ * a drawn child leads back to its own ancestor, which no renderer can draw. A key with two parents is drawn under both.
+ */
+function walkDrawn(spec: Spec, note: string, visit: (key: string, element: WidgetElement, shown: boolean) => void): boolean {
+  const marks = new Map<string, "open" | "done">();
+  const draw = (key: string): boolean => {
+    const mark = marks.get(key);
+    if (mark) return mark === "done";
+    marks.set(key, "open");
+    const element = spec.elements[key];
+    const shown = evaluateVisibility(element.visible, { stateModel: { note } });
+    visit(key, element, shown);
+    const drawn = !shown || drawnChildren(element).every(draw);
+    marks.set(key, "done");
+    return drawn;
+  };
+  return draw(spec.root);
+}
+
+/**
+ * The public copy of a widget holds what the chat can draw: every note a shown Button can set, starting from none.
+ * An element no note shows stays out. One that only some notes show keeps its visibility condition.
+ */
 function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
   if (!result.success) return null;
   const parsed = parseRenderSpec(result.data.spec);
   if (!parsed.ok) return null;
-  const { root, elements } = parsed.spec;
-  const visible = new Map<string, Spec["elements"][string]>();
-  const pending = [root];
-  for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
-    if (visible.has(key) || !Object.hasOwn(elements, key)) return null;
-    const { type, props, children } = elements[key];
-    if (type === "Callout" && props.statePath !== NOTE_PATH) delete props.statePath;
-    visible.set(key, { type, props, ...(children ? { children } : {}) });
-    if (children) {
-      for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]);
-    }
+  const { spec } = parsed;
+  const reached = new Map<string, { element: WidgetElement; notes: number; shown: number }>();
+  const notes = [""];
+  for (const note of notes) {
+    const drawable = walkDrawn(spec, note, (key, element, shown) => {
+      const entry = reached.get(key) ?? { element, notes: 0, shown: 0 };
+      entry.notes++;
+      if (shown) entry.shown++;
+      reached.set(key, entry);
+      if (shown && element.type === "Button" && typeof element.props.note === "string" && !notes.includes(element.props.note)) notes.push(element.props.note);
+    });
+    if (!drawable) return null;
   }
-  return { type: "widget", spec: { root, elements: Object.fromEntries(visible) } };
+  if (!reached.get(spec.root)?.shown) return null;
+
+  const elements: Spec["elements"] = {};
+  for (const [key, { element, notes: reachedIn, shown }] of reached) {
+    if (shown === 0) continue;
+    const { type, children } = element;
+    const { statePath, ...rest } = element.props;
+    const props = type === "Callout" && statePath !== NOTE_PATH ? rest : element.props;
+    let visible: VisibilityCondition | undefined;
+    if (shown < reachedIn) {
+      const condition = VisibilityConditionStrictSchema.safeParse(element.visible);
+      if (!condition.success) return null;
+      visible = condition.data;
+    }
+    const drawn = drawnChildren(element).filter((child) => reached.get(child)?.shown);
+    elements[key] = { type, props, ...(children ? { children: drawn } : {}), ...(visible === undefined ? {} : { visible }) };
+  }
+  return { type: "widget", spec: { root: spec.root, elements } };
 }
 
 function toolLabel(name: string): string {

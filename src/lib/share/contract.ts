@@ -1,4 +1,4 @@
-import type { Spec } from "@json-render/core";
+import { VisibilityConditionStrictSchema, type Spec } from "@json-render/core";
 import { z } from "zod";
 
 export const SHARE_EXPIRIES = ["never", "1d", "7d", "30d"] as const;
@@ -10,6 +10,7 @@ const widgetSpecSchema = z.strictObject({
     type: z.string(),
     props: z.record(z.string(), z.unknown()),
     children: z.array(z.string()).optional(),
+    visible: VisibilityConditionStrictSchema.optional(),
   })),
 }) satisfies z.ZodType<Spec>;
 
