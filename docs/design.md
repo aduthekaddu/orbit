@@ -108,6 +108,8 @@ The **Prompts** button (`ListBulletsIcon`) takes the rail's place from three pro
 
 The thread footer is opaque under a 16px fade. Its top row is a 44px strip (`data-jump-strip`) with **Jump to latest** centered in it as a pill. The button never covers text. The composer does not move when the button shows or hides, or while messages load. While a reply streams, `turnAnchor="top"` scrolls the new prompt once to 16px under the header, and the view stays at the start of the answer. assistant-ui never pins the first prompt of a chat.
 
+While a reply is running, Escape in the composer is **Stop**: it ends the reply on the server and the reply shows Stopped. Enter leaves the draft as typed, and Shift+Enter still adds a line. After **Stop**, focus moves to the composer with a mouse or keyboard. On touch it stays out of the field, so the keyboard does not open.
+
 A user message taller than 14 lines folds to 12 under a fade, with **Show more**, which then reads **Show less**. The fold is measured again when the width or the text size changes. Copy copies the whole message while it is folded.
 
 With a mouse, Copy and Edit sit beside a user message on hover, and the bubble leaves them 4rem. On touch they sit under the bubble at 44px, on one line with the branch picker, so they take no width from the text. On touch the reply's action row grows to 44px, so its buttons and the reply label never clip.
