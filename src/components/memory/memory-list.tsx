@@ -302,7 +302,7 @@ export function MemoryList({
             <DialogTitle>Delete this memory?</DialogTitle>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingDelete(null)}>
+            <Button data-autofocus type="button" variant="outline" onClick={() => setPendingDelete(null)}>
               Cancel
             </Button>
             <Button type="button" variant="destructive" disabled={pending} onClick={() => pendingDelete && void remove(pendingDelete.id)}>

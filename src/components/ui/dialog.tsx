@@ -34,10 +34,29 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
   );
 }
 
+/**
+ * Radix focuses the first focusable element on open. A tooltip button there opens its tooltip uninvited, and a
+ * field in a phone sheet opens the keyboard. So focus goes to the control marked `data-autofocus`, else to the
+ * content, unless the caller's handler prevented it. React's `autoFocus` focuses before the focus trap starts, so a
+ * Select that closes as the dialog opens takes focus back out of the dialog.
+ */
+function focusContentOnOpen(onOpenAutoFocus?: (event: Event) => void) {
+  return (event: Event) => {
+    onOpenAutoFocus?.(event);
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const content = event.currentTarget as HTMLElement;
+    const target = content.querySelector<HTMLElement>("[data-autofocus]") ?? content;
+    target.focus();
+    if (target instanceof HTMLInputElement) target.select();
+  };
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) {
   return (
@@ -45,6 +64,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        onOpenAutoFocus={focusContentOnOpen(onOpenAutoFocus)}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-1 max-w-[calc(100%-var(--spacing)*8)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-card p-6 shadow-float duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className,
@@ -111,4 +131,5 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  focusContentOnOpen,
 };

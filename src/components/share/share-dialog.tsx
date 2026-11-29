@@ -372,17 +372,11 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
     event.preventDefault();
     trigger.current?.focus();
   };
-  // The dialog takes focus itself, so Tab starts at the panel instead of jumping into a select or the close button.
-  const focusSelf = (event: Event) => {
-    event.preventDefault();
-    (event.currentTarget as HTMLElement).focus();
-  };
   const view = <ShareFlowView state={state} dispatch={dispatch} now={now} />;
   return desktop ? (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        onOpenAutoFocus={focusSelf}
         onCloseAutoFocus={restoreFocus}
         className="flex h-share-dialog-height flex-col gap-0 p-0 sm:max-w-[min(var(--container-share-dialog),calc(100%-var(--spacing)*8))]"
       >

@@ -145,7 +145,7 @@ function DeleteConnection({ connection, onCancel, onDeleted }: { connection: Pub
       </DialogHeader>
       {state.status === "failed" ? <FormError error={state.error} /> : null}
       <DialogFooter>
-        <Button variant="ghost" onClick={onCancel} disabled={pending}>
+        <Button data-autofocus variant="ghost" onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
         <Button variant="destructive" disabled={pending} onClick={remove}>
@@ -206,6 +206,7 @@ export function ConnectionForm({
               key={option}
               type="button"
               data-connection-kind={option}
+              data-autofocus={option === KINDS[0] || undefined}
               onClick={() => {
                 if (option !== kind) {
                   setLabel(option === "anthropic" ? KIND_LABELS.anthropic : "");
@@ -274,7 +275,7 @@ export function ConnectionForm({
         <Label htmlFor={`${ids}-label`} className="text-meta text-muted-foreground">
           Label
         </Label>
-        <Input id={`${ids}-label`} value={label} maxLength={100} autoComplete="off" onChange={(event) => { edit(); setLabel(event.target.value); }} />
+        <Input data-autofocus id={`${ids}-label`} value={label} maxLength={100} autoComplete="off" onChange={(event) => { edit(); setLabel(event.target.value); }} />
       </div>
       {kind === "openai-compatible" ? (
         <div className="flex flex-col gap-2">

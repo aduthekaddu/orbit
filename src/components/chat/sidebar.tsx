@@ -241,7 +241,7 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
           </p>
         ) : null}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setDialog(false)} disabled={busy}>
+          <Button data-autofocus variant="ghost" onClick={() => setDialog(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={signOut} disabled={busy}>
