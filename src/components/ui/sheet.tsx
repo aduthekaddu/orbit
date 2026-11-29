@@ -23,11 +23,11 @@ function Sheet({ open, onOpenChange, ...props }: SheetProps) {
   );
 }
 
-/** Closes the sheet this sits in, then runs `action` once Back no longer leads to the sheet. See useBackLayer. */
-function useSheetClose(): (action: () => void) => void {
+/** `closeThen` and `closeNow` for the sheet this sits in. See useBackLayer. */
+function useSheetClose(): Pick<ReturnType<typeof useBackLayer>, "closeThen" | "closeNow"> {
   const layer = React.useContext(SheetLayer);
   if (!layer) throw new Error("useSheetClose needs a Sheet");
-  return layer.closeThen;
+  return layer;
 }
 
 function SheetTrigger(props: React.ComponentProps<typeof DialogPrimitive.Trigger>) {

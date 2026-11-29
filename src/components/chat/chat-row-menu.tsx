@@ -58,11 +58,18 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
 }
 
 /**
- * The phone menu. Rename and Delete each unmount the sheet, so they wait until its close has taken its history entry,
- * or Back would stop once more on the chat.
+ * The phone menu. Rename and Delete each unmount the sheet, and its history entry must go with it, or Back would stop
+ * once more on the chat. Rename waits until the entry is gone. Delete must queue in the click, so a page hidden right
+ * after it still sends it. Deleting the open chat opens a draft, and going back would cancel that, so its entry stays.
  */
-function SheetActions({ label, onChoose, onClosed }: { label: string; onChoose: (action: ChatAction) => void; onClosed: (action: ChatAction) => void }) {
-  const closeThen = useSheetClose();
+function SheetActions({ label, active, onChoose, choose, run }: {
+  label: string;
+  active: boolean;
+  onChoose: (action: ChatAction) => void;
+  choose: (action: ChatAction) => void;
+  run: (action: ChatAction) => void;
+}) {
+  const { closeThen, closeNow } = useSheetClose();
   return (
     <div role="menu" aria-label={label} className="flex flex-col p-2">
       {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
@@ -72,7 +79,9 @@ function SheetActions({ label, onChoose, onClosed }: { label: string; onChoose: 
           role="menuitem"
           onClick={() => {
             onChoose(action);
-            closeThen(() => onClosed(action));
+            if (action === "rename") closeThen(() => run(action));
+            else if (active) choose(action);
+            else closeNow(() => choose(action));
           }}
           className={cn(
             "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent",
@@ -216,7 +225,7 @@ export function ChatRow({
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent onCloseAutoFocus={closeAutoFocus}>
             <SheetTitle className="truncate px-5 pt-4 pb-1 text-muted-foreground">{label}</SheetTitle>
-            <SheetActions label={label} onChoose={(action) => { chosen.current = action; }} onClosed={run} />
+            <SheetActions label={label} active={active} onChoose={(action) => { chosen.current = action; }} choose={choose} run={run} />
           </SheetContent>
         </Sheet>
       ) : (
