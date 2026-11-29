@@ -17,7 +17,7 @@ import { getDb, type OrbitDb } from "@/lib/db";
 import { artifacts, chats, messages, shares, user } from "@/lib/db/schema";
 import { fileRefPart } from "@/lib/files/limits";
 import { claimPromptFiles, uploadFile } from "@/lib/files/store";
-import { parseRenderSpec } from "@/lib/genui/spec";
+import { calloutShowsNote, parseRenderSpec } from "@/lib/genui/spec";
 import { parseViewer } from "@/lib/policy";
 import { sharePreviewSchema } from "@/lib/share/contract";
 import { proxy } from "@/proxy";
@@ -516,6 +516,59 @@ test("a widget share holds only the parts the chat can show, with their visibili
   assert.equal(publicText(widget), chatText(spec));
   assert.deepEqual(widget.elements.later, { type: "Callout", props: { tone: "info", text: "Shown after Check" }, children: [], visible: afterCheck });
   assert.deepEqual(widget.elements.card.children, ["metric", "repeated", "button", "later"]);
+});
+
+test("a widget share carries no condition text the renderer never reads", async () => {
+  const spec = { root: "card", elements: {
+    card: { type: "Card", props: { title: "Checklist" }, children: ["button", "later", "either"] },
+    button: { type: "Button", props: { label: "Check", action: "note", note: "Ready" }, children: [] },
+    later: callout("Shown after Check", { visible: { $state: "/note", eq: "Ready", neq: "fixture-private-unused-operand" } }),
+    either: callout("Shown after Check too", { visible: { $or: [{ $state: "/note", eq: "Ready" }, { $state: "/fixture-private-path", eq: "fixture-private-other-branch" }] } }),
+  } };
+  const { widget, json } = await projectedWidget(spec);
+  assert.ok(widget, "the widget is shared");
+  assert.equal(json.includes("fixture-private-"), false, "condition operands stay out of the share");
+  assert.deepEqual(widget.elements.later.visible, { $state: "/note", eq: "Ready" });
+  assert.deepEqual(widget.elements.either.visible, { $state: "/note", eq: "Ready" });
+  assert.equal(publicText(widget), chatText(spec));
+});
+
+test("a widget share keeps the Button note where the chat puts it", async () => {
+  const spec = { root: "card", elements: {
+    card: { type: "Card", props: { title: "Checklist" }, children: ["button", "quiet"] },
+    button: { type: "Button", props: { label: "Check", action: "note", note: "Ready" }, children: [] },
+    quiet: { type: "Callout", props: { tone: "info", text: "fixture-private-hidden-note-reader", statePath: "/note" }, children: [], visible: false },
+  } };
+  const { widget, json } = await projectedWidget(spec);
+  assert.ok(widget, "the widget is shared");
+  const parsed = parseRenderSpec(spec);
+  assert.ok(parsed.ok);
+  assert.equal(calloutShowsNote(widget), calloutShowsNote(parsed.spec), "the Button shows its note inline only where the chat does");
+  assert.equal(json.includes("fixture-private-"), false, "the hidden callout's text stays out of the share");
+  assert.equal(publicText(widget), chatText(spec));
+});
+
+test("a widget that would draw millions of elements is left out", async () => {
+  const layers = Object.fromEntries(Array.from({ length: 24 }, (_, depth) => [`layer${depth}`, depth === 23
+    ? callout("Leaf")
+    : { type: "Card", props: { title: `Layer ${depth}` }, children: [`layer${depth + 1}`, `layer${depth + 1}`] }]));
+  assert.equal((await projectedWidget({ root: "layer0", elements: layers })).widget, null);
+});
+
+test("a widget whose root is an inherited key is left out and the rest of the branch still shares", async () => {
+  const inherited = await projectedWidget({ root: "toString", elements: { card: { type: "Card", props: { title: "Plan" }, children: [] } } });
+  assert.equal(inherited.widget, null);
+});
+
+test("a repeat's item rule does not hide its container", async () => {
+  const repeated = { root: "list", elements: {
+    list: { type: "Card", props: { title: "Each item" }, children: ["item"], repeat: { statePath: "/items" }, visible: { $item: "done" } },
+    item: callout("fixture-private-repeat-item"),
+  } };
+  const { widget, json } = await projectedWidget(repeated);
+  assert.ok(widget, "the container is shared");
+  assert.equal(publicText(widget), chatText(repeated));
+  assert.equal(json.includes("fixture-private-"), false);
 });
 
 test("owner routes bound and validate bodies before any publication", async () => {

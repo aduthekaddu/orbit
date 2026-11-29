@@ -1,8 +1,13 @@
-import { VisibilityConditionStrictSchema, type Spec } from "@json-render/core";
+import type { Spec } from "@json-render/core";
+import { NOTE_PATH } from "../genui/spec";
 import { z } from "zod";
 
 export const SHARE_EXPIRIES = ["never", "1d", "7d", "30d"] as const;
 export const SHARE_HASH_PATTERN = /^[a-f0-9]{64}$/;
+
+/** A shared widget's only rules name the Button notes that show an element, or hide one that never shows. */
+const noteEquals = z.strictObject({ $state: z.literal(NOTE_PATH), eq: z.string() });
+const shownWhenSchema = z.union([z.literal(false), noteEquals, z.strictObject({ $or: z.array(noteEquals).min(2) })]);
 
 const widgetSpecSchema = z.strictObject({
   root: z.string(),
@@ -10,7 +15,7 @@ const widgetSpecSchema = z.strictObject({
     type: z.string(),
     props: z.record(z.string(), z.unknown()),
     children: z.array(z.string()).optional(),
-    visible: VisibilityConditionStrictSchema.optional(),
+    visible: shownWhenSchema.optional(),
   })),
 }) satisfies z.ZodType<Spec>;
 

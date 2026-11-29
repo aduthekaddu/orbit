@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { VisibilityConditionStrictSchema, evaluateVisibility, type Spec, type VisibilityCondition } from "@json-render/core";
+import { evaluateVisibility, splitRepeatVisibility, type Spec } from "@json-render/core";
 import { z } from "zod";
 import { artifactKey } from "../artifacts/detect";
 import { extractArtifactBlocks } from "../artifacts/extract";
 import { listChatArtifacts } from "../artifacts/store";
 import { pathTo } from "../chat-tree";
 import { RENDER_UI_TOOL, catalog } from "../genui/catalog";
-import { NOTE_PATH, parseRenderSpec } from "../genui/spec";
+import { NOTE_PATH, calloutShowsNote, parseRenderSpec } from "../genui/spec";
 import { getChatForUser, messageRepository } from "../messages";
 import type { UserId } from "../policy";
 import { isMcpToolName, titleFor, toolIdFor } from "../tools/metadata";
@@ -31,6 +31,14 @@ const storedPart = z.object({
 const widgetOutput = z.object({ ok: z.literal(true), spec: z.unknown() });
 
 type WidgetElement = Spec["elements"][string];
+type PublicSpec = Extract<SharePart, { type: "widget" }>["spec"];
+type PublicRule = NonNullable<PublicSpec["elements"][string]["visible"]>;
+
+/**
+ * Past this many elements a widget is left out. A child two parents show is drawn under both, so a small spec can
+ * double what it draws at every level, and the public page renders on the server.
+ */
+const MAX_DRAWN = 500;
 
 /** Only a component with a slot draws its children. A repeat draws none, since a widget's only state is the Button note. */
 function drawnChildren(element: WidgetElement): string[] {
@@ -39,18 +47,23 @@ function drawnChildren(element: WidgetElement): string[] {
   return component && "slots" in component && component.slots.length > 0 && !element.repeat ? element.children ?? [] : [];
 }
 
+/** The rule the renderer applies to the element itself. A repeat keeps its item rules for items, which it never draws here. */
+const ownRule = (element: WidgetElement) => (element.repeat ? splitRepeatVisibility(element.visible).container : element.visible);
+
 /**
- * Walks the elements a widget draws while the note holds `note`, once per key, as the renderer would. Returns false when
- * a drawn child leads back to its own ancestor, which no renderer can draw. A key with two parents is drawn under both.
+ * Walks the elements a widget draws while the note holds `note`, once per key, as the renderer would. Returns false
+ * when it cannot be drawn: a key the elements do not own, a child that leads back to its own ancestor, or more than
+ * MAX_DRAWN elements. A key with two parents is drawn under both.
  */
 function walkDrawn(spec: Spec, note: string, visit: (key: string, element: WidgetElement, shown: boolean) => void): boolean {
   const marks = new Map<string, "open" | "done">();
   const draw = (key: string): boolean => {
     const mark = marks.get(key);
     if (mark) return mark === "done";
+    if (!Object.hasOwn(spec.elements, key) || marks.size >= MAX_DRAWN) return false;
     marks.set(key, "open");
     const element = spec.elements[key];
-    const shown = evaluateVisibility(element.visible, { stateModel: { note } });
+    const shown = evaluateVisibility(ownRule(element), { stateModel: { note } });
     visit(key, element, shown);
     const drawn = !shown || drawnChildren(element).every(draw);
     marks.set(key, "done");
@@ -59,9 +72,24 @@ function walkDrawn(spec: Spec, note: string, visit: (key: string, element: Widge
   return draw(spec.root);
 }
 
+/** How many elements the renderer draws from `key`, counting a shared child once per parent. */
+function drawnCount(elements: PublicSpec["elements"], key: string, counts: Map<string, number>): number {
+  const known = counts.get(key);
+  if (known !== undefined) return known;
+  const total = (elements[key].children ?? []).reduce((sum, child) => sum + drawnCount(elements, child, counts), 1);
+  counts.set(key, total);
+  return total;
+}
+
+/** A rule built from what the walk saw, so its only operands are notes a shown Button sets, never text from the spec. */
+function shownWhen(notes: string[]): PublicRule {
+  const rules = notes.map((eq): { $state: typeof NOTE_PATH; eq: string } => ({ $state: NOTE_PATH, eq }));
+  return rules.length === 1 ? rules[0] : { $or: rules };
+}
+
 /**
  * The public copy of a widget holds what the chat can draw: every note a shown Button can set, starting from none.
- * An element no note shows stays out. One that only some notes show keeps its visibility condition.
+ * An element no note shows stays out. One that only some notes show gets a rule naming those notes.
  */
 function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
@@ -69,36 +97,47 @@ function publicWidget(output: unknown): SharePart | null {
   const parsed = parseRenderSpec(result.data.spec);
   if (!parsed.ok) return null;
   const { spec } = parsed;
-  const reached = new Map<string, { element: WidgetElement; notes: number; shown: number }>();
+  const seen = new Map<string, { element: WidgetElement; reached: string[]; shown: string[] }>();
   const notes = [""];
   for (const note of notes) {
     const drawable = walkDrawn(spec, note, (key, element, shown) => {
-      const entry = reached.get(key) ?? { element, notes: 0, shown: 0 };
-      entry.notes++;
-      if (shown) entry.shown++;
-      reached.set(key, entry);
+      const entry = seen.get(key) ?? { element, reached: [], shown: [] };
+      entry.reached.push(note);
+      if (shown) entry.shown.push(note);
+      seen.set(key, entry);
       if (shown && element.type === "Button" && typeof element.props.note === "string" && !notes.includes(element.props.note)) notes.push(element.props.note);
     });
     if (!drawable) return null;
   }
-  if (!reached.get(spec.root)?.shown) return null;
+  if (!seen.get(spec.root)?.shown.length) return null;
 
-  const elements: Spec["elements"] = {};
-  for (const [key, { element, notes: reachedIn, shown }] of reached) {
-    if (shown === 0) continue;
+  const elements: PublicSpec["elements"] = {};
+  for (const [key, { element, reached, shown }] of seen) {
+    if (shown.length === 0) continue;
     const { type, children } = element;
     const { statePath, ...rest } = element.props;
     const props = type === "Callout" && statePath !== NOTE_PATH ? rest : element.props;
-    let visible: VisibilityCondition | undefined;
-    if (shown < reachedIn) {
-      const condition = VisibilityConditionStrictSchema.safeParse(element.visible);
-      if (!condition.success) return null;
-      visible = condition.data;
-    }
-    const drawn = drawnChildren(element).filter((child) => reached.get(child)?.shown);
-    elements[key] = { type, props, ...(children ? { children: drawn } : {}), ...(visible === undefined ? {} : { visible }) };
+    const drawn = drawnChildren(element).filter((child) => seen.get(child)?.shown.length);
+    elements[key] = { type, props, ...(children ? { children: drawn } : {}), ...(shown.length < reached.length ? { visible: shownWhen(shown) } : {}) };
   }
-  return { type: "widget", spec: { root: spec.root, elements } };
+  const widget: PublicSpec = { root: spec.root, elements };
+  if (drawnCount(elements, spec.root, new Map()) > MAX_DRAWN) return null;
+  keepNoteHidden(spec, widget);
+  return { type: "widget", spec: widget };
+}
+
+/**
+ * The chat's Button leaves its note to any Callout in the tree that reads it, drawn or not. When that Callout stays out
+ * of the share, an empty one that never shows hangs under a Button, which draws no children, so the Button acts the same.
+ */
+function keepNoteHidden(spec: Spec, widget: PublicSpec) {
+  if (!calloutShowsNote(spec) || calloutShowsNote(widget)) return;
+  const button = Object.keys(widget.elements).find((key) => widget.elements[key].type === "Button");
+  const reader = Object.keys(spec.elements).find((key) => !Object.hasOwn(widget.elements, key)
+    && spec.elements[key].type === "Callout" && spec.elements[key].props.statePath === NOTE_PATH);
+  if (!button || !reader) return;
+  widget.elements[reader] = { type: "Callout", props: { tone: "info", text: "", statePath: NOTE_PATH }, children: [], visible: false };
+  widget.elements[button] = { ...widget.elements[button], children: [...(widget.elements[button].children ?? []), reader] };
 }
 
 function toolLabel(name: string): string {
