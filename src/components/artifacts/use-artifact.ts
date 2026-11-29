@@ -43,6 +43,9 @@ export const WIDE_SCREEN = "(min-width: 1024px)";
 /** The state of an entry that `open` pushed. A reload keeps it, and a router refresh drops it. */
 const pushedEntry = z.object({ artifactPushed: z.literal(true) });
 const isPushed = (state: unknown) => pushedEntry.safeParse(state).success;
+/** The current history entry: one this chat replaced, one `open` pushed, or a pushed one that Close is going back from. */
+type Entry = "replaced" | "pushed" | "leaving";
+const entryOf = (state: unknown): Entry => (isPushed(state) ? "pushed" : "replaced");
 // Next copies its own fields into the state it is given, so each write gets a new object.
 const pushedState = () => ({ artifactPushed: true }) satisfies z.input<typeof pushedEntry>;
 
@@ -69,21 +72,24 @@ export function ArtifactProvider({ chatId, initialArtifacts, children }: {
   }
   const [refreshFailed, setRefreshFailed] = useState(false);
   const latest = useLatestRequest();
-  const pushed = useRef(false);
+  const entry = useRef<Entry>("replaced");
   const artifact = key ? artifacts.get(key) : undefined;
   const shown = artifact !== undefined;
   useEffect(() => {
-    pushed.current = isPushed(window.history.state);
+    entry.current = entryOf(window.history.state);
     function onPopState(event: PopStateEvent) {
-      pushed.current = isPushed(event.state);
+      entry.current = entryOf(event.state);
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
-  // A refresh at the end of a reply renders this provider again, after Next wrote the entry's state without the mark.
-  // Next writes a state that holds its own fields as given, so the mark goes back without a router update.
+  // A pushed entry always holds `?artifact=`, so an entry without it is one a navigation such as the command palette made.
+  // A refresh at the end of a reply writes the entry's state without the mark. Next writes a state that holds its own
+  // fields as given, so the mark goes back without a router update.
   useLayoutEffect(() => {
-    if (pushed.current && !isPushed(window.history.state)) window.history.replaceState({ ...window.history.state, ...pushedState() }, "");
+    if (entry.current !== "pushed") return;
+    if (!new URL(window.location.href).searchParams.has("artifact")) entry.current = "replaced";
+    else if (!isPushed(window.history.state)) window.history.replaceState({ ...window.history.state, ...pushedState() }, "");
   });
   const register = useCallback((artifact: Artifact) => {
     setArtifacts((current) => new Map(current).set(artifact.key, artifact));
@@ -95,20 +101,25 @@ export function ArtifactProvider({ chatId, initialArtifacts, children }: {
     });
   }, []);
   const open = useCallback((artifactKey: string) => {
-    if (pushed.current || shown || window.matchMedia(WIDE_SCREEN).matches) {
-      window.history.replaceState(pushed.current ? pushedState() : null, "", urlWith(artifactKey));
+    if (entry.current === "leaving") return;
+    if (entry.current === "pushed" || shown || window.matchMedia(WIDE_SCREEN).matches) {
+      window.history.replaceState(entry.current === "pushed" ? pushedState() : null, "", urlWith(artifactKey));
       return;
     }
     window.history.pushState(pushedState(), "", urlWith(artifactKey));
-    pushed.current = true;
+    entry.current = "pushed";
   }, [shown]);
   const close = useCallback(() => {
-    if (!pushed.current) {
-      window.history.replaceState(null, "", urlWith(null));
-      return;
+    switch (entry.current) {
+      case "leaving":
+        return;
+      case "pushed":
+        entry.current = "leaving";
+        window.history.back();
+        return;
+      case "replaced":
+        window.history.replaceState(null, "", urlWith(null));
     }
-    pushed.current = false;
-    window.history.back();
   }, []);
   const storedFor = useCallback((artifactKey: string) => (Object.hasOwn(stored, artifactKey) ? stored[artifactKey] : undefined), [stored]);
   const hasLive = useCallback((artifactKey: string) => artifacts.has(artifactKey), [artifacts]);

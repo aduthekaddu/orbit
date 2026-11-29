@@ -222,7 +222,8 @@ export default async function artifacts({ page, origin, step, shot }) {
   const mobileOpen = mobile.locator('[data-message-role="assistant"]').first().getByRole("button", { name: /^Open / });
   const mobileClose = mobile.getByRole("button", { name: "Close", exact: true });
   const where = async () => {
-    const url = new URL(mobile.url());
+    // page.url() can trail a same-document Back, so the page's own location is the one read.
+    const url = new URL(await mobile.evaluate(() => window.location.href).catch(() => mobile.url()));
     return { path: url.pathname, artifact: url.searchParams.get("artifact"), dialog: await sheet.isVisible() };
   };
   const settled = (predicate, what) => eventually(where, predicate, { timeoutMs: 5_000, what }).catch(where);
@@ -257,6 +258,13 @@ export default async function artifacts({ page, origin, step, shot }) {
   });
   const doubled = await settled((state) => !state.dialog, "a double Close to close the artifact");
   step("a double press on phone Close closes the artifact and stays in the chat", doubled.path === chatPath && doubled.artifact === null && !doubled.dialog, JSON.stringify(doubled));
+  await mobile.goForward();
+  const doubledForward = await settled((state) => state.dialog, "phone Forward after a double Close");
+  step("after a double Close, Forward opens the same artifact again", doubledForward.path === chatPath && doubledForward.artifact === opened.artifact && doubledForward.dialog, JSON.stringify(doubledForward));
+  if (doubledForward.dialog) {
+    await mobile.goBack();
+    await settled((state) => !state.dialog, "phone Back after Forward");
+  }
   await mobile.goBack();
   const leftAfterDouble = await settled((state) => state.path !== chatPath, "phone Back to leave the chat after a double Close");
   step("after a double Close, one Back leaves the chat for the page before it", leftAfterDouble.path === "/tools", JSON.stringify(leftAfterDouble));
@@ -296,6 +304,16 @@ export default async function artifacts({ page, origin, step, shot }) {
   step("after a router refresh, Back, Forward, a reload and Close, one Back leaves the chat for the page before it",
     refreshBack.path === chatPath && !refreshBack.dialog && refreshClosed.path === chatPath && !refreshClosed.dialog && refreshLeft.path === "/tools",
     JSON.stringify({ refreshBack, refreshClosed, refreshLeft }));
+  await mobile.goForward();
+  await tapOpen();
+  // The command palette opens the same chat with router.push, which leaves the artifact's entry without a popstate.
+  await mobile.evaluate(() => window.next.router.push(window.location.pathname));
+  await settled((state) => state.artifact === null && !state.dialog, "the same chat to open without the artifact");
+  await tapOpen();
+  await mobileClose.tap();
+  const samePageClosed = await settled((state) => !state.dialog, "phone Close after the same chat opened again");
+  step("after the same chat opens again with the artifact open, Close closes the next artifact and stays",
+    samePageClosed.path === chatPath && samePageClosed.artifact === null && !samePageClosed.dialog, JSON.stringify(samePageClosed));
   await phone.close();
 
   // No mock scenario streams reasoning, so save a reply whose reasoning drafts an HTML block the way the chat route saves one.
