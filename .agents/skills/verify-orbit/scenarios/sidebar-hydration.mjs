@@ -98,7 +98,7 @@ export default async function sidebarHydration({ page, origin, step, shot }) {
     let pointer;
     const held = await heldLoad(reader, origin, url, async () => {
       const link = reader.getByRole("link", { name: title, exact: true });
-      await link.waitFor({ state: "visible" });
+      await link.scrollIntoViewIfNeeded();
       const box = await link.boundingBox();
       pointer = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       await reader.mouse.move(pointer.x, pointer.y);
