@@ -243,6 +243,8 @@ export const memories = sqliteTable(
   (table) => [
     index("memories_user_id_idx").on(table.userId),
     uniqueIndex("memories_user_text_norm_idx").on(table.userId, table.textNorm),
+    index("memories_source_chat_idx").on(table.sourceChatId),
+    index("memories_source_message_idx").on(table.sourceMessageId),
   ],
 );
 
@@ -341,6 +343,7 @@ export const attachments = sqliteTable("attachments", {
   uniqueIndex("attachments_user_key_idx").on(table.userId, table.uploadKey),
   index("attachments_user_created_idx").on(table.userId, table.createdAt, table.id),
   index("attachments_chat_idx").on(table.chatId),
+  index("attachments_message_idx").on(table.messageId),
   index("attachments_user_sha_idx").on(table.userId, table.sha256),
   check("attachments_size", sql`${table.size} > 0 AND ${table.size} = cast(${table.size} as integer)`),
   check("attachments_kind", sql`${table.kind} IN ('image', 'pdf', 'text')`),
