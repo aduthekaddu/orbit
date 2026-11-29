@@ -96,7 +96,7 @@ Appearance (`src/components/settings/appearance-settings.tsx`) is the first card
 
 Each sidebar row has an actions button, `Actions for <title>`. With a mouse it shows on hover, on focus, and on the active row, and opens a dropdown (`src/components/ui/dropdown-menu.tsx`). On touch it always shows at 44px and opens a `Sheet` titled with the chat's name. Both menus hold **Rename** and **Delete**, with Delete in `text-destructive`. A menu closed without a choice gives focus back to its button.
 
-A sidebar link whose page is on its way looks pressed with the `bg-accent` fill, has `aria-busy`, and makes the sidebar's mark busy until the page arrives. The phone drawer stays open until then, so the tapped row stays on screen, and it closes in the commit that shows the new page. A link to the page that is already open closes the drawer at once. A second tap on a waiting row does nothing.
+A sidebar link whose page is on its way shows the `bg-accent` fill at once, with no fade, has `aria-busy`, and makes the sidebar's mark busy until the page arrives. The phone drawer stays open until then, so the tapped row stays on screen, and it closes in the commit that shows the new page. A link to the page that is already open closes the drawer at once. A second tap on a waiting row does nothing.
 
 The first Tab stop on every app page is a skip link, hidden until it has focus, because each sidebar chat adds two Tab stops. On a chat it reads **Skip to chat** and moves focus to the composer. Elsewhere it reads **Skip to content** and moves focus to the page's `<main>`.
 

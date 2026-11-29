@@ -144,7 +144,7 @@ export function ChatRow({
         "group/row relative flex items-center rounded-md transition-colors",
         active
           ? "bg-accent text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-sun"
-          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", (menuOpen || pending) && "bg-accent text-foreground"),
+          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", (menuOpen || pending) && "bg-accent text-foreground", pending && "transition-none"),
       )}
     >
       {renaming ? (

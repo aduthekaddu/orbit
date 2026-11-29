@@ -154,7 +154,12 @@ export function Sidebar({
             onNavigate={(event) => onNavigate(href, event)}
             aria-current={pathname === href ? "page" : undefined}
             aria-busy={leaving === href || undefined}
-            className={cn(footerLinkClass, pathname === href || leaving === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+            className={cn(
+              footerLinkClass,
+              pathname === href || leaving === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              // A press shows at once. A fade would keep the old fill on screen for the first frames after the tap.
+              leaving === href && "transition-none",
+            )}
           >
             <Icon weight="light" className="size-[18px] shrink-0" />
             {label}
