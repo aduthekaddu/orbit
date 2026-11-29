@@ -966,6 +966,41 @@ test("the title request gives its instruction as the system message and the firs
   assert.equal(messages.getChatForUser("c-title-data", USER_ID)?.title, "Route test");
 });
 
+test("the serialized title user message stays within 2,100 characters", async (t) => {
+  const plain = `[text] ${"a".repeat(1_993)}`;
+  const escaped = `[text] "quote" \\\n\t\r\b\f\u0000\u001f${"\\".repeat(200)}`;
+  const oneUnder = `${escaped}${"😀".repeat(1_639)}`;
+  const exact = `${oneUnder}😀`;
+  const cases = [
+    { name: "source limit", input: `${plain}x`, prefix: plain, length: 2_019 },
+    { name: "control-heavy input", input: `[text] ${"\0".repeat(3_000)}`, prefix: `[text] ${"\0".repeat(345)}`, length: 2_096 },
+    { name: "emoji at the exact limit", input: `${exact}x`, prefix: exact, length: 2_100 },
+    { name: "escape crosses the limit", input: `${oneUnder}\nx`, prefix: oneUnder, length: 2_099 },
+  ];
+
+  for (const [index, { name, input, prefix, length }] of cases.entries()) {
+    await t.test(name, async (caseTest) => {
+      const before = openAiTitles.length;
+      const chatId = `c-title-boundary-${index}`;
+      const { streamed } = await send(chatId, input);
+      assert.equal(streamed.some(({ type }) => type === "error"), false);
+      const sent = openAiTitles.slice(before);
+      assert.equal(sent.length, 1);
+      const [system, user, ...rest] = sent[0].messages ?? [];
+      assert.equal(system?.role, "system");
+      assert.match(String(system.content), /Write a title of at most six words\./);
+      assert.equal(user?.role, "user");
+      assert.ok(typeof user.content === "string");
+      assert.deepEqual(rest, []);
+      const serializedLength = Array.from(user.content).length;
+      caseTest.diagnostic(`provider received ${serializedLength} characters`);
+      assert.equal(serializedLength, length, "serialized JSON length in Unicode code points");
+      assert.deepEqual(JSON.parse(user.content), { firstMessage: prefix });
+      assert.equal(messages.getChatForUser(chatId, USER_ID)?.title, "Route test");
+    });
+  }
+});
+
 test("a file-only chat title keeps filename punctuation and still masks credentials", async () => {
   const id = crypto.randomUUID();
   const filename = "build_notes*" + PROVIDER_KEY + ".txt";

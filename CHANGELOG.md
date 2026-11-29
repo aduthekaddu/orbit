@@ -4,7 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
-- A new chat's title request keeps the first message apart from the title instruction, so a question in that message, such as one about an attached image, is less likely to come back as the model's answer instead of a title. (#295)
+- A new chat's title request keeps the first message apart from the title instruction, so a question in that message, such as one about an attached image, is less likely to come back as the model's answer instead of a title. The quoted first message stays within the title prompt limit even when it contains characters that need escaping. (#295)
 
 - **Share** in a saved chat's toolbar shows the branch you are viewing as readers will see it, next to a panel that says whether the chat is shared, what is left out (files, reasoning, and tool details), and when the link expires. Nothing is published until you press **Create link**. Anyone with the link can then read a frozen copy without an account, try its widgets, and open its artifacts in a sandbox. When you view a different branch, the dialog says the link still shows the older version and offers **Update link**, which replaces the copy at the same link. A link can expire after 1, 7, or 30 days, **Renew link** brings an expired link back, and **Stop sharing** in the chat or in **Settings** under **Shared links** ends it for everyone. Settings shows a link as expired the moment it ends.
 
