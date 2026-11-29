@@ -6,7 +6,7 @@ import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/reac
 import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger, useSheetClose } from "@/components/ui/sheet";
 import { useCoarsePointer } from "@/components/use-coarse-pointer";
 
 export type ChatSummary = ReturnType<typeof listChats>[number];
@@ -54,6 +54,36 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
     >
       <DotsThreeIcon weight="regular" className="size-3.5" />
     </button>
+  );
+}
+
+/**
+ * The phone menu. Rename and Delete each unmount the sheet, so they wait until its close has taken its history entry,
+ * or Back would stop once more on the chat.
+ */
+function SheetActions({ label, onChoose, onClosed }: { label: string; onChoose: (action: ChatAction) => void; onClosed: (action: ChatAction) => void }) {
+  const closeThen = useSheetClose();
+  return (
+    <div role="menu" aria-label={label} className="flex flex-col p-2">
+      {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
+        <button
+          key={action}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onChoose(action);
+            closeThen(() => onClosed(action));
+          }}
+          className={cn(
+            "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent",
+            className,
+          )}
+        >
+          <Icon weight="light" className="size-[18px] shrink-0" />
+          {actionLabel}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -182,23 +212,7 @@ export function ChatRow({
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent onCloseAutoFocus={closeAutoFocus}>
             <SheetTitle className="truncate px-5 pt-4 pb-1 text-muted-foreground">{label}</SheetTitle>
-            <div role="menu" aria-label={label} className="flex flex-col p-2">
-              {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
-                <button
-                  key={action}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => choose(action)}
-                  className={cn(
-                    "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent",
-                    className,
-                  )}
-                >
-                  <Icon weight="light" className="size-[18px] shrink-0" />
-                  {actionLabel}
-                </button>
-              ))}
-            </div>
+            <SheetActions label={label} onChoose={(action) => { chosen.current = action; }} onClosed={choose} />
           </SheetContent>
         </Sheet>
       ) : (

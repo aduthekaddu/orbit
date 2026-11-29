@@ -124,6 +124,17 @@ export default async function phoneBack({ page, origin, step, shot, useProvider 
     const drawerOpen = await drawer.isVisible();
     step("Row menu: Back closes the chat's menu sheet and keeps the drawer and the chat", menuClosed && drawerOpen && fromMenu === chatPath, `closed=${menuClosed} drawer=${drawerOpen} path=${fromMenu}`);
     await shot("row-menu-back", phone);
+
+    await rowActions.click();
+    await rowMenu.waitFor(WAIT);
+    await rowMenu.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    const title = drawer.getByRole("textbox", { name: "Chat title", exact: true });
+    await title.waitFor(WAIT);
+    await title.fill("Back renamed");
+    await title.press("Enter");
+    await drawer.getByRole("link", { name: "Back renamed", exact: true }).waitFor(WAIT);
+    const afterRename = await back();
+    step("Row menu: after Rename from the menu sheet, one Back leaves the chat for /tools", afterRename === "/tools", `path=${afterRename}`);
   } finally {
     await context.close();
   }

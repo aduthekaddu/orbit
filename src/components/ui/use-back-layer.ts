@@ -1,0 +1,128 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useReducer, useRef, type MouseEvent } from "react";
+import { useRouter } from "next/navigation";
+
+/**
+ * A sheet holds one history entry while it is open, so Back closes it and stays on the page. Open layers stack
+ * innermost last, and each popstate takes the top one: a menu sheet over the drawer closes before the drawer.
+ */
+type Layer =
+  // `length` is history.length right after the push. A navigation on top of the entry changes it.
+  | { status: "open"; length: number; close: () => void }
+  // A close on the page went back off the entry and waits for that popstate.
+  | { status: "leaving"; done: () => void };
+
+const layers: Layer[] = [];
+
+function onPopState() {
+  const layer = layers.pop();
+  if (layers.length === 0) window.removeEventListener("popstate", onPopState);
+  if (layer?.status === "open") layer.close();
+  else layer?.done();
+}
+
+function add(layer: Layer) {
+  if (layers.length === 0) window.addEventListener("popstate", onPopState);
+  layers.push(layer);
+}
+
+function remove(layer: Layer) {
+  const index = layers.indexOf(layer);
+  if (index === -1) return;
+  layers.splice(index, 1);
+  if (layers.length === 0) window.removeEventListener("popstate", onPopState);
+}
+
+function sameOriginClick(event: MouseEvent): string | null {
+  const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (!(anchor instanceof HTMLAnchorElement) || event.defaultPrevented || event.button !== 0) return null;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+  if (anchor.target || anchor.hasAttribute("download") || anchor.origin !== window.location.origin) return null;
+  return anchor.pathname + anchor.search + anchor.hash;
+}
+
+/**
+ * Gives an open sheet its own history entry. Back closes the sheet, a close on the page goes back off the entry, and a
+ * parent that keeps the sheet open after Back gets a new entry.
+ *
+ * `closeThen` closes the sheet and runs an action once its entry is gone. A popstate during a navigation would cancel
+ * it, and an action that unmounts the sheet would leave the entry behind. `followLink` is a click-capture handler for
+ * the sheet's content that does the same for a link inside.
+ */
+export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => void) {
+  const router = useRouter();
+  const layer = useRef<Layer | null>(null);
+  const after = useRef<(() => void) | null>(null);
+  const latest = useRef(onOpenChange);
+  const [settled, resettle] = useReducer((count: number) => count + 1, 0);
+
+  useEffect(() => {
+    latest.current = onOpenChange;
+  });
+
+  useEffect(() => {
+    const current = layer.current;
+    const finish = () => {
+      layer.current = null;
+      const action = after.current;
+      after.current = null;
+      action?.();
+    };
+    if (current?.status === "open" && !layers.includes(current)) add(current);
+    if (open && current === null) {
+      window.history.pushState({ ...window.history.state }, "");
+      const opened: Layer = {
+        status: "open",
+        length: window.history.length,
+        close: () => {
+          layer.current = null;
+          latest.current(false);
+          resettle();
+        },
+      };
+      layer.current = opened;
+      add(opened);
+    } else if (!open && current?.status === "open") {
+      if (window.history.length !== current.length) {
+        remove(current);
+        finish();
+        return;
+      }
+      const leaving: Layer = {
+        status: "leaving",
+        done: () => {
+          finish();
+          resettle();
+        },
+      };
+      layers[layers.indexOf(current)] = leaving;
+      layer.current = leaving;
+      window.history.back();
+    }
+  }, [open, settled]);
+
+  // An unmount can be a navigation away, so it leaves the entry. A leaving layer stays to take its own popstate.
+  useEffect(() => () => {
+    if (layer.current?.status === "open") remove(layer.current);
+  }, []);
+
+  const closeThen = useCallback((action: () => void) => {
+    if (layer.current?.status !== "open") {
+      action();
+      return;
+    }
+    after.current = action;
+    latest.current(false);
+  }, []);
+
+  const followLink = useCallback((event: MouseEvent) => {
+    if (layer.current?.status !== "open") return;
+    const href = sameOriginClick(event);
+    if (href === null) return;
+    event.preventDefault();
+    closeThen(() => router.push(href));
+  }, [closeThen, router]);
+
+  return useMemo(() => ({ closeThen, followLink }), [closeThen, followLink]);
+}
