@@ -106,6 +106,29 @@ New chat opens a draft and sends no request, so it has no failure here. [Thread 
 
 Screenshots: `models-unreadable.png`, `settings-save-held.png`, `settings-save-offline.png`, `github-check-400.png`, `reply-edit-offline.png`.
 
+### settings-status
+
+Holds each `GET /api/connections/<id>/models` and `POST /api/settings/github/check` with `page.route` while it reads the running animations on the status row, then lets it go. It starts the mock MCP server and saves its token and URL. In order: the first model list waits, then gets a JSON 502 and shows Failed; **Retry** waits, then loads from the mock provider; a model switch turns off and back on; **Check** with a wrong token waits, then shows the rejection; **Check** with the saved token waits, then shows Connected. It runs at 1280×800 with normal and reduced motion. With normal motion each `Checking` row holds a busy `OrbitMark`, and its satellite is the only motion in the row. With reduced motion the row still holds the mark, and nothing in it runs for 20 ms or more. Each settled row holds one still dot.
+
+Pass lines, per view `desktop` and `desktop reduced` (the busy and satellite lines only without reduced motion, the 20 ms line only with it), for `model list Checking`, `model list Checking after Retry`, `GitHub Checking`, and `GitHub Checking again`:
+
+```
+PASS desktop model list Checking shows the OrbitMark
+PASS desktop model list Checking has a busy OrbitMark
+PASS desktop model list Checking runs only the OrbitMark satellite
+PASS desktop reduced model list Checking runs nothing for 20 ms or more
+PASS desktop model list Failed shows a still dot
+PASS desktop a failed model list shows Retry
+PASS desktop model list count shows a still dot
+PASS desktop a model switch hides and shows mock-genui
+PASS desktop model list count after the switch shows a still dot
+PASS desktop Check is disabled while it checks
+PASS desktop GitHub rejected token shows a still dot
+PASS desktop GitHub Connected shows a still dot
+```
+
+Screenshots: `<view>-models-checking.png`, `<view>-models-failed.png`, `<view>-models-done.png`, `<view>-github-checking.png`, `<view>-github-failed.png`, `<view>-github-connected.png`, with spaces as dashes.
+
 ### empty-chat
 
 Opens a new chat. Checks the sidebar and palette labels, the placeholder, and the four starters. Clicks **Make a table**. Then it opens the same chat on a 390×844 touch screen and checks the header label.
