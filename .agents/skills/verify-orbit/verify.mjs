@@ -165,7 +165,7 @@ function redact(text) {
   for (const value of [process.env.ORBIT_API_KEY, process.env.BETTER_AUTH_SECRET, VERIFY_PASSWORD, MEMBER_PASSWORD, FAKE_KEY]) {
     if (value) out = out.split(value).join("[redacted]");
   }
-  return out.replace(/(\/invite\/)[a-zA-Z0-9_-]{43}(?![a-zA-Z0-9_-])/g, "$1[redacted]");
+  return out.replace(/(\/(?:invite|s)\/)[a-zA-Z0-9_-]{43}(?![a-zA-Z0-9_-])/g, "$1[redacted]");
 }
 
 async function request(urlPath, { method = "GET", json, cookies, redirect = "manual" } = {}) {

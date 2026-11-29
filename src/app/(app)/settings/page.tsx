@@ -2,6 +2,7 @@ import { AppearanceSettings } from "@/components/settings/appearance-settings";
 import { MemorySettings } from "@/components/settings/memory-settings";
 import { ModelSettings } from "@/components/settings/model-settings";
 import { SettingsForm } from "@/components/settings/settings-form";
+import { SharedLinks } from "@/components/settings/shared-links";
 import { getModelDefaults } from "@/lib/connections";
 import { getInstance } from "@/lib/instance-settings";
 import { policyFor } from "@/lib/policy";
@@ -23,6 +24,7 @@ export default async function SettingsPage() {
         <AppearanceSettings initial={appearance} />
         <ModelSettings key={String(canManageConnections)} initialConnections={publicConnections(user)} initialDefaults={getModelDefaults(user.id)} canManageConnections={canManageConnections} />
         <MemorySettings initial={memory} />
+        <SharedLinks />
         <SettingsForm initial={toPublicGithub(user.id)} />
       </div>
     </div>

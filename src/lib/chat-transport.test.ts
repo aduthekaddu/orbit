@@ -262,3 +262,23 @@ test("Stop ends a send that waits for a tools save, and the request never leaves
   await assert.rejects(sending, { name: "AbortError" });
   assert.deepEqual(events, []);
 });
+
+test("each regenerate action sends a new request identity", async () => {
+  const identities: unknown[] = [];
+  const transport = orbitChatTransport("c1", {
+    fetch: async (_input, init) => {
+      const body: { regenerationId?: unknown } = JSON.parse(String(init?.body));
+      identities.push(body.regenerationId);
+      return new Response("data: [DONE]\n\n");
+    },
+  });
+  const messages: UIMessage[] = [{ id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] }];
+  for (const trigger of ["submit-message", "regenerate-message", "regenerate-message"] as const) {
+    const stream = await transport.sendMessages({ chatId: "c1", messageId: undefined, messages, trigger, abortSignal: undefined });
+    await stream.cancel();
+  }
+  assert.equal(identities[0], undefined);
+  assert.equal(typeof identities[1], "string");
+  assert.equal(typeof identities[2], "string");
+  assert.notEqual(identities[1], identities[2]);
+});

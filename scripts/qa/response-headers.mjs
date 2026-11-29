@@ -27,6 +27,8 @@ const script = (await login.text()).match(/\/_next\/static\/[^"']+\.js/)?.[0];
 assert.ok(script, "the login page references a static script");
 
 const page = ["frame-src 'none'", "frame-ancestors 'none'"];
+const unusedToken = "A".repeat(43);
+const sharePage = `/s/${unusedToken}`;
 const responses = [
   { path: "/login", label: "login page", status: 200, frame: page },
   { path: "/admin", label: "admin page", status: 200, cookie, frame: page },
@@ -38,6 +40,12 @@ const responses = [
   { path: "/api/chats", label: "signed-in API", status: 200, cookie },
   { path: "/api/chats", label: "signed-out API", status: 401 },
   { path: script, label: "static script", status: 200 },
+  { path: sharePage, label: "unused share page", status: 404, share: true, frame: [
+    `frame-src ${origin}${sharePage}/frame/`, "frame-ancestors 'none'",
+  ] },
+  { path: `${sharePage}/frame/0`, label: "unused share frame", status: 404, share: true, frame: [
+    "default-src 'none'", "connect-src 'none'", "sandbox allow-scripts", "frame-ancestors 'self'",
+  ] },
 ];
 
 for (const response of responses) {
@@ -54,13 +62,18 @@ for (const response of responses) {
   }
   for (const [name, expected] of Object.entries({
     "x-content-type-options": "nosniff",
-    "referrer-policy": response.invite ? "no-referrer" : "same-origin",
+    "referrer-policy": response.invite || response.share ? "no-referrer" : "same-origin",
     ...(response.invite ? { "cache-control": "no-store" } : {}),
+    ...(response.share ? { "x-robots-tag": "noindex, nofollow" } : {}),
     "x-powered-by": null,
-    ...(frame ? { "x-frame-options": "DENY" } : {}),
+    ...(frame ? { "x-frame-options": response.share ? null : "DENY" } : {}),
   })) {
     const actual = headers.get(name);
     check(`${label}: ${name} = ${expected ?? "absent"}`, actual === expected, `got ${actual ?? "absent"}`);
+  }
+  if (response.share) {
+    check(`${label}: no-store`, /\bno-store\b/.test(headers.get("cache-control") ?? ""), "missing no-store");
+    check(`${label}: no session refresh`, headers.getSetCookie().length === 0, "unexpected Set-Cookie");
   }
   if (!frame) continue;
   const csp = headers.get("content-security-policy");

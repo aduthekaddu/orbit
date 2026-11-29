@@ -37,7 +37,8 @@ YouSend ==
 
 \* code: src/lib/messages.ts beginTurn
 \* code: src/lib/messages.ts planChatWrite
-\* Trigger regenerate-message gives the reply a new id, so it is a sibling of the earlier replies.
+\* A fresh regenerate-message gives the reply a new id, so it is a sibling of the earlier replies.
+\* A replay of the same request after MCP calls were recorded is outside this model.
 Regenerate ==
   /\ attached /\ replyId < MaxReplies
   /\ UNCHANGED attached

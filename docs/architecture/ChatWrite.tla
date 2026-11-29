@@ -87,8 +87,8 @@ Send(t) ==
 \* code: src/lib/messages.ts planChatWrite
 \* code: src/lib/messages.ts savedText
 \* POST /api/chat regenerates R's turn, retries P when no R was saved, or ends in the tab's copy of R.
-\* No browser button sends the last kind, but a hand-written request or a chat migrated with two
-\* replies in a row can. For it the AI SDK streams the reply under R's id and appends it to R's saved
+\* The browser sends the last kind when it continues an MCP approval. For it the AI SDK streams
+\* the reply under R's id and appends it to R's saved
 \* parts (node_modules/ai/src/ui-message-stream/get-response-ui-message-id.ts), which POST reads with
 \* storedAssistantParts. planChatWrite checks P the same way Send does. In the same transaction
 \* it copies the rows the reply write will compare: P, and R when the reply continues R. A request
@@ -98,6 +98,9 @@ Send(t) ==
 \* beginTurn runs planChatWrite inside its own transaction, which also creates the chat row for a first prompt.
 \* No await separates beginTurn and storedAssistantParts, so both read the same R,
 \* and Plan is one step. Two server processes on one SQLite file could edit R between them.
+\* After a reply records MCP calls, a repeated Send, Continue or Regenerate can read its run or
+\* saved outcome without a new model turn (mcpRetry in src/lib/mcp/history.ts). The model leaves
+\* out MCP call expiry and the restoration of a missing reply from its terminal call rows.
 Plan(t) ==
   /\ \A tab \in Tabs : turn[tab] = 0
   /\ seen[t].prompt = prompt

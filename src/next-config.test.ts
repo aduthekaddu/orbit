@@ -29,7 +29,9 @@ function appPaths(file: "page.tsx" | "route.ts") {
 
 const pages = appPaths("page.tsx");
 const handlers = [...appPaths("route.ts"), "/api/files/x"];
-const sharePaths = ["/s/x", "/s/x/frame/1"];
+const privatePages = pages.filter((path) => !path.startsWith("/s/"));
+const privateHandlers = handlers.filter((path) => !path.startsWith("/s/"));
+const sharePaths = ["/s/x", "/s/x/frame/1", ...[...pages, ...handlers].filter((path) => path.startsWith("/s/"))];
 
 test("the app has the pages and route handlers this test reads", () => {
   assert.ok(pages.includes("/c/x") && pages.includes("/login"), pages.join(" "));
@@ -37,7 +39,7 @@ test("the app has the pages and route handlers this test reads", () => {
 });
 
 test("every app page refuses to be framed and loads no URL into a frame", () => {
-  for (const path of pages) {
+  for (const path of privatePages) {
     const headers = configHeaders(path);
     const directives = headers.get("content-security-policy")?.split(";").map((value) => value.trim()) ?? [];
     assert.ok(directives.includes("frame-ancestors 'none'"), `${path}: ${headers.get("content-security-policy")}`);
@@ -55,7 +57,7 @@ test("no header rule replaces the CSP or frame header of a route handler or a sh
 });
 
 test("responses send nosniff and the referrer policy for their route", () => {
-  for (const path of [...pages, ...handlers, "/_next/static/chunks/app.js", "/icon.svg", "/missing-page"]) {
+  for (const path of [...privatePages, ...privateHandlers, "/_next/static/chunks/app.js", "/icon.svg", "/missing-page"]) {
     const headers = configHeaders(path);
     assert.equal(headers.get("x-content-type-options"), "nosniff", path);
     assert.equal(headers.get("referrer-policy"), path.startsWith("/invite/") ? "no-referrer" : "same-origin", path);

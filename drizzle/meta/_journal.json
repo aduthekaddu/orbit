@@ -176,6 +176,20 @@
       "when": 1795892222121,
       "tag": "0024_files",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795910747661,
+      "tag": "0025_mcp_servers",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1795917855008,
+      "tag": "0026_shares",
+      "breakpoints": true
     }
   ]
 }

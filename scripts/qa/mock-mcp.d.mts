@@ -28,4 +28,19 @@ export type MockMcp = {
   close: () => Promise<void>;
 };
 
-export function startMockMcp(options?: { port?: number }): Promise<MockMcp>;
+export type GenericMockMcp = {
+  urls: Record<"none" | "bearer" | "other" | "oauth" | "redirect", string>;
+  bearer: string;
+  otherBearer: string;
+  requests: { endpoint: string; http?: string; method?: string; headers: string[]; credentialMatched: boolean; privateHeadersAbsent: boolean }[];
+  calls: { name: string; args: Record<string, string> }[];
+  tokenRequests: () => number;
+  note: () => string | null;
+  resetNote: () => void;
+  setCatalog: (version: "original" | "changed" | "collisions" | "oversized" | "sensitive-definition") => void;
+  setDelivery: (mode: "normal" | "fail-list" | "drop" | "unauthorized-after-call" | "large-output" | "sensitive-output") => void;
+  holdList: () => MockMcpHold;
+};
+
+export function startMockMcp(options: { port?: number; generic: true }): Promise<MockMcp & { generic: GenericMockMcp }>;
+export function startMockMcp(options?: { port?: number; generic?: false }): Promise<MockMcp>;

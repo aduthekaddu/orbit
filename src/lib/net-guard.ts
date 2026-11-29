@@ -16,10 +16,17 @@ const ipv6Ranges: [string, number][] = [
   ["::ffff:0:0:0", 96], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8],
 ];
 
-function makeBlocklist({ allowLoopback }: { allowLoopback: boolean }) {
+// The ranges a viewer with LAN access may reach. Unspecified, link-local, metadata, multicast and reserved ranges stay blocked.
+const privateRanges = new Set(["10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]);
+// Cloud metadata services inside the private ranges.
+const privateMetadata: [string, "ipv4" | "ipv6"][] = [["100.100.100.200", "ipv4"], ["fd00:ec2::254", "ipv6"]];
+
+export function makeBlocklist({ allowLoopback, allowPrivate = false }: { allowLoopback: boolean; allowPrivate?: boolean }) {
   const blocklist = new BlockList();
-  for (const [address, bits] of ipv4Ranges) blocklist.addSubnet(address, bits, "ipv4");
-  for (const [address, bits] of ipv6Ranges) blocklist.addSubnet(address, bits, "ipv6");
+  const blocked = ([address, bits]: [string, number]) => !(allowPrivate && privateRanges.has(`${address}/${bits}`));
+  for (const [address, bits] of ipv4Ranges.filter(blocked)) blocklist.addSubnet(address, bits, "ipv4");
+  for (const [address, bits] of ipv6Ranges.filter(blocked)) blocklist.addSubnet(address, bits, "ipv6");
+  if (allowPrivate) for (const [address, family] of privateMetadata) blocklist.addAddress(address, family);
   // ::/96 holds ::, ::1, and the deprecated IPv4-compatible addresses such as ::127.0.0.1.
   if (allowLoopback) {
     blocklist.addAddress("::", "ipv6");

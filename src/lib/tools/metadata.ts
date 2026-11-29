@@ -70,8 +70,23 @@ function githubDefinition(name: string): ToolCardDefinition {
   };
 }
 
+const MCP_TOOL_NAME = /^mcp_[a-z0-9_]{1,60}$/;
+
+/** True for a model alias Orbit gives a tool on a user's MCP server. */
+export function isMcpToolName(name: string): boolean {
+  return MCP_TOOL_NAME.test(name);
+}
+
+// The alias hides the server's own tool name, so the line names no tool. The approval card shows the saved name.
+const remoteTool: ToolCardDefinition = {
+  card: "generic",
+  title: "Remote tool",
+  said: { running: "Remote tool", succeeded: "Remote tool", failed: "Remote tool failed", cancelled: "Remote tool stopped" },
+};
+
 function definitionFor(name: string): ToolCardDefinition {
   if (name.startsWith("github_")) return githubDefinition(name);
+  if (isMcpToolName(name)) return remoteTool;
   const known = definitions.get(name);
   if (known) return known;
   const title = sentence(name);
@@ -120,6 +135,15 @@ const MODEL_TOOL_OWNERS: Record<string, ToolId> = { web_search: "web_search", ru
 export function toolIdFor(modelToolName: string): ToolId | null {
   if (modelToolName.startsWith("github_")) return "github";
   return Object.hasOwn(MODEL_TOOL_OWNERS, modelToolName) ? MODEL_TOOL_OWNERS[modelToolName] : null;
+}
+
+export type ToolOwner = { kind: "built-in"; id: ToolId } | { kind: "mcp" };
+
+/** Who owns a model tool name: a built-in tool, a user's MCP server, or nobody Orbit knows. */
+export function toolOwnerFor(modelToolName: string): ToolOwner | null {
+  if (isMcpToolName(modelToolName)) return { kind: "mcp" };
+  const id = toolIdFor(modelToolName);
+  return id ? { kind: "built-in", id } : null;
 }
 
 export const MCP_DISABLED_PATTERN = /^mcp:[A-Za-z0-9_-]{1,80}$/;

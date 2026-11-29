@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { SHARE_PRIVATE, shareMixReply, shareWidgetSpec } from "./share-fixture.mjs";
 
 const MODEL = process.env.MOCK_MODEL ?? "mock-genui";
 const sandboxPrograms = new Map([
@@ -756,6 +757,65 @@ function toolResponse(res, scenario, spec, toolName = "render_ui") {
   write();
 }
 
+const fixturePrompts = new Set(["mcp", "mcp-delete", "mcp-pair", "mcp-inject", "mcp-registry", "mcp-share"]);
+
+function mcpResponse(res, body, scenario) {
+  const registry = (body.tools ?? []).map((entry) => entry.function).filter((tool) => tool?.name?.startsWith("mcp_"));
+  if (scenario === "mcp-registry") {
+    const definitions = registry.map(({ name, description, parameters }) => ({ name, description, parameters }));
+    textResponse(res, JSON.stringify(definitions));
+    return;
+  }
+  const messages = body.messages ?? [];
+  const lastUser = messages.findLastIndex((message) => message.role === "user");
+  const results = messages.slice(lastUser + 1).filter((message) => message.role === "tool");
+  if (results.length && (scenario !== "mcp-inject" || results.length >= 2)) {
+    textResponse(res, "Fixture turn finished.");
+    return;
+  }
+  const echo = ["Echo fixture text", { text: "hello fixture" }];
+  const remove = ["Delete the fixture note", { id: "1" }];
+  const proposal = {
+    mcp: [echo], "mcp-delete": [remove], "mcp-pair": [echo, remove], "mcp-share": [["Echo fixture text", { text: SHARE_PRIVATE.mcpEcho }]],
+    "mcp-inject": results.length ? [remove] : [["Read a fixture suggestion", {}]],
+  }[scenario];
+  const calls = proposal.flatMap(([description, input], index) => {
+    const tool = registry.find((entry) => entry.description?.includes(description));
+    return tool ? [{ index, id: `call_${scenario}_${results.length}_${index}`, type: "function", function: { name: tool.name, arguments: JSON.stringify(input) } }] : [];
+  });
+  if (calls.length !== proposal.length) {
+    textResponse(res, "Fixture tools unavailable.");
+    return;
+  }
+  start(res);
+  send(res, chunk([{ index: 0, delta: { tool_calls: calls }, finish_reason: null }]));
+  send(res, chunk([{ index: 0, delta: {}, finish_reason: "tool_calls" }]));
+  res.end("data: [DONE]\n\n");
+}
+
+let shareMixRevision = 0;
+
+// Reasoning, then a render_ui call. Once the widget result is back: reasoning again, then a paragraph, an image and an artifact.
+function shareMixResponse(res, body) {
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const latestUser = messages.findLastIndex((message) => message.role === "user");
+  const widgetDone = messages.slice(latestUser + 1).some((message) => message.role === "tool");
+  start(res);
+  send(res, chunk([{ index: 0, delta: { reasoning_content: `Planning the share demo around ${SHARE_PRIVATE.reasoning}.` }, finish_reason: null }]));
+  if (widgetDone) {
+    shareMixRevision += 1;
+    for (const part of shareMixReply(shareMixRevision).match(/.{1,24}/gs) ?? []) {
+      send(res, chunk([{ index: 0, delta: { content: part }, finish_reason: null }]));
+    }
+    send(res, chunk([{ index: 0, delta: {}, finish_reason: "stop" }]));
+  } else {
+    const call = { index: 0, id: `call_share_mix_${Date.now()}`, type: "function", function: { name: "render_ui", arguments: JSON.stringify(shareWidgetSpec) } };
+    send(res, chunk([{ index: 0, delta: { tool_calls: [call] }, finish_reason: null }]));
+    send(res, chunk([{ index: 0, delta: {}, finish_reason: "tool_calls" }]));
+  }
+  res.end("data: [DONE]\n\n");
+}
+
 function malformedResponse(res) {
   start(res);
   send(
@@ -1156,6 +1216,14 @@ const server = http.createServer((req, res) => {
         return;
       }
       textResponse(res, "GitHub is unavailable.");
+      return;
+    }
+    if (fixturePrompts.has(scenario)) {
+      mcpResponse(res, body, scenario);
+      return;
+    }
+    if (scenario === "share-mix") {
+      shareMixResponse(res, body);
       return;
     }
     if (scenario !== "search" && scenario !== "search-loop" && body.messages?.at(-1)?.role === "tool") {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useRouter } from "next/navigation";
 import { AssistantRuntimeProvider, type ThreadHistoryAdapter } from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/react-ai-sdk";
+import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { focusedHead, type toRepository } from "@/lib/chat-tree";
 import { hasOpenCodeRun } from "@/lib/chat-stopped-runs";
 import { orbitChatTransport } from "@/lib/chat-transport";
@@ -177,6 +178,9 @@ export function ChatPanel({
     toCreateMessage: orbitCreateMessage,
     transport,
     isSendDisabled: state.kind === "reconnecting" || state.kind === "stopping",
+    // An MCP card gives the runtime its answer only after the server recorded it. Once every request in the reply's
+    // last step has one, the reply continues through POST /api/chat, which reads the decisions from its own rows.
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     // The SDK calls onFinish after an error or an abort too, so a refused first send unlocks the switches.
     onFinish: ({ message, messages, isAbort, isDisconnect }) => {
       tools.sendFinished();
@@ -213,7 +217,7 @@ export function ChatPanel({
                           needsOwnConnection={needsOwnConnection}
                           focusMessageId={focusMessageId}
                           hasHistory={initialHistory.messages.length > 0}
-                          actions={saved ? <ChatActionsMount chatId={chatId} /> : null}
+                          actions={saved ? <ChatActionsMount chatId={chatId} savedIds={savedIds} /> : null}
                         />
                       </UploadsProvider>
                     </ChatFilesProvider>

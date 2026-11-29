@@ -159,7 +159,7 @@ let clock: number | null = null;
 let ticker: ReturnType<typeof setInterval> | undefined;
 const clockListeners = new Set<() => void>();
 
-function subscribeClock(listener: () => void) {
+export function subscribeClock(listener: () => void) {
   clockListeners.add(listener);
   ticker ??= setInterval(() => {
     clock = Date.now();
@@ -174,10 +174,10 @@ function subscribeClock(listener: () => void) {
   };
 }
 
-const readClock = () => (clock ??= Date.now());
-const noClock = () => null;
+export const readClock = () => (clock ??= Date.now());
+export const noClock = () => null;
 
-function formatMs(ms: number) {
+export function formatMs(ms: number) {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
@@ -191,7 +191,7 @@ const STATUS: Record<ToolView["status"], { word: string; dot: string }> = {
 
 const UNREADABLE: Partial<Record<ToolId, string>> = { web_search: "Key unreadable", github: "Token unreadable" };
 
-function Alert({ text, onRetry }: { text: string; onRetry?: () => void }) {
+export function Alert({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
     <div role="alert" className={cn("flex min-w-0 gap-1.5 text-meta text-destructive", onRetry ? "items-center" : "items-start")}>
       <WarningCircleIcon weight="regular" className={cn("size-3.5 shrink-0", !onRetry && "mt-0.75")} />

@@ -5,9 +5,10 @@ import { useRunResultUnloaded } from "@/components/chat/stopped-run-sync";
 import { OrbitMark } from "@/components/orbit-mark";
 import { RenderUiPart } from "@/components/genui/render-ui";
 import { runCodeInputSchema } from "@/lib/sandbox/spec";
-import { cardFor, titleFor } from "@/lib/tools/metadata";
+import { cardFor, isMcpToolName, titleFor } from "@/lib/tools/metadata";
 import { toolCallRunEnd, type ToolRunEnd, type ToolRunStatus } from "@/lib/tools/run-status";
 import { CodeRun } from "./code-run";
+import { McpRunCard } from "./mcp-call-card";
 import { ToolLine } from "./tool-line";
 
 const statusLabels: Record<ToolRunStatus, string> = {
@@ -43,6 +44,7 @@ function CodeCard({ props, end }: { props: ToolCallMessagePartProps; end: ToolRu
 
 export function RunCard(props: ToolCallMessagePartProps) {
   const end = toolCallRunEnd(props);
+  if (isMcpToolName(props.toolName)) return <McpRunCard props={props} end={end} />;
   const kind = cardFor(props.toolName);
   switch (kind) {
     case "genui":

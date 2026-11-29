@@ -2,7 +2,7 @@ import { transform } from "sucrase";
 import { z } from "zod";
 import type { ArtifactKind } from "./detect";
 
-const CSP = "default-src 'none'; script-src 'unsafe-inline' https://esm.sh; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'";
+export const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline' https://esm.sh; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'";
 
 const REPORT_ERRORS = `<script>
 (() => {
@@ -92,6 +92,12 @@ img, svg { max-width: 100%; height: auto; }
 }</style>`;
 }
 
+export function artifactSource(kind: ArtifactKind, code: string): string {
+  return kind === "react"
+    ? transform(code, { transforms: ["jsx", "typescript"], jsxRuntime: "automatic", production: true }).code
+    : code;
+}
+
 /** The frame's whole page: the CSP, then Orbit's base stylesheet, then the error bridge, then the artifact. */
 export function artifactDocument(kind: ArtifactKind, code: string, theme?: ArtifactTheme): string {
   const style = baseStyle(kind, theme);
@@ -121,5 +127,5 @@ ${module}
 __client.createRoot(document.getElementById("root"), { onUncaughtError: (error) => parent.postMessage({ type: "orbit-artifact-error", message: String(error?.message ?? error) }, "*") }).render(__react.createElement(__exports.default));
 </script>`;
   }
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width, initial-scale=1">${style}${REPORT_ERRORS}</head><body>${body}</body></html>`;
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${ARTIFACT_CSP}"><meta name="viewport" content="width=device-width, initial-scale=1">${style}${REPORT_ERRORS}</head><body>${body}</body></html>`;
 }

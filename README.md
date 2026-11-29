@@ -17,6 +17,7 @@ Orbit is a self-hosted chat app for OpenAI-compatible models and Anthropic. You 
 - Find a message by its text and give new chats short model-written titles.
 - Search the web through SearXNG or Tavily and answer with source links.
 - Read your GitHub repositories, issues, and pull requests when you save a GitHub token.
+- Connect remote MCP servers, review their tools, and set each tool to Off, Ask, or Always.
 - Remember facts across chats. The model saves a memory, and a `/memory` page lists, searches, edits, and deletes them.
 - A nightly job turns the day's chats into memories.
 - Keep accounts, chats, and settings in `data/orbit.db`. Provider keys stay on the server.
@@ -116,7 +117,7 @@ Every variable is optional.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `ORBIT_BASE_URL`, `ORBIT_API_KEY`, `ORBIT_MODEL` | Empty | When the first account is created, save an OpenAI-compatible connection from the base URL and key, with `ORBIT_MODEL` as the default model. After that, connections live in the database and these variables are not read again. |
-| `ORBIT_SECRET_KEY` | Generated into `data/secret-key` | 64 hex characters. The key that encrypts provider API keys, the Tavily key, and GitHub tokens. See [Back up your data](#back-up-your-data). |
+| `ORBIT_SECRET_KEY` | Generated into `data/secret-key` | 64 hex characters. The key that encrypts provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. See [Back up your data](#back-up-your-data). |
 | `ORBIT_ANTHROPIC_BASE_URL` | `https://api.anthropic.com/v1` | Where Anthropic connections send messages and list models. |
 | `ORBIT_SEARXNG_URL` | Empty, or `http://searxng:8080` in Compose | Seed the instance search URL on a new database. For a local Next.js server, use `http://127.0.0.1:8888`. |
 | `ORBIT_TAVILY_API_KEY` | Empty | Seed the instance Tavily key on a new database. Tavily runs when SearXNG fails or returns no results. |
@@ -135,7 +136,7 @@ Every variable is optional.
 
 ### Back up your data
 
-Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys, the Tavily key, and GitHub tokens. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
+Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
 
 Uploaded files live in `files/` inside the same directory, so copy it with `orbit.db`. A restore that has the database but lost a file shows that file as missing in its chat, and later replies leave it out. The Compose bind mount already covers `files/`.
 
@@ -201,5 +202,11 @@ You need a Cloudflare account with a domain on it. The free plan covers tunnels 
 	```
 
 For Team, add each member’s email to the Access Allow policy before sending their Orbit invite. For Community, you can run without Access or use an Allow policy with **Include → Login Methods → One-time PIN**. This lets anyone who can receive the PIN reach Orbit. Orbit still applies the signup setting you chose. [Cloudflare Access policies](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/)
+
+#### Allow signed-out readers to open share links
+
+If you want links to work for readers outside Access, keep the hostname-wide Access application and its Allow policy. Add a self-hosted Access application on the same hostname for `/s/*` and `/_next/static/*` with **Bypass → Include → Everyone**. The first path serves shared pages and frames. The second serves the scripts, styles, and fonts they load. More specific paths take precedence over the hostname-wide policy. [Cloudflare application paths](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/) · [Bypass a public endpoint](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/common-policies/#bypass-a-public-endpoint)
+
+In a fresh browser session, open a published link and its artifact. Check that the link and its static assets load. Visit `/` and `/api/chats` in the same session and confirm that both still redirect to Access.
 
 A plain `docker compose up` starts no tunnel. Orbit stays on `127.0.0.1:3210` on your machine either way. With an `https` public URL, the session cookie is marked `Secure`, and browsers still accept it on `http://127.0.0.1:3210`. See [Security](SECURITY.md#cloudflare-access) for what Access protects.

@@ -1,6 +1,7 @@
 import type { ConnectionSecrets } from "./connections";
 import type { instanceSettings, userGithub } from "./db/schema";
 import type { InstanceSearchSecrets } from "./instance-settings";
+import { McpCallError } from "./mcp/call-error";
 import { stripTerminalControlsWithMap } from "./sandbox/terminal";
 import type { UserGithubSecrets } from "./user-github";
 
@@ -1206,6 +1207,8 @@ function errorText(message: string, redact: Redactor) {
 
 export function streamErrorMessage(error: unknown, redact: Redactor) {
   if (typeof error === "string") return errorText(error, redact);
+  // An MCP call's error holds only its fixed card text, which the card and the model show as it is.
+  if (error instanceof McpCallError) return redact.diagnostic(error.message);
   const message = error instanceof Error ? error.message : MODEL_FAILED;
   if (error instanceof Error && error.name === "AI_InvalidToolInputError") {
     const text = errorText(message, redact);

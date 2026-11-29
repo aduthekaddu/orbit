@@ -1,6 +1,7 @@
 "use client";
 
 import { AtomIcon, BrowserIcon, FileSvgIcon, type Icon } from "@phosphor-icons/react";
+import type { MouseEvent } from "react";
 import type { ArtifactKind } from "@/lib/artifacts/detect";
 import { ARTIFACT_KIND_LABEL } from "@/lib/artifacts/title";
 import { OrbitMark } from "@/components/orbit-mark";
@@ -17,7 +18,7 @@ export function ArtifactCard({ kind, title, version, streaming, onOpen, onEdit }
   title: string;
   version?: number;
   streaming: boolean;
-  onOpen: () => void;
+  onOpen: (event: MouseEvent<HTMLButtonElement>) => void;
   onEdit?: () => void;
 }) {
   const KindIcon = KIND_ICON[kind];
