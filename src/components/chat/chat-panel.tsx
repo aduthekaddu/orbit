@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { AssistantRuntimeProvider, type ThreadHistoryAdapter } from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/react-ai-sdk";
@@ -87,7 +87,7 @@ export function ChatPanel({
   // page and then reloads, which drops a draft's picked model. The refresh waits for the connection.
   const refreshOnline = useRef<AbortController | null>(null);
   useEffect(() => () => refreshOnline.current?.abort(), []);
-  const link = useMemo(() => createReplyLink(chatId, () => {
+  const refresh = useCallback(() => {
     if (navigator.onLine) {
       router.refresh();
       return;
@@ -99,7 +99,8 @@ export function ChatPanel({
       waiting.abort();
       router.refresh();
     }, { once: true, signal: waiting.signal });
-  }), [chatId, router]);
+  }, [router]);
+  const link = useMemo(() => createReplyLink(chatId, refresh), [chatId, refresh]);
   // A draft that sent its first message may have a saved chat row before any answer arrives.
   const sentDraft = useRef(false);
   const draft = useRef(isDraft);
@@ -143,16 +144,20 @@ export function ChatPanel({
       if (draft.current) sentDraft.current = true;
       tools.sendStarted();
     },
-    // A reply ID proves POST /api/chat committed the chat and its prompt, so a reload must open the saved chat.
+    // A reply ID proves POST /api/chat committed the chat and its prompt, so a reload must open the saved chat and
+    // the sidebar can list it while the reply streams.
     onReplyId: (replyId) => {
-      if (draft.current) dropNewParam(chatId);
+      if (draft.current) {
+        dropNewParam(chatId);
+        refresh();
+      }
       setSaved(true);
       tools.chatCreated();
       link.accept(replyId);
     },
     onReconnectResponse: link.reconnectResponse,
     onServerTime: link.syncClock,
-  }), [chatId, link, tools]);
+  }), [chatId, link, refresh, tools]);
   const history = useMemo<ThreadHistoryAdapter>(() => ({
     async load() { throw new Error("Chat history requires the ai-sdk/v6 format"); },
     async append() {},
