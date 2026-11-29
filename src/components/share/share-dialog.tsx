@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useAuiState } from "@assistant-ui/react";
 import { CheckIcon, ShareNetworkIcon } from "@phosphor-icons/react";
-import { SHARE_EXPIRIES, type ChatShare } from "@/lib/share/contract";
+import { SHARE_EXPIRIES, SHARE_LINK_CHANGED, type ChatShare } from "@/lib/share/contract";
 import { useLatestRequest } from "@/lib/request-json";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/components/chat/use-copy";
@@ -61,6 +61,9 @@ function noticeText(state: ShareFlow): { text: string; alert: boolean } | null {
   if (notice?.kind === "failed") {
     const fallback = notice.action === "stop" ? "Could not stop sharing" : "Could not publish the link";
     return { text: notice.error ?? fallback, alert: true };
+  }
+  if (notice?.kind === "link-changed") {
+    return { text: SHARE_LINK_CHANGED, alert: true };
   }
   if (candidate.status === "ready" && candidate.changed) {
     const current = state.link.status === "ready" && state.link.share?.snapshotHash === candidate.preview.previewHash;
@@ -167,7 +170,7 @@ function LinkPanel({ state, dispatch, now, className }: { state: ShareFlow; disp
   const [kept, setKept] = useState(0);
 
   useHandOff(panel, copyRef, state.notice?.kind === "published" ? state.notice : null);
-  useHandOff(panel, primaryRef, state.notice?.kind === "stopped" ? state.notice : null);
+  useHandOff(panel, primaryRef, state.notice?.kind === "stopped" && state.link.status === "ready" ? state.notice : null);
   useHandOff(panel, cancelRef, pending?.kind === "confirm-stop" ? pending : null);
   useHandOff(panel, stopRef, kept === 0 ? null : kept);
   useHandOff(panel, action ? primaryRef : copyRef, candidate.status === "ready" && candidate.changed ? candidate : null);
@@ -337,7 +340,7 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
   useEffect(() => {
     if (link.status !== "loading") return;
     void requestLink(chatId, linkRequest(), {
-      onOk: ({ share }) => dispatch({ type: "link-loaded", share }),
+      onOk: (link) => dispatch({ type: "link-loaded", ...link }),
       onFailed: () => dispatch({ type: "link-failed" }),
     });
   }, [link, chatId, linkRequest]);
@@ -353,17 +356,20 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
 
   useEffect(() => {
     if (pending?.kind === "publish") {
-      void requestPublish(chatId, pending.body, writeRequest(), {
-        onOk: ({ share }) => dispatch({ type: "published", share }),
-        // 409 means the chat changed since this preview, so load the new one and wait for another press.
-        onFailed: (failure) => dispatch(failure.kind === "http" && failure.status === 409
-          ? { type: "publish-changed" }
-          : { type: "publish-failed", error: failure.kind === "http" ? failure.error : null }),
+      void requestPublish(chatId, pending.input, writeRequest(), {
+        onOk: (link) => dispatch({ type: "published", ...link }),
+        onFailed: (failure) => {
+          if (failure.kind === "http" && failure.status === 412) return dispatch({ type: "link-changed" });
+          if (failure.kind === "http" && failure.status === 409) return dispatch({ type: "publish-changed" });
+          dispatch({ type: "publish-failed", error: failure.kind === "http" ? failure.error : null });
+        },
       });
     } else if (pending?.kind === "stop") {
-      void requestRevoke(chatId, writeRequest(), {
+      void requestRevoke(chatId, pending.revision, writeRequest(), {
         onOk: () => dispatch({ type: "stopped" }),
-        onFailed: (failure) => dispatch({ type: "stop-failed", error: failure.kind === "http" ? failure.error : null }),
+        onFailed: (failure) => dispatch(failure.kind === "http" && failure.status === 412
+          ? { type: "link-changed" }
+          : { type: "stop-failed", error: failure.kind === "http" ? failure.error : null }),
       });
     }
   }, [pending, chatId, writeRequest]);

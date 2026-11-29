@@ -184,6 +184,7 @@ export const chats = sqliteTable(
     model: text("model"),
     reasoningEffort: text("reasoning_effort"),
     disabledTools: text("disabled_tools").notNull().default("[]"),
+    shareRevision: integer("share_revision").notNull().default(0),
   },
   (table) => [index("chats_user_id_idx").on(table.userId)],
 );

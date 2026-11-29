@@ -3,7 +3,7 @@
 import { useEffect, useReducer, useState } from "react";
 import Link from "next/link";
 import { CheckIcon } from "@phosphor-icons/react";
-import { shareListSchema, type ShareSummary } from "@/lib/share/contract";
+import { SHARE_LINK_CHANGED, shareListSchema, type ShareList, type ShareSummary } from "@/lib/share/contract";
 import { useLatestRequest, useLoaded, type Loaded } from "@/lib/request-json";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
 import { cn } from "@/lib/utils";
@@ -14,8 +14,6 @@ import { isExpired, shareDate } from "@/components/share/share-summary";
 import { useNowUntil } from "@/components/share/use-now-until";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-
-type ShareList = { shares: ShareSummary[] };
 
 export function withoutShare(list: ShareList, chatId: string): ShareList {
   return { shares: list.shares.filter((share) => share.chatId !== chatId) };
@@ -96,28 +94,41 @@ export function SharedLinksView({ list, now, onRetry, onRevoke }: {
   );
 }
 
-function RevokeDialog({ share, onClose, onRevoked }: { share: ShareSummary | null; onClose: () => void; onRevoked: (chatId: string) => void }) {
+function RevokeDialog({ share, onClose, onRevoked, onConflict }: {
+  share: ShareSummary | null;
+  onClose: () => void;
+  onRevoked: (chatId: string) => void;
+  onConflict: () => void;
+}) {
   const [state, dispatch] = useReducer(submitTransition, idleSubmit);
+  const [conflict, setConflict] = useState(false);
   const latest = useLatestRequest();
   const pending = state.status === "pending";
   function revoke() {
-    if (!share || pending) return;
+    if (!share || pending || conflict) return;
     dispatch({ type: "submit" });
     const done = () => {
       dispatch({ type: "succeed" });
       onRevoked(share.chatId);
     };
-    void requestRevoke(share.chatId, latest(), {
+    void requestRevoke(share.chatId, share.revision, latest(), {
       onOk: done,
       // 404 means the chat is gone, and its link went with it, which is what Revoke asked for.
       onFailed: (failure) => {
         if (failure.kind === "http" && failure.status === 404) return done();
+        if (failure.kind === "http" && failure.status === 412) {
+          setConflict(true);
+          dispatch({ type: "fail", error: SHARE_LINK_CHANGED });
+          onConflict();
+          return;
+        }
         dispatch({ type: "fail", error: (failure.kind === "http" && failure.error) || "Could not stop sharing." });
       },
     });
   }
   function close() {
     if (pending) return;
+    setConflict(false);
     dispatch({ type: "edit" });
     onClose();
   }
@@ -132,7 +143,7 @@ function RevokeDialog({ share, onClose, onRevoked }: { share: ShareSummary | nul
           {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
           <DialogFooter>
             <Button variant="ghost" onClick={close} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
-            <Button variant="destructive" aria-disabled={pending || undefined} aria-busy={pending || undefined} onClick={revoke} className="pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50">{pending ? "Stopping" : "Stop sharing"}</Button>
+            <Button variant="destructive" aria-disabled={pending || conflict || undefined} aria-busy={pending || undefined} onClick={revoke} className="pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50">{pending ? "Stopping" : "Stop sharing"}</Button>
           </DialogFooter>
         </DialogContent>
       ) : null}
@@ -141,7 +152,7 @@ function RevokeDialog({ share, onClose, onRevoked }: { share: ShareSummary | nul
 }
 
 export function SharedLinks() {
-  const [list, load, , reset] = useLoaded<ShareList>({ status: "pending" });
+  const [list, load, reload, reset] = useLoaded<ShareList>({ status: "pending" });
   const [revoking, setRevoking] = useState<ShareSummary | null>(null);
   useEffect(() => load("/api/shares", {}, shareListSchema), [load]);
   const loaded = list.status === "done" || list.status === "revalidating" ? list.data.shares : [];
@@ -152,6 +163,7 @@ export function SharedLinks() {
       <RevokeDialog
         share={revoking}
         onClose={() => setRevoking(null)}
+        onConflict={() => reload("/api/shares", {}, shareListSchema)}
         onRevoked={(chatId) => {
           setRevoking(null);
           if (list.status === "done" || list.status === "revalidating") reset({ status: "done", data: withoutShare(list.data, chatId) });
