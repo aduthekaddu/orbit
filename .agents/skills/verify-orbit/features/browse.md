@@ -229,6 +229,12 @@ Screenshot: `too-long.png`.
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
 
+### message-actions
+
+Checks the action buttons under messages at 1280×800 with a mouse resting away from the thread. Earlier messages hide their actions at rest, and Tab reaches each one fully visible. A failed reply keeps **Retry** visible. A touch screen shows every action at rest. Then it sends `[qa:wide-code]` and `[qa:artifact-version]` and checks that Escape, Cancel, and Ctrl+Enter in the reply editor return focus to **Edit reply**, that Escape and Ctrl+Enter in the code editor return focus to **Edit code**, and that Escape in an artifact's code editor returns focus to the card's **Edit code**.
+
+Screenshots: `rest.png`, `first-prompt-copy-focused.png`, `failed.png`, `reply-saved-focus.png`, `code-saved-focus.png`, `touch.png`.
+
 ## Gotchas
 
 - The mock counts `fail-first` failures for each prompt text. `retry-stop` adds the time to the prompt, so a second run fails three times again.
