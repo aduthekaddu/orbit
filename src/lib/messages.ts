@@ -398,9 +398,15 @@ function syncSavedArtifacts(chatId: string, messageId: string, redact: Redactor)
   syncMessageArtifacts(saved.userId as UserId, chatId, messageId, JSON.parse(saved.parts), saved.createdAt, redact, db);
 }
 
-/** Saves a reply with a visible part, and its artifact rows, unless a row its plan copied has changed. Returns whether it saved. */
+function isStoppedMark(part: unknown) {
+  if (!part || typeof part !== "object") return false;
+  const { type, data } = part as { type?: unknown; data?: { reason?: unknown } };
+  return type === "data-reply-end" && data?.reason === "stopped";
+}
+
+/** Saves a reply with a visible part or a Stopped mark, and its artifact rows, unless a row its plan copied has changed. Returns whether it saved. */
 export function finishChatReply(plan: ReplyPlan, parts: unknown, redact: Redactor, reply?: ReplyRecord): boolean {
-  if (!assistantHasVisiblePart(parts)) return false;
+  if (!assistantHasVisiblePart(parts) && !(Array.isArray(parts) && parts.some(isStoppedMark))) return false;
   const db = getDb();
   return db.transaction(() => {
     if (!unchanged(savedText(plan.chatId, plan.prompt.id), plan.prompt.saved)) return false;

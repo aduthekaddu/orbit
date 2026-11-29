@@ -7,6 +7,7 @@ node .agents/skills/verify-orbit/verify.mjs launch --mock
 node .agents/skills/verify-orbit/verify.mjs doctor
 node .agents/skills/verify-orbit/verify.mjs browse durable-reply
 node .agents/skills/verify-orbit/verify.mjs browse retry-stop
+node .agents/skills/verify-orbit/verify.mjs browse early-stop
 node .agents/skills/verify-orbit/verify.mjs browse reply-actions
 node .agents/skills/verify-orbit/verify.mjs cleanup
 ```
