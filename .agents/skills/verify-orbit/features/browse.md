@@ -231,7 +231,7 @@ Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a fi
 
 ### message-actions
 
-Checks the action buttons under messages at 1280×800 with a mouse resting away from the thread. Earlier messages hide their actions at rest, and Tab reaches each one fully visible. A failed reply keeps **Retry** visible. A touch screen shows every action at rest. Then it sends `[qa:wide-code]` and `[qa:artifact-version]` and checks that Escape, Cancel, and Ctrl+Enter in the reply editor return focus to **Edit reply**, that Escape and Ctrl+Enter in the code editor return focus to **Edit code**, and that Escape in an artifact's code editor returns focus to the card's **Edit code**.
+Checks the action buttons under messages at 1280×800 with a mouse resting away from the thread. Earlier messages hide their actions at rest, and Tab reaches each one fully visible. A failed reply keeps **Retry** visible. A touch screen shows every action at rest. Then it sends `[qa:wide-code]` and `[qa:artifact-version]` and checks that Escape, Cancel, and Ctrl+Enter in the reply editor return focus to **Edit reply**, that Escape and Ctrl+Enter in the code editor return focus to **Edit code**, and that Escape in an artifact's code editor returns focus to the card's **Edit code**. In all three editors, Escape with focus on **Cancel** or **Save** closes the editor without saving and returns focus to its opener.
 
 Screenshots: `rest.png`, `first-prompt-copy-focused.png`, `failed.png`, `reply-saved-focus.png`, `code-saved-focus.png`, `touch.png`.
 
