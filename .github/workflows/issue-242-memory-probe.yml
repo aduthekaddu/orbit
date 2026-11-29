@@ -21,7 +21,12 @@ jobs:
       - name: Select Docker cgroup driver
         if: matrix.driver == 'cgroupfs'
         run: |
-          sudo jq '."exec-opts" = ["native.cgroupdriver=cgroupfs"]' /etc/docker/daemon.json > "$RUNNER_TEMP/daemon.json"
+          if sudo test -f /etc/docker/daemon.json; then
+            sudo cat /etc/docker/daemon.json > "$RUNNER_TEMP/docker-current.json"
+          else
+            printf '{}\n' > "$RUNNER_TEMP/docker-current.json"
+          fi
+          jq '."exec-opts" = ((."exec-opts" // []) | map(select(startswith("native.cgroupdriver=") | not)) + ["native.cgroupdriver=cgroupfs"])' "$RUNNER_TEMP/docker-current.json" > "$RUNNER_TEMP/daemon.json"
           sudo install -m 0644 "$RUNNER_TEMP/daemon.json" /etc/docker/daemon.json
           sudo systemctl restart docker
       - name: Record runner runtime
@@ -30,7 +35,7 @@ jobs:
           docker info --format 'driver={{.CgroupDriver}} cgroup={{.CgroupVersion}}'
           containerd --version
           uname -r
-      - name: Pull the pinned Python image
-        run: grep -oE 'python:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' src/lib/sandbox/images.ts | xargs -n1 docker pull
+      - name: Pull the pinned sandbox images
+        run: grep -oE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' src/lib/sandbox/images.ts | xargs -n1 docker pull
       - name: Run the unchanged 1 GiB fixture and explicit exit control
         run: node --import tsx scripts/qa/issue-242-memory-probe.ts
