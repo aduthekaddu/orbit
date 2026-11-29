@@ -8,8 +8,8 @@ import { useRouter } from "next/navigation";
  * innermost last, and each popstate takes the top one: a menu sheet over the drawer closes before the drawer.
  */
 type Layer =
-  // `length` is history.length right after the push. A navigation on top of the entry changes it.
-  | { status: "open"; length: number; close: () => void }
+  // `entry` names the entry the layer pushed, so a navigation on top of it shows.
+  | { status: "open"; entry: string; close: () => void }
   // A close on the page went back off the entry and waits for that popstate.
   | { status: "leaving"; done: () => void };
 
@@ -32,6 +32,14 @@ function remove(layer: Layer) {
   if (index === -1) return;
   layers.splice(index, 1);
   if (layers.length === 0) window.removeEventListener("popstate", onPopState);
+}
+
+/**
+ * The current entry. The Navigation API key survives a replace, such as a router refresh. Without that API,
+ * history.length after the push stands in, which a push at Chrome's 50-entry cap or after a closed inner sheet misses.
+ */
+function currentEntry(): string {
+  return window.navigation?.currentEntry?.key ?? `length ${window.history.length}`;
 }
 
 function sameOriginClick(event: MouseEvent): string | null {
@@ -72,11 +80,13 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
     if (current?.status === "open" && !layers.includes(current)) add(current);
     if (open && current === null) {
       window.history.pushState({ ...window.history.state }, "");
+      after.current = null;
       const opened: Layer = {
         status: "open",
-        length: window.history.length,
+        entry: currentEntry(),
         close: () => {
           layer.current = null;
+          after.current = null;
           latest.current(false);
           resettle();
         },
@@ -84,7 +94,7 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
       layer.current = opened;
       add(opened);
     } else if (!open && current?.status === "open") {
-      if (window.history.length !== current.length) {
+      if (currentEntry() !== current.entry) {
         remove(current);
         finish();
         return;
@@ -108,7 +118,9 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
   }, []);
 
   const closeThen = useCallback((action: () => void) => {
-    if (layer.current?.status !== "open") {
+    // A second pick while the sheet is going back would run both.
+    if (layer.current?.status === "leaving") return;
+    if (layer.current === null) {
       action();
       return;
     }

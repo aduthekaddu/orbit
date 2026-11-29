@@ -131,6 +131,10 @@ export function ChatRow({
   function choose(action: ChatAction) {
     chosen.current = action;
     setMenuOpen(false);
+    run(action);
+  }
+
+  function run(action: ChatAction) {
     if (action === "rename") {
       ended.current = false;
       setRenaming(true);
@@ -212,7 +216,7 @@ export function ChatRow({
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent onCloseAutoFocus={closeAutoFocus}>
             <SheetTitle className="truncate px-5 pt-4 pb-1 text-muted-foreground">{label}</SheetTitle>
-            <SheetActions label={label} onChoose={(action) => { chosen.current = action; }} onClosed={choose} />
+            <SheetActions label={label} onChoose={(action) => { chosen.current = action; }} onClosed={run} />
           </SheetContent>
         </Sheet>
       ) : (
