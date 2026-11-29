@@ -146,6 +146,20 @@ test("a stale Update whose reload matches the live link says the link already sh
   assert.match(markup, />The chat changed\. The link already shows the new preview\.</);
 });
 
+test("a success line stops describing the link once the link expires", () => {
+  const share = link("a", { expiry: "1d", expiresAt: new Date(published + day).toISOString() });
+  const updated = shareTransition(ready(link("b"), preview("a"), [{ type: "publish" }]), { type: "published", share });
+  assert.match(paint(updated, published), /role="status"[^>]*>Link updated\. It now shows the preview\.</);
+  const created = shareTransition(ready(null, preview("a"), [{ type: "publish" }]), { type: "published", share });
+  assert.match(paint(created, published), /role="status"[^>]*>Link created\. Copy it to share\.</);
+  for (const [name, state] of [["updated", updated], ["created", created]] as const) {
+    const markup = paint(state, published + day);
+    assert.equal(status(markup), "expired", name);
+    assert.match(markup, /The link stopped working on Jan 3, 2026\./, name);
+    assert.doesNotMatch(markup, /Link updated|Link created|now shows the preview|Copy it to share/, name);
+  }
+});
+
 test("publishing reports the result, and a failure keeps the press available", () => {
   const created = shareTransition(ready(null, preview(), [{ type: "publish" }]), { type: "published", share: link("a") });
   assert.match(paint(created), /role="status"[^>]*>Link created\. Copy it to share\.</);

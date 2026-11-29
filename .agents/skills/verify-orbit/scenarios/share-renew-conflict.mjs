@@ -65,15 +65,15 @@ export default async function shareRenewConflict({ page, origin, step, shot }) {
     const renamed = await api.patch(`${origin}/api/chats/${chatId}`, { data: { title: TITLES.edited } });
     step("the owner renames the chat after the link expired", renamed.status() === 200);
 
+    const answered = (method, suffix) => page.waitForResponse((response) => response.request().method() === method && response.url().endsWith(suffix), WAIT);
     await page.goto(`${origin}/c/${chatId}`);
-    const previewed = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/share/preview"), WAIT);
     const shareButton = page.getByRole("toolbar", { name: "Chat actions" }).getByRole("button", { name: "Share", exact: true });
     await shareButton.waitFor(WAIT);
     await eventually(() => shareButton.evaluate((node) => Object.keys(node).some((key) => key.startsWith("__reactProps"))), Boolean, { timeoutMs: 15_000, what: "the Share button to hydrate" });
-    await shareButton.click();
+    const [previewed] = await Promise.all([answered("POST", "/share/preview"), shareButton.click()]);
+    const opened = await previewed.json();
     const dialog = page.getByRole("dialog", { name: "Share chat" });
     await dialog.waitFor(WAIT);
-    const opened = await (await previewed).json();
     const renew = dialog.getByRole("button", { name: "Renew link", exact: true });
     await renew.waitFor(WAIT);
     const linkStatus = () => dialog.locator("[data-link-status]").getAttribute("data-link-status");
@@ -83,11 +83,8 @@ export default async function shareRenewConflict({ page, origin, step, shot }) {
     const restored = await api.patch(`${origin}/api/chats/${chatId}`, { data: { title: TITLES.shared } });
     step("a second tab renames the chat back while the dialog is open", restored.status() === 200);
 
-    const put = page.waitForResponse((response) => response.request().method() === "PUT" && response.url().endsWith("/share"), WAIT);
-    const reloaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/share/preview"), WAIT);
-    await renew.click();
-    const stale = await put;
-    const fresh = await (await reloaded).json();
+    const [stale, reloaded] = await Promise.all([answered("PUT", "/share"), answered("POST", "/share/preview"), renew.click()]);
+    const fresh = await reloaded.json();
     step("Renew link answers 409, and the reloaded preview matches the copy the expired link stores",
       stale.status() === 409 && fresh.previewHash === storedHash(), `PUT answered ${stale.status()}`);
 
@@ -97,7 +94,14 @@ export default async function shareRenewConflict({ page, origin, step, shot }) {
     step("the dialog asks the owner to check the preview and try again", text === CHECK, `notice read "${text}"`);
     step("the dialog never says the expired link shows the new preview", text !== ALREADY && (await dialog.getByText(ALREADY).count()) === 0);
     step("the link still reads Link expired and offers Renew link",
-      await linkStatus() === "expired" && await renew.isVisible() && (await renew.getAttribute("aria-disabled")) !== "true");
+      await linkStatus() === "expired" && await dialog.getByText("Link expired", { exact: true }).isVisible()
+        && await renew.isVisible() && (await renew.getAttribute("aria-disabled")) !== "true");
+    const reader = await page.context().browser().newContext();
+    try {
+      step("after the 409 the link still answers 404", (await reader.request.get(url)).status() === 404);
+    } finally {
+      await reader.close();
+    }
     await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
     await shot("renew-conflict");
   } finally {
