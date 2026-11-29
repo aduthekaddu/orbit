@@ -1,0 +1,343 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { after, before, beforeEach } from "node:test";
+import { pathToFileURL } from "node:url";
+import { eq } from "drizzle-orm";
+import { NextRequest } from "next/server";
+import { artifactKey } from "@/lib/artifacts/detect";
+import { getDb, type OrbitDb } from "@/lib/db";
+import { artifacts, chats, messages, user } from "@/lib/db/schema";
+import { fileRefPart } from "@/lib/files/limits";
+import { claimPromptFiles, uploadFile } from "@/lib/files/store";
+import { parseViewer } from "@/lib/policy";
+import { proxy } from "@/proxy";
+
+const origin = "https://orbit.example";
+const previousPublicUrl = process.env.ORBIT_PUBLIC_URL;
+const owner = parseViewer({ id: "fixture-private-owner", role: "member" });
+const other = parseViewer({ id: "fixture-other-owner", role: "admin" });
+const chatId = "fixture-private-chat";
+const rootId = "fixture-private-root";
+const leafId = "fixture-private-selected";
+const headId = "fixture-private-head";
+const privateName = "fixture-private-file.txt";
+const privateFileText = "fixture-private-file-bytes";
+const title = "Packing list";
+const artifactTitle = "Reviewed map";
+const prompt = "Help me prepare for the trip.";
+const siblingText = "Only on the saved head";
+const artifactHtml = "<h1>Map for the trip</h1>";
+const artifactText = ["Here is the map.", "```python\nprint(1)\n```", "```html\n" + artifactHtml + "\n```"].join("\n\n");
+const toolName = "mcp_fixture_private_lookup";
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+const snapshotHash = (value: unknown) => sha256(JSON.stringify(value));
+const publishedAt = Date.UTC(2026, 0, 2, 3, 4, 5);
+const day = 86_400_000;
+const previewPath = `/api/chats/${chatId}/share/preview`;
+const sharePath = `/api/chats/${chatId}/share`;
+const frameHeaders = { "sec-fetch-dest": "iframe" };
+
+const expectedSnapshot = {
+  version: 1,
+  title,
+  messages: [
+    { id: "m0", role: "user", parts: [{ type: "text", text: prompt }, { type: "file" }] },
+    { id: "m1", role: "assistant", parts: [
+      { type: "text", text: artifactText },
+      { type: "tool", label: "Remote tool", outcome: "succeeded" },
+    ] },
+  ],
+  artifacts: [{ key: artifactKey("m1", 0, 1), title: artifactTitle }],
+};
+const previewRequest = { leafId };
+const publishRequest = { leafId, expiry: "never", previewHash: snapshotHash(expectedSnapshot) };
+const privateMarkers = [
+  owner.id, chatId, rootId, leafId, privateName, privateFileText, "text/plain", siblingText, toolName,
+  "fixture-private-input", "fixture-private-result", "fixture-private-approved-id",
+  "fixture-private-pending-id", "fixture-private-call-view", "fixture-private-mcp-server",
+  "fixture-private-file-context", "fixture-private-reasoning", "fixture-private-lineage",
+  "fixture-private-derived-title", "fixture-private-artifact-id", "Pending fixture detail",
+];
+
+let db: OrbitDb;
+let fileId: string;
+let temp: string | undefined;
+let hooks: ReturnType<typeof registerHooks> | undefined;
+
+before(() => {
+  process.env.ORBIT_PUBLIC_URL = origin;
+  db = getDb();
+  db.insert(user).values([
+    { ...owner, name: "Share fixture owner", email: "share-owner@orbit.test" },
+    { ...other, name: "Share fixture admin", email: "share-admin@orbit.test" },
+  ]).run();
+  temp = mkdtempSync(join(tmpdir(), "orbit-share-session-"));
+  const stub = join(temp, "session.cjs");
+  writeFileSync(stub, `
+    exports.sessionFrom = async (request) => {
+      const viewer = [${JSON.stringify(owner)}, ${JSON.stringify(other)}].find(({ id }) => id === request.headers.get("x-test-viewer"));
+      return viewer ? { user: viewer } : null;
+    };
+    exports.unauthorized = () => Response.json({ error: "Unauthorized" }, { status: 401 });
+  `);
+  hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === "@/lib/session") return { url: pathToFileURL(stub).href, shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+  });
+});
+
+beforeEach(async () => {
+  const createdAt = new Date(publishedAt);
+  db.delete(chats).run();
+  db.insert(chats).values([
+    { id: chatId, userId: owner.id, headId, title, createdAt, updatedAt: createdAt },
+    { id: "second-chat", userId: owner.id, headId: "second-leaf", title: "Other chat", createdAt, updatedAt: createdAt },
+  ]).run();
+  const blob = new Blob([privateFileText]);
+  const upload = await uploadFile(owner.id, {
+    rawName: privateName, uploadKey: "share-fixture-upload", declaredLength: blob.size,
+    body: blob.stream(), signal: new AbortController().signal,
+  });
+  assert.ok("receipt" in upload, "store the synthetic attachment");
+  fileId = upload.receipt.id;
+  const promptParts = [{ type: "text", text: prompt }, fileRefPart(upload.receipt)];
+  db.insert(messages).values([
+    { id: rootId, chatId, parentId: null, role: "user", content: prompt, position: 0, createdAt, parts: JSON.stringify(promptParts) },
+    { id: leafId, chatId, parentId: rootId, role: "assistant", content: artifactText, position: 1, createdAt, parts: JSON.stringify([
+      { type: "reasoning", text: "fixture-private-reasoning" },
+      { type: "text", text: artifactText },
+      { type: "data-file-context", id: "file-context", data: { text: "fixture-private-file-context" } },
+      { type: `tool-${toolName}`, toolCallId: "fixture-private-call-result", state: "output-available",
+        input: { query: "fixture-private-input" }, output: { content: "fixture-private-result" },
+        approval: { id: "fixture-private-approved-id", approved: true } },
+      { type: `tool-${toolName}`, toolCallId: "fixture-private-call-pending", state: "approval-requested",
+        approval: { id: "fixture-private-pending-id" }, input: { query: "Pending fixture detail" } },
+      { type: "data-mcp-call", id: "fixture-private-call-view", data: { serverLabel: "fixture-private-mcp-server" } },
+    ]) },
+    { id: headId, chatId, parentId: rootId, role: "assistant", content: siblingText, position: 2, createdAt,
+      parts: JSON.stringify([{ type: "text", text: siblingText }]) },
+    { id: "second-leaf", chatId: "second-chat", parentId: null, role: "user", content: "Another prompt", position: 0, createdAt,
+      parts: JSON.stringify([{ type: "text", text: "Another prompt" }]) },
+  ]).run();
+  assert.equal(claimPromptFiles({ userId: owner.id, chatId, messageId: rootId, parts: promptParts, retainable: new Map() }), null);
+  db.insert(artifacts).values({
+    id: "fixture-private-artifact-id", userId: owner.id, chatId, messageId: leafId, textOrdinal: 0, blockIndex: 1,
+    kind: "html", language: "html", code: artifactHtml + "\n", derivedTitle: "fixture-private-derived-title",
+    userTitle: artifactTitle, lineageId: "fixture-private-lineage", createdAt, updatedAt: createdAt,
+  }).run();
+});
+
+after(() => {
+  hooks?.deregister();
+  db?.$client.close();
+  if (temp) rmSync(temp, { recursive: true, force: true });
+  if (previousPublicUrl === undefined) delete process.env.ORBIT_PUBLIC_URL;
+  else process.env.ORBIT_PUBLIC_URL = previousPublicUrl;
+});
+
+async function featureModule(relativePath: string, behavior: string) {
+  const url = new URL(relativePath, import.meta.url);
+  assert.ok(existsSync(url), behavior);
+  return import(url.href);
+}
+
+async function ownerRequest(method: "POST" | "PUT" | "DELETE" | "GET", body?: unknown, viewer: string | null = owner.id) {
+  const [file, pathname] = {
+    POST: ["./chats/[id]/share/preview/route.ts", previewPath],
+    PUT: ["./chats/[id]/share/route.ts", sharePath],
+    DELETE: ["./chats/[id]/share/route.ts", sharePath],
+    GET: ["./shares/route.ts", "/api/shares"],
+  }[method];
+  const handler = (await featureModule(file, `${method} ${pathname} must be available to manage share links`))[method];
+  const headers = new Headers();
+  if (viewer) headers.set("x-test-viewer", viewer);
+  if (body !== undefined) headers.set("content-type", "application/json");
+  const request = new Request(origin + pathname, { method, headers, body: JSON.stringify(body) });
+  const response: Response = await handler(request, { params: Promise.resolve({ id: chatId }) });
+  return response;
+}
+
+async function json(response: Response, status = 200) {
+  assert.equal(response.status, status);
+  if (status === 200) assert.match(response.headers.get("cache-control") ?? "", /\bno-store\b/);
+  return response.json();
+}
+
+async function preview() {
+  return json(await ownerRequest("POST", previewRequest));
+}
+
+async function publish(input = publishRequest) {
+  const { share } = await json(await ownerRequest("PUT", input));
+  const url = new URL(share.url);
+  assert.equal(url.origin, origin);
+  assert.match(url.pathname, /^\/s\/[A-Za-z0-9_-]{43}$/);
+  assert.equal(url.search + url.hash, "");
+  return { share, token: url.pathname.slice(3) };
+}
+
+async function publicShare(token: string, now = Date.now()) {
+  const { shareByToken } = await featureModule("../../lib/share/store.ts", "a published token must load its public snapshot");
+  return shareByToken(token, now);
+}
+
+async function frame(token: string, n = "0", headers: Record<string, string> = frameHeaders) {
+  const { GET } = await featureModule("../s/[token]/frame/[n]/route.ts", "a public token must serve its indexed artifact frame");
+  const response: Response = await GET(new Request(`${origin}/s/${token}/frame/${n}`, { headers }), { params: Promise.resolve({ token, n }) });
+  return response;
+}
+
+function excludesPrivateContent(body: string) {
+  for (const marker of [...privateMarkers, fileId]) assert.equal(body.includes(marker), false, `public content includes ${marker}`);
+}
+
+test("preview follows the selected branch and rejects unknown and foreign leaves", async () => {
+  const result = await preview();
+  assert.equal(result.snapshot.title, title);
+  assert.deepEqual(result.snapshot.messages.map(({ id, role }: { id: string; role: string }) => ({ id, role })), [
+    { id: "m0", role: "user" }, { id: "m1", role: "assistant" },
+  ]);
+  assert.match(JSON.stringify(result.snapshot), /Here is the map/);
+  assert.equal(JSON.stringify(result.snapshot).includes(siblingText), false);
+  const head = await json(await ownerRequest("POST", { leafId: headId }));
+  assert.deepEqual(head.snapshot.messages[1].parts, [{ type: "text", text: siblingText }]);
+  assert.equal(db.select({ head: chats.headId }).from(chats).where(eq(chats.id, chatId)).get()?.head, headId);
+  for (const leafId of ["no-such-leaf", "second-leaf"]) {
+    assert.deepEqual(await json(await ownerRequest("POST", { leafId }), 404), { error: "Not found" });
+  }
+});
+
+test("publication matches the reviewed snapshot and exposes only public file, tool and artifact fields", async () => {
+  const result = await preview();
+  assert.deepEqual(result.snapshot, expectedSnapshot);
+  assert.deepEqual(result.leftOut, { files: 1, reasoning: 1, toolDetails: 2 });
+  assert.equal(result.previewHash, snapshotHash(result.snapshot));
+  assert.equal(result.share, null);
+  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
+
+  const { share, token } = await publish({ ...publishRequest, previewHash: result.previewHash });
+  const reader = await publicShare(token);
+  assert.deepEqual(reader, { snapshot: result.snapshot, updatedAt: share.updatedAt });
+  assert.equal(JSON.stringify(reader.snapshot), JSON.stringify(result.snapshot));
+  excludesPrivateContent(JSON.stringify(reader));
+
+  const response = await frame(token);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/);
+  assert.match(response.headers.get("cache-control") ?? "", /\bno-store\b/);
+  assert.match(response.headers.get("content-security-policy") ?? "", /\bsandbox allow-scripts\b/);
+  const html = await response.text();
+  assert.ok(html.includes(artifactHtml));
+  excludesPrivateContent(html);
+  assert.equal((await frame(token, "1")).status, 404);
+  assert.equal((await frame(token, "00")).status, 404);
+  assert.equal((await frame(token, "0", { "sec-fetch-dest": "document" })).status, 404);
+});
+
+test("a stale confirmation writes nothing and an update keeps the URL after a fresh preview", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: publishedAt });
+  const oldTitle = await preview();
+  db.update(chats).set({ title: "Edited title" }).where(eq(chats.id, chatId)).run();
+  const staleCreate = await json(await ownerRequest("PUT", { ...publishRequest, previewHash: oldTitle.previewHash }), 409);
+  assert.equal(staleCreate.snapshot.title, "Edited title");
+  assert.equal(staleCreate.share, null);
+  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
+  const original = await publish({ ...publishRequest, previewHash: staleCreate.previewHash });
+  const frozen = await publicShare(original.token);
+  const next = await json(await ownerRequest("POST", { leafId: headId }));
+  assert.deepEqual(next.share, original.share);
+  db.update(chats).set({ title: "Latest title" }).where(eq(chats.id, chatId)).run();
+
+  t.mock.timers.tick(day);
+  const staleUpdate = await json(await ownerRequest("PUT", { leafId: headId, expiry: "1d", previewHash: next.previewHash }), 409);
+  assert.equal(staleUpdate.snapshot.title, "Latest title");
+  assert.deepEqual(staleUpdate.share, original.share);
+  assert.deepEqual(await publicShare(original.token), frozen);
+  assert.equal((await frame(original.token)).status, 200);
+
+  const updated = await publish({ leafId: headId, expiry: "1d", previewHash: staleUpdate.previewHash });
+  assert.equal(updated.share.url, original.share.url);
+  assert.equal(updated.share.updatedAt, new Date(publishedAt + day).toISOString());
+  assert.equal(updated.share.expiresAt, new Date(publishedAt + 2 * day).toISOString());
+  assert.deepEqual((await publicShare(updated.token)).snapshot, staleUpdate.snapshot);
+  assert.equal((await frame(updated.token)).status, 404, "the new branch has no artifact at that index");
+  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [updated.share] });
+});
+
+test("links expire at the boundary, including the frame, and can be renewed at the same URL", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: publishedAt });
+  const initial = await publish(publishRequest);
+  assert.equal(initial.share.expiresAt, null);
+  for (const [expiry, duration] of [["1d", day], ["7d", 7 * day], ["30d", 30 * day]] as const) {
+    const now = Date.now();
+    const renewed = await publish({ ...publishRequest, expiry });
+    assert.equal(renewed.share.url, initial.share.url);
+    assert.equal(renewed.share.expiresAt, new Date(now + duration).toISOString());
+    t.mock.timers.tick(duration - 1);
+    assert.ok(await publicShare(renewed.token));
+    assert.equal((await frame(renewed.token)).status, 200);
+    t.mock.timers.tick(1);
+    assert.equal(await publicShare(renewed.token), null);
+    assert.equal((await frame(renewed.token)).status, 404);
+    assert.deepEqual(await json(await ownerRequest("GET")), { shares: [renewed.share] });
+  }
+});
+
+test("only the owner can manage a link, and revoke kills the old token even after recreation", async () => {
+  const first = await publish(publishRequest);
+  assert.deepEqual(await json(await ownerRequest("GET", undefined, other.id)), { shares: [] });
+  for (const [method, body] of [["POST", previewRequest], ["PUT", publishRequest], ["DELETE", undefined]] as const) {
+    assert.deepEqual(await json(await ownerRequest(method, body, other.id), 404), { error: "Not found" });
+    assert.equal((await ownerRequest(method, body, null)).status, 401);
+  }
+  assert.equal((await ownerRequest("GET", undefined, null)).status, 401);
+  assert.ok(await publicShare(first.token), "foreign management requests leave the publication live");
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await ownerRequest("DELETE");
+    assert.equal(response.status, 204);
+    assert.equal(await response.text(), "");
+  }
+  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
+  assert.equal(await publicShare(first.token), null);
+  assert.equal((await frame(first.token)).status, 404);
+  const second = await publish(publishRequest);
+  assert.notEqual(second.share.url, first.share.url);
+  assert.ok(await publicShare(second.token));
+  assert.equal(await publicShare(first.token), null);
+  assert.equal((await frame(first.token)).status, 404);
+});
+
+test("an anonymous artifact request gets a private 404 for an unused token", async () => {
+  const response = await frame("A".repeat(43));
+  assert.equal(response.status, 404);
+  assert.match(response.headers.get("cache-control") ?? "", /\bno-store\b/);
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+});
+
+test("the proxy lets anonymous readers reach a share page with a fresh nonce and privacy headers", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const token = "A".repeat(43);
+  const url = new URL(`/s/${token}`, origin);
+  async function visit() {
+    const response = await proxy(new NextRequest(url));
+    assert.equal(response.headers.get("location"), null, "a public share request does not redirect to sign in");
+    assert.deepEqual(response.headers.getSetCookie(), []);
+    assert.match(response.headers.get("cache-control") ?? "", /\bno-store\b/);
+    assert.match(response.headers.get("x-robots-tag") ?? "", /\bnoindex\b/);
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    const csp = response.headers.get("content-security-policy") ?? "";
+    const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+    assert.ok(nonce, "the public page's script policy has a nonce");
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.equal(response.headers.get("x-middleware-request-content-security-policy"), csp);
+    return nonce;
+  }
+  assert.notEqual(await visit(), await visit());
+});
