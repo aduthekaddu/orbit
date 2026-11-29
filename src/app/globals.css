@@ -240,6 +240,7 @@
   --shadow-float: 0 24px 64px -16px var(--shadow-far), 0 2px 8px -2px var(--shadow-near);
 
   --ease-orbit: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --default-transition-timing-function: var(--ease-orbit);
 
   --animate-shimmer: shimmer 1.6s linear infinite;
   --animate-pulse-ring: pulse-ring 1.8s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;

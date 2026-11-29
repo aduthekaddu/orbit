@@ -64,7 +64,7 @@ Static theme values in `@theme`:
 | `--text-2xs` | `0.6875rem` | `text-2xs`, for `Kbd` only |
 | `--shadow-card` | inset 1px top highlight plus a 1px drop | `shadow-card` |
 | `--shadow-float` | long soft drop | `shadow-float` |
-| `--ease-orbit` | `cubic-bezier(0.2, 0.7, 0.2, 1)` | `ease-orbit` |
+| `--ease-orbit` | `cubic-bezier(0.2, 0.7, 0.2, 1)` | `ease-orbit`, and `--default-transition-timing-function` |
 | `--animate-rise` | 220ms, 4px up and fade in | `animate-rise` |
 | `--animate-shimmer`, `--animate-pulse-ring` | skeleton sweep, ping ring | `animate-shimmer` |
 | `--animate-orbit-x`, `--animate-orbit-y` | the mark's satellite | used only by `OrbitMark` |
@@ -82,7 +82,7 @@ Utilities: `num` (Geist Mono, tabular figures), `shimmer`, `scrollbar-none`, `sc
 - **Depth.** In every theme, a card is lighter than the page and a well is darker. On dark and dim, depth comes from a lighter surface; on light, from a white card with a soft warm drop. The composer lifts to `bg-popover` on focus instead of drawing a ring.
 - **Touch.** On `pointer: coarse` every control has a 44px hit area. `globals.css` grows buttons and links with a pseudo-element. A control whose parent clips it grows its own box with `pointer-coarse:`.
 - **Icons.** `@phosphor-icons/react`, weight `light` by default, `regular` at 14px and below. Import the `*Icon` names (`XIcon`, not the deprecated `X`). In a server component import from `@phosphor-icons/react/ssr`.
-- **Motion.** 150 to 250ms, `ease-orbit`. Messages enter with `animate-rise`. No bouncing. `prefers-reduced-motion` cuts every animation and transition to near zero, and the mark's satellite stops.
+- **Motion.** 150 to 250ms, `ease-orbit`. A `transition-*` class with no `ease-*` class gets it from `--default-transition-timing-function`. tw-animate-css runs `animate-in` and `animate-out` on `ease` unless the element sets a curve, so each class string with one of them also has a bare `ease-orbit`, and `src/lib/motion-ease.test.ts` checks it. The verify-orbit `motion` scenario checks both in a browser. Messages enter with `animate-rise`. No bouncing. `prefers-reduced-motion` cuts every animation and transition to near zero, and the mark's satellite stops.
 - **Status and series colors.** `--positive`, `--warning`, `--info`, and `--negative` mean status and nothing else. `--chart-1` to `--chart-5` are for data series and search tiles.
 - **Width.** The chat column, tool cards, and every json-render widget are capped at `max-w-chat`, a 34rem reading column (48rem when wide), so a desktop line holds 65 to 75 characters. Settings and memory use `max-w-page`.
 
