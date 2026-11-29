@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { SharedThread } from "@/components/share/shared-thread";
+import { OrbitMark } from "@/components/orbit-mark";
+import { SharedPage } from "@/components/share/shared-thread";
 import { shareByToken } from "@/lib/share/store";
 
 export const dynamic = "force-dynamic";
@@ -24,14 +25,19 @@ export default async function SharedChatPage({ params }: SharePageProps) {
   const { snapshot, updatedAt } = share;
   return (
     <main className="min-h-full bg-background text-foreground">
-      <div className="mx-auto flex w-full max-w-chat min-w-0 flex-col gap-8 px-4 pt-10 pb-16">
-        <header className="flex flex-col gap-1">
-          <h1 className="text-h2 font-semibold tracking-tight text-balance break-words">{snapshot.title}</h1>
-          <p className="text-meta text-muted-foreground">
-            Updated <time dateTime={updatedAt}>{updatedDate.format(new Date(updatedAt))}</time>
-          </p>
-        </header>
-        <SharedThread snapshot={snapshot} artifacts={{ token }} />
+      <header className="border-b">
+        <div className="mx-auto flex h-12 w-full max-w-chat items-center gap-2 px-4 text-meta text-muted-foreground">
+          <OrbitMark tone="mono" className="size-4" />
+          Shared chat
+        </div>
+      </header>
+      <div className="mx-auto w-full max-w-chat min-w-0 px-4 pt-10 pb-16">
+        <SharedPage
+          snapshot={snapshot}
+          artifacts={{ token }}
+          heading="h1"
+          meta={<>Read-only copy · Updated <time dateTime={updatedAt}>{updatedDate.format(new Date(updatedAt))}</time></>}
+        />
       </div>
     </main>
   );

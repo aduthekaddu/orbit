@@ -16,7 +16,7 @@ function share(chatId: string, title: string, expiresAt: string | null): ShareSu
 const paint = (list: Parameters<typeof SharedLinksView>[0]["list"]) =>
   renderToStaticMarkup(<SharedLinksView list={list} now={now} onRetry={() => {}} onRevoke={() => {}} />);
 
-test("each link shows its title, update date, expiry, and Copy, Open chat, and Revoke", () => {
+test("each link shows its title, expiry, and update date, with Copy link, Open chat, and Stop sharing", () => {
   const markup = paint({ status: "done", data: { shares: [
     share("active", "Packing list", "2026-02-08T12:00:00.000Z"),
     share("expired", "Old plan", "2026-02-01T12:00:00.000Z"),
@@ -24,18 +24,19 @@ test("each link shows its title, update date, expiry, and Copy, Open chat, and R
   ] } });
   assert.match(markup, /<h2\b[^>]*>Shared links<\/h2>/);
   assert.match(markup, />Packing list</);
-  assert.match(markup, /Updated Jan \d+, 2026 · Expires Feb \d+, 2026/);
-  assert.match(markup, /Updated Jan \d+, 2026 · Expired</, "a link expires at the instant the server stops serving it");
-  assert.match(markup, /Updated Jan \d+, 2026 · Never expires/);
-  assert.equal(markup.match(/>Copy</g)?.length, 3);
-  assert.equal(markup.match(/>Revoke</g)?.length, 3);
+  assert.match(markup, />Expires Feb \d+, 2026 · Updated Jan \d+, 2026</);
+  assert.match(markup, />Expired Feb 1, 2026 · Updated Jan \d+, 2026</, "a link expires at the instant the server stops serving it");
+  assert.match(markup, />Never expires · Updated Jan \d+, 2026</);
+  assert.equal(markup.match(/>Copy link</g)?.length, 2, "an expired link has nothing to copy");
+  assert.equal(markup.match(/>Stop sharing</g)?.length, 3);
   assert.match(markup, /<a\b[^>]*href="\/c\/active"[^>]*>Open chat<\/a>/);
+  assert.match(markup, /<a\b[^>]*href="\/c\/expired"[^>]*>Open chat to renew<\/a>/);
 });
 
 test("no links reads No shared links", () => {
   const markup = paint({ status: "done", data: { shares: [] } });
   assert.match(markup, />No shared links</);
-  assert.doesNotMatch(markup, />Revoke</);
+  assert.doesNotMatch(markup, />Stop sharing</);
 });
 
 test("a failed load says so with Retry instead of reading as empty", () => {

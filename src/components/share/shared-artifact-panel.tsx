@@ -60,7 +60,12 @@ function Frame({ artifact, frames, onClose }: { artifact: SharedArtifact; frames
   );
 }
 
-export function SharedArtifactPanel({ artifact, frames, onClose }: { artifact: SharedArtifact | null; frames: ArtifactFrames; onClose: () => void }) {
+export function SharedArtifactPanel({ artifact, frames, onClose, returnFocus }: {
+  artifact: SharedArtifact | null;
+  frames: ArtifactFrames;
+  onClose: () => void;
+  returnFocus: () => void;
+}) {
   const desktop = useDesktop();
   return (
     <Dialog open={artifact !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -68,6 +73,10 @@ export function SharedArtifactPanel({ artifact, frames, onClose }: { artifact: S
         <DialogContent
           showCloseButton={false}
           aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            returnFocus();
+          }}
           className={cn(
             "top-0 flex h-dvh max-w-none translate-y-0 flex-col gap-0 rounded-none p-0 sm:max-w-none",
             desktop ? "right-0 left-auto w-[min(48rem,100vw)] translate-x-0 border-0 border-l" : "left-0 w-screen translate-x-0 border-0",

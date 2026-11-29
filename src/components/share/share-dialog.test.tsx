@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { SharePreview, ShareSummary } from "@/lib/share/contract";
-import type { ShareFlow } from "./share-flow";
+import type { ChatShare, SharePreview } from "@/lib/share/contract";
+import { shareTransition, startShare, type ShareEvent, type ShareFlow } from "./share-flow";
 import { ShareFlowView } from "./share-dialog";
 
-const summary: ShareSummary = {
-  chatId: "c1", title: "Packing list", url: "https://orbit.test/s/" + "B".repeat(42) + "A",
-  updatedAt: "2026-01-02T03:04:05.000Z", expiresAt: null, expiry: "never",
-};
+const published = Date.UTC(2026, 0, 2, 3, 4, 5);
+const day = 86_400_000;
 
-function preview(share: ShareSummary | null = null, leftOut = { files: 1, reasoning: 0, toolDetails: 2 }): SharePreview {
+function link(hash = "a", overrides: Partial<ChatShare> = {}): ChatShare {
+  return {
+    chatId: "c1", title: "Packing list", url: "https://orbit.test/s/" + "B".repeat(42) + "A",
+    updatedAt: new Date(published).toISOString(), expiresAt: null, expiry: "never", snapshotHash: hash.repeat(64), ...overrides,
+  };
+}
+
+function preview(hash = "a", leftOut = { files: 1, reasoning: 0, toolDetails: 2 }): SharePreview {
   return {
     snapshot: {
       version: 1,
@@ -22,103 +27,130 @@ function preview(share: ShareSummary | null = null, leftOut = { files: 1, reason
       artifacts: [],
     },
     leftOut,
-    previewHash: "a".repeat(64),
-    share,
+    previewHash: hash.repeat(64),
   };
 }
 
-const paint = (state: ShareFlow) => renderToStaticMarkup(<ShareFlowView state={state} dispatch={() => {}} />);
+const leaf = { kind: "saved", id: "leaf-1" } as const;
+const run = (events: ShareEvent[]) => events.reduce(shareTransition, startShare(leaf));
+const ready = (share: ChatShare | null, candidate = preview(), more: ShareEvent[] = []) =>
+  run([{ type: "link-loaded", share }, { type: "preview-loaded", leafId: "leaf-1", preview: candidate }, ...more]);
+const paint = (state: ShareFlow, now = published) => renderToStaticMarkup(<ShareFlowView state={state} dispatch={() => {}} now={now} />);
 
+type Painted = { name: string; ariaDisabled: boolean; disabled: boolean; primary: boolean };
 /** Every button's accessible name: its aria-label, its label element, else its text. */
-function buttons(markup: string) {
+function buttons(markup: string): Painted[] {
   const labels = new Map([...markup.matchAll(/<label\b[^>]*for="([^"]*)"[^>]*>(.*?)<\/label>/g)].map(([, id, text]) => [id, text]));
   return [...markup.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)].map(([, attributes, inner]) => ({
     name: /aria-label="([^"]*)"/.exec(attributes)?.[1] ?? labels.get(/\bid="([^"]*)"/.exec(attributes)?.[1] ?? "") ?? inner.replace(/<[^>]*>/g, "").trim(),
+    ariaDisabled: /\baria-disabled="true"/.test(attributes),
     disabled: /\bdisabled=""/.test(attributes),
+    primary: /\bbg-primary\b/.test(attributes),
   }));
 }
-
 const named = (markup: string, name: string) => buttons(markup).filter((button) => button.name === name);
+const status = (markup: string) => /data-link-status="([a-z]+)"/.exec(markup)?.[1];
 
-test("loading shows a status and offers nothing to publish", () => {
-  const markup = paint({ step: "loading", expiry: null, notice: null });
-  assert.match(markup, /role="status"[^>]*>.*Loading preview/s);
-  assert.deepEqual(buttons(markup), []);
-});
-
-test("a new link previews the thread, says who can see it, and counts only what is left out", () => {
-  const markup = paint({ step: "review", preview: preview(), expiry: "never", notice: null });
-  assert.match(markup, /Anyone with the link can see exactly this thread\./);
-  assert.match(markup, />Not shared: 1 file, 2 tool details</);
-  assert.doesNotMatch(markup, /reasoning/);
-  assert.match(markup, /<h2\b[^>]*>Bring a coat\.<\/h2>/);
+test("a new link says what becomes public and how to undo it, with Create link as the one next step", () => {
+  const markup = paint(ready(null));
+  assert.equal(status(markup), "none");
+  assert.match(markup, />Not shared</);
+  assert.match(markup, /Anyone with the link can read it without signing in\./);
+  assert.match(markup, /Left out<\/dt><dd[^>]*>1 file, 2 tool details</);
+  assert.match(markup, /You can stop sharing at any time, here or in Settings\./);
+  assert.match(markup, /<h3\b[^>]*>Packing list<\/h3>/);
   assert.match(markup, /File not shared/);
-  assert.deepEqual(named(markup, "Create link"), [{ name: "Create link", disabled: false }]);
-  assert.deepEqual(named(markup, "Expires").length, 1);
-  assert.equal(buttons(markup).filter(({ name }) => /copy|publish|revoke|update/i.test(name)).length, 0, "no link exists to copy or revoke");
-  assert.equal(buttons(markup).filter(({ name }) => /create/i.test(name)).length, 1);
+  assert.deepEqual(named(markup, "Create link"), [{ name: "Create link", ariaDisabled: false, disabled: false, primary: true }]);
+  assert.equal(buttons(markup).filter(({ name }) => /copy|update|renew|stop/i.test(name)).length, 0, "no link exists to copy or stop");
+  assert.ok(markup.indexOf("Create link") < markup.indexOf('aria-label="Preview"'), "the panel comes before the preview, so Tab reaches Create link first");
 });
 
-test("nothing left out means no omission line", () => {
-  const markup = paint({ step: "review", preview: preview(null, { files: 0, reasoning: 0, toolDetails: 0 }), expiry: "never", notice: null });
-  assert.doesNotMatch(markup, /Not shared:/);
+test("nothing left out means no Left out row", () => {
+  assert.doesNotMatch(paint(ready(null, preview("a", { files: 0, reasoning: 0, toolDetails: 0 }))), /Left out/);
 });
 
-test("an existing link shows its URL with Copy link, Update link, and Revoke link", () => {
-  const markup = paint({ step: "review", preview: preview(summary), expiry: "never", notice: null });
-  assert.match(markup, new RegExp(`>${summary.url.replace(/[./]/g, "\\$&")}<`));
-  for (const name of ["Copy link", "Update link", "Revoke link"]) assert.equal(named(markup, name).length, 1, name);
-  assert.equal(named(markup, "Create link").length, 0);
-  assert.equal(buttons(markup).filter(({ name }) => /copy/i.test(name)).length, 1, "a code block in the preview offers no second copy button");
+test("a link that shows the preview makes Copy link the next step and offers Stop sharing", () => {
+  const markup = paint(ready(link("a")));
+  assert.equal(status(markup), "current");
+  assert.match(markup, new RegExp(`>${link().url.replace(/[./]/g, "\\$&")}<`));
+  assert.deepEqual(named(markup, "Copy link").map(({ primary }) => primary), [true]);
+  assert.equal(named(markup, "Stop sharing").length, 1);
+  assert.equal(buttons(markup).filter(({ name }) => /create|update|renew/i.test(name)).length, 0, "nothing new to publish");
 });
 
-test("an expired link says so beside its URL", () => {
-  const markup = paint({ step: "review", preview: preview({ ...summary, expiresAt: "2026-01-03T03:04:05.000Z", expiry: "1d" }), expiry: "1d", notice: null });
-  assert.match(markup, />Expired</);
+test("a link that shows another branch says so, and Update link takes over from Copy", () => {
+  const markup = paint(ready(link("a"), preview("b")));
+  assert.equal(status(markup), "outdated");
+  assert.match(markup, />Shared, older version</);
+  assert.match(markup, /The link still shows the version from Jan 2, 2026\. Update it to publish the preview\./);
+  assert.deepEqual(named(markup, "Update link").map(({ primary }) => primary), [true]);
+  assert.deepEqual(named(markup, "Copy link").map(({ primary }) => primary), [false]);
 });
 
-test("publishing disables the press so the preview is sent once", () => {
-  const markup = paint({ step: "publishing", preview: preview(), expiry: "never" });
-  assert.deepEqual(named(markup, "Create link"), [{ name: "Create link", disabled: true }]);
+test("an expired link offers Renew link and gives the day it stopped", () => {
+  const share = link("a", { expiry: "1d", expiresAt: new Date(published + day).toISOString() });
+  const live = paint(ready(share), published + day - 1);
+  assert.equal(status(live), "current");
+  assert.match(live, />Ends Jan 3, 2026</);
+  const markup = paint(ready(share), published + day);
+  assert.equal(status(markup), "expired");
+  assert.match(markup, /The link stopped working on Jan 3, 2026\./);
+  assert.equal(named(markup, "Renew link").length, 1);
+  assert.equal(named(markup, "Stop sharing").length, 1);
 });
 
-test("a stale preview says Preview changed while it loads and after the new one shows", () => {
-  assert.match(paint({ step: "loading", expiry: "never", notice: { kind: "changed" } }), />Preview changed</);
-  const refreshed = paint({ step: "review", preview: preview(), expiry: "never", notice: { kind: "changed" } });
-  assert.equal(refreshed.match(/Preview changed/g)?.length, 1);
-  assert.deepEqual(named(refreshed, "Create link"), [{ name: "Create link", disabled: false }]);
+test("a preview that fails keeps Copy link and Stop sharing for the live link", () => {
+  const state = run([{ type: "link-loaded", share: link("a") }, { type: "preview-failed", leafId: "leaf-1", tooLarge: true }]);
+  const markup = paint(state);
+  assert.equal(status(markup), "live");
+  assert.match(markup, /role="alert"[^>]*>This branch is too large to share\. The limit is 5 MB\.</);
+  for (const name of ["Copy link", "Stop sharing", "Retry"]) assert.equal(named(markup, name).length, 1, name);
 });
 
-test("a failed refresh shows one unavailable line, Retry, and no way to publish", () => {
-  const markup = paint({ step: "unavailable", expiry: "never" });
-  assert.equal(markup.match(/unavailable/gi)?.length, 1);
-  assert.deepEqual(buttons(markup), [{ name: "Retry", disabled: false }]);
+test("a publish in flight stays focusable, reads busy, and sends once", () => {
+  const markup = paint(ready(null, preview(), [{ type: "publish" }]));
+  assert.deepEqual(named(markup, "Creating link"), [{ name: "Creating link", ariaDisabled: true, disabled: false, primary: true }]);
+  assert.match(markup, /aria-busy="true"/);
 });
 
-test("a successful publish says the link was created and offers to copy it", () => {
-  const markup = paint({ step: "review", preview: preview(summary), expiry: "never", notice: { kind: "published", created: true } });
-  assert.match(markup, /role="status"[^>]*>Link created</);
-  assert.equal(named(markup, "Copy link").length, 1);
+test("a link that cannot be checked says so and offers nothing to publish", () => {
+  const markup = paint(run([{ type: "link-failed" }, { type: "preview-loaded", leafId: "leaf-1", preview: preview() }]));
+  assert.match(markup, />Could not check the link</);
+  assert.equal(named(markup, "Retry").length, 1);
+  assert.equal(buttons(markup).filter(({ name }) => /create|update|renew|stop/i.test(name)).length, 0);
 });
 
-test("a failed publish shows the server's reason and keeps the press available", () => {
-  const markup = paint({ step: "review", preview: preview(), expiry: "never", notice: { kind: "failed", action: "publish", error: "Share snapshot is too large." } });
+test("a changed chat says so once the new preview loads", () => {
+  const changed = ready(null, preview(), [{ type: "publish" }, { type: "publish-changed" }]);
+  assert.match(paint(changed), /Loading preview/);
+  const refreshed = shareTransition(changed, { type: "preview-loaded", leafId: "leaf-1", preview: preview("c") });
+  const markup = paint(refreshed);
+  assert.match(markup, />The chat changed\. Check the new preview, then try again\.</);
+  assert.equal(named(markup, "Create link")[0]?.ariaDisabled, false);
+});
+
+test("publishing reports the result, and a failure keeps the press available", () => {
+  const created = shareTransition(ready(null, preview(), [{ type: "publish" }]), { type: "published", share: link("a") });
+  assert.match(paint(created), /role="status"[^>]*>Link created\. Copy it to share\.</);
+  const failed = shareTransition(ready(null, preview(), [{ type: "publish" }]), { type: "publish-failed", error: "Share snapshot is too large." });
+  const markup = paint(failed);
   assert.match(markup, /role="alert"[^>]*>Share snapshot is too large\.</);
-  assert.deepEqual(named(markup, "Create link"), [{ name: "Create link", disabled: false }]);
+  assert.equal(named(markup, "Create link")[0]?.ariaDisabled, false);
 });
 
-test("revoking asks before it removes the link", () => {
-  const markup = paint({ step: "confirming", preview: preview(summary), expiry: "never" });
-  assert.match(markup, /The link stops working for everyone\./);
-  assert.deepEqual(named(markup, "Revoke"), [{ name: "Revoke", disabled: false }]);
-  assert.equal(named(markup, "Cancel").length, 1);
-  assert.equal(named(markup, "Update link").length + named(markup, "Revoke link").length, 0);
-  assert.deepEqual(named(paint({ step: "revoking", preview: preview(summary), expiry: "never" }), "Revoke"), [{ name: "Revoke", disabled: true }]);
+test("Stop sharing asks before it removes the link, then says the old link is dead", () => {
+  const asked = ready(link("a"), preview(), [{ type: "stop" }]);
+  const markup = paint(asked);
+  assert.match(markup, /The link stops working for everyone\. Sharing again makes a new link\./);
+  assert.deepEqual(buttons(markup).filter(({ name }) => name === "Cancel" || name === "Stop sharing").map(({ name }) => name), ["Cancel", "Stop sharing"]);
+  const stopped = [{ type: "confirm-stop" }, { type: "stopped" }].reduce<ShareFlow>((state, event) => shareTransition(state, event as ShareEvent), asked);
+  const after = paint(stopped);
+  assert.equal(status(after), "none");
+  assert.match(after, /role="status"[^>]*>Sharing stopped\. The old link no longer works\.</);
 });
 
-test("a revoked link reads Link revoked and offers Create link again", () => {
-  const markup = paint({ step: "review", preview: preview(), expiry: "never", notice: { kind: "revoked" } });
-  assert.match(markup, />Link revoked</);
-  assert.equal(named(markup, "Create link").length, 1);
-  assert.equal(named(markup, "Copy link").length, 0);
+test("a reply in progress keeps the link manageable while the preview waits", () => {
+  const markup = paint(run([{ type: "leaf", leaf: { kind: "running" } }, { type: "link-loaded", share: link("a") }]));
+  assert.match(markup, /Reply in progress/);
+  assert.equal(named(markup, "Stop sharing").length, 1);
 });

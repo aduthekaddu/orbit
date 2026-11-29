@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { requestJson, type RequestHandlers } from "@/lib/request-json";
-import { sharePreviewSchema, shareResponseSchema, type ShareExpiry, type SharePreview, type ShareSummary } from "@/lib/share/contract";
+import { chatShareResponseSchema, sharePreviewSchema, shareResponseSchema, type ChatShare, type ShareExpiry, type SharePreview } from "@/lib/share/contract";
 
 type Handlers<T> = Omit<RequestHandlers<T>, "parse">;
 
@@ -8,6 +8,10 @@ const shareUrl = (chatId: string) => `/api/chats/${encodeURIComponent(chatId)}/s
 
 function sendJson(method: "POST" | "PUT", body: unknown, signal: AbortSignal): RequestInit {
   return { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal };
+}
+
+export function requestLink(chatId: string, signal: AbortSignal, handlers: Handlers<{ share: ChatShare | null }>) {
+  return requestJson(shareUrl(chatId), { signal }, { parse: chatShareResponseSchema, ...handlers });
 }
 
 export function requestPreview(chatId: string, leafId: string, signal: AbortSignal, handlers: Handlers<SharePreview>) {
@@ -18,7 +22,7 @@ export function requestPublish(
   chatId: string,
   body: { leafId: string; expiry: ShareExpiry; previewHash: string },
   signal: AbortSignal,
-  handlers: Handlers<{ share: ShareSummary }>,
+  handlers: Handlers<{ share: ChatShare }>,
 ) {
   return requestJson(shareUrl(chatId), sendJson("PUT", body, signal), { parse: shareResponseSchema, ...handlers });
 }

@@ -43,14 +43,13 @@ function candidate(reply: string) {
     snapshot,
     leftOut: { files: 1, reasoning: 0, toolDetails: 0 },
     previewHash: createHash("sha256").update(JSON.stringify(snapshot)).digest("hex"),
-    share: null,
   };
 }
 
 const firstPreview = candidate(firstReply);
 const refreshedPreview = candidate(refreshedReply);
 const expiry = "never";
-let summary: { chatId: string; title: string; url: string; updatedAt: string; expiresAt: null; expiry: typeof expiry };
+let summary: { chatId: string; title: string; url: string; updatedAt: string; expiresAt: null; expiry: typeof expiry; snapshotHash: string };
 let origin: string;
 let app: ChildProcess | undefined;
 let appExited: Promise<unknown> | undefined;
@@ -75,7 +74,7 @@ before(async () => {
   assert.ok(existsSync(".next/BUILD_ID"), "Run npm run build before the share UI tests");
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
-  summary = { chatId, title, url: `${origin}/s/${token}`, updatedAt, expiresAt: null, expiry };
+  summary = { chatId, title, url: `${origin}/s/${token}`, updatedAt, expiresAt: null, expiry, snapshotHash: firstPreview.previewHash };
   app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], {
     env: {
       PATH: process.env.PATH, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1",
@@ -169,6 +168,7 @@ test("Share shows the selected leaf preview and publishes only after confirmatio
     await route.fulfill({ json: firstPreview });
   });
   await page.route(publishApi, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { share: null } });
     publications.push({ method: route.request().method(), body: route.request().postDataJSON() });
     await route.fulfill({ json: { share: summary } });
   });
@@ -199,6 +199,7 @@ test("a changed preview requires another confirmation with the refreshed hash", 
     await route.fulfill({ json: ++previews === 1 ? firstPreview : refreshedPreview });
   });
   await page.route(publishApi, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { share: null } });
     publications.push(route.request().postDataJSON());
     if (publications.length === 1) {
       await route.fulfill({ status: 409, json: { error: refreshError, ...refreshedPreview } });
@@ -210,8 +211,8 @@ test("a changed preview requires another confirmation with the refreshed hash", 
   const dialog = await openShare(page);
   await dialog.getByRole("heading", { name: firstReply }).waitFor();
   await create(page).click();
-  await dialog.getByText(new RegExp(refreshError, "i")).waitFor();
   await dialog.getByRole("heading", { name: refreshedReply }).waitFor();
+  await dialog.getByText(/the chat changed/i).waitFor();
   assert.equal(await dialog.getByRole("heading", { name: firstReply }).count(), 0);
   assert.equal(previews, 2, "the conflict triggers a new preview request");
   assert.deepEqual(publications, [{ leafId, expiry, previewHash: firstPreview.previewHash }]);
@@ -235,6 +236,7 @@ test("a failed refresh leaves publishing disabled until a new preview loads", as
     }
   });
   await page.route(publishApi, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { share: null } });
     publications++;
     await route.fulfill({ status: 409, json: { error: refreshError, ...refreshedPreview } });
   });
@@ -242,21 +244,22 @@ test("a failed refresh leaves publishing disabled until a new preview loads", as
   const dialog = await openShare(page);
   await dialog.getByRole("heading", { name: firstReply }).waitFor();
   await create(page).click();
-  await dialog.getByText(/unavailable/i).waitFor();
-  assert.ok(await create(page).count() === 0 || await create(page).isDisabled(), "publishing is unavailable after a failed refresh");
+  await dialog.getByText(/could not load the preview/i).waitFor();
+  assert.equal(await create(page).getAttribute("aria-disabled"), "true", "publishing is unavailable after a failed refresh");
   assert.equal(publications, 1);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await openShare(page);
   await dialog.getByRole("heading", { name: refreshedReply }).waitFor();
-  assert.ok(await create(page).isEnabled());
+  assert.equal(await create(page).getAttribute("aria-disabled"), null);
   assert.equal(publications, 1, "recovery does not publish automatically");
 });
 
 test("personal Settings lists the existing link and removes it after successful revocation", async (t) => {
   const page = await newPage(t);
   let revoked = false;
-  await page.route("**/api/shares", (route) => route.fulfill({ json: { shares: revoked ? [] : [summary] } }));
+  const { snapshotHash: _published, ...listed } = summary;
+  await page.route("**/api/shares", (route) => route.fulfill({ json: { shares: revoked ? [] : [listed] } }));
   await page.route(publishApi, (route) => {
     revoked = route.request().method() === "DELETE";
     return route.fulfill({ status: revoked ? 204 : 405 });
@@ -264,14 +267,14 @@ test("personal Settings lists the existing link and removes it after successful 
 
   const response = await page.goto(origin + "/settings");
   assert.equal(response?.status(), 200, "personal Settings opens");
-  const revoke = page.getByRole("button", { name: /revoke/i });
+  const revoke = page.locator("#shared-links").getByRole("button", { name: /stop sharing/i });
   await revoke.waitFor({ timeout: 2500 }).catch((cause: unknown) => {
     throw new Error("Settings has no revoke action for the mocked shared link", { cause });
   });
   assert.ok(await page.getByText(title, { exact: true }).last().isVisible());
   await revoke.click();
   const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
-  if (await dialog.isVisible()) await dialog.getByRole("button", { name: /revoke|confirm/i }).click();
+  await dialog.getByRole("button", { name: /stop sharing/i }).click();
   await revoke.waitFor({ state: "hidden" });
   assert.ok(revoked, "revoking the link sends DELETE");
 });

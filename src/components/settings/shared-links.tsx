@@ -6,10 +6,12 @@ import { CheckIcon } from "@phosphor-icons/react";
 import { shareListSchema, type ShareSummary } from "@/lib/share/contract";
 import { useLatestRequest, useLoaded, type Loaded } from "@/lib/request-json";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
+import { cn } from "@/lib/utils";
 import { useCopy } from "@/components/chat/use-copy";
 import { OrbitMark } from "@/components/orbit-mark";
 import { requestRevoke } from "@/components/share/share-requests";
 import { isExpired, shareDate } from "@/components/share/share-summary";
+import { useNowUntil } from "@/components/share/use-now-until";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -19,29 +21,39 @@ export function withoutShare(list: ShareList, chatId: string): ShareList {
   return { shares: list.shares.filter((share) => share.chatId !== chatId) };
 }
 
-function expiryText(share: ShareSummary, now: number) {
-  if (isExpired(share, now)) return "Expired";
-  return share.expiresAt === null ? "Never expires" : `Expires ${shareDate(share.expiresAt)}`;
+function statusText(share: ShareSummary, now: number) {
+  const updated = `Updated ${shareDate(share.updatedAt)}`;
+  if (isExpired(share, now)) return `Expired ${shareDate(share.expiresAt ?? share.updatedAt)} · ${updated}`;
+  return `${share.expiresAt === null ? "Never expires" : `Expires ${shareDate(share.expiresAt)}`} · ${updated}`;
 }
+
+const rowAction = "pointer-coarse:h-11";
 
 function LinkRow({ share, now, onRevoke }: { share: ShareSummary; now: number; onRevoke: (share: ShareSummary) => void }) {
   const { copied, failed, copy } = useCopy();
+  const expired = isExpired(share, now);
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
-      <div className="min-w-0 flex-1 basis-48">
-        <p className="truncate text-sm">{share.title}</p>
-        <p className="text-meta text-muted-foreground">Updated {shareDate(share.updatedAt)} · {expiryText(share, now)}</p>
+    <li data-share-row data-expired={expired || undefined} className="grid grid-cols-1 gap-x-4 gap-y-2 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <div className="min-w-0">
+        <p className="flex min-w-0 items-center gap-2 text-sm">
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", expired ? "bg-muted-foreground" : "bg-positive")} />
+          <span className="truncate">{share.title}</span>
+        </p>
+        <p className="mt-0.5 pl-4 text-meta text-muted-foreground">{statusText(share, now)}</p>
+        {failed ? <p role="alert" className="mt-0.5 pl-4 text-meta text-destructive">Could not copy the link</p> : null}
       </div>
-      <div className="-mr-2 flex shrink-0 items-center gap-0.5">
-        <span aria-live="polite" className="sr-only">{copied ? "Copied" : failed ? "Copy failed" : ""}</span>
-        <Button variant="ghost" size="xs" onClick={() => copy(share.url)} className="pointer-coarse:h-11">
-          {copied ? <CheckIcon weight="regular" /> : null}
-          Copy
+      <div className="-ml-2.5 flex shrink-0 flex-wrap items-center gap-1 pl-4 sm:-mr-2.5 sm:ml-0 sm:pl-0">
+        <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
+        {expired ? null : (
+          <Button variant="ghost" size="xs" onClick={() => copy(share.url)} className={rowAction}>
+            {copied ? <CheckIcon weight="regular" /> : null}
+            Copy link
+          </Button>
+        )}
+        <Button asChild variant="ghost" size="xs" className={rowAction}>
+          <Link href={`/c/${encodeURIComponent(share.chatId)}`}>{expired ? "Open chat to renew" : "Open chat"}</Link>
         </Button>
-        <Button asChild variant="ghost" size="xs" className="pointer-coarse:h-11">
-          <Link href={`/c/${encodeURIComponent(share.chatId)}`}>Open chat</Link>
-        </Button>
-        <Button variant="ghost" size="xs" onClick={() => onRevoke(share)} className="text-destructive hover:text-destructive pointer-coarse:h-11">Revoke</Button>
+        <Button variant="ghost" size="xs" onClick={() => onRevoke(share)} className={cn(rowAction, "text-destructive hover:text-destructive")}>Stop sharing</Button>
       </div>
     </li>
   );
@@ -100,7 +112,7 @@ function RevokeDialog({ share, onClose, onRevoked }: { share: ShareSummary | nul
       // 404 means the chat is gone, and its link went with it, which is what Revoke asked for.
       onFailed: (failure) => {
         if (failure.kind === "http" && failure.status === 404) return done();
-        dispatch({ type: "fail", error: (failure.kind === "http" && failure.error) || "Could not revoke." });
+        dispatch({ type: "fail", error: (failure.kind === "http" && failure.error) || "Could not stop sharing." });
       },
     });
   }
@@ -114,13 +126,13 @@ function RevokeDialog({ share, onClose, onRevoked }: { share: ShareSummary | nul
       {share ? (
         <DialogContent showCloseButton={!pending} onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }} onInteractOutside={(event) => { if (pending) event.preventDefault(); }} className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="leading-snug break-words">Revoke the link to {share.title}?</DialogTitle>
-            <DialogDescription>The link stops working for everyone.</DialogDescription>
+            <DialogTitle className="leading-snug break-words">Stop sharing {share.title}?</DialogTitle>
+            <DialogDescription>The link stops working for everyone. Sharing again makes a new link.</DialogDescription>
           </DialogHeader>
           {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
           <DialogFooter>
             <Button variant="ghost" onClick={close} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
-            <Button variant="destructive" disabled={pending} onClick={revoke} className="pointer-coarse:h-11">Revoke</Button>
+            <Button variant="destructive" aria-disabled={pending || undefined} aria-busy={pending || undefined} onClick={revoke} className="pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50">{pending ? "Stopping" : "Stop sharing"}</Button>
           </DialogFooter>
         </DialogContent>
       ) : null}
@@ -132,9 +144,11 @@ export function SharedLinks() {
   const [list, load, , reset] = useLoaded<ShareList>({ status: "pending" });
   const [revoking, setRevoking] = useState<ShareSummary | null>(null);
   useEffect(() => load("/api/shares", {}, shareListSchema), [load]);
+  const loaded = list.status === "done" || list.status === "revalidating" ? list.data.shares : [];
+  const now = useNowUntil(loaded.map((share) => share.expiresAt));
   return (
     <>
-      <SharedLinksView list={list} now={Date.now()} onRetry={() => load("/api/shares", {}, shareListSchema)} onRevoke={setRevoking} />
+      <SharedLinksView list={list} now={now} onRetry={() => load("/api/shares", {}, shareListSchema)} onRevoke={setRevoking} />
       <RevokeDialog
         share={revoking}
         onClose={() => setRevoking(null)}

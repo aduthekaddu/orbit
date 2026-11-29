@@ -19,8 +19,8 @@ const LEFT_OUT: readonly [keyof LeftOut, string, string][] = [
   ["toolDetails", "tool detail", "tool details"],
 ];
 
-/** What the preview leaves out, counting only what is there, such as `Not shared: 1 file, 2 tool details`. */
-export function leftOutLine(leftOut: LeftOut): string | null {
+/** What a preview leaves out, counting only what is there, such as `1 file, 2 tool details`. */
+export function leftOutText(leftOut: LeftOut): string | null {
   const counts = LEFT_OUT.filter(([key]) => leftOut[key] > 0).map(([key, one, many]) => `${leftOut[key]} ${leftOut[key] === 1 ? one : many}`);
-  return counts.length > 0 ? `Not shared: ${counts.join(", ")}` : null;
+  return counts.length > 0 ? counts.join(", ") : null;
 }

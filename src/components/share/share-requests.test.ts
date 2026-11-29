@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { RequestFailure } from "@/lib/request-json";
-import { requestPreview, requestPublish, requestRevoke } from "./share-requests";
+import { requestLink, requestPreview, requestPublish, requestRevoke } from "./share-requests";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -26,8 +26,25 @@ const preview = {
   snapshot: { version: 1, title: "Packing list", messages: [], artifacts: [] },
   leftOut: { files: 1, reasoning: 0, toolDetails: 0 },
   previewHash: "a".repeat(64),
-  share: null,
 };
+const link = {
+  chatId: "c1", title: "Packing list", url: "https://orbit.test/s/" + "B".repeat(42) + "A",
+  updatedAt: "2026-01-02T03:04:05.000Z", expiresAt: null, expiry: "never", snapshotHash: "a".repeat(64),
+};
+
+test("the link is read with a plain GET and may be absent", async () => {
+  for (const share of [null, link]) {
+    const sent = answer(200, { share });
+    const { seen, handlers } = outcome();
+    await requestLink("chat/1", new AbortController().signal, handlers);
+    assert.deepEqual(sent, [{ url: "/api/chats/chat%2F1/share", method: undefined, body: undefined }]);
+    assert.deepEqual(seen, [{ ok: { share } }]);
+  }
+  answer(200, { share: { ...link, snapshotHash: undefined } });
+  const { seen, handlers } = outcome();
+  await requestLink("c1", new AbortController().signal, handlers);
+  assert.deepEqual(seen, [{ failed: { kind: "invalid" } }], "a link without the hash of its copy cannot be compared with a preview");
+});
 
 test("a preview asks for the selected leaf only", async () => {
   const sent = answer(200, preview);

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useReducer, useRef, useState } from "react";
+import { useEffect, useId, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useAuiState } from "@assistant-ui/react";
 import { CheckIcon, ShareNetworkIcon } from "@phosphor-icons/react";
-import { SHARE_EXPIRIES, type ShareSummary } from "@/lib/share/contract";
+import { SHARE_EXPIRIES, type ChatShare } from "@/lib/share/contract";
 import { useLatestRequest } from "@/lib/request-json";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/components/chat/use-copy";
@@ -14,191 +14,341 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
-import { shareTransition, startShare, type ShareEvent, type ShareFlow, type ShareNotice } from "./share-flow";
-import { requestPreview, requestPublish, requestRevoke } from "./share-requests";
-import { EXPIRY_LABEL, isExpired, leftOutLine } from "./share-summary";
-import { SharedThread } from "./shared-thread";
+import { linkStatus, publishAction, shareTransition, startShare, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type ShareLeaf } from "./share-flow";
+import { requestLink, requestPreview, requestPublish, requestRevoke } from "./share-requests";
+import { EXPIRY_LABEL, leftOutText, shareDate } from "./share-summary";
+import { SharedPage } from "./shared-thread";
+import { useNowUntil } from "./use-now-until";
 
-type Reviewing = Extract<ShareFlow, { preview: unknown }>;
 type Dispatch = (event: ShareEvent) => void;
+
+const STATUS: Record<LinkStatus, { label: string; dot: string }> = {
+  checking: { label: "Checking link", dot: "bg-muted-foreground/40" },
+  unknown: { label: "Could not check the link", dot: "bg-destructive" },
+  none: { label: "Not shared", dot: "bg-muted-foreground/40" },
+  current: { label: "Shared", dot: "bg-positive" },
+  live: { label: "Shared", dot: "bg-positive" },
+  outdated: { label: "Shared, older version", dot: "bg-warning" },
+  expired: { label: "Link expired", dot: "bg-muted-foreground" },
+};
+
+/** One sentence on who can read what, and what the next press does. Dates are the reader's own. */
+function statusLine(status: LinkStatus, share: ChatShare | null): string | null {
+  switch (status) {
+    case "none":
+      return "Create a link to publish the preview. Anyone with the link can read it without signing in.";
+    case "current":
+      return "Anyone with the link can read the preview without signing in.";
+    case "live":
+      return share ? `Anyone with the link can read the version from ${shareDate(share.updatedAt)}.` : null;
+    case "outdated":
+      return share ? `The link still shows the version from ${shareDate(share.updatedAt)}. Update it to publish the preview.` : null;
+    case "expired":
+      return share?.expiresAt ? `The link stopped working on ${shareDate(share.expiresAt)}. Renew it to publish the preview at the same address.` : null;
+    default:
+      return null;
+  }
+}
+
+const ACTION_LABEL: Record<Exclude<PublishAction, null>, { idle: string; busy: string }> = {
+  create: { idle: "Create link", busy: "Creating link" },
+  update: { idle: "Update link", busy: "Updating link" },
+  renew: { idle: "Renew link", busy: "Renewing link" },
+};
+
+function noticeText(state: ShareFlow): { text: string; alert: boolean } | null {
+  const { notice, candidate } = state;
+  if (notice?.kind === "failed") {
+    const fallback = notice.action === "stop" ? "Could not stop sharing" : "Could not publish the link";
+    return { text: notice.error ?? fallback, alert: true };
+  }
+  if (candidate.status === "ready" && candidate.changed) return { text: "The chat changed. Check the new preview, then try again.", alert: false };
+  if (notice?.kind === "published") return { text: notice.created ? "Link created. Copy it to share." : "Link updated. It now shows the preview.", alert: false };
+  if (notice?.kind === "stopped") return { text: "Sharing stopped. The old link no longer works.", alert: false };
+  return null;
+}
 
 function Waiting({ label }: { label: string }) {
   return (
-    <p role="status" className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <OrbitMark busy tone="accent" className="size-4" />
       {label}
     </p>
   );
 }
 
-function noticeText(notice: ShareNotice, hasShare: boolean): string {
-  switch (notice.kind) {
-    case "changed":
-      return "Preview changed";
-    case "published":
-      return notice.created ? "Link created" : "Link updated";
-    case "revoked":
-      return "Link revoked";
-    case "failed":
-      return notice.error ?? (notice.action === "revoke" ? "Could not revoke link" : hasShare ? "Could not update link" : "Could not create link");
-  }
-}
+const fullWidth = "w-full sm:w-auto lg:w-full pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50";
 
-function NoticeLine({ notice, hasShare }: { notice: ShareNotice; hasShare: boolean }) {
-  const failed = notice.kind === "failed";
-  return (
-    <p
-      role={failed ? "alert" : "status"}
-      className={cn("shrink-0 text-sm break-words", failed ? "text-destructive" : notice.kind === "changed" ? "font-medium text-warning" : "text-muted-foreground")}
-    >
-      {noticeText(notice, hasShare)}
-    </p>
-  );
-}
-
-function LinkRow({ share }: { share: ShareSummary }) {
+function LinkField({ share, primary, copyRef }: { share: ChatShare; primary: boolean; copyRef: RefObject<HTMLButtonElement | null> }) {
   const { copied, failed, copy } = useCopy();
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-surface-sunken py-1.5 pr-1.5 pl-3">
-      <p data-evidence-redact className="min-w-0 flex-1 font-mono text-meta break-all select-all">{share.url}</p>
-      {isExpired(share, Date.now()) ? <span className="text-meta text-muted-foreground">Expired</span> : null}
-      <span aria-live="polite" className="sr-only">{copied ? "Copied" : failed ? "Copy failed" : ""}</span>
-      <Button variant="outline" size="sm" onClick={() => copy(share.url)} className="pointer-coarse:h-11">
-        {copied ? <CheckIcon weight="regular" className="size-3.5" /> : null}
-        Copy link
-      </Button>
-    </div>
-  );
-}
-
-function Controls({ state, dispatch }: { state: Reviewing; dispatch: Dispatch }) {
-  const id = useId();
-  const share = state.preview.share;
-  const busy = state.step === "publishing";
-  return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-3">
-      <Label htmlFor={id} className="text-meta font-normal text-muted-foreground">Expires</Label>
-      <Select
-        value={state.expiry}
-        disabled={busy}
-        onValueChange={(value) => {
-          const expiry = SHARE_EXPIRIES.find((option) => option === value);
-          if (expiry) dispatch({ type: "choose-expiry", expiry });
-        }}
-      >
-        <SelectTrigger id={id} size="sm" className="w-28 pointer-coarse:min-h-touch"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {SHARE_EXPIRIES.map((expiry) => (
-            <SelectItem key={expiry} value={expiry} className="pointer-coarse:min-h-touch">{EXPIRY_LABEL[expiry]}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {share ? (
-          <Button variant="ghost" disabled={busy} onClick={() => dispatch({ type: "revoke" })} className="text-destructive hover:text-destructive pointer-coarse:h-11">
-            Revoke link
-          </Button>
-        ) : null}
-        <Button disabled={busy} onClick={() => dispatch({ type: "publish" })} className="pointer-coarse:h-11">
-          {share ? "Update link" : "Create link"}
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <p data-evidence-redact className="h-9 min-w-0 flex-1 truncate rounded-md border bg-surface-sunken px-3 font-mono text-meta leading-9 select-all">{share.url}</p>
+        <Button ref={copyRef} variant={primary ? "default" : "outline"} onClick={() => copy(share.url)} className="shrink-0 pointer-coarse:h-11">
+          {copied ? <CheckIcon weight="regular" className="size-3.5" /> : null}
+          Copy link
         </Button>
       </div>
+      <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
+      {failed ? <p role="alert" className="text-meta text-destructive">Could not copy. Select the link and copy it.</p> : null}
     </div>
   );
 }
 
-function RevokeConfirm({ state, dispatch }: { state: Reviewing; dispatch: Dispatch }) {
-  const busy = state.step === "revoking";
-  return (
-    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-      <p className="min-w-0 flex-1 basis-48 text-sm">The link stops working for everyone.</p>
-      <Button variant="ghost" disabled={busy} onClick={() => dispatch({ type: "keep" })} className="pointer-coarse:h-11">Cancel</Button>
-      <Button variant="destructive" disabled={busy} onClick={() => dispatch({ type: "confirm-revoke" })} className="pointer-coarse:h-11">Revoke</Button>
-    </div>
-  );
-}
-
-function Review({ state, dispatch }: { state: Reviewing; dispatch: Dispatch }) {
-  const { preview } = state;
-  const left = leftOutLine(preview.leftOut);
-  const notice = state.step === "review" ? state.notice : null;
+function ExpiryField({ state, share, now, dispatch }: { state: ShareFlow; share: ChatShare | null; now: number; dispatch: Dispatch }) {
+  const id = useId();
+  const busy = state.pending?.kind === "publish";
+  const ends = share?.expiresAt && state.expiry === share.expiry && Date.parse(share.expiresAt) > now ? `Ends ${shareDate(share.expiresAt)}` : null;
   return (
     <>
-      <div className="flex shrink-0 flex-col gap-1">
-        <p className="text-sm font-medium text-foreground">Anyone with the link can see exactly this thread.</p>
-        {left ? <p className="text-meta text-muted-foreground">{left}</p> : null}
-        {notice ? <NoticeLine notice={notice} hasShare={preview.share !== null} /> : null}
-      </div>
-      <div role="region" aria-label="Preview" tabIndex={0} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-5 outline-none scrollbar-thin focus-visible:ring-[3px] focus-visible:ring-ring/50">
-        <h3 className="mx-auto mb-6 max-w-chat text-h4 font-semibold text-balance break-words">{preview.snapshot.title}</h3>
-        <SharedThread snapshot={preview.snapshot} artifacts="preview" />
-      </div>
-      {preview.share ? <LinkRow share={preview.share} /> : null}
-      {state.step === "confirming" || state.step === "revoking"
-        ? <RevokeConfirm state={state} dispatch={dispatch} />
-        : <Controls state={state} dispatch={dispatch} />}
+      <dt><Label htmlFor={id} className="text-meta font-normal text-muted-foreground">Expires</Label></dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <Select
+          value={state.expiry ?? "never"}
+          disabled={state.expiry === null || busy}
+          onValueChange={(value) => {
+            const expiry = SHARE_EXPIRIES.find((option) => option === value);
+            if (expiry) dispatch({ type: "choose-expiry", expiry });
+          }}
+        >
+          <SelectTrigger id={id} size="sm" className="w-28 pointer-coarse:min-h-touch"><SelectValue placeholder="Never" /></SelectTrigger>
+          <SelectContent>
+            {SHARE_EXPIRIES.map((expiry) => (
+              <SelectItem key={expiry} value={expiry} className="pointer-coarse:min-h-touch">{EXPIRY_LABEL[expiry]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {ends ? <span className="text-meta text-muted-foreground">{ends}</span> : null}
+      </dd>
     </>
   );
 }
 
-/** Nothing here sends a request, so each step renders the same in a test as in the dialog. */
-export function ShareFlowView({ state, dispatch }: { state: ShareFlow; dispatch: Dispatch }) {
-  switch (state.step) {
-    case "loading":
-      return (
-        <div className="flex flex-col gap-1">
-          {state.notice ? <NoticeLine notice={state.notice} hasShare={false} /> : null}
-          <Waiting label="Loading preview" />
-        </div>
-      );
-    case "unavailable":
-      return (
-        <div className="flex flex-col items-start gap-3 py-2">
-          <p role="alert" className="text-sm text-destructive">Preview unavailable</p>
-          <Button variant="outline" size="sm" onClick={() => dispatch({ type: "retry" })} className="pointer-coarse:h-11">Retry</Button>
-        </div>
-      );
-    default:
-      return <Review state={state} dispatch={dispatch} />;
-  }
+/**
+ * Moves focus to the control that takes over when the focused one goes away. The dialog's focus trap parks focus on the
+ * dialog itself when a focused button unmounts, so focus on an ancestor of the panel counts as lost too. Focus the owner
+ * put elsewhere, such as in the preview, stays where it is.
+ */
+function useHandOff(panel: RefObject<HTMLElement | null>, target: RefObject<HTMLElement | null>, when: unknown) {
+  useEffect(() => {
+    const root = panel.current;
+    if (when === null || !root) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !root.contains(active) && !active.contains(root)) return;
+    target.current?.focus();
+  }, [panel, target, when]);
 }
 
-/** One saved leaf's flow. Its parent remounts it when the leaf changes, which drops the old preview and its hash. */
-function ShareLeaf({ chatId, leafId }: { chatId: string; leafId: string }) {
-  const [state, dispatch] = useReducer(shareTransition, startShare);
-  const latest = useLatestRequest();
+/** Who can read the link, what it shows, and the one next step. It comes before the preview, so Tab reaches it first. */
+function LinkPanel({ state, dispatch, now, className }: { state: ShareFlow; dispatch: Dispatch; now: number; className?: string }) {
+  const panel = useRef<HTMLElement>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const status = linkStatus(state, now);
+  const action = publishAction(state, status);
+  const share = state.link.status === "ready" ? state.link.share : null;
+  const { pending, candidate } = state;
+  const publishing = pending?.kind === "publish";
+  const confirming = pending?.kind === "confirm-stop" || pending?.kind === "stop";
+  const canPublish = candidate.status === "ready" && pending === null;
+  const left = candidate.status === "ready" ? leftOutText(candidate.preview.leftOut) : null;
+  const notice = noticeText(state);
+  const [kept, setKept] = useState(0);
+
+  useHandOff(panel, copyRef, state.notice?.kind === "published" ? state.notice : null);
+  useHandOff(panel, primaryRef, state.notice?.kind === "stopped" ? state.notice : null);
+  useHandOff(panel, cancelRef, pending?.kind === "confirm-stop" ? pending : null);
+  useHandOff(panel, stopRef, kept === 0 ? null : kept);
+
+  const { label, dot } = STATUS[status];
+  const line = statusLine(status, share);
+  return (
+    <section ref={panel} aria-label="Link" className={cn("flex min-w-0 flex-col gap-4 sm:gap-5", className)}>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <p className="flex items-center gap-2 text-sm font-medium" data-link-status={status}>
+          {status === "checking" ? <OrbitMark busy tone="accent" className="size-4" /> : <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />}
+          {label}
+        </p>
+        {line ? <p className="text-sm text-muted-foreground">{line}</p> : null}
+        {status === "unknown" ? (
+          <Button variant="outline" size="sm" onClick={() => dispatch({ type: "link-retry" })} className="w-fit pointer-coarse:h-11">Retry</Button>
+        ) : null}
+      </div>
+
+      {state.link.status === "ready" ? (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-sm">
+          {left ? (
+            <>
+              <dt className="text-meta text-muted-foreground">Left out</dt>
+              <dd className="min-w-0 break-words">{left}</dd>
+            </>
+          ) : null}
+          <ExpiryField state={state} share={share} now={now} dispatch={dispatch} />
+        </dl>
+      ) : null}
+
+      {share ? <LinkField share={share} primary={action === null && status !== "expired"} copyRef={copyRef} /> : null}
+
+      {action ? (
+        <Button
+          ref={primaryRef}
+          aria-disabled={!canPublish || undefined}
+          aria-busy={publishing || undefined}
+          onClick={() => { if (canPublish) dispatch({ type: "publish" }); }}
+          className={fullWidth}
+        >
+          {publishing ? <OrbitMark busy tone="mono" className="size-4" /> : null}
+          {publishing ? ACTION_LABEL[action].busy : ACTION_LABEL[action].idle}
+        </Button>
+      ) : null}
+
+      <div aria-live="polite" className="-mt-2 empty:hidden">
+        {notice ? <p role={notice.alert ? "alert" : "status"} className={cn("text-sm break-words", notice.alert ? "text-destructive" : "text-muted-foreground")}>{notice.text}</p> : null}
+      </div>
+
+      {confirming ? (
+        <div role="group" aria-label="Stop sharing" className="flex flex-col gap-3 rounded-lg border bg-surface-raised p-3 lg:mt-auto">
+          <p className="text-sm">The link stops working for everyone. Sharing again makes a new link.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              ref={cancelRef}
+              variant="ghost"
+              aria-disabled={pending?.kind === "stop" || undefined}
+              onClick={() => {
+                if (pending?.kind !== "confirm-stop") return;
+                dispatch({ type: "keep" });
+                setKept((count) => count + 1);
+              }}
+              className="flex-1 pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              aria-disabled={pending?.kind === "stop" || undefined}
+              aria-busy={pending?.kind === "stop" || undefined}
+              onClick={() => dispatch({ type: "confirm-stop" })}
+              className="flex-1 pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50"
+            >
+              {pending?.kind === "stop" ? "Stopping" : "Stop sharing"}
+            </Button>
+          </div>
+        </div>
+      ) : share ? (
+        <div className="border-t pt-4 lg:mt-auto">
+          <Button ref={stopRef} variant="ghost" aria-disabled={pending !== null || undefined} onClick={() => dispatch({ type: "stop" })} className={cn(fullWidth, "text-destructive hover:text-destructive")}>
+            Stop sharing
+          </Button>
+        </div>
+      ) : status === "none" ? (
+        <p className="border-t pt-4 text-meta text-muted-foreground lg:mt-auto">You can stop sharing at any time, here or in Settings.</p>
+      ) : null}
+    </section>
+  );
+}
+
+function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatch: Dispatch; className?: string }) {
+  const { candidate } = state;
+  let body: ReactNode;
+  switch (candidate.status) {
+    case "ready":
+      body = <SharedPage snapshot={candidate.preview.snapshot} artifacts="preview" heading="h3" meta="Read-only copy · Preview" />;
+      break;
+    case "loading":
+      body = <Waiting label="Loading preview" />;
+      break;
+    case "waiting":
+      body = <Waiting label={candidate.reason === "running" ? "Reply in progress" : "Not saved yet"} />;
+      break;
+    case "failed":
+      body = (
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-destructive">
+            {candidate.tooLarge ? "This branch is too large to share. The limit is 5 MB." : "Could not load the preview."}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => dispatch({ type: "preview-retry" })} className="pointer-coarse:h-11">Retry</Button>
+        </div>
+      );
+      break;
+  }
+  return (
+    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 outline-none scrollbar-thin focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:px-6", className)}>
+      {body}
+    </div>
+  );
+}
+
+/** Nothing here sends a request, so each state renders the same in a test as in the dialog. */
+export function ShareFlowView({ state, dispatch, now }: { state: ShareFlow; dispatch: Dispatch; now: number }) {
+  return (
+    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-5 px-4 pb-4 sm:px-6 sm:pb-6 lg:grid-cols-[minmax(0,1fr)_var(--spacing-share-panel)] lg:grid-rows-1 lg:gap-6">
+      <LinkPanel state={state} dispatch={dispatch} now={now} className="lg:col-start-2 lg:row-start-1" />
+      <PreviewPane state={state} dispatch={dispatch} className="lg:col-start-1 lg:row-start-1" />
+    </div>
+  );
+}
+
+function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
+  return kind === "saved" && id !== null ? { kind, id } : { kind: kind === "saved" ? "unsaved" : kind };
+}
+
+/** One open dialog. The link loads once, the preview follows the branch on screen, and each request runs on entering its state. */
+function ShareSession({ chatId, leafKind, leafId }: { chatId: string; leafKind: ShareLeaf["kind"]; leafId: string | null }) {
+  const [state, dispatch] = useReducer(shareTransition, leafOf(leafKind, leafId), startShare);
+  const linkRequest = useLatestRequest();
+  const previewRequest = useLatestRequest();
+  const writeRequest = useLatestRequest();
+  const now = useNowUntil(state.link.status === "ready" ? [state.link.share?.expiresAt ?? null] : []);
+
+  useEffect(() => dispatch({ type: "leaf", leaf: leafOf(leafKind, leafId) }), [leafKind, leafId]);
+
+  const { link, candidate, pending } = state;
   useEffect(() => {
-    if (state.step === "loading") {
-      void requestPreview(chatId, leafId, latest(), {
-        onOk: (preview) => dispatch({ type: "loaded", preview }),
-        onFailed: () => dispatch({ type: "load-failed" }),
-      });
-    } else if (state.step === "publishing") {
-      void requestPublish(chatId, { leafId, expiry: state.expiry, previewHash: state.preview.previewHash }, latest(), {
+    if (link.status !== "loading") return;
+    void requestLink(chatId, linkRequest(), {
+      onOk: ({ share }) => dispatch({ type: "link-loaded", share }),
+      onFailed: () => dispatch({ type: "link-failed" }),
+    });
+  }, [link, chatId, linkRequest]);
+
+  useEffect(() => {
+    if (candidate.status !== "loading") return;
+    const { leafId } = candidate;
+    void requestPreview(chatId, leafId, previewRequest(), {
+      onOk: (preview) => dispatch({ type: "preview-loaded", leafId, preview }),
+      onFailed: (failure) => dispatch({ type: "preview-failed", leafId, tooLarge: failure.kind === "http" && failure.status === 413 }),
+    });
+  }, [candidate, chatId, previewRequest]);
+
+  useEffect(() => {
+    if (pending?.kind === "publish") {
+      void requestPublish(chatId, pending.body, writeRequest(), {
         onOk: ({ share }) => dispatch({ type: "published", share }),
-        // 409 means the branch changed since this preview, so load the new one and wait for another press.
+        // 409 means the chat changed since this preview, so load the new one and wait for another press.
         onFailed: (failure) => dispatch(failure.kind === "http" && failure.status === 409
-          ? { type: "changed" }
+          ? { type: "publish-changed" }
           : { type: "publish-failed", error: failure.kind === "http" ? failure.error : null }),
       });
-    } else if (state.step === "revoking") {
-      void requestRevoke(chatId, latest(), {
-        onOk: () => dispatch({ type: "revoked" }),
-        onFailed: (failure) => dispatch({ type: "revoke-failed", error: failure.kind === "http" ? failure.error : null }),
+    } else if (pending?.kind === "stop") {
+      void requestRevoke(chatId, writeRequest(), {
+        onOk: () => dispatch({ type: "stopped" }),
+        onFailed: (failure) => dispatch({ type: "stop-failed", error: failure.kind === "http" ? failure.error : null }),
       });
     }
-  }, [state, chatId, leafId, latest]);
-  return <ShareFlowView state={state} dispatch={dispatch} />;
+  }, [pending, chatId, writeRequest]);
+
+  return <ShareFlowView state={state} dispatch={dispatch} now={now} />;
 }
 
 /** The leaf is the last message on the branch on screen. Only a saved leaf with no reply running can be previewed. */
 function ShareBody({ chatId, savedIds }: { chatId: string; savedIds: ReadonlySet<string> }) {
   const leafId = useAuiState((state) => state.thread.messages.at(-1)?.id ?? null);
   const running = useAuiState((state) => state.thread.isRunning);
-  if (running) return <Waiting label="Reply in progress" />;
-  if (leafId === null) return <Waiting label="Loading preview" />;
-  if (!savedIds.has(leafId)) return <Waiting label="Not saved yet" />;
-  return <ShareLeaf key={leafId} chatId={chatId} leafId={leafId} />;
+  const kind: ShareLeaf["kind"] = running ? "running" : leafId !== null && savedIds.has(leafId) ? "saved" : "unsaved";
+  return <ShareSession chatId={chatId} leafKind={kind} leafId={kind === "saved" ? leafId : null} />;
 }
 
 /** It loads nothing until opened, so a chat that is never shared never asks for a preview. */
@@ -210,6 +360,11 @@ export function ShareAction({ chatId, savedIds }: { chatId: string; savedIds: Re
     event.preventDefault();
     trigger.current?.focus();
   };
+  // The dialog takes focus itself, so Tab starts at the panel instead of jumping into a select or the close button.
+  const focusSelf = (event: Event) => {
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).focus();
+  };
   const body = open ? <ShareBody chatId={chatId} savedIds={savedIds} /> : null;
   return (
     <>
@@ -218,18 +373,25 @@ export function ShareAction({ chatId, savedIds }: { chatId: string; savedIds: Re
       </Button>
       {desktop ? (
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent aria-describedby={undefined} onCloseAutoFocus={restoreFocus} className="flex max-h-[min(85dvh,56rem)] flex-col gap-4 sm:max-w-2xl">
-            <DialogTitle className="pr-8">Share chat</DialogTitle>
+          <DialogContent
+            aria-describedby={undefined}
+            onOpenAutoFocus={focusSelf}
+            onCloseAutoFocus={restoreFocus}
+            className="flex h-share-dialog-height flex-col gap-0 p-0 sm:max-w-[min(var(--container-share-dialog),calc(100%-var(--spacing)*8))]"
+          >
+            <div className="flex shrink-0 items-center px-6 pt-5 pb-4">
+              <DialogTitle className="pr-8">Share chat</DialogTitle>
+            </div>
             {body}
           </DialogContent>
         </Dialog>
       ) : (
         <Sheet open={open} onOpenChange={setOpen}>
-          <SheetContent onCloseAutoFocus={restoreFocus}>
-            <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+          <SheetContent onCloseAutoFocus={restoreFocus} className="h-sheet-height">
+            <div className="flex shrink-0 items-center px-4 pt-4 pb-3">
               <SheetTitle>Share chat</SheetTitle>
-              {body}
             </div>
+            {body}
           </SheetContent>
         </Sheet>
       )}

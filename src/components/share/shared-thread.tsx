@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Element, ElementContent } from "hast";
@@ -44,12 +44,14 @@ function textOf(node: ElementContent): string {
   return "children" in node ? node.children.map(textOf).join("") : "";
 }
 
-function CodeBlock({ node, cardFor, onOpen }: { node: Element | undefined; cardFor: (index: number) => SharedArtifact | undefined; onOpen: (artifact: SharedArtifact) => void }) {
+type OpenArtifact = (artifact: SharedArtifact, event: MouseEvent<HTMLButtonElement>) => void;
+
+function CodeBlock({ node, cardFor, onOpen }: { node: Element | undefined; cardFor: (index: number) => SharedArtifact | undefined; onOpen: OpenArtifact }) {
   const code = node?.children.find((child): child is Element => child.type === "element" && child.tagName === "code");
   if (!code) return null;
   const index = code.properties["data-code-index"];
   const card = typeof index === "number" ? cardFor(index) : undefined;
-  if (card) return <ArtifactCard kind={card.kind} title={card.title} streaming={false} onOpen={() => onOpen(card)} />;
+  if (card) return <ArtifactCard kind={card.kind} title={card.title} streaming={false} onOpen={(event) => onOpen(card, event)} />;
   const className = code.properties.className;
   const classes = Array.isArray(className) ? className.join(" ") : String(className ?? "");
   const language = /(?:^|\s)language-([^\s]+)/.exec(classes)?.[1] ?? "";
@@ -68,7 +70,7 @@ function ReplyText({ text, messageId, textOrdinal, cards, onOpen }: {
   messageId: string;
   textOrdinal: number;
   cards: Cards;
-  onOpen: (artifact: SharedArtifact) => void;
+  onOpen: OpenArtifact;
 }) {
   const components = useMemo<Components>(() => ({
     ...markdownElements,
@@ -89,7 +91,7 @@ const TOOL_LINE = {
   cancelled: (label: string) => `${label} stopped`,
 } satisfies Record<Extract<SharePart, { type: "tool" }>["outcome"], (label: string) => string>;
 
-function MessageView({ message, cards, onOpen }: { message: ShareMessage; cards: Cards; onOpen: (artifact: SharedArtifact) => void }) {
+function MessageView({ message, cards, onOpen }: { message: ShareMessage; cards: Cards; onOpen: OpenArtifact }) {
   const user = message.role === "user";
   let textOrdinal = 0;
   const parts = message.parts.map((part, index) => {
@@ -121,10 +123,34 @@ function MessageView({ message, cards, onOpen }: { message: ShareMessage; cards:
 export function SharedThread({ snapshot, artifacts }: { snapshot: ShareSnapshot; artifacts: ArtifactFrames }) {
   const cards = useMemo(() => artifactCards(snapshot), [snapshot]);
   const [open, setOpen] = useState<SharedArtifact | null>(null);
+  // The panel has no trigger of its own, so closing it hands focus back to the Open button that opened it.
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const onOpen = useCallback<OpenArtifact>((artifact, event) => {
+    opener.current = event.currentTarget;
+    setOpen(artifact);
+  }, []);
   return (
-    <div className="mx-auto flex w-full max-w-chat min-w-0 flex-col gap-8">
-      {snapshot.messages.map((message) => <MessageView key={message.id} message={message} cards={cards} onOpen={setOpen} />)}
-      <SharedArtifactPanel artifact={open} frames={artifacts} onClose={() => setOpen(null)} />
+    <div className="flex w-full min-w-0 flex-col gap-8">
+      {snapshot.messages.map((message) => <MessageView key={message.id} message={message} cards={cards} onOpen={onOpen} />)}
+      <SharedArtifactPanel artifact={open} frames={artifacts} onClose={() => setOpen(null)} returnFocus={() => opener.current?.focus()} />
     </div>
+  );
+}
+
+/** A shared copy as a page: its title, one line saying what it is, and the thread. The preview and the public page differ only in that line. */
+export function SharedPage({ snapshot, artifacts, heading: Heading, meta }: {
+  snapshot: ShareSnapshot;
+  artifacts: ArtifactFrames;
+  heading: "h1" | "h3";
+  meta: ReactNode;
+}) {
+  return (
+    <article className="mx-auto flex w-full max-w-chat min-w-0 flex-col gap-8">
+      <header className="flex min-w-0 flex-col gap-1.5">
+        <Heading className="text-h2 font-semibold tracking-tight text-balance break-words">{snapshot.title}</Heading>
+        <p className="text-meta text-muted-foreground">{meta}</p>
+      </header>
+      <SharedThread snapshot={snapshot} artifacts={artifacts} />
+    </article>
   );
 }
