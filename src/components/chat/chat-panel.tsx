@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { AssistantRuntimeProvider, type ThreadHistoryAdapter } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, useAuiState, type ThreadHistoryAdapter, type ThreadRuntime } from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/react-ai-sdk";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { focusedHead, type toRepository } from "@/lib/chat-tree";
+import { focusedHead, otherLeaves, type toRepository } from "@/lib/chat-tree";
 import { hasOpenCodeRun } from "@/lib/chat-stopped-runs";
 import { orbitChatTransport } from "@/lib/chat-transport";
 import type { StoredChatArtifact } from "@/lib/artifacts/store";
@@ -130,6 +130,7 @@ export function ChatPanel({
   const rows = useMemo(() => initialHistory.messages.map(({ parentId, message }) => ({ id: message.id, parentId })), [initialHistory]);
   const savedIds = useMemo(() => new Set(rows.map((message) => message.id)), [rows]);
   const headId = focusedHead(rows, initialHistory.headId, focusMessageId);
+  const leaves = useMemo(() => otherLeaves(rows, headId), [rows, headId]);
   const transport = useMemo(() => orbitChatTransport(chatId, {
     editMessageId: () => {
       const id = editMessageId.current;
@@ -199,6 +200,7 @@ export function ChatPanel({
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
         <ReplyLink link={link} historyLoaded={historyLoaded} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
+          <LastWrittenBranches thread={runtime.thread} leaves={leaves} headId={headId} />
           <ArtifactProvider chatId={chatId} initialArtifacts={initialArtifacts}>
             <StoppedRunSync chatId={chatId} stopped={stopped}>
               <ArtifactWorkspace>
@@ -230,4 +232,22 @@ export function ChatPanel({
       </ChatIdProvider>
     </AssistantRuntimeProvider>
   );
+}
+
+// The runtime opens a branch that was off screen at load on its first reply. Showing every other leaf, oldest first,
+// and then the head makes each branch open on the one written last below it, as a reload or a search hit does.
+// Rendered inside ReplyLink so this runs before ReplyLink resumes a live reply, which would block a switch.
+function LastWrittenBranches({ thread, leaves, headId }: { thread: ThreadRuntime; leaves: string[]; headId: string | null }) {
+  const loaded = useAuiState((state) =>
+    !state.thread.isLoading && !state.thread.isRunning && (headId === null || state.thread.messages.some((message) => message.id === headId)),
+  );
+  // Once only: a later run would undo the branches picked since the load.
+  const done = useRef(false);
+  useEffect(() => {
+    if (!loaded || done.current) return;
+    done.current = true;
+    if (headId === null || leaves.length === 0) return;
+    for (const id of [...leaves, headId]) thread.getMessageById(id).switchToBranch({ branchId: id });
+  }, [loaded, leaves, headId, thread]);
+  return null;
 }

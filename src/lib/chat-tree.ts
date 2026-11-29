@@ -54,6 +54,17 @@ export function focusedHead(
   return head;
 }
 
+// `messages` must be in creation order. Returns every leaf but the head, oldest first, or none when the head has
+// messages below it.
+export function otherLeaves(
+  messages: readonly { id: string; parentId: string | null }[],
+  headId: string | null,
+): string[] {
+  const parents = new Set(messages.map((message) => message.parentId));
+  if (headId === null || parents.has(headId)) return [];
+  return messages.filter((message) => message.id !== headId && !parents.has(message.id)).map((message) => message.id);
+}
+
 export function isPath(messages: Pick<StoredMessage, "id" | "parentId">[], incoming: { id: string }[]): boolean {
   const byId = new Map(messages.map((message) => [message.id, message]));
   let parentId: string | null = null;
