@@ -725,6 +725,13 @@ async function driveSignup() {
   const beforeSetup = await request("/api/setup");
   const openBefore = beforeSetup.status === 200 && JSON.parse(beforeSetup.text).signupOpen === true;
   lines.push(`setup before signup open ${openBefore ? "yes" : "no"}`);
+  // Nobody can sign in to an instance with no account, so its sign-in page sends the visitor to signup.
+  const firstVisit = await request("/login");
+  lines.push(`login before signup status ${firstVisit.status} location ${firstVisit.location ?? "none"}`);
+  if (firstVisit.status !== 307 || firstVisit.location !== "/signup") {
+    writeEvidence("signup", lines);
+    fail("/login on an instance with no account did not redirect to /signup");
+  }
   const page = await request("/signup");
   lines.push(`signup page status ${page.status}`);
   lines.push(`signup page has Create account ${page.text.includes("Create account") ? "yes" : "no"}`);
