@@ -164,9 +164,14 @@ Screenshots: `invite-only-1280.png`, `invite-only-390.png`, `open-signup-1280.pn
 
 Clears cookies, opens `/login`, fails one sign-in to check that editing clears the error, then stalls navigation to `/` and checks that **Sign in** stays disabled right after success even if a field is edited while navigation is pending, and re-enables when navigation stalls past the reset timeout. Then clears the intercepts and signs in to open a chat.
 
+First it opens `/login` in a second page with every script held back, types an email and a password, and checks that **Sign in** is disabled. Then it lets the scripts load, presses **Sign in**, and checks that the request carries the typed text and that a refused sign-in leaves the email in the field. This is what a slow connection does: the form is on screen seconds before its scripts run.
+
 Pass lines:
 
 ```
+PASS Sign in is disabled until the page's scripts run
+PASS text typed before the scripts ran is sent
+PASS the typed email stays in the field after a refused sign-in
 PASS editing a field clears a sign-in error
 PASS Sign in stays disabled after success while navigation is pending
 PASS editing a field while navigation is pending keeps Sign in disabled
