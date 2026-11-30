@@ -154,14 +154,16 @@ function ExpiryField({ state, share, now, dispatch }: { state: ShareFlow; share:
  * dialog itself when a focused button unmounts, so focus on an ancestor of the panel counts as lost too. Focus the owner
  * put elsewhere, such as in the preview, stays where it is.
  */
-function useHandOff(panel: RefObject<HTMLElement | null>, target: RefObject<HTMLElement | null>, when: unknown) {
+function useHandOff(panel: RefObject<HTMLElement | null>, target: RefObject<HTMLElement | null>, when: unknown, enabled = true) {
+  const handled = useRef<unknown>(null);
   useEffect(() => {
     const root = panel.current;
-    if (when === null || !root) return;
+    if (!enabled || when === null || !root || handled.current === when) return;
+    handled.current = when;
     const active = document.activeElement;
     if (active && active !== document.body && !root.contains(active) && !active.contains(root)) return;
     target.current?.focus();
-  }, [panel, target, when]);
+  }, [panel, target, when, enabled]);
 }
 
 /** Who can read the link, what it shows, and the one next step. It comes before the preview, so Tab reaches it first. */
@@ -184,11 +186,12 @@ function LinkPanel({ state, dispatch, now, onClose, className }: { state: ShareF
   const [answered, setAnswered] = useState<{ back: "stop" | "action" } | null>(null);
   const discarding = pending?.kind === "confirm-discard";
 
+  // A pending confirmation can defer new preview focus, but cannot replay an already handled preview.
+  useHandOff(panel, action ? primaryRef : copyRef, candidate.status === "ready" && candidate.changed ? candidate : null, pending === null);
   useHandOff(panel, copyRef, state.notice?.kind === "published" ? state.notice : null);
   useHandOff(panel, primaryRef, state.notice?.kind === "stopped" ? state.notice : null);
   useHandOff(panel, cancelRef, pending?.kind === "confirm-stop" ? pending : null);
   useHandOff(panel, answered?.back === "action" ? primaryRef : stopRef, answered);
-  useHandOff(panel, action ? primaryRef : copyRef, candidate.status === "ready" && candidate.changed && pending === null ? candidate : null);
   useEffect(() => { if (discarding) keepRef.current?.focus(); }, [discarding]);
 
   const { label, dot } = STATUS[status];

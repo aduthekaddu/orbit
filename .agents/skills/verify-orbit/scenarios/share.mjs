@@ -466,6 +466,12 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     step("after a stale Update, focus comes back to Update link once the new preview loads",
       await settle(() => focused(page), (name) => name === "Update link", "focus on Update link", 5_000).then(() => true, () => false));
     const fresh = await (await staleRefresh).json();
+    // Cancel must restore its opener even though this changed preview is still current in the dialog.
+    await update.dialog.getByRole("button", { name: "Stop sharing", exact: true }).click();
+    const staleStop = update.dialog.getByRole("group", { name: "Stop sharing" });
+    await staleStop.getByRole("button", { name: "Cancel", exact: true }).click();
+    step("canceling Stop sharing after a stale Update gives focus back to Stop sharing",
+      await settle(() => focused(page), (name) => name === "Stop sharing", "focus on Stop sharing after the conflict", 5_000).then(() => true, () => false));
     const keptRow = rows(chatId)[0];
     step("a stale Update answers 409 and keeps the old copy, URL and expiry",
       staleUpdate.status === 409 && keptRow.snapshot === stored && keptRow.token === tokenOf(url) && keptRow.expires_at === null);
