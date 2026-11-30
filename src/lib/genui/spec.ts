@@ -66,17 +66,19 @@ function tightenProps(spec: Spec): { ok: true; spec: Spec } | { ok: false; error
  */
 function childrenLoop(spec: Spec): string | null {
   const path: string[] = [];
+  const open = new Set<string>();
   const done = new Set<string>();
   const walk = (key: string): string | null => {
     if (done.has(key)) return null;
-    const at = path.indexOf(key);
-    if (at >= 0) return `elements.${path[path.length - 1]}.children: ${key} is an ancestor of its own child (${[...path.slice(at), key].join(" > ")})`;
+    if (open.has(key)) return `elements.${path[path.length - 1]}.children: ${key} is an ancestor of its own child (${[...path.slice(path.indexOf(key)), key].join(" > ")})`;
     path.push(key);
+    open.add(key);
     for (const child of spec.elements[key].children ?? []) {
       const loop = walk(child);
       if (loop) return loop;
     }
     path.pop();
+    open.delete(key);
     done.add(key);
     return null;
   };
