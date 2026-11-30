@@ -337,11 +337,10 @@ test("a busy chat's whole window is read, and the next night reads nothing new",
   assert.ok(row);
   assert.equal(row.state, "done");
   const read = new Set(
-    fs
-      .readFileSync(requestLog, "utf8")
-      .split("\n")
-      .filter((line) => line.includes('"scenario":"dream"'))
-      .flatMap((line) => [...line.matchAll(/msg (m\d{3}) user:/g)].map((match) => match[1])),
+    dreamRequests().flatMap((line) => {
+      const prompt = JSON.parse(line).body.messages.at(-1).content as string;
+      return (JSON.parse(prompt).messages as { id: string; role: string }[]).filter((message) => message.role === "user").map((message) => message.id);
+    }),
   );
   assert.equal(read.size, 61);
   assert.equal(read.has("m110"), true);
