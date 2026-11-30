@@ -271,9 +271,9 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
   const errors = [];
   target.on("pageerror", (error) => errors.push(error.message));
   target.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url ? new URL(message.location().url).pathname : ""}`.trim());
   });
-  // The console names no URL for a failed load, so the failing responses are kept beside it.
+  // A failed load's console text names no URL, so its location and the failing responses are kept beside it.
   const failed = [];
   target.on("response", (response) => {
     if (response.status() >= 400) failed.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}${response.request().headers().rsc ? " rsc" : ""}`);
