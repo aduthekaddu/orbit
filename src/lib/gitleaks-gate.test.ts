@@ -11,11 +11,14 @@ const LEAK = "LEAKED-FAKE-KEY";
 // Stands in for `docker run ... gitleaks detect`. Like git on the read-only checkout, it refuses --remerge-diff without a
 // writable object directory. It reads the history the way gitleaks does, with
 // `git log -p -U0` plus the words of --log-opts or, with none, over every ref, and fails when it sees LEAK.
+// Like gitleaks v8.30.1, it logs to stderr and exits 0 when git fails: STUB_LOG_LINE is written there as a log line, and
+// the "command aborted" line only exists at debug level, so the stub drops it without --log-level debug.
 const dockerStub = `#!/usr/bin/env bash
 set -euo pipefail
-repo=""; range=(); objdir=no
+repo=""; range=(); objdir=no; level=info
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --log-level) level=$2; shift 2 ;;
     --volume) repo=\${2%%:/repo:ro}; shift 2 ;;
     --env) case "$2" in GIT_OBJECT_DIRECTORY=*) objdir=yes ;; esac; shift 2 ;;
     --log-opts) read -ra range <<< "$2"; shift 2 ;;
@@ -24,6 +27,10 @@ while [ "$#" -gt 0 ]; do
 done
 if [ "\${#range[@]}" -eq 0 ]; then range=(--full-history --all); fi
 if [[ "\${range[*]}" == *--remerge-diff* && $objdir = no ]]; then echo "fatal: unable to create temporary object directory"; exit 1; fi
+line="\${STUB_LOG_LINE:-}"
+if [ "$level" != debug ] && [[ $line == DBG* ]]; then line=""; fi
+if [ -n "$line" ]; then echo "$line" >&2; echo "INF 0 commits scanned." >&2; echo "no leaks found"; exit 0; fi
+echo "INF commits scanned." >&2
 if git -C "$repo" log -p -U0 "\${range[@]}" | grep ${LEAK} > /dev/null; then echo "leaks found: 1"; exit 1; fi
 echo "no leaks found"
 `;
@@ -53,9 +60,13 @@ function commit(file: string, content: string, message: string) {
 }
 
 function scan(...args: string[]) {
+  return scanWith({}, ...args);
+}
+
+function scanWith(env: Record<string, string>, ...args: string[]) {
   const result = spawnSync("bash", [path.join(repo, "scripts/ci/gitleaks-gate.sh"), ...args], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${path.join(directory, "bin")}${path.delimiter}${process.env.PATH}` },
+    env: { ...process.env, ...env, PATH: `${path.join(directory, "bin")}${path.delimiter}${process.env.PATH}` },
   });
   return { ok: result.status === 0, output: `${result.stdout}${result.stderr}` };
 }
@@ -179,6 +190,46 @@ test("a merge conflict resolution that adds a leak fails the pull request", () =
 test("a merge conflict resolution without a leak passes, although main brought in a leak", () => {
   const { base, head } = conflictingMerge("line = both\n");
   assert.equal(scan(base, head).ok, true);
+});
+
+test("a scan fails when gitleaks logs a git error and still exits 0", () => {
+  const head = git("rev-parse", "HEAD");
+  const base = git("rev-parse", "HEAD~1");
+  for (const line of ["ERR [git] fatal: bad object 1234", "DBG command aborted error=\"exit status 128\" cmd=\"git log\""]) {
+    for (const args of [[base, head], []]) {
+      const result = scanWith({ STUB_LOG_LINE: line }, ...args);
+      assert.equal(result.ok, false, `${line} ${args.length}`);
+      assert.ok(result.output.includes(line), result.output);
+    }
+  }
+});
+
+test("a pull request that is one commit with an empty diff passes", () => {
+  const base = git("rev-parse", "main");
+  git("switch", "--quiet", "-c", "fix/empty-diff");
+  git("commit", "--quiet", "--allow-empty", "-m", "chore: no changes");
+  const head = git("rev-parse", "HEAD");
+  git("switch", "--quiet", "main");
+  const result = scanWith({ STUB_LOG_LINE: "DBG Note: this number might be smaller than expected due to commits with no additions" }, base, head);
+  assert.equal(result.ok, true, result.output);
+});
+
+test("a pull request holding a merge of three or more parents fails, because git gives it no remerge patch", () => {
+  const base = git("rev-parse", "main");
+  const tips: string[] = [];
+  for (const n of [1, 2, 3]) {
+    git("switch", "--quiet", "-c", `fix/octopus-${n}`, base);
+    tips.push(commit(`octopus-${n}.txt`, `${n}\n`, `fix: branch ${n}`));
+  }
+  git("switch", "--quiet", "-c", "fix/octopus", base);
+  git("merge", "--quiet", "--no-edit", ...tips);
+  const head = git("rev-parse", "HEAD");
+  assert.equal(git("rev-list", "--min-parents=3", "--count", head), "1");
+  git("switch", "--quiet", "main");
+  const result = scan(base, head);
+  assert.equal(result.ok, false);
+  assert.match(result.output, /three or more parents/);
+  assert.ok(result.output.includes(head), result.output);
 });
 
 test("a range that is not two commit hashes fails", () => {
