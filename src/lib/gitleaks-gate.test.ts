@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test, { after, before } from "node:test";
+
+const gate = path.join(process.cwd(), "scripts/ci/gitleaks-gate.sh");
+const LEAK = "LEAKED-FAKE-KEY";
+
+// Stands in for `docker run ... gitleaks detect`. It reads the history the way gitleaks does, with
+// `git log -p` over the --log-opts range or, with none, over every ref, and fails when it sees LEAK.
+const dockerStub = `#!/usr/bin/env bash
+set -euo pipefail
+repo=""; range=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --volume) repo=\${2%%:/repo:ro}; shift 2 ;;
+    --log-opts) range=("$2"); shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ "\${#range[@]}" -eq 0 ]; then range=(--full-history --all); fi
+if git -C "$repo" log -p -U0 "\${range[@]}" | grep ${LEAK} > /dev/null; then echo "leaks found: 1"; exit 1; fi
+echo "no leaks found"
+`;
+
+let directory: string;
+let repo: string;
+
+function git(...args: string[]) {
+  const result = spawnSync("git", args, {
+    cwd: repo,
+    encoding: "utf8",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" },
+  });
+  assert.equal(result.status, 0, `git ${args.join(" ")}\n${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function commit(file: string, content: string, message: string) {
+  fs.writeFileSync(path.join(repo, file), content);
+  git("add", file);
+  git("commit", "-m", message);
+  return git("rev-parse", "HEAD");
+}
+
+function scan(...args: string[]) {
+  const result = spawnSync("bash", [path.join(repo, "scripts/ci/gitleaks-gate.sh"), ...args], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${path.join(directory, "bin")}${path.delimiter}${process.env.PATH}` },
+  });
+  return { ok: result.status === 0, output: `${result.stdout}${result.stderr}` };
+}
+
+// main holds one clean commit, and feat/other holds a commit with a leak that main and the pull request never see.
+before(() => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-gitleaks-gate-"));
+  fs.mkdirSync(path.join(directory, "bin"));
+  fs.writeFileSync(path.join(directory, "bin/docker"), dockerStub, { mode: 0o755 });
+  repo = path.join(directory, "repo");
+  fs.mkdirSync(path.join(repo, "scripts/ci"), { recursive: true });
+  fs.copyFileSync(gate, path.join(repo, "scripts/ci/gitleaks-gate.sh"));
+  git("init", "--quiet", "--initial-branch=main");
+  commit("README.md", "start\n", "chore: start");
+  git("switch", "--quiet", "-c", "feat/other");
+  commit("other.txt", `key = ${LEAK}\n`, "test: fixture on another branch");
+  git("switch", "--quiet", "main");
+});
+
+after(() => fs.rmSync(directory, { recursive: true, force: true }));
+
+test("a pull request passes when only another branch holds a leak", () => {
+  const base = git("rev-parse", "main");
+  git("switch", "--quiet", "-c", "fix/clean");
+  const head = commit("a.txt", "fine\n", "fix: clean change");
+  const result = scan(base, head);
+  assert.equal(result.ok, true, result.output);
+  git("switch", "--quiet", "main");
+});
+
+test("a pull request fails when one of its commits adds a leak, even if a later commit removes it", () => {
+  const base = git("rev-parse", "main");
+  git("switch", "--quiet", "-c", "fix/leaky");
+  commit("b.txt", `key = ${LEAK}\n`, "fix: add a key");
+  const head = commit("b.txt", "removed\n", "fix: remove the key");
+  const result = scan(base, head);
+  assert.equal(result.ok, false);
+  assert.match(result.output, /leaks found/);
+  git("switch", "--quiet", "main");
+});
+
+test("a pull request behind main passes and still fails on its own leak", () => {
+  git("switch", "--quiet", "-c", "fix/behind");
+  const clean = commit("c.txt", "fine\n", "fix: change");
+  git("switch", "--quiet", "main");
+  const base = commit("main.txt", "later\n", "chore: main moved on");
+  assert.equal(scan(base, clean).ok, true);
+  git("switch", "--quiet", "fix/behind");
+  const leaky = commit("d.txt", `key = ${LEAK}\n`, "fix: add a key");
+  assert.equal(scan(base, leaky).ok, false);
+  git("switch", "--quiet", "main");
+});
+
+test("a pull request that merged main in passes", () => {
+  git("switch", "--quiet", "-c", "fix/merged", "main~1");
+  commit("e.txt", "fine\n", "fix: change");
+  git("merge", "--quiet", "--no-edit", "main");
+  const head = git("rev-parse", "HEAD");
+  git("switch", "--quiet", "main");
+  assert.equal(scan(git("rev-parse", "main"), head).ok, true);
+});
+
+test("a fork's head commit that only the merge ref reaches is scanned", () => {
+  const base = git("rev-parse", "main");
+  git("switch", "--quiet", "-c", "fork-head");
+  const head = commit("f.txt", `key = ${LEAK}\n`, "fix: from a fork");
+  git("switch", "--quiet", "main");
+  git("merge", "--quiet", "--no-ff", "--no-commit", head);
+  git("commit", "--quiet", "-m", "merge ref");
+  git("update-ref", "refs/remotes/pull/1/merge", "HEAD");
+  git("reset", "--quiet", "--hard", base);
+  git("branch", "--quiet", "-D", "fork-head");
+  assert.equal(scan(base, head).ok, false);
+});
+
+test("a pull request range with a commit the checkout lacks fails instead of scanning nothing", () => {
+  const missing = "0000000000000000000000000000000000000001";
+  const result = scan(git("rev-parse", "main"), missing);
+  assert.equal(result.ok, false);
+  assert.match(result.output, /not in the checkout/);
+});
+
+test("a range that is not two commit hashes fails", () => {
+  const main = git("rev-parse", "main");
+  for (const args of [["main", "feat/other"], [main], [`${main} --all`, main]]) {
+    const result = scan(...args);
+    assert.equal(result.ok, false, args.join(" "));
+    assert.match(result.output, /base and a head commit hash/, args.join(" "));
+  }
+});
+
+test("a scan with no range covers every ref, as pushes to main and the weekly run need", () => {
+  const result = scan();
+  assert.equal(result.ok, false);
+  assert.match(result.output, /leaks found/);
+});
