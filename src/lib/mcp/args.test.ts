@@ -58,6 +58,7 @@ for (const [name, schema] of [
   ["an undeclared schema with legacy tuples", { ...draft07, properties: { pair: { $ref: "#/definitions/pair" }, ...integerArg.properties } }],
 ] as const) {
   test(`${name} that is asynchronous never makes a call eligible`, () => {
+    assert.equal(argsValidator(schema)({ count: 3, pair: ["fixture", 12] }).success, true);
     const validate = argsValidator({ ...schema, $async: true });
     const wrong = validate({ count: "three", pair: ["fixture", 12] });
     assert.equal(wrong.success, false);
