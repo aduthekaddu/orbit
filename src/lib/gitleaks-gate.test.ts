@@ -9,14 +9,14 @@ const gate = path.join(process.cwd(), "scripts/ci/gitleaks-gate.sh");
 const LEAK = "LEAKED-FAKE-KEY";
 
 // Stands in for `docker run ... gitleaks detect`. It reads the history the way gitleaks does, with
-// `git log -p` over the --log-opts range or, with none, over every ref, and fails when it sees LEAK.
+// `git log -p -U0` plus the words of --log-opts or, with none, over every ref, and fails when it sees LEAK.
 const dockerStub = `#!/usr/bin/env bash
 set -euo pipefail
 repo=""; range=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --volume) repo=\${2%%:/repo:ro}; shift 2 ;;
-    --log-opts) range=("$2"); shift 2 ;;
+    --log-opts) read -ra range <<< "$2"; shift 2 ;;
     *) shift ;;
   esac
 done
@@ -36,6 +36,10 @@ function git(...args: string[]) {
   });
   assert.equal(result.status, 0, `git ${args.join(" ")}\n${result.stderr}`);
   return result.stdout.trim();
+}
+
+function gitMayFail(...args: string[]) {
+  return spawnSync("git", args, { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
 }
 
 function commit(file: string, content: string, message: string) {
@@ -129,6 +133,49 @@ test("a pull request range with a commit the checkout lacks fails instead of sca
   const result = scan(git("rev-parse", "main"), missing);
   assert.equal(result.ok, false);
   assert.match(result.output, /not in the checkout/);
+});
+
+test("a pull request range with no commits fails instead of scanning nothing", () => {
+  const head = git("rev-parse", "HEAD");
+  for (const [base, tip] of [[head, head], [head, git("rev-parse", "HEAD~1")]]) {
+    const result = scan(base, tip);
+    assert.equal(result.ok, false, `${base}..${tip}`);
+    assert.match(result.output, /no commits/, `${base}..${tip}`);
+  }
+});
+
+// main and the pull request both change conf.txt, so merging main into the pull request needs a resolution. main also
+// adds a leak, which the pull request only receives through the merge and the base range already excludes.
+let conflicts = 0;
+function conflictingMerge(resolution: string) {
+  const n = ++conflicts;
+  const conf = `conf-${n}.txt`;
+  commit(conf, "line = start\n", "chore: add conf");
+  git("switch", "--quiet", "-c", `fix/conflict-${n}`);
+  commit(conf, "line = pr\n", "fix: change conf");
+  git("switch", "--quiet", "main");
+  commit(conf, "line = main\n", "chore: change conf on main");
+  const base = commit(`main-key-${n}.txt`, `key = ${LEAK}\n`, "chore: main adds a key");
+  git("switch", "--quiet", `fix/conflict-${n}`);
+  assert.notEqual(gitMayFail("merge", "--no-edit", "main").status, 0, "the merge must conflict");
+  fs.writeFileSync(path.join(repo, conf), resolution);
+  git("add", conf);
+  git("commit", "--quiet", "--no-edit");
+  const head = git("rev-parse", "HEAD");
+  git("switch", "--quiet", "main");
+  return { base, head };
+}
+
+test("a merge conflict resolution that adds a leak fails the pull request", () => {
+  const { base, head } = conflictingMerge(`key = ${LEAK}\n`);
+  const result = scan(base, head);
+  assert.equal(result.ok, false);
+  assert.match(result.output, /leaks found/);
+});
+
+test("a merge conflict resolution without a leak passes, although main brought in a leak", () => {
+  const { base, head } = conflictingMerge("line = both\n");
+  assert.equal(scan(base, head).ok, true);
 });
 
 test("a range that is not two commit hashes fails", () => {
