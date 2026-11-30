@@ -185,7 +185,7 @@ export function searchMessages(userId: string, q: string): SearchHit[] {
          WHERE messages_fts MATCH @match
            AND chats.user_id = @userId
            AND messages.role IN ('user', 'assistant')
-         ORDER BY bm25(messages_fts)
+         ORDER BY messages.created_at DESC, messages.id ASC
          LIMIT 20`,
       )
       .all({ match, userId, prefix, ...markers }) as SearchRow[];
