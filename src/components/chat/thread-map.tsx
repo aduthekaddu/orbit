@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useAuiState } from "@assistant-ui/react";
 import { ListBulletsIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { currentTurnIndex, shortcutTarget, turnLabel, visibleTurns, type Turn } from "@/lib/thread-map";
+import { currentTurnIndex, samePosition, shortcutTarget, turnsFromKey, turnsKey, visibleTurns, type MapPosition, type Turn } from "@/lib/thread-map";
 import { useHeaderSlot } from "@/components/shell/header-slot";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -28,18 +28,11 @@ export function promptsPlace(railShown: boolean, headerShown: boolean): PromptsP
 const displayed = (element: Element | null) => element !== null && element.getClientRects().length > 0;
 
 export function ThreadMap({ viewport, stripSlot }: { viewport: RefObject<HTMLElement | null>; stripSlot: HTMLElement | null }) {
-  const messages = useAuiState((state) => state.thread.messages);
-  const turns = useMemo<Turn[]>(
-    () =>
-      messages
-        .filter((message) => message.role === "user")
-        .map((message) => ({
-          id: message.id,
-          text: turnLabel(message.content.map((part) => (part.type === "text" ? part.text : "")).join(" ")),
-        })),
-    [messages],
-  );
-  const [position, setPosition] = useState({ current: 0, visible: [] as boolean[] });
+  // A string, so this component does not render again on each streamed token: the effects below would otherwise
+  // rebuild their observers and measure every prompt per token.
+  const key = useAuiState((state) => turnsKey(state.thread.messages));
+  const turns = useMemo(() => turnsFromKey(key), [key]);
+  const [position, setPosition] = useState<MapPosition>({ current: 0, visible: [] });
   const current = position.current;
   const [open, setOpen] = useState(false);
   const [hoverDismissed, setHoverDismissed] = useState(false);
@@ -76,17 +69,21 @@ export function ThreadMap({ viewport, stripSlot }: { viewport: RefObject<HTMLEle
     const measure = () => {
       frame = 0;
       const rootTop = root.getBoundingClientRect().top;
+      // One query for every prompt. A query per prompt walks the whole thread once for each of them.
+      const prompts = new Map<string, HTMLElement>();
+      for (const element of root.querySelectorAll<HTMLElement>("[data-turn-id]")) prompts.set(element.dataset.turnId ?? "", element);
       const tops = turns.map((turn) => {
-        const element = root.querySelector<HTMLElement>(`[data-turn-id="${CSS.escape(turn.id)}"]`);
+        const element = prompts.get(turn.id);
         return element ? element.getBoundingClientRect().top - rootTop + root.scrollTop : Number.POSITIVE_INFINITY;
       });
       const viewTop = root.scrollTop;
       const viewBottom = viewTop + root.clientHeight;
       const atEnd = viewBottom >= root.scrollHeight - 2;
-      setPosition({
+      const measured = {
         current: atEnd ? turns.length - 1 : currentTurnIndex(tops, viewTop + root.clientHeight * 0.3),
         visible: visibleTurns(tops, root.scrollHeight, viewTop, viewBottom),
-      });
+      };
+      setPosition((shown) => (samePosition(shown, measured) ? shown : measured));
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);

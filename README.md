@@ -169,6 +169,8 @@ The default Compose deployment has no Docker proxy or Docker API connection. For
 
 Each run has only the image's standard library. It has no network or persistent files. See [Security](SECURITY.md#code-sandbox) for limits and the Docker proxy trade-off.
 
+On Linux with cgroup v2, the `systemd` cgroup driver can remove a container's cgroup before Docker records an out-of-memory kill. When Docker misses that event, the run shows `Exit 137`. On a dedicated sandbox host, you can use `native.cgroupdriver=cgroupfs` in the Docker daemon's `exec-opts` to avoid this race. The setting applies to every container the daemon starts. See [Configure the Docker cgroup driver](https://docs.docker.com/reference/cli/dockerd/#configure-cgroup-driver).
+
 ### Deploy behind Cloudflare
 
 You can reach Orbit from a phone or another computer through a Cloudflare tunnel. The tunnel makes an outbound connection to Cloudflare, so no port opens on your machine. Cloudflare Access can check who reaches the tunnel. Orbit uses its own account sign-in in every mode.
