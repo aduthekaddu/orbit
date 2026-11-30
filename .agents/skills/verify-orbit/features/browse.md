@@ -22,6 +22,12 @@ A scenario exports one default function that receives `{ page, origin, mockUrl, 
 
 ## Scenarios
 
+### list-pagination
+
+On a fresh mock sandbox, opens Files and Artifacts with no rows, then sends a chat with a file and an artifact. Holds the first search response to check what each library displays while loading. Fails **Show more**, then retries to check that the same query and cursor append a new row once. Clears the search and checks how each library restores its first page.
+
+Screenshots show both libraries empty and after pagination at 1280×800 and 390×844.
+
 ### durable-reply
 
 Drops a live connection during text and thinking. Checks reconnect, explicit Stop, switching chats, a second tab, and an older branch. See [Check durable replies](durable-replies.md).
