@@ -84,6 +84,36 @@ test("a dangling child fails", () => {
   assert.match(outcome.error, /missing/);
 });
 
+function cards(children: Record<string, string[]>, root = Object.keys(children)[0]) {
+  return {
+    root,
+    elements: Object.fromEntries(
+      Object.entries(children).map(([key, kids]) => [key, { type: "Card", props: { title: key }, children: kids }]),
+    ),
+  };
+}
+
+test("children that loop back to an ancestor fail, so the view shows its fallback", () => {
+  for (const loop of [
+    cards({ card: ["card"] }),
+    cards({ card: ["inner"], inner: ["card"] }),
+    cards({ card: ["a"], a: ["b"], b: ["a"] }),
+    cards({ card: ["leaf", "a"], leaf: [], a: ["b"], b: ["card"] }),
+  ]) {
+    const outcome = parseRenderSpec(loop);
+    assert.equal(outcome.ok, false, JSON.stringify(loop.elements));
+    if (outcome.ok) return;
+    assert.match(outcome.error, /loop|ancestor/);
+    assert.equal(outcome.raw, loop);
+  }
+});
+
+test("a child that two parents share is not a loop", () => {
+  const diamond = cards({ card: ["left", "right"], left: ["shared"], right: ["shared"], shared: [] });
+  assert.equal(parseRenderSpec(diamond).ok, true);
+  assert.equal(parseRenderSpec(cards({ card: ["a", "a"], a: [] })).ok, true);
+});
+
 test("editable text passes and keeps its format", () => {
   const outcome = parseRenderSpec({
     root: "text",
