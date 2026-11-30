@@ -225,6 +225,21 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### page-icon
+
+The direct route check asks for `/favicon.ico` over HTTP. The browser check opens `/settings` at 1440×900, watches the head, and presses **New chat**. Next commits `/new` and the draft's first frame with no icon link, so Chrome falls back to `/favicon.ico`. The scenario logs where the head had no icon link. Then it decodes `/favicon.ico` in the page and compares it with `icon.svg` at 32px. The pass limit is a mean channel difference under 4 of 255.
+
+Pass lines:
+
+```
+PASS direct GET /favicon.ico answers 200
+PASS direct GET /favicon.ico is an icon
+PASS the draft's head has an icon link
+PASS New chat logs no console errors
+PASS /favicon.ico decodes as an image in Chrome
+PASS /favicon.ico shows the same picture as icon.svg
+```
+
 ### chat-manage and thread-polish
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
