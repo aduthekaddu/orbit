@@ -84,6 +84,52 @@ async function dropBeforeHeaders({ page, origin, step, shot }) {
   }
 }
 
+async function dropBeforeHeadersAfterEnd({ page, origin, step, shot }) {
+  const id = await openChat(page, origin);
+  const replays = [];
+  const record = (response) => {
+    if (new URL(response.url()).pathname === `/api/chats/${id}/stream`) replays.push(response.status());
+  };
+  page.on("response", record);
+  try {
+    await page.evaluate(() => {
+      const send = window.fetch;
+      window.fetch = async (input, init) => {
+        if (input !== "/api/chat" || init?.method !== "POST") return send(input, init);
+        window.fetch = send;
+        const response = await send(input, init);
+        if (!response.ok) return response;
+        await response.text();
+        throw new TypeError("Network failed before response headers");
+      };
+    });
+    await send(page, "[qa:plain] Answer before I lose the response headers");
+    await eventually(
+      async () => (await readChat(page, origin, id)).messages.some(({ message }) => message.role === "assistant"),
+      Boolean,
+      { timeoutMs: 15_000, what: "the reply saved in the chat" },
+    );
+    const rendered = await page.getByText("pong", { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    const error = await page.getByText("Network failed before response headers").count();
+    const retry = await page.getByRole("button", { name: "Retry", exact: true }).count();
+    const branches = await page.locator("[data-branch-picker]").allInnerTexts();
+    step("a reply that ended and saved before the lost response headers shows in the open tab without a reload",
+      rendered && error === 0 && retry === 0 && branches.length === 0 && await replies(page).count() === 1,
+      `pong visible=${rendered} error shown=${error > 0} Retry shown=${retry > 0} branch pickers=${JSON.stringify(branches)} replies=${await replies(page).count()} stream statuses=${JSON.stringify(replays)}`);
+    await shot("ended-before-headers");
+    await send(page, "[qa:plain] Answer after the saved reply");
+    const answered = await eventually(() => page.getByText("pong", { exact: true }).count(), (count) => count === 2,
+      { timeoutMs: 15_000, what: "a second pong" }).then(() => true, () => false);
+    const saved = await readChat(page, origin, id);
+    const followUp = await page.locator("[data-branch-picker]").allInnerTexts();
+    step("the next message after that saved reply continues the same branch",
+      answered && await replies(page).count() === 2 && followUp.length === 0 && saved.messages.length === 4,
+      `second pong=${answered} replies=${await replies(page).count()} branch pickers=${JSON.stringify(followUp)} saved messages=${saved.messages.length}`);
+  } finally {
+    page.off("response", record);
+  }
+}
+
 async function dropDuringText({ page, origin, front, step, shot, phone = false }) {
   const id = await openChat(page, origin, front.origin);
   await send(page, "[qa:slow] Answer while I lose the connection");
@@ -172,6 +218,7 @@ export default async function durableReply({ page, origin, mockUrl, step, shot }
   try {
     await skewedThinkingClock({ page, origin, step });
     await dropBeforeHeaders({ page, origin, step, shot });
+    await dropBeforeHeadersAfterEnd({ page, origin, step, shot });
     await dropDuringText({ page, origin, front, step, shot });
 
     const completedThought = await openChat(page, origin, front.origin);
