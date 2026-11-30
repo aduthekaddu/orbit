@@ -9,7 +9,8 @@ import { readEnv } from "../env";
 import { parseEnvDreamHour } from "../memory/dream-hour";
 import { dataDirectory } from "../paths";
 import { stripTerminalControls } from "../sandbox/terminal";
-import { encryptSecret, requireSecretKeyOpens, SecretKeyMismatch, TAVILY_AAD } from "../secrets";
+import { requireProviderKeysOpen, savedLabel, urlHostLabel } from "../connections";
+import { encryptSecret, TAVILY_AAD } from "../secrets";
 import { withMigrationLock } from "./migration-lock";
 import * as schema from "./schema";
 
@@ -33,15 +34,6 @@ function seedInstanceSettings(db: ReturnType<typeof drizzle<typeof schema>>) {
   }).onConflictDoNothing().run();
 }
 
-/** The label of a provider moved out of settings. It never throws, so a saved URL that does not parse cannot block the upgrade. */
-export function urlHostLabel(raw: unknown): string {
-  try {
-    return (typeof raw === "string" && new URL(raw).host) || "Provider";
-  } catch {
-    return "Provider";
-  }
-}
-
 /** The SQL functions the migrations call. They must exist on the connection before migrate runs. */
 export function registerMigrationFunctions(sqlite: Database.Database) {
   // Migration 0004 calls this to clean saved code output the way new saves do.
@@ -50,11 +42,9 @@ export function registerMigrationFunctions(sqlite: Database.Database) {
   sqlite.function("orbit_encrypt_secret", (text) => (typeof text === "string" ? encryptSecret(text) : null));
   sqlite.function("orbit_url_host", { deterministic: true }, urlHostLabel);
   sqlite.function("orbit_encrypt_field", (text, aad) => typeof text === "string" && typeof aad === "string" ? encryptSecret(text, aad) : null);
-  // Migration 0027 calls this before it encrypts with the current key, so a replaced key cannot split a connection across two keys.
-  sqlite.function("orbit_require_secret_key", (ciphertexts) => {
-    requireSecretKeyOpens(typeof ciphertexts === "string" ? JSON.parse(ciphertexts) : []);
-    return 1;
-  });
+  // Migration 0027 replaces a saved label that holds a credential before it encrypts the base URL.
+  sqlite.function("orbit_saved_label", (label, baseUrl, apiKeyCiphertext) =>
+    typeof label === "string" ? savedLabel(label, typeof baseUrl === "string" ? baseUrl : null, typeof apiKeyCiphertext === "string" ? apiKeyCiphertext : "") : label);
   sqlite.function("orbit_env_dream_hour", parseEnvDreamHour);
 }
 
@@ -71,13 +61,9 @@ function scrubDroppedSecrets(sqlite: Database.Database) {
 }
 
 export function migrateAndScrub(db: ReturnType<typeof drizzle<typeof schema>>, sqlite: Database.Database, migrationsFolder: string) {
-  try {
-    migrate(db, { migrationsFolder });
-  } catch (error) {
-    // Drizzle wraps a statement's error in one that leads with the SQL, which would bury what the admin must do.
-    if (error instanceof Error && error.cause instanceof SecretKeyMismatch) throw error.cause;
-    throw error;
-  }
+  // Migrations before 0027 can create a secret key file, so the check runs before the first of them.
+  requireProviderKeysOpen(sqlite);
+  migrate(db, { migrationsFolder });
   scrubDroppedSecrets(sqlite);
 }
 

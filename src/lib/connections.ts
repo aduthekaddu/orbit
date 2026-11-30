@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
+import type Database from "better-sqlite3";
 import { and, eq, exists, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { accountExists, getAdminId } from "./admin-users";
 import { anthropicBaseUrl, normalizeBaseUrl } from "./base-url";
-import { redactUrl, resolveMaskedUrl, type Redactor } from "./chat-errors";
-import { getDb, urlHostLabel } from "./db";
+import { Redactor, redactUrl, resolveMaskedUrl } from "./chat-errors";
+import { getDb } from "./db";
 import { chats, hiddenModels, pendingConnection, providerConnections, user, userPreferences } from "./db/schema";
 import { DEFAULT_EFFORT, isEffort, type Effort } from "./effort";
 import { readEnv } from "./env";
@@ -12,7 +13,7 @@ import { clearModelCaps, listModels, rememberModelCaps, type ListedModel } from 
 import { getInstance } from "./instance-settings";
 import { checkProviderUrl, providerFetch } from "./net-guard";
 import { policyFor, type UserId, type Viewer } from "./policy";
-import { BASE_URL_AAD, decryptSecret, encryptSecret, SecretUnreadable } from "./secrets";
+import { BASE_URL_AAD, decryptSecret, encryptSecret, SecretKeyMismatch, secretKeySource, SecretUnreadable } from "./secrets";
 
 export type ConnectionKind = "openai-compatible" | "anthropic";
 
@@ -57,6 +58,49 @@ function opened(ciphertext: string, aad?: string) {
     if (error instanceof SecretUnreadable) return null;
     throw error;
   }
+}
+
+const DEFAULT_LABEL = "Provider";
+
+/** The label of a provider nobody named: its host. It never throws, so a saved URL that does not parse cannot block an upgrade. */
+export function urlHostLabel(raw: unknown): string {
+  try {
+    return (typeof raw === "string" && new URL(raw).host) || DEFAULT_LABEL;
+  } catch {
+    return DEFAULT_LABEL;
+  }
+}
+
+// Labels are stored in plain text, so a label that repeats a credential of its own connection becomes the default.
+function labelWithoutCredentials(label: string, secrets: ConnectionSecrets) {
+  return new Redactor(null, secrets).text(label) === label ? label : DEFAULT_LABEL;
+}
+
+/** The label of a connection created from a base URL nobody typed in a form: the host, unless the host repeats a credential. */
+export function hostLabel(baseUrl: string | null, apiKey: string) {
+  return labelWithoutCredentials(urlHostLabel(baseUrl), { apiKey, baseUrl: baseUrl ?? undefined });
+}
+
+/** Migration 0027 calls this for each saved label while the base URL is still plain. */
+export function savedLabel(label: string, baseUrl: string | null, apiKeyCiphertext: string) {
+  return labelWithoutCredentials(label, { apiKey: opened(apiKeyCiphertext) ?? "", baseUrl: baseUrl ?? undefined });
+}
+
+// Migration 0027 encrypts the base URLs under this server's key. Under another key, a connection would sit under two.
+const PLAIN_URL_TABLES = ["provider_connections", "pending_connection"];
+
+/**
+ * Throws SecretKeyMismatch while migration 0027 is pending, provider API keys are saved, and this server's secret key
+ * opens none of them. It runs before any migration, which can create a key file, so a refusal changes nothing. One
+ * readable key is enough, so an install that re-entered some keys after an earlier key loss still upgrades.
+ */
+export function requireProviderKeysOpen(sqlite: Database.Database) {
+  const saved = PLAIN_URL_TABLES.flatMap((table) => {
+    const columns = (sqlite.pragma(`table_info(${table})`) as { name: string }[]).map(({ name }) => name);
+    return columns.includes("base_url") ? sqlite.prepare(`SELECT api_key_ciphertext FROM ${table}`).pluck().all() as string[] : [];
+  }).filter(Boolean);
+  if (saved.length === 0 || saved.some((ciphertext) => opened(ciphertext) !== null)) return;
+  throw new SecretKeyMismatch(secretKeySource());
 }
 
 function savedConnection(input: unknown): SavedConnection {
@@ -381,7 +425,7 @@ export function seedConnection(viewer: Viewer) {
       const envApiKey = readEnv("ORBIT_API_KEY");
       const source = pending
         ? {
-          label: urlHostLabel(opened(pending.baseUrlCiphertext, BASE_URL_AAD)),
+          label: hostLabel(opened(pending.baseUrlCiphertext, BASE_URL_AAD), opened(pending.apiKeyCiphertext) ?? ""),
           baseUrlCiphertext: pending.baseUrlCiphertext,
           ciphertext: pending.apiKeyCiphertext,
           model: pending.model,
@@ -389,7 +433,7 @@ export function seedConnection(viewer: Viewer) {
         }
         : envBaseUrl && envApiKey
           ? {
-            label: urlHostLabel(envBaseUrl),
+            label: hostLabel(envBaseUrl, envApiKey),
             baseUrlCiphertext: encryptSecret(envBaseUrl, BASE_URL_AAD),
             ciphertext: encryptSecret(envApiKey),
             model: readEnv("ORBIT_MODEL") ?? null,

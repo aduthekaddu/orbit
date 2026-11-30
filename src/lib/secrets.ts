@@ -72,22 +72,9 @@ function existingKey(): Buffer | null {
   return saved === null ? null : parseKey(saved, file);
 }
 
-/**
- * Throws SecretKeyMismatch when secrets are saved and this server's secret key opens none of them. It never creates a
- * key file. One readable secret is enough, so an install that re-entered some keys after an earlier key loss still starts.
- */
-export function requireSecretKeyOpens(ciphertexts: string[], aad = ASSOCIATED_DATA) {
-  const saved = ciphertexts.filter(Boolean);
-  if (saved.length === 0) return;
-  for (const ciphertext of saved) {
-    try {
-      decryptSecret(ciphertext, aad);
-      return;
-    } catch (error) {
-      if (!(error instanceof SecretUnreadable)) throw error;
-    }
-  }
-  throw new SecretKeyMismatch(readEnv("ORBIT_SECRET_KEY") ? "ORBIT_SECRET_KEY" : keyFile());
+/** Where this server reads its secret key from, for an error that tells the admin which key to restore. */
+export function secretKeySource() {
+  return readEnv("ORBIT_SECRET_KEY") ? "ORBIT_SECRET_KEY" : keyFile();
 }
 
 function encryptionKey(): Buffer {
