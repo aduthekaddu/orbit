@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { Chat } from "@ai-sdk/react";
 import { createUIMessageStreamResponse, type ChatRequestOptions, type UIMessage, type UIMessageChunk } from "ai";
+import { toRepository } from "@/lib/chat-tree";
 import { orbitChatTransport } from "@/lib/chat-transport";
 import { eventually } from "@/lib/eventually.mjs";
 import { createReplyLink } from "./reply-link";
@@ -10,6 +11,7 @@ const prompt = { id: "u1", role: "user", parts: [{ type: "text", text: "question
 const reply = { id: "a1", role: "assistant", parts: [{ type: "text", text: "finished" }] } as const;
 const key = "orbit-stream:chat";
 const noSaved = new Set<string>();
+const savedPrompt = toRepository([{ ...prompt, parts: [...prompt.parts], parentId: null }], "u1");
 
 function browser(t: TestContext, storedReply?: string) {
   const stored = new Map(storedReply ? [[key, storedReply]] : []);
@@ -91,19 +93,19 @@ test("going online or returning to the tab retries immediately", (t) => {
 test("mount clears a saved checkpoint and skips a stored reply on a different branch", async (t) => {
   await t.test("clears a reply already in history", (t) => {
     const { link, stored, resumeStream } = fixture(t, { storedReply: "a1" });
-    link.mount(null, new Set(["a1"]), true, "u1");
+    link.mount(null, new Set(["a1"]), true);
     assert.equal(stored.get(key), undefined);
     assert.equal(resumeStream.mock.callCount(), 0);
   });
   await t.test("skips a stored reply when focused on a different branch", (t) => {
     const { link, stored, resumeStream } = fixture(t, { storedReply: "a1" });
-    link.mount(null, noSaved, false, "u1");
+    link.mount(null, noSaved, false);
     assert.equal(stored.get(key), "a1");
     assert.equal(resumeStream.mock.callCount(), 0);
   });
   await t.test("attaches a reply reported by the server", (t) => {
     const { link, stored, resumeStream } = fixture(t);
-    link.mount("a1", noSaved, true, "u1");
+    link.mount("a1", noSaved, true);
     assert.equal(stored.get(key), "a1");
     assert.equal(resumeStream.mock.callCount(), 1);
   });
@@ -118,7 +120,7 @@ test("a missing stream restores a saved reply from the chat path", async (t) => 
       messages: [{ message: prompt, parentId: null }, { message: reply, parentId: "u1" }],
     }),
   });
-  link.mount(null, noSaved, true, "u1");
+  link.mount(null, noSaved, true);
   await eventually(() => link.getSnapshot().state.kind, (kind) => kind === "attached", {
     timeoutMs: 1_000,
     what: "saved reply to replace the stream",
@@ -134,7 +136,7 @@ test("a missing stream with no saved reply leaves the partial reply available", 
     storedReply: "a1",
     respond: () => Response.json({ headId: "u1", messages: [{ message: prompt, parentId: null }] }),
   });
-  link.mount(null, noSaved, true, "u1");
+  link.mount(null, noSaved, true);
   await eventually(() => link.getSnapshot().state.kind, (kind) => kind === "lost", {
     timeoutMs: 1_000,
     what: "interrupted reply to be shown",
@@ -154,7 +156,7 @@ test("a failed history fetch keeps the checkpoint for another attempt", async (t
       return Response.json({ headId: "u1", messages: [{ message: prompt, parentId: null }] });
     },
   });
-  link.mount(null, noSaved, true, "u1");
+  link.mount(null, noSaved, true);
   await eventually(() => link.getSnapshot().state, (state) => state.kind === "reconnecting" && state.attempt === 1, {
     timeoutMs: 1_000,
     what: "failed history request to schedule a retry",
@@ -220,7 +222,7 @@ test("mount cleanup cancels its local request and keeps the checkpoint for the n
   const stop = t.mock.fn(async () => first.resolve());
   const callbacks = { setMessages() {}, clearError() {}, stop };
   const cleanup = link.connect({ ...callbacks, resumeStream: () => first.promise });
-  link.mount("a1", noSaved, true, "u1");
+  link.mount("a1", noSaved, true);
   cleanup();
   assert.equal(stop.mock.callCount(), 1);
   assert.equal(stored.get(key), "a1");
@@ -334,12 +336,12 @@ test("the mounted chat resumes a reply discovered after its POST loses headers",
     { type: "text-end", id: "text" },
     { type: "finish", finishReason: "stop" },
   ]), () => { throw new TypeError("Network failed before response headers"); });
-  link.mount(null, noSaved, true, "u1");
+  link.mount(null, noSaved, true);
   await chat.sendMessage({ ...prompt, parts: [...prompt.parts] });
   assert.equal(finish.mock.calls[0]?.arguments[0].isDisconnect, true);
   assert.equal(refresh.mock.callCount(), 1);
 
-  link.mount("a1", noSaved, true, "u1");
+  link.discover({ history: savedPrompt, headId: "u1", liveReplyId: "a1" }, true);
   assert.equal(resumeStream.mock.callCount(), 1, "the refreshed reply id reaches the SDK reconnect");
   await resumeStream.mock.calls[0]?.result;
   assert.equal(chat.messages.at(-1)?.id, "a1");
@@ -351,13 +353,14 @@ test("a pre-header disconnect keeps Retry until the same prompt has a live reply
     t, () => new Response(null, { status: 204 }),
     () => { throw new TypeError("Network failed before response headers"); },
   );
-  link.mount(null, noSaved, true, null);
+  link.mount(null, noSaved, true);
   navigator.onLine = false;
   await chat.sendMessage({ ...prompt, parts: [...prompt.parts] });
   assert.equal(refresh.mock.callCount(), 1);
 
-  link.mount(null, noSaved, true, "u1");
-  link.mount("another-reply", noSaved, true, "another-prompt");
+  link.discover({ history: savedPrompt, headId: "u1", liveReplyId: null }, true);
+  link.discover({ history: toRepository([], null), headId: null, liveReplyId: null }, true);
+  link.discover({ history: savedPrompt, headId: "another-prompt", liveReplyId: "another-reply" }, true);
   assert.equal(resumeStream.mock.callCount(), 0);
   assert.equal(chat.status, "error");
 
@@ -370,13 +373,42 @@ test("a pre-header disconnect keeps Retry until the same prompt has a live reply
   assert.equal(refresh.mock.callCount(), 2);
 });
 
+test("the mounted chat shows a reply saved after its POST loses headers", async (t) => {
+  const { chat, link, finish, refresh, resumeStream } = sdkFixture(
+    t, () => new Response(null, { status: 204 }),
+    () => { throw new TypeError("Network failed before response headers"); },
+  );
+  link.mount(null, noSaved, true);
+  await chat.sendMessage({ ...prompt, parts: [...prompt.parts] });
+  assert.equal(finish.mock.calls[0]?.arguments[0].isDisconnect, true);
+  assert.equal(chat.status, "error");
+  assert.equal(refresh.mock.callCount(), 1);
+
+  const saved = {
+    history: toRepository([
+      { ...prompt, parts: [...prompt.parts], parentId: null },
+      { ...reply, parts: [...reply.parts], parentId: "u1" },
+    ], "a1"),
+    headId: "a1",
+    liveReplyId: null,
+  };
+  link.discover(saved, true);
+  assert.equal(chat.status, "ready", "the failure clears before the saved reply arrives");
+  assert.deepEqual(chat.messages.map(({ id }) => id), ["u1"]);
+  link.discover(saved, false);
+  assert.deepEqual(chat.messages, [prompt, reply]);
+  assert.equal(chat.status, "ready");
+  assert.equal(resumeStream.mock.callCount(), 0);
+  assert.equal(link.getSnapshot().state.kind, "attached");
+});
+
 test("a 204 reconnect reaches history without calling the SDK finish callback", async (t) => {
   const { chat, link, finish, stored } = sdkFixture(t, () => new Response(null, { status: 204 }));
   t.mock.method(globalThis, "fetch", async () => Response.json({
     headId: "a1",
     messages: [{ message: prompt, parentId: null }, { message: reply, parentId: "u1" }],
   }));
-  link.mount("a1", noSaved, true, "u1");
+  link.mount("a1", noSaved, true);
   await eventually(() => chat.messages, (messages) => messages.at(-1)?.id === "a1", {
     timeoutMs: 1_000,
     what: "the saved reply after a 204 reconnect",
@@ -438,7 +470,7 @@ test("Stop replaces a reconnect stalled before headers", async (t) => {
   });
   t.after(() => first.resolve(new Response(null, { status: 204 })));
   t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true, stopped: true }));
-  link.mount("a1", noSaved, true, "u1");
+  link.mount("a1", noSaved, true);
   await headersRequested.promise;
   try {
     await link.stop();
@@ -531,7 +563,7 @@ test("headers arriving before Stop is confirmed let the same replay finish", asy
     return response.promise;
   });
   t.mock.method(globalThis, "fetch", () => stopResponse.promise);
-  link.mount("a1", noSaved, true, "u1");
+  link.mount("a1", noSaved, true);
   await headersRequested.promise;
   const stopping = link.stop();
   const stream = new ReadableStream<UIMessageChunk>({

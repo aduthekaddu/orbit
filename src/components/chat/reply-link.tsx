@@ -6,7 +6,7 @@ import { useAISDKChat } from "@assistant-ui/react-ai-sdk";
 import type { UseChatHelpers } from "@ai-sdk/react";
 import type { ChatOnFinishCallback, UIMessage } from "ai";
 import { z } from "zod";
-import { pathTo } from "@/lib/chat-tree";
+import { pathTo, type toRepository } from "@/lib/chat-tree";
 import { requestJson } from "@/lib/request-json";
 
 const RETRY_MS = [250, 500, 1_000, 2_000, 4_000, 5_000];
@@ -22,11 +22,25 @@ type ReplyLinkState = IdleOrActive
 type Snapshot = { state: ReplyLinkState; stopError: string; clockOffsetMs: number };
 type ResumeAttempt = { signal: AbortSignal; controller: AbortController; target: Reconnecting; status?: number };
 type ReplyDiscovery = { kind: "initial" | "idle" } | { kind: "awaiting-reply"; promptId: string };
+type RefreshedChat = { history: ReturnType<typeof toRepository>; headId: string | null; liveReplyId: string | null };
+type LostSendOutcome = { kind: "running"; replyId: string } | { kind: "saved"; path: UIMessage[] } | { kind: "none" };
 
 function activeReply(state: ReplyLinkState): ActiveReply | null {
   const reply = state.kind === "stopping" ? state.reply : state;
   if (reply.kind === "reconnecting" || (reply.kind === "attached" && reply.replyId !== null)) return reply;
   return null;
+}
+
+function savedPath(messages: readonly { parentId: string | null; message: UIMessage }[], headId: string | null): UIMessage[] {
+  return pathTo(messages.map(({ message, parentId }) => ({ ...message, parentId })), headId)
+    .map(({ parentId: _parentId, ...message }) => message);
+}
+
+// The send saved its prompt as the head, and saving the reply moved the head past it.
+function lostSendOutcome(promptId: string, { history, headId, liveReplyId }: RefreshedChat): LostSendOutcome {
+  if (headId === promptId) return liveReplyId ? { kind: "running", replyId: liveReplyId } : { kind: "none" };
+  const path = savedPath(history.messages, headId);
+  return path.some((message) => message.id === promptId) ? { kind: "saved", path } : { kind: "none" };
 }
 
 type Chat = Pick<UseChatHelpers<UIMessage>, "resumeStream" | "clearError" | "setMessages" | "stop">;
@@ -140,8 +154,7 @@ export function createReplyLink(chatId: string, refresh: () => void, now = Date.
               lost(replyId);
               return;
             }
-            const path = pathTo(messages.map(({ message, parentId }) => ({ ...message, parentId })), headId);
-            active.chat.setMessages(path.map(({ parentId: _parentId, ...message }) => message));
+            active.chat.setMessages(savedPath(messages, headId));
             active.chat.clearError();
             settle({ kind: "attached", replyId: null });
             refresh();
@@ -168,6 +181,12 @@ export function createReplyLink(chatId: string, refresh: () => void, now = Date.
       return;
     }
     void resume();
+  }
+
+  function reconnect(replyId: string) {
+    writeCheckpoint(key, replyId);
+    update({ kind: "reconnecting", replyId, attempt: 0 });
+    wake();
   }
 
   function accept(replyId: string) {
@@ -318,19 +337,33 @@ export function createReplyLink(chatId: string, refresh: () => void, now = Date.
         }
       };
     },
-    mount(liveReplyId: string | null, savedIds: ReadonlySet<string>, restorePending: boolean, headId: string | null) {
-      const initial = discovery.kind === "initial";
-      if (!initial && (discovery.kind !== "awaiting-reply" || !liveReplyId || discovery.promptId !== headId)) return;
-      if (initial) discovery = { kind: "idle" };
+    mount(liveReplyId: string | null, savedIds: ReadonlySet<string>, restorePending: boolean) {
+      if (discovery.kind !== "initial") return;
+      discovery = { kind: "idle" };
       if (snapshot.state.kind !== "attached" || snapshot.state.replyId) return;
-      const stored = initial ? readCheckpoint(key) : null;
+      const stored = readCheckpoint(key);
       if (stored && savedIds.has(stored)) writeCheckpoint(key, null);
       const replyId = liveReplyId ?? (restorePending ? stored : null);
-      if (!replyId || savedIds.has(replyId)) return;
+      if (replyId && !savedIds.has(replyId)) reconnect(replyId);
+    },
+    discover(page: RefreshedChat, failureShown: boolean) {
+      const active = connection;
+      if (!active || discovery.kind !== "awaiting-reply") return;
+      if (snapshot.state.kind !== "attached" || snapshot.state.replyId) return;
+      const outcome = lostSendOutcome(discovery.promptId, page);
+      if (outcome.kind === "none") return;
+      if (outcome.kind === "saved" && failureShown) {
+        // The thread keeps a failure it shows as a sibling of a reply that arrives in the same render, which would
+        // add a branch. The saved path waits for the next discover, once the thread has dropped the failure.
+        active.chat.clearError();
+        return;
+      }
       discovery = { kind: "idle" };
-      writeCheckpoint(key, replyId);
-      update({ kind: "reconnecting", replyId, attempt: 0 });
-      wake();
+      if (outcome.kind === "running") {
+        reconnect(outcome.replyId);
+        return;
+      }
+      active.chat.setMessages(outcome.path);
     },
   };
 }
@@ -352,10 +385,11 @@ export function useReplyLink() {
 }
 
 export function ReplyLink({
-  link, historyLoaded, headId, liveReplyId, savedIds, restorePending, children,
+  link, historyLoaded, history, headId, liveReplyId, savedIds, restorePending, children,
 }: {
   link: Link;
   historyLoaded: boolean;
+  history: RefreshedChat["history"];
   headId: string | null;
   liveReplyId: string | null;
   savedIds: ReadonlySet<string>;
@@ -364,9 +398,12 @@ export function ReplyLink({
 }) {
   const chat = useAISDKChat();
   const { resumeStream, clearError, setMessages, stop } = chat ?? {};
-  const headLoaded = useAuiState((state) =>
-    !state.thread.isLoading && !state.thread.isRunning && (headId === null || state.thread.messages.some((message) => message.id === headId)),
-  );
+  const settled = useAuiState((state) => !state.thread.isLoading && !state.thread.isRunning);
+  const headShown = useAuiState((state) => headId === null || state.thread.messages.some((message) => message.id === headId));
+  const failureShown = useAuiState((state) => {
+    const status = state.thread.messages.at(-1)?.status;
+    return status?.type === "incomplete" && status.reason === "error";
+  });
 
   useEffect(() => {
     if (!resumeStream || !clearError || !setMessages || !stop) return;
@@ -374,8 +411,13 @@ export function ReplyLink({
   }, [link, resumeStream, clearError, setMessages, stop]);
 
   useEffect(() => {
-    if (historyLoaded && headLoaded && resumeStream) link.mount(liveReplyId, savedIds, restorePending, headId);
-  }, [link, historyLoaded, headLoaded, resumeStream, liveReplyId, savedIds, restorePending, headId]);
+    if (historyLoaded && settled && headShown && resumeStream) link.mount(liveReplyId, savedIds, restorePending);
+  }, [link, historyLoaded, settled, headShown, resumeStream, liveReplyId, savedIds, restorePending]);
+
+  // A saved reply this tab never received is not in the thread yet, so this does not wait for the head.
+  useEffect(() => {
+    if (historyLoaded && settled && resumeStream) link.discover({ history, headId, liveReplyId }, failureShown);
+  }, [link, historyLoaded, settled, resumeStream, history, headId, liveReplyId, failureShown]);
 
   return <ReplyLinkContext.Provider value={link}>{children}</ReplyLinkContext.Provider>;
 }
