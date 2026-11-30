@@ -375,7 +375,7 @@ test("a reply edit body is not read past the size cap", async () => {
   }, { highWaterMark: 0 });
   const response = await editReply("c-edit-stream", "s-a1", stream, { duplex: "half" });
   assert.equal(response.status, 413);
-  assert.ok(sent < total / 2, `the route pulled ${sent} of ${total} bytes before it refused`);
+  assert.ok(sent <= LIMITS.assistantText * 6 + 1024 + chunk.byteLength, `the route pulled ${sent} of ${total} bytes before it refused`);
 });
 
 test("a reply edit of the longest allowed text is accepted", async () => {
