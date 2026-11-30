@@ -2,7 +2,8 @@ import { raster } from "../../../../scripts/qa/files-fixtures.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Issue 377: where focus lands when each DialogContent caller opens. A tooltip trigger that takes focus on open shows
-// its tooltip uninvited, so every dialog must open with no tooltip on screen.
+// its tooltip uninvited, so every dialog must open with no tooltip on screen. Issue 381: closing a dialog gives focus
+// back to the button that opened it, also when the dialog has no DialogTrigger.
 const UI_WAIT = 5_000;
 const REPLY_WAIT = 30_000;
 const DESKTOP = { width: 1440, height: 900 };
@@ -51,8 +52,18 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     await shot(shotName, target);
   }
 
+  async function focusReturns(target, dialog, label, opener, how) {
+    const closed = await dialog.waitFor({ state: "hidden", timeout: UI_WAIT }).then(() => true, () => false);
+    const onOpener = () => opener.evaluate((node) => node === document.activeElement).catch(() => false);
+    const returned = await eventually(onOpener, Boolean, { timeoutMs: UI_WAIT, what: `focus back on the button that opened ${label}` }).catch(() => false);
+    const focus = await focused(target);
+    const tips = await tooltips(target);
+    const extra = tips.length > 0 ? `, tooltips ${JSON.stringify(tips)}` : "";
+    step(`${label} closes on ${how}${extra}, focus on ${focus}`, closed && returned, closed ? "focus is not on the button that opened it" : "still open");
+  }
+
   // Escape closes an open tooltip before the dialog, so a dialog that opened with one needs a second press.
-  async function closes(target, dialog, label) {
+  async function closes(target, dialog, label, opener) {
     let presses = 0;
     if ((await tooltips(target)).length > 0) {
       presses += 1;
@@ -63,12 +74,36 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
       presses += 1;
       await target.keyboard.press("Escape");
     }
-    const closed = await dialog.waitFor({ state: "hidden", timeout: UI_WAIT }).then(() => true, () => false);
+    await focusReturns(target, dialog, label, opener, presses > 1 ? `Escape after ${presses} presses` : "Escape");
+  }
+
+  // Where Tab goes from the opener with no dialog in between: the next control, or out of the page from the last one.
+  async function tabFrom(target, opener) {
+    await opener.focus();
+    await target.keyboard.press("Tab");
     await frames(target);
-    const focus = await focused(target);
-    const tips = await tooltips(target);
-    const extra = `${presses > 1 ? ` after ${presses} presses` : ""}${tips.length > 0 ? `, tooltips ${JSON.stringify(tips)}` : ""}`;
-    step(`${label} closes on Escape${extra}, focus on ${focus}`, closed, `still open after ${presses} Escape presses`);
+    return target.evaluateHandle(() => {
+      const node = document.activeElement;
+      return node && node !== document.body ? node : null;
+    });
+  }
+
+  // Opens the dialog again from the keyboard and closes it with one of its buttons. The next Tab must go where it goes
+  // from the opener, not start again at the top of the page.
+  async function closesWith(target, dialog, label, opener, button) {
+    const next = await tabFrom(target, opener);
+    await opener.focus();
+    await target.keyboard.press("Enter");
+    await dialog.waitFor({ timeout: UI_WAIT });
+    await settle(dialog);
+    const how = (await button.getAttribute("aria-label")) ?? (await button.innerText());
+    await button.click();
+    await focusReturns(target, dialog, label, opener, how);
+    await target.keyboard.press("Tab");
+    await frames(target);
+    const same = await target.evaluate((expected) => (document.activeElement === document.body ? null : document.activeElement) === expected, next);
+    await next.dispose();
+    step(`${label}: the next Tab goes where it goes from its opener, focus on ${await focused(target)}`, same, "Tab started over at the top of the page");
   }
 
   async function tabOnce(target, name, expected, expectedTips) {
@@ -120,7 +155,7 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     await page.keyboard.press("Control+K");
     const palette = page.getByRole("dialog", { name: "Command palette" });
     await opened(page, palette, "Command palette opens on the Search input with no tooltip", "Search", "palette");
-    await closes(page, palette, "Command palette");
+    await closes(page, palette, "Command palette", composer);
 
     const shareButton = page.getByRole("toolbar", { name: "Chat actions" }).getByRole("button", { name: "Share", exact: true });
     const shareDialog = page.getByRole("dialog", { name: "Share chat" });
@@ -133,18 +168,19 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     await create.click();
     const shareUrl = (await (await published).json()).share.url;
     await shareDialog.getByRole("button", { name: "Copy link", exact: true }).waitFor({ timeout: UI_WAIT });
-    await closes(page, shareDialog, "Share dialog");
+    await closes(page, shareDialog, "Share dialog", shareButton);
 
     const preview = page.getByRole("dialog", { name: imageName });
-    await page.getByRole("button", { name: `Preview ${imageName}`, exact: true }).click();
+    const previewButton = page.getByRole("button", { name: `Preview ${imageName}`, exact: true });
+    await previewButton.click();
     await opened(page, preview, "image preview opens on its Close button with no tooltip", "Close", "image-preview");
-    await closes(page, preview, "image preview");
+    await closes(page, preview, "image preview", previewButton);
 
     const signOut = page.locator("aside").getByRole("button", { name: "Sign out", exact: true });
     const signOutDialog = page.getByRole("dialog", { name: "Sign out?" });
     await signOut.click();
     await opened(page, signOutDialog, "Sign out confirm opens on Cancel with no tooltip", "Cancel", "sign-out");
-    await closes(page, signOutDialog, "Sign out confirm");
+    await closes(page, signOutDialog, "Sign out confirm", signOut);
 
     const reader = await browser.newContext({ viewport: DESKTOP });
     contexts.push(reader);
@@ -155,7 +191,7 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     await publicOpen.click();
     const publicArtifact = publicPage.getByRole("dialog");
     await opened(publicPage, publicArtifact, "public shared artifact opens on Close with no tooltip", "Close", "public-artifact");
-    await closes(publicPage, publicArtifact, "public shared artifact");
+    await closes(publicPage, publicArtifact, "public shared artifact", publicOpen);
 
     const phoneContext = await browser.newContext(PHONE);
     contexts.push(phoneContext);
@@ -163,39 +199,56 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     const phone = await phoneContext.newPage();
     await phone.goto(chatUrl);
     const phoneArtifact = phone.getByRole("dialog");
-    await phone.locator('[data-message-role="assistant"]').filter({ has: phone.getByRole("button", { name: /^Open / }) }).last()
-      .getByRole("button", { name: /^Open / }).tap();
+    const phoneOpen = phone.locator('[data-message-role="assistant"]').filter({ has: phone.getByRole("button", { name: /^Open / }) }).last()
+      .getByRole("button", { name: /^Open / });
+    await phoneOpen.tap();
     await phoneArtifact.getByRole("button", { name: "Rename artifact", exact: true }).waitFor({ timeout: UI_WAIT });
     await opened(phone, phoneArtifact, "phone artifact dialog opens on the dialog itself with no tooltip", "dialog", "phone-artifact");
     await tabOnce(phone, "phone artifact dialog: the first Tab reaches Rename and shows its tooltip", "Rename artifact", ["Rename artifact"]);
-    await closes(phone, phoneArtifact, "phone artifact dialog");
+    await closes(phone, phoneArtifact, "phone artifact dialog", phoneOpen);
 
     await page.goto(`${origin}/memory`);
     const memoryRow = page.locator("li").filter({ hasText: memoryText });
-    await memoryRow.getByRole("button", { name: "Delete", exact: true }).click();
+    const memoryDelete = memoryRow.getByRole("button", { name: "Delete", exact: true });
+    await memoryDelete.click();
     const memoryDialog = page.getByRole("dialog", { name: "Delete this memory?" });
     await opened(page, memoryDialog, "Delete memory confirm opens on Cancel with no tooltip", "Cancel", "memory-delete");
-    await closes(page, memoryDialog, "Delete memory confirm");
+    await closes(page, memoryDialog, "Delete memory confirm", memoryDelete);
+    await closesWith(page, memoryDialog, "Delete memory confirm", memoryDelete, memoryDialog.getByRole("button", { name: "Cancel", exact: true }));
+    await memoryDelete.click();
+    await memoryDialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await memoryDialog.waitFor({ state: "hidden", timeout: UI_WAIT });
+    await memoryRow.waitFor({ state: "detached", timeout: UI_WAIT });
+    await frames(page);
+    const connected = await page.evaluate(() => document.activeElement?.isConnected ?? false);
+    step(`Delete memory confirm removes the row that opened it, focus on ${await focused(page)}`, connected, "focus is on a removed element");
 
     await page.goto(`${origin}/files`);
-    await page.getByRole("button", { name: `Delete ${imageName}`, exact: true }).click();
+    const fileDelete = page.getByRole("button", { name: `Delete ${imageName}`, exact: true });
+    await fileDelete.click();
     const fileDialog = page.getByRole("dialog", { name: `Delete ${imageName}?` });
     await opened(page, fileDialog, "Delete file confirm opens on Cancel with no tooltip", "Cancel", "file-delete");
-    await closes(page, fileDialog, "Delete file confirm");
+    await closes(page, fileDialog, "Delete file confirm", fileDelete);
+    await closesWith(page, fileDialog, "Delete file confirm", fileDelete, fileDialog.getByRole("button", { name: "Cancel", exact: true }));
 
     await page.goto(`${origin}/settings`);
-    await page.locator("li[data-share-row]").first().getByRole("button", { name: "Stop sharing", exact: true }).click();
+    const stopSharing = page.locator("li[data-share-row]").first().getByRole("button", { name: "Stop sharing", exact: true });
+    await stopSharing.click();
     const stopDialog = page.getByRole("dialog", { name: /^Stop sharing / });
     await opened(page, stopDialog, "Stop sharing confirm in Settings opens on Cancel with no tooltip", "Cancel", "stop-sharing");
-    await closes(page, stopDialog, "Stop sharing confirm");
+    await closes(page, stopDialog, "Stop sharing confirm", stopSharing);
+    await closesWith(page, stopDialog, "Stop sharing confirm", stopSharing, stopDialog.getByRole("button", { name: "Cancel", exact: true }));
 
     const connections = page.locator("#connections");
-    await connections.getByRole("button", { name: "Add", exact: true }).click();
+    const addConnectionButton = connections.getByRole("button", { name: "Add", exact: true });
+    await addConnectionButton.click();
     const addConnection = page.getByRole("dialog", { name: "Add connection" });
     await opened(page, addConnection, "Add connection opens on its first kind, OpenAI-compatible, with no tooltip", "OpenAI-compatible", "connection-add");
-    await closes(page, addConnection, "Add connection");
+    await closes(page, addConnection, "Add connection", addConnectionButton);
+    await closesWith(page, addConnection, "Add connection", addConnectionButton, addConnection.locator('> [data-slot="dialog-close"]'));
     const connectionRow = page.locator("[data-connection-row]").first();
-    await connectionRow.getByRole("button", { name: /^Edit / }).click();
+    const editConnectionButton = connectionRow.getByRole("button", { name: /^Edit / });
+    await editConnectionButton.click();
     const editConnection = page.getByRole("dialog", { name: "Edit connection" });
     await opened(page, editConnection, "Edit connection opens on the Label input with no tooltip", "Label", "connection-edit");
     const selected = await page.evaluate(() => {
@@ -203,11 +256,14 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
       return input instanceof HTMLInputElement && input.value.length > 0 && input.selectionStart === 0 && input.selectionEnd === input.value.length;
     });
     step("Edit connection selects the saved label", selected, `selected ${selected}`);
-    await closes(page, editConnection, "Edit connection");
-    await connectionRow.getByRole("button", { name: /^Delete / }).click();
+    await closes(page, editConnection, "Edit connection", editConnectionButton);
+    await closesWith(page, editConnection, "Edit connection", editConnectionButton, editConnection.getByRole("button", { name: "Cancel", exact: true }));
+    const deleteConnectionButton = connectionRow.getByRole("button", { name: /^Delete / });
+    await deleteConnectionButton.click();
     const deleteConnection = page.getByRole("dialog", { name: /^Delete .*\?$/ });
     await opened(page, deleteConnection, "Delete connection confirm opens on Cancel with no tooltip", "Cancel", "connection-delete");
-    await closes(page, deleteConnection, "Delete connection confirm");
+    await closes(page, deleteConnection, "Delete connection confirm", deleteConnectionButton);
+    await closesWith(page, deleteConnection, "Delete connection confirm", deleteConnectionButton, deleteConnection.getByRole("button", { name: "Cancel", exact: true }));
 
     const serverLabel = `Focus fixture ${stamp}`;
     const created = await page.request.post(`${origin}/api/mcp/servers`, { data: { label: serverLabel, url: "http://127.0.0.1:9/mcp", authKind: "none" } });
@@ -216,16 +272,20 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     const serverId = createdBody.server?.id ?? createdBody.id;
     cleanups.push(() => page.request.delete(`${origin}/api/mcp/servers/${serverId}`));
     await page.goto(`${origin}/tools`);
-    await page.getByRole("button", { name: "Add server", exact: true }).click();
+    const addServerButton = page.getByRole("button", { name: "Add server", exact: true });
+    await addServerButton.click();
     const addServer = page.getByRole("dialog", { name: "Add server" });
     await opened(page, addServer, "Add server opens on the Label input with no tooltip", "Label", "server-add");
-    await closes(page, addServer, "Add server");
+    await closes(page, addServer, "Add server", addServerButton);
+    await closesWith(page, addServer, "Add server", addServerButton, addServer.getByRole("button", { name: "Cancel", exact: true }));
     const serverRow = page.locator(`[data-mcp-server="${serverId}"]`);
     await serverRow.getByRole("button", { name: new RegExp(serverLabel) }).click();
-    await serverRow.getByRole("button", { name: "Disconnect", exact: true }).click();
+    const disconnectButton = serverRow.getByRole("button", { name: "Disconnect", exact: true });
+    await disconnectButton.click();
     const disconnect = page.getByRole("dialog", { name: `Disconnect ${serverLabel}?` });
     await opened(page, disconnect, "Disconnect server confirm opens on Cancel with no tooltip", "Cancel", "server-disconnect");
-    await closes(page, disconnect, "Disconnect server confirm");
+    await closes(page, disconnect, "Disconnect server confirm", disconnectButton);
+    await closesWith(page, disconnect, "Disconnect server confirm", disconnectButton, disconnect.getByRole("button", { name: "Cancel", exact: true }));
 
     const adminSettings = `${origin}/api/admin/settings`;
     const { hostingMode: priorMode } = await (await page.request.get(adminSettings)).json();
@@ -237,15 +297,17 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
       for (const user of users.filter((account) => account.email === member.email)) await page.request.delete(`${origin}/api/admin/users/${user.id}`);
     });
     await page.goto(`${origin}/admin`);
-    await page.getByRole("combobox", { name: "Hosting mode", exact: true }).click();
+    const hostingMode = page.getByRole("combobox", { name: "Hosting mode", exact: true });
+    await hostingMode.click();
     await page.getByRole("option", { name: "Community", exact: true }).click();
     const switchDialog = page.getByRole("dialog", { name: "Switch to Community?" });
     await opened(page, switchDialog, "Switch hosting confirm opens on Cancel with no tooltip", "Cancel", "hosting-switch");
-    await closes(page, switchDialog, "Switch hosting confirm");
-    await page.getByRole("button", { name: `Remove ${member.email}`, exact: true }).click();
+    await closes(page, switchDialog, "Switch hosting confirm", hostingMode);
+    const removeButton = page.getByRole("button", { name: `Remove ${member.email}`, exact: true });
+    await removeButton.click();
     const removeDialog = page.getByRole("dialog", { name: "Remove account" });
     await opened(page, removeDialog, "Remove account confirm opens on Cancel with no tooltip", "Cancel", "account-remove");
-    await closes(page, removeDialog, "Remove account confirm");
+    await closes(page, removeDialog, "Remove account confirm", removeButton);
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     for (const cleanup of cleanups.reverse()) await cleanup();
