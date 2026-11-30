@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, type MouseEvent } from "react";
+import type { MouseEvent } from "react";
 import type { ArtifactListItem } from "@/lib/artifacts/store";
 import { ARTIFACT_KIND_LABEL } from "@/lib/artifacts/title";
 import { Button } from "@/components/ui/button";
@@ -8,27 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { KIND_ICON } from "@/components/chat/artifact-card";
 import { chatLabel } from "@/components/chat/chat-row-menu";
 import { cn } from "@/lib/utils";
-
-/** The list on screen. Only `done` can say there is nothing, so a pending or failed load never reads as empty. */
-export type ListState =
-  | { status: "loading"; previous: ArtifactListItem[] }
-  | { status: "failed" }
-  | { status: "done"; items: ArtifactListItem[]; nextCursor: string | null; more: "idle" | "loading" | "failed" };
-
-function subscribeNothing() {
-  return () => {};
-}
-
-// False on the server and during hydration. The server's time zone is not the reader's, so dates are formatted only in the browser.
-function useInBrowser() {
-  return useSyncExternalStore(subscribeNothing, () => true, () => false);
-}
-
-function formatDay(value: string) {
-  const date = new Date(value);
-  const thisYear = date.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: thisYear ? undefined : "numeric" }).format(date);
-}
+import { formatDay, useInBrowser } from "@/components/browser-date";
+import type { CursorList } from "@/components/use-cursor-list";
 
 function KindLine({ item }: { item: ArtifactListItem }) {
   const kind = ARTIFACT_KIND_LABEL[item.kind];
@@ -86,7 +67,7 @@ function ArtifactRow({ item, selected, inBrowser, onOpen }: { item: ArtifactList
 }
 
 export function ArtifactList({ list, filtered, selectedLineageId, onOpen, onRetry, onShowMore }: {
-  list: ListState;
+  list: CursorList<ArtifactListItem>;
   filtered: boolean;
   selectedLineageId: string | null;
   onOpen: (item: ArtifactListItem) => void;
@@ -102,8 +83,8 @@ export function ArtifactList({ list, filtered, selectedLineageId, onOpen, onRetr
       </div>
     );
   }
-  const items = list.status === "done" ? list.items : list.previous;
-  if (list.status === "loading" && items.length === 0) {
+  const items = list.status === "done" || list.status === "revalidating" ? list.data.items : [];
+  if (list.status !== "done" && items.length === 0) {
     return (
       <div aria-busy="true" className="flex flex-col gap-1 px-2.5 py-2">
         <span role="status" className="sr-only">Loading artifacts</span>
@@ -124,19 +105,19 @@ export function ArtifactList({ list, filtered, selectedLineageId, onOpen, onRetr
   }
   return (
     <>
-      <ul aria-busy={list.status === "loading"} className={cn("flex flex-col gap-px px-1 transition-opacity duration-150 ease-orbit", list.status === "loading" && "opacity-60")}>
+      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px px-1 transition-opacity duration-150 ease-orbit", list.status === "revalidating" && "opacity-60")}>
         {items.map((item) => (
           <ArtifactRow key={item.lineageId} item={item} selected={item.lineageId === selectedLineageId} inBrowser={inBrowser} onOpen={onOpen} />
         ))}
       </ul>
-      {list.status === "done" && list.more === "failed" ? (
+      {list.status === "done" && list.data.more === "failed" ? (
         <div role="alert" className="flex items-center gap-3 px-3 py-2 text-sm text-destructive">
           <span className="min-w-0 flex-1">Could not load artifacts</span>
           <Button variant="outline" size="sm" onClick={onShowMore} className="pointer-coarse:h-11">Retry</Button>
         </div>
-      ) : list.status === "done" && list.nextCursor !== null ? (
+      ) : list.status === "done" && list.data.nextCursor !== null ? (
         <div className="px-1 py-2">
-          <Button variant="ghost" size="sm" disabled={list.more === "loading"} onClick={onShowMore} className="w-full text-muted-foreground pointer-coarse:h-11">Show more</Button>
+          <Button variant="ghost" size="sm" disabled={list.data.more === "loading"} onClick={onShowMore} className="w-full text-muted-foreground pointer-coarse:h-11">Show more</Button>
         </div>
       ) : null}
     </>
