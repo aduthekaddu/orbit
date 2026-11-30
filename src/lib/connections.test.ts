@@ -17,6 +17,7 @@ import { getPreferences, savePreferences } from "./preferences";
 import { getInstance, saveInstance, toPublicInstance } from "./instance-settings";
 import { requestRedactor } from "./request-redactor";
 import { parseViewer } from "./policy";
+import { BASE_URL_AAD, encryptSecret } from "./secrets";
 
 const admin = parseViewer({ id: "u-connections-one", role: "admin" });
 const ONE = admin.id;
@@ -224,7 +225,7 @@ test("a Community member can rename an unavailable provider without checking DNS
   assert.ok(saveInstance(admin.id, { hostingMode: "community" }).ok);
   const id = seedTestConnection(TWO, { baseUrl, apiKey: "fixture-provider-key", model: "fixture-model" });
   const db = getDb().$client;
-  const savedCredentials = db.prepare("select base_url, api_key_ciphertext from provider_connections where id = ?");
+  const savedCredentials = db.prepare("select base_url_ciphertext, api_key_ciphertext from provider_connections where id = ?");
   const before = savedCredentials.get(id);
   const lookup = t.mock.method(dns, "lookup", async () => { throw new Error("Fixture DNS unavailable"); });
   syncBuiltinESMExports();
@@ -298,7 +299,7 @@ test("a label that holds the API key is refused on create and edit, so no plain 
 test("an unreadable key's error does not name the connection", async () => {
   const LABEL = "Label that is not in the error";
   getDb()
-    .$client.prepare("insert into provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) values ('conn-unreadable', ?, 'anthropic', ?, null, 'v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA', 0)")
+    .$client.prepare("insert into provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) values ('conn-unreadable', ?, 'anthropic', ?, null, 'v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA', 0)")
     .run(ONE, LABEL);
   try {
     const listed = await modelsOf("conn-unreadable");
@@ -314,8 +315,8 @@ test("an unreadable key's error does not name the connection", async () => {
 test("saved URL credentials remain in the redaction set when the connection key is unreadable", () => {
   const value = "fixture-url-value-17";
   const db = getDb().$client;
-  db.prepare("insert into provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) values ('conn-url-unreadable', ?, 'openai-compatible', 'Fixture', ?, 'unreadable', 0)")
-    .run(ONE, `https://provider.invalid/v1?token=${value}`);
+  db.prepare("insert into provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) values ('conn-url-unreadable', ?, 'openai-compatible', 'Fixture', ?, 'unreadable', 0)")
+    .run(ONE, encryptSecret(`https://provider.invalid/v1?token=${value}`, BASE_URL_AAD));
   try {
     assert.equal(requestRedactor(admin).text(value), "[redacted]");
     const settings = toPublicInstance(admin.id, { ...getInstance(), searxngUrl: `https://search.invalid/${value}` });

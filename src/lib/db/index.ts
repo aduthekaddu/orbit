@@ -55,7 +55,7 @@ export function registerMigrationFunctions(sqlite: Database.Database) {
 
 const SCRUB_PENDING = 1;
 
-// Migrations 0015 and 0018 set SCRUB_PENDING in the same transaction that removes plaintext credential columns.
+// Migrations 0015, 0018 and 0027 set SCRUB_PENDING in the same transaction that removes or encrypts plaintext credentials.
 // SQLite leaves the old bytes in free space and the WAL, so every open scrubs until a checkpoint copies the whole WAL
 // back, which also covers a crash between the migration and the scrub, and a reader that kept the checkpoint busy.
 function scrubDroppedSecrets(sqlite: Database.Database) {

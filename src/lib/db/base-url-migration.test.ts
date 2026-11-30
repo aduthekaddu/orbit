@@ -160,13 +160,20 @@ test("a signed-up install keeps its connections, and its saved base URL leaves t
   }
 
   const repair = await boot(dir, `
-    const listed = publicConnections(admin).map(({ id, baseUrl, keyReadable }) => ({ id, baseUrl, keyReadable }));
-    console.log(JSON.stringify({ listed }));
+    const shown = () => publicConnections(admin).map(({ id, baseUrl, keyReadable }) => ({ id, baseUrl, keyReadable }));
+    const listed = shown();
+    const keyOnly = await connections.updateConnection(admin, "openai", { apiKey: ${JSON.stringify(apiKey)} }, redactFor);
+    const reentered = await connections.updateConnection(admin, "openai", { baseUrl: ${JSON.stringify(baseUrl)}, apiKey: ${JSON.stringify(apiKey)} }, redactFor);
+    console.log(JSON.stringify({ listed, keyOnly, reentered: reentered.ok, repaired: shown() }));
   `, randomBytes(32).toString("hex"));
   assert.deepEqual(repair.listed, [
     { id: "openai", baseUrl: "", keyReadable: false },
     { id: "claude", keyReadable: false },
   ], "a server with another secret key does not list the connections for repair");
+  assert.deepEqual(repair.keyOnly, { ok: false, reason: "invalid", error: "Enter a base URL." });
+  assert.equal(repair.reentered, true, "entering the URL and key again did not repair the connection");
+  assert.deepEqual(repair.repaired[0], { id: "openai", baseUrl: maskedBefore, keyReadable: true });
+  assert.deepEqual(requests.splice(0), [{ url: `/v1/models?api-key=${urlKey}`, authorization: `Bearer ${apiKey}` }], "the repair did not check the re-entered URL and key");
 });
 
 test("a pre-signup install keeps its pending provider encrypted until the first account takes it", async () => {

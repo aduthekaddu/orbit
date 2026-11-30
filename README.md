@@ -117,7 +117,7 @@ Every variable is optional.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `ORBIT_BASE_URL`, `ORBIT_API_KEY`, `ORBIT_MODEL` | Empty | When the first account is created, save an OpenAI-compatible connection from the base URL and key, with `ORBIT_MODEL` as the default model. After that, connections live in the database and these variables are not read again. |
-| `ORBIT_SECRET_KEY` | Generated into `data/secret-key` | 64 hex characters. The key that encrypts provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. See [Back up your data](#back-up-your-data). |
+| `ORBIT_SECRET_KEY` | Generated into `data/secret-key` | 64 hex characters. The key that encrypts provider API keys and base URLs, the Tavily key, GitHub tokens, and MCP server credentials. See [Back up your data](#back-up-your-data). |
 | `ORBIT_ANTHROPIC_BASE_URL` | `https://api.anthropic.com/v1` | Where Anthropic connections send messages and list models. |
 | `ORBIT_SEARXNG_URL` | Empty, or `http://searxng:8080` in Compose | Seed the instance search URL on a new database. For a local Next.js server, use `http://127.0.0.1:8888`. |
 | `ORBIT_TAVILY_API_KEY` | Empty | Seed the instance Tavily key on a new database. Tavily runs when SearXNG fails or returns no results. |
@@ -136,7 +136,7 @@ Every variable is optional.
 
 ### Back up your data
 
-Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
+Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys and base URLs, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
 
 Uploaded files live in `files/` inside the same directory, so copy it with `orbit.db`. A restore that has the database but lost a file shows that file as missing in its chat, and later replies leave it out. The Compose bind mount already covers `files/`.
 

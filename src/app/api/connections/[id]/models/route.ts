@@ -1,7 +1,7 @@
 import { accountExists } from "@/lib/admin-users";
 import { getInstance } from "@/lib/instance-settings";
 import { providerFetch } from "@/lib/net-guard";
-import { connectionApiKey, pickableConnection, hiddenModelIds } from "@/lib/connections";
+import { connectionApiKey, pickableConnection, hiddenModelIds, readableConnection } from "@/lib/connections";
 import { listModels, rememberModelCaps } from "@/lib/model-list";
 import { LIMITS, r } from "@/lib/route-schema";
 import { SecretUnreadable } from "@/lib/secrets";
@@ -22,7 +22,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const ownsConnection = connection.userId === session.user.id;
   try {
     const apiKey = connectionApiKey(connection.userId, connection.id);
-    const models = await listModels(connection, apiKey, requestRedactor(session.user), { cache: false, fetch: providerFetch(getInstance().hostingMode) });
+    const models = await listModels(readableConnection(connection), apiKey, requestRedactor(session.user), { cache: false, fetch: providerFetch(getInstance().hostingMode) });
     const current = pickableConnection(session.user, { from: "request", id: connection.id });
     if (!current || !accountExists(session.user.id)) return Response.json({ error: "Not found" }, { status: 404 });
     const baseChanged = connection.kind === "openai-compatible" && current.kind === "openai-compatible" && connection.baseUrl !== current.baseUrl;

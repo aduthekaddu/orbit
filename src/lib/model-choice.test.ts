@@ -9,7 +9,7 @@ import { chats } from "./db/schema";
 import { finishChatReply, getChatForUser, listMessages, planChatWrite } from "./messages";
 import { chatChoice, NOTHING_PINNED, resolveChoice, setChatChoice, type ModelChoice, type ReplyRecord } from "./model-choice";
 import { parseViewer, type Role } from "./policy";
-import { encryptSecret } from "./secrets";
+import { BASE_URL_AAD, encryptSecret } from "./secrets";
 
 const firstViewer = parseViewer({ id: "u-choice-one", role: "member" });
 const ONE = firstViewer.id;
@@ -34,12 +34,12 @@ function addUser(id: string, role: Role = "member") {
 
 function addConnection(id: string, userId: string, kind: "openai-compatible" | "anthropic", ciphertext = encryptSecret(KEY)) {
   sql(
-    "insert into provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) values (?, ?, ?, ?, ?, ?, ?)",
+    "insert into provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) values (?, ?, ?, ?, ?, ?, ?)",
     id,
     userId,
     kind,
     id,
-    kind === "anthropic" ? null : "http://127.0.0.1:9/v1",
+    kind === "anthropic" ? null : encryptSecret("http://127.0.0.1:9/v1", BASE_URL_AAD),
     ciphertext,
     Date.now(),
   );
@@ -242,8 +242,8 @@ test("model choice retries environment setup after the first account's transient
 test("adding and deleting a manual connection closes any pending provider adoption", async (t) => {
   const user = "u-choice-pending-replaced";
   const viewer = addUser(user, "admin");
-  sql("insert into pending_connection (id, base_url, api_key_ciphertext, model, effort, created_at) values (1, ?, ?, ?, ?, 0)",
-    "http://prior-provider.invalid/v1", encryptSecret(KEY), "prior-model", "low");
+  sql("insert into pending_connection (id, base_url_ciphertext, api_key_ciphertext, model, effort, created_at) values (1, ?, ?, ?, ?, 0)",
+    encryptSecret("http://prior-provider.invalid/v1", BASE_URL_AAD), encryptSecret(KEY), "prior-model", "low");
   t.mock.method(globalThis, "fetch", async () => Response.json({ data: [{ id: "manual-model" }] }));
   try {
     const saved = await saveConnection(viewer, {

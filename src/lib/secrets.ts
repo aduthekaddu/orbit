@@ -13,6 +13,7 @@ export class SecretUnreadable extends Error {
 
 const VERSION = "v1";
 const ASSOCIATED_DATA = "provider_connections.api_key";
+export const BASE_URL_AAD = "provider_connections.base_url";
 export const TAVILY_AAD = "instance_settings.tavily_api_key";
 export const GITHUB_AAD = "user_github.token";
 const KEY_HEX = /^[0-9a-f]{64}$/i;

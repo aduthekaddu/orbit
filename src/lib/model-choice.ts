@@ -1,6 +1,9 @@
 import { and, eq, exists } from "drizzle-orm";
 import { z } from "zod";
-import { connectionApiKey, getModelDefaults, pickableConnection, pickableConnectionOwner, trySeedConnection, type ProviderConnection } from "./connections";
+import {
+  connectionApiKey, getModelDefaults, pickableConnection, pickableConnectionOwner, readableConnection, trySeedConnection,
+  type ProviderConnection, type SavedConnection,
+} from "./connections";
 import { getDb } from "./db";
 import { chats, providerConnections } from "./db/schema";
 import { DEFAULT_EFFORT, EFFORTS, type Effort, type EffortOutcome } from "./effort";
@@ -16,6 +19,8 @@ export type ResolvedChoice =
   | { ok: false; reason: "no-connection" | "no-model" }
   // The choice is known, so the chat can still name it and the route can say which key to re-enter.
   | { ok: false; reason: "key-unreadable"; choice: ModelChoice };
+
+type PickedChoice = { ok: true; choice: ModelChoice; connection: SavedConnection } | Exclude<ResolvedChoice, { ok: true }>;
 
 type ChatColumns = { connectionId: string | null; model: string | null; reasoningEffort: string | null };
 export const NOTHING_PINNED = { connectionId: null, model: null, reasoningEffort: null };
@@ -48,7 +53,7 @@ export function setChatChoice(viewer: Viewer, chatId: string, choice: ModelChoic
   db.update(chats).set({ connectionId: choice.connectionId, model: choice.model, reasoningEffort: choice.effort }).where(and(eq(chats.id, chatId), eq(chats.userId, viewer.id), exists(owned))).run();
 }
 
-function fromDefaults(viewer: Viewer): ResolvedChoice {
+function fromDefaults(viewer: Viewer): PickedChoice {
   let connection = pickableConnection(viewer, null);
   if (!connection && viewer.role === "admin") {
     trySeedConnection(viewer);
@@ -60,11 +65,11 @@ function fromDefaults(viewer: Viewer): ResolvedChoice {
   return { ok: true, connection, choice: { connectionId: connection.id, model: defaults.model, effort: defaults.effort ?? DEFAULT_EFFORT } };
 }
 
-function readable(resolved: ResolvedChoice): ResolvedChoice {
+function readable(resolved: PickedChoice): ResolvedChoice {
   if (!resolved.ok) return resolved;
   try {
     connectionApiKey(resolved.connection.userId, resolved.connection.id);
-    return resolved;
+    return { ...resolved, connection: readableConnection(resolved.connection) };
   } catch (error) {
     if (error instanceof SecretUnreadable) return { ok: false, reason: "key-unreadable", choice: resolved.choice };
     throw error;
