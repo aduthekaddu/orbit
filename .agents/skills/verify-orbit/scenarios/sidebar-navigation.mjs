@@ -273,6 +273,11 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
   target.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
+  // The console names no URL for a failed load, so the failing responses are kept beside it.
+  const failed = [];
+  target.on("response", (response) => {
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}${response.request().headers().rsc ? " rsc" : ""}`);
+  });
   const navigations = [];
   const inFlight = new Set();
   target.on("request", (request) => {
@@ -378,7 +383,7 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
     } finally {
       await fast();
     }
-    step("phone run logs no errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+    step("phone run logs no errors", errors.length === 0, `${errors.slice(0, 3).join(" | ")} | responses: ${failed.slice(0, 5).join(", ")}`);
   } finally {
     await phone.close();
   }
