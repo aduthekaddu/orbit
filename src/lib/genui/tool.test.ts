@@ -37,6 +37,18 @@ test("more than 2,000 elements from the model are refused", async () => {
   assert.match(result.error ?? "", /2001 elements/);
 });
 
+test("an input the tool refuses is handed on from the schema check as it came, without a deep copy", async () => {
+  const validate = asSchema(renderUiTool.inputSchema).validate;
+  const elements = Object.fromEntries(Array.from({ length: 2001 }, (_, index) => [`t${index}`, { type: "Text", props: { content: "x" }, children: [] }]));
+  for (const input of [repeating, { root: "t0", elements }]) {
+    const checked = await validate?.(input);
+    assert.equal(checked?.success && checked.value, input);
+  }
+  const fine = { root: "item", elements: { item: { type: "Text", props: { content: "x" }, children: [] } } };
+  const checked = await validate?.(fine);
+  assert.equal(checked?.success && checked.value !== fine, true, "a view the tool takes is parsed into a copy");
+});
+
 test("a view without a repeat passes", async () => {
   const result = await run({ root: "item", elements: { item: { type: "Text", props: { content: "x" }, children: [] } } });
   assert.equal(result.ok, true);

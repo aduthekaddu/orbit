@@ -235,9 +235,29 @@ test("a view a model sends is admitted with at most 2,000 elements and no repeat
 });
 
 test("admission reads only the shape of a view, so a malformed one is left to the full check", () => {
-  for (const input of [null, "text", 3, [], {}, { elements: [] }, { elements: { card: null } }, { elements: { card: "text" } }]) {
+  for (const input of [null, "text", 3, [], {}, { elements: [] }]) {
     assert.equal(admissionIssue(input), null, JSON.stringify(input));
   }
+});
+
+test("admission refuses an element that is not an object, used or not", () => {
+  const card = { type: "Card", props: { title: "T" }, children: [] };
+  for (const stray of [null, "text", 3, []]) {
+    assert.match(admissionIssue({ root: "card", elements: { card, stray } }) ?? "", /elements\.stray/, JSON.stringify(stray));
+  }
+});
+
+test("a repeat's children are not in the drawn view, since the view holds no rows to repeat them over", () => {
+  const outcome = parseRenderSpec({
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "Summary" }, children: ["rows"] },
+      rows: { type: "Card", props: { title: "Rows" }, children: ["day", "card"], repeat: { statePath: "/items" } },
+      day: { type: "Text", props: { content: "Row text" }, children: [] },
+    },
+  });
+  assert.equal(outcome.ok, true);
+  if (outcome.ok) assert.deepEqual(outcome.spec.elements.rows.children, []);
 });
 
 function cardChain(length: number) {

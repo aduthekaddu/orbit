@@ -204,3 +204,13 @@ test("a stored card of 2,000 sibling metrics draws all of them", () => {
   assert.doesNotMatch(html, /data-genui-fallback/);
   assert.equal((html.match(/>Metric \d+</g) ?? []).length, 2000);
 });
+
+test("a stored card whose repeat has a child leading back to the card draws as it did", () => {
+  const html = drawn(summaryCard({ repeat: { statePath: "/items" }, children: ["day", "card"] }));
+  assert.doesNotMatch(html, /data-genui-fallback/);
+  assert.match(html, /Weekly summary/);
+  assert.match(html, />42</);
+  const rowsOnly = summaryCard({});
+  rowsOnly.elements.rows.children = [];
+  assert.equal(html, drawn(rowsOnly));
+});

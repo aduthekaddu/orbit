@@ -581,6 +581,8 @@ test("a widget share leaves out a repeat or an oversized widget before parsing i
     assert.equal((await projectedWidget(repeating)).widget, null, "a repeat");
     const elements = Object.fromEntries(Array.from({ length: 2001 }, (_, index) => [`t${index}`, callout(`Text ${index}`)]));
     assert.equal((await projectedWidget({ root: "t0", elements })).widget, null, "more than 2,000 elements");
+    const stray = { root: "card", elements: { card: { type: "Card", props: { title: "T" }, children: ["row"] }, row: callout("Row"), unused: null } };
+    assert.equal((await projectedWidget(stray)).widget, null, "an element that is not an object");
     assert.equal(parse.mock.callCount(), 0, "the catalog schema ran on a widget share refuses");
   } finally {
     parse.mock.restore();
