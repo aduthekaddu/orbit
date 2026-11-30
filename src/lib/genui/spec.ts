@@ -42,18 +42,20 @@ const MAX_SPEC_ELEMENTS = 2000;
 /**
  * Why a view a model sends is refused before anything checks it, or null. It reads only the shape of `elements`, so it
  * costs one pass over the keys. A view has no list to repeat over, and a view larger than any drawn one costs more to
- * check than it is worth (#300). A view Orbit already stores is not held to this: it is drawn as it was.
+ * check than it is worth (#300). An element that is not an object is refused here too, so a share spends nothing on a
+ * malformed view. A view Orbit already stores is not held to the size and repeat rules: it is drawn as it was.
  */
 export function admissionIssue(input: unknown): string | null {
   const elements = (input as { elements?: unknown } | null)?.elements;
   if (typeof elements !== "object" || elements === null || Array.isArray(elements)) return null;
   const keys = Object.keys(elements);
   if (keys.length > MAX_SPEC_ELEMENTS) return `elements: ${keys.length} elements, more than the ${MAX_SPEC_ELEMENTS} a view can hold`;
-  const repeating = keys.find((key) => {
+  for (const key of keys) {
     const element = (elements as Record<string, unknown>)[key];
-    return typeof element === "object" && element !== null && (element as { repeat?: unknown }).repeat !== undefined;
-  });
-  return repeating === undefined ? null : `elements.${repeating}.repeat: a view has no list to repeat over`;
+    if (typeof element !== "object" || element === null || Array.isArray(element)) return `elements.${key}: not an element`;
+    if ((element as { repeat?: unknown }).repeat !== undefined) return `elements.${key}.repeat: a view has no list to repeat over`;
+  }
+  return null;
 }
 
 /**
@@ -63,6 +65,21 @@ export function admissionIssue(input: unknown): string | null {
  * One path for all of them keeps the check to one walk, and the renderer draws the same empty section.
  */
 const NO_ROWS = { statePath: "/rows" } as const;
+
+/**
+ * Checks the tightened view, then drops the children of every repeat from it in place. With no rows they never draw, and
+ * a later walk over children, such as a check for a loop, would follow edges that lead nowhere. The check comes first
+ * because it refuses a repeat with no children.
+ */
+function validateDrawn(spec: Spec) {
+  const tree = validateSpec(spec);
+  if (tree.valid) {
+    for (const [key, element] of Object.entries(spec.elements)) {
+      if (element.repeat !== undefined) spec.elements[key] = { ...element, children: [] };
+    }
+  }
+  return tree;
+}
 
 function tightenProps(spec: Spec): { ok: true; spec: Spec } | { ok: false; error: string } {
   const elements: Spec["elements"] = {};
@@ -95,7 +112,7 @@ export function parseRenderSpec(input: unknown): RenderOutcome {
     }
     const tightened = tightenProps(parsed.data);
     if (!tightened.ok) return { ok: false, error: tightened.error, raw: input };
-    const tree = validateSpec(tightened.spec);
+    const tree = validateDrawn(tightened.spec);
     if (!tree.valid) {
       return { ok: false, error: formatSpecIssues(tree.issues), raw: input };
     }

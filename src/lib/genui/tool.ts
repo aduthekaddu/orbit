@@ -8,7 +8,7 @@ const catalogInput = asSchema(catalog.zodSchema());
 
 /**
  * The model reads this schema without `repeat`, since a view has no list to repeat over. Input is still checked against
- * the whole catalog schema, so a repeat the model sends anyway reaches `admissionIssue`, which refuses it by name.
+ * the whole catalog schema, and a repeat the model sends anyway is refused by name in `execute`.
  */
 function advertisedSchema() {
   const advertised = structuredClone(catalogInput.jsonSchema) as JSONSchema7;
@@ -17,9 +17,17 @@ function advertisedSchema() {
   return advertised;
 }
 
+/**
+ * The AI SDK runs this on every input before `execute`. A view the tool is going to refuse goes straight on to `execute`,
+ * so the catalog schema never parses and copies it first (#300).
+ */
+function validateInput(input: unknown) {
+  return admissionIssue(input) ? { success: true as const, value: input as Spec } : catalogInput.validate!(input);
+}
+
 export const renderUiTool = tool({
   description: RENDER_UI_TOOL_DESCRIPTION,
-  inputSchema: jsonSchema<Spec>(advertisedSchema(), { validate: catalogInput.validate }),
+  inputSchema: jsonSchema<Spec>(advertisedSchema(), { validate: validateInput }),
   inputExamples: [
     {
       input: {
