@@ -2,6 +2,7 @@
 
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { cn } from "@/lib/utils";
 import { Command, defaultFilter } from "cmdk";
 import { BrainIcon, ChatCircleIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, WrenchIcon } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -45,7 +46,12 @@ function snippetText(snippet: MessageHit["snippet"]) {
 // Memoized, so a pick re-renders the palette without its whole chat list, and the page it opens shows its wait at once.
 const ChatItem = memo(function ChatItem({ chat, onPick }: { chat: ChatSummary; onPick: (href: string) => void }) {
   return (
-    <Command.Item value={chat.id} keywords={[chatLabel(chat.title)]} onSelect={() => onPick(`/c/${chat.id}`)} className={itemClass}>
+    <Command.Item
+      value={chat.id}
+      keywords={[chatLabel(chat.title)]}
+      onSelect={() => onPick(`/c/${chat.id}`)}
+      className={cn(itemClass, "[content-visibility:auto] [contain-intrinsic-block-size:auto_--spacing(9)]")}
+    >
       <ChatCircleIcon weight="light" className="size-4 shrink-0" />
       <span className="min-w-0 truncate">{chatLabel(chat.title)}</span>
     </Command.Item>
