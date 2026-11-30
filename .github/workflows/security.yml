@@ -26,7 +26,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: gitleaks over the commits this pull request adds
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/ci/gitleaks-gate.sh "$BASE_SHA" "$HEAD_SHA"
       - name: gitleaks over the full history
+        if: github.event_name != 'pull_request'
         run: scripts/ci/gitleaks-gate.sh
 
   dependencies:
