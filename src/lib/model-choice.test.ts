@@ -17,6 +17,7 @@ const OTHER = "u-choice-other";
 const BARE = "u-choice-bare";
 const NO_MODEL = "u-choice-no-model";
 const KEY = "made-up-choice-key-0001";
+const LOST = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA";
 const CLEARED_ENV = ["ORBIT_BASE_URL", "ORBIT_API_KEY", "ORBIT_MODEL", "ORBIT_SECRET_KEY"];
 
 const sandbox = fs.mkdtempSync(path.join(process.env.ORBIT_DATA_DIR!, "cwd-"));
@@ -32,14 +33,14 @@ function addUser(id: string, role: Role = "member") {
   return parseViewer({ id, role });
 }
 
-function addConnection(id: string, userId: string, kind: "openai-compatible" | "anthropic", ciphertext = encryptSecret(KEY)) {
+function addConnection(id: string, userId: string, kind: "openai-compatible" | "anthropic", ciphertext = encryptSecret(KEY), baseUrlCiphertext = encryptSecret("http://127.0.0.1:9/v1", BASE_URL_AAD)) {
   sql(
     "insert into provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) values (?, ?, ?, ?, ?, ?, ?)",
     id,
     userId,
     kind,
     id,
-    kind === "anthropic" ? null : encryptSecret("http://127.0.0.1:9/v1", BASE_URL_AAD),
+    kind === "anthropic" ? null : baseUrlCiphertext,
     ciphertext,
     Date.now(),
   );
@@ -78,7 +79,8 @@ before(() => {
   for (const id of [ONE, OTHER, BARE, NO_MODEL]) addUser(id);
   addConnection("conn-openai", ONE, "openai-compatible");
   addConnection("conn-claude", ONE, "anthropic");
-  addConnection("conn-unreadable", ONE, "openai-compatible", "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA");
+  addConnection("conn-unreadable", ONE, "openai-compatible", LOST);
+  addConnection("conn-url-unreadable", ONE, "openai-compatible", encryptSecret(KEY), LOST);
   addConnection("conn-other", OTHER, "openai-compatible");
   addConnection("conn-no-model", NO_MODEL, "openai-compatible");
   setDefaults(ONE, "conn-openai", "default-model", "medium");
@@ -166,7 +168,13 @@ test("a stale default model is not used with a different connection", () => {
 test("a connection whose key cannot be decrypted resolves to key-unreadable and keeps the choice for the chip", () => {
   const requested = { connectionId: "conn-unreadable", model: "m", effort: "low" } as const;
   const result = resolveChoice(parseViewer({ id: ONE, role: "member" }), chat("chat-unreadable"), requested);
-  assert.deepEqual(result, { ok: false, reason: "key-unreadable", choice: requested });
+  assert.deepEqual(result, { ok: false, reason: "key-unreadable", reenter: "api-key", choice: requested });
+});
+
+test("a connection whose base URL cannot be decrypted asks for the base URL and API key again", () => {
+  const requested = { connectionId: "conn-url-unreadable", model: "m", effort: "low" } as const;
+  const result = resolveChoice(parseViewer({ id: ONE, role: "member" }), chat("chat-url-unreadable"), requested);
+  assert.deepEqual(result, { ok: false, reason: "key-unreadable", reenter: "base-url-and-api-key", choice: requested });
 });
 
 // A send resolves its choice, then waits for the reply slot and streams, so a delete can land between any two steps.

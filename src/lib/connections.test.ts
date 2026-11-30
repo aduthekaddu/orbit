@@ -304,11 +304,51 @@ test("an unreadable key's error does not name the connection", async () => {
   try {
     const listed = await modelsOf("conn-unreadable");
     assert.equal(listed.status, 400, listed.text);
+    assert.equal(listed.json().error, "Re-enter the API key for this connection in Settings.");
     assert.equal(listed.text.includes(LABEL), false, listed.text);
     const readable = Object.fromEntries((await list()).map((connection) => [connection.id, (connection as Connection & { keyReadable?: boolean }).keyReadable]));
     assert.deepEqual(readable, { [openaiId]: true, [anthropicId]: true, "conn-unreadable": false }, "the list marks the key that cannot be read");
   } finally {
     getDb().$client.prepare("delete from provider_connections where id = 'conn-unreadable'").run();
+  }
+});
+
+test("each unreadable connection names the fields to re-enter, and re-entering them repairs it", async () => {
+  const LOST = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA";
+  const baseUrl = `${providerBase}/v1`;
+  const insert = getDb().$client.prepare("insert into provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) values (?, ?, 'openai-compatible', ?, ?, ?, 0)");
+  insert.run("conn-key-lost", ONE, "Key lost", encryptSecret(baseUrl, BASE_URL_AAD), LOST);
+  insert.run("conn-url-lost", ONE, "URL lost", LOST, encryptSecret(OPENAI_KEY));
+  insert.run("conn-both-lost", ONE, "Both lost", LOST, LOST);
+  const shown = async (id: string) => {
+    const connection = (await list()).find((item) => item.id === id) as Connection & { keyReadable: boolean };
+    return { baseUrl: connection.baseUrl, keyReadable: connection.keyReadable };
+  };
+  const KEY_ONLY = "Re-enter the API key for this connection in Settings.";
+  const URL_AND_KEY = "Re-enter the base URL and API key for this connection in Settings.";
+  try {
+    for (const [id, error] of [["conn-key-lost", KEY_ONLY], ["conn-url-lost", URL_AND_KEY], ["conn-both-lost", URL_AND_KEY]]) {
+      const listed = await modelsOf(id);
+      assert.deepEqual([listed.status, listed.json().error], [400, error], `${id} names the wrong fields`);
+    }
+    assert.deepEqual(await shown("conn-key-lost"), { baseUrl, keyReadable: false });
+
+    assert.equal((await patch("conn-key-lost", { apiKey: OPENAI_KEY })).status, 200, "re-entering the API key did not repair the connection");
+    assert.equal((await modelsOf("conn-key-lost")).status, 200);
+
+    for (const id of ["conn-url-lost", "conn-both-lost"]) {
+      assert.deepEqual(await shown(id), { baseUrl: "", keyReadable: false });
+      const keyOnly = await patch(id, { apiKey: OPENAI_KEY });
+      assert.deepEqual([keyOnly.status, keyOnly.json().error], [400, "Enter a base URL."], `${id} accepted a key with no base URL`);
+      const urlOnly = await patch(id, { baseUrl });
+      assert.deepEqual([urlOnly.status, urlOnly.json().error], [400, "Base URL changed. Enter the API key for the new provider."], `${id} accepted a base URL with no key`);
+      const both = await patch(id, { baseUrl, apiKey: OPENAI_KEY });
+      assert.equal(both.status, 200, `re-entering the base URL and API key did not repair ${id}: ${both.text}`);
+      assert.deepEqual(await shown(id), { baseUrl, keyReadable: true });
+      assert.equal((await modelsOf(id)).status, 200);
+    }
+  } finally {
+    getDb().$client.prepare("delete from provider_connections where id in ('conn-key-lost', 'conn-url-lost', 'conn-both-lost')").run();
   }
 });
 

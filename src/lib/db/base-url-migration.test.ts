@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -10,12 +10,11 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as sqliteVec from "sqlite-vec";
 import { Redactor, redactUrl } from "../chat-errors";
 import { dataDirectory } from "../paths";
 import { encryptSecret } from "../secrets";
-import { registerMigrationFunctions } from "./index";
+import { migrateAndScrub, registerMigrationFunctions } from "./index";
 
 const run = promisify(execFile);
 const migrations = path.resolve("drizzle");
@@ -63,8 +62,9 @@ function previousInstall(name: string, seed: (sqlite: Database.Database) => void
     sqlite.pragma("foreign_keys = ON");
     sqliteVec.load(sqlite);
     registerMigrationFunctions(sqlite);
-    migrate(drizzle(sqlite), { migrationsFolder: folder });
+    migrateAndScrub(drizzle(sqlite), sqlite, folder);
     seed(sqlite);
+    assert.equal(sqlite.pragma("user_version", { simple: true }), 0, "the previous release left a scrub pending, so the upgrade would scrub without asking");
   } finally {
     sqlite.close();
   }
@@ -79,6 +79,8 @@ function heldOnDisk(dir: string, secret: string) {
     return fs.existsSync(file) && fs.readFileSync(file).includes(Buffer.from(secret));
   });
 }
+
+const fileHash = (file: string) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 // One server start in its own process, which upgrades the database on its first read and prints one JSON line.
 async function boot(dir: string, script: string, secretKey = installKey) {
@@ -130,10 +132,12 @@ test("a signed-up install keeps its connections, and its saved base URL leaves t
     const edit = await connections.updateConnection(admin, "openai", { label: "Renamed", baseUrl: masked }, redactFor);
     await listModels(connections.pickableConnection(admin, { from: "request", id: "openai" }), key, redactFor("admin"), { cache: false });
     const afterEdit = publicConnections(admin).find(({ id }) => id === "openai");
-    console.log(JSON.stringify({ onDisk, listed, defaults, hidden, edit: edit.ok, afterEdit: { label: afterEdit.label, baseUrl: afterEdit.baseUrl }, editedOnDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
+    const scrubPending = getDb().$client.pragma("user_version", { simple: true });
+    console.log(JSON.stringify({ onDisk, scrubPending, listed, defaults, hidden, edit: edit.ok, afterEdit: { label: afterEdit.label, baseUrl: afterEdit.baseUrl }, editedOnDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
   `);
 
   assert.deepEqual(upgraded.onDisk, [], "the upgraded server still holds the URL credential in its files");
+  assert.equal(upgraded.scrubPending, 0, "the upgrade left its scrub unfinished");
   assert.deepEqual(upgraded.listed, [
     { id: "openai", kind: "openai-compatible", label: "Gateway", baseUrl: maskedBefore, keyReadable: true },
     { id: "claude", kind: "anthropic", label: "Claude", keyReadable: true },
@@ -188,6 +192,7 @@ test("a pre-signup install keeps its pending provider encrypted until the first 
 
   const upgraded = await boot(dir, `
     const onDisk = heldOnDisk(${JSON.stringify(urlKey)});
+    const scrubPending = getDb().$client.pragma("user_version", { simple: true });
     getDb().$client.exec("INSERT INTO user (id, name, email, role) VALUES ('admin', 'Admin', 'admin@orbit.test', 'admin')");
     connections.seedConnection(admin);
     const [connection] = connections.listConnections("admin");
@@ -195,10 +200,11 @@ test("a pre-signup install keeps its pending provider encrypted until the first 
     await listModels(connection, key, redactFor("admin"), { cache: false });
     const listed = publicConnections(admin).map(({ id, kind, label, baseUrl, keyReadable }) => ({ id, kind, label, baseUrl, keyReadable }));
     const pending = getDb().$client.prepare("SELECT count(*) FROM pending_connection").pluck().get();
-    console.log(JSON.stringify({ onDisk, listed, defaults: connections.getModelDefaults("admin"), pending, adoptedOnDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
+    console.log(JSON.stringify({ onDisk, scrubPending, listed, defaults: connections.getModelDefaults("admin"), pending, adoptedOnDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
   `);
 
   assert.deepEqual(upgraded.onDisk, [], "the upgraded server still holds the pending URL credential in its files");
+  assert.equal(upgraded.scrubPending, 0, "the upgrade left its scrub unfinished");
   assert.equal(upgraded.listed.length, 1);
   const [connection] = upgraded.listed;
   assert.deepEqual(connection, {
@@ -209,4 +215,39 @@ test("a pre-signup install keeps its pending provider encrypted until the first 
   assert.equal(upgraded.pending, 0);
   assert.deepEqual(upgraded.adoptedOnDisk, [], "adopting the pending provider wrote the URL credential in plain text");
   assert.deepEqual(requests.splice(0), [{ url: `/v1/models?api-key=${urlKey}`, authorization: `Bearer ${apiKey}` }]);
+});
+
+test("an upgrade under another secret key stops before it changes the database, and runs once the key is back", async () => {
+  const urlKey = `fixture-url-key-${randomBytes(8).toString("hex")}`;
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const baseUrl = `${providerOrigin}/v1?api-key=${urlKey}`;
+  const dir = previousInstall("other-key", (sqlite) => {
+    sqlite.exec("INSERT INTO user (id, name, email, role) VALUES ('admin', 'Admin', 'admin@orbit.test', 'admin')");
+    sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES ('openai', 'admin', 'openai-compatible', 'Gateway', ?, ?, 1)")
+      .run(baseUrl, encryptSecret(apiKey));
+    sqlite.prepare("INSERT INTO pending_connection (id, base_url, api_key_ciphertext, model, effort, created_at) VALUES (1, ?, ?, 'pending-model', 'low', 1)")
+      .run(baseUrl, encryptSecret(apiKey));
+  });
+  const database = path.join(dir, "orbit.db");
+  const before = fileHash(database);
+  const keyFile = path.join(dir, "secret-key");
+  const refusals: [string, string][] = [[randomBytes(32).toString("hex"), "ORBIT_SECRET_KEY"], ["", keyFile]];
+  for (const [secretKey, source] of refusals) {
+    await assert.rejects(boot(dir, `console.log("{}")`, secretKey), (error: Error & { stderr?: string }) => {
+      assert.match(error.stderr ?? "", /SecretKeyMismatch: The saved provider API keys cannot be read with the secret key in (\S+)\. Orbit stopped before it encrypted the provider base URLs, and changed nothing\. Restore the secret key that saved them, then start Orbit again\. If that key is lost for good, see "Back up your data" in the README\./);
+      assert.ok(error.stderr?.includes(`secret key in ${source}.`), `the refusal does not name ${source}: ${error.stderr}`);
+      assert.equal(error.stderr?.includes(urlKey) || error.stderr?.includes(apiKey), false, "the refusal printed a credential");
+      return true;
+    });
+    assert.equal(fileHash(database), before, `the refused upgrade under ${source} changed orbit.db`);
+    assert.equal(fs.existsSync(`${database}-wal`) && fs.statSync(`${database}-wal`).size > 0, false, "the refused upgrade left a WAL");
+  }
+  assert.equal(fs.existsSync(keyFile), false, "the refused upgrade created a new secret key file");
+
+  const upgraded = await boot(dir, `
+    const listed = publicConnections(admin).map(({ id, baseUrl, keyReadable }) => ({ id, baseUrl, keyReadable }));
+    console.log(JSON.stringify({ listed, onDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
+  `);
+  assert.deepEqual(upgraded.listed, [{ id: "openai", baseUrl: redactUrl(baseUrl, new Redactor(null, { apiKey, baseUrl })), keyReadable: true }]);
+  assert.deepEqual(upgraded.onDisk, [], "the upgrade with the right key left the URL credential in the database files");
 });
