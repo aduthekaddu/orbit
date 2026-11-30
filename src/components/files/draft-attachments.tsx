@@ -31,6 +31,11 @@ export function UploadsProvider({ adapter, children }: { adapter: UploadAdapter;
   return <UploadsContext.Provider value={adapter}>{children}</UploadsContext.Provider>;
 }
 
+/** The attachment adapter of the chat that holds this composer, or null outside one. */
+export function useUploadAdapter() {
+  return useContext(UploadsContext);
+}
+
 const noSubscribe = () => () => {};
 const zero = () => 0;
 

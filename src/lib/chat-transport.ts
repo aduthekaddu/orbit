@@ -1,6 +1,9 @@
 import { AssistantChatTransport } from "@assistant-ui/react-ai-sdk";
 import { generateId, type UIMessage, type UIMessageChunk } from "ai";
+import { chatRefusal } from "./chat-refusal";
 import type { ModelChoice } from "./model-choice";
+import { LIMITS, r } from "./route-schema";
+import { createSendOutcomes } from "./send-outcome";
 import { SERVER_TIME_HEADER } from "./thought-time";
 
 class OrbitChatTransport extends AssistantChatTransport<UIMessage> {
@@ -19,16 +22,37 @@ class OrbitChatTransport extends AssistantChatTransport<UIMessage> {
 }
 
 // The AI SDK throws a refused response as an Error whose message is the whole body. Orbit routes
-// refuse with `{ "error": "..." }`, so the composer would show that JSON. This passes the text on.
-function plainRefusals(send: typeof fetch): typeof fetch {
+// refuse with `{ "error": "..." }`, so the composer would show that JSON. This passes the text on, and tells
+// `onAnswer` the route's reason when the route says its chat does not hold the request's prompt.
+function plainRefusals(send: typeof fetch, onAnswer: (notSaved: string | null) => void): typeof fetch {
   return async (input, init) => {
     const response = await send(input, init);
-    if (response.ok) return response;
-    const body: unknown = await response.clone().json().catch(() => null);
-    const message = body && typeof body === "object" && "error" in body ? body.error : null;
-    if (typeof message !== "string") return response;
-    return new Response(message, { status: response.status, statusText: response.statusText });
+    if (response.ok) {
+      onAnswer(null);
+      return response;
+    }
+    const refusal = chatRefusal.safeParse(await response.clone().json().catch(() => null));
+    onAnswer(refusal.success && refusal.data.saved === false ? refusal.data.error : null);
+    if (!refusal.success) return response;
+    return new Response(refusal.data.error, { status: response.status, statusText: response.statusText });
   };
+}
+
+const sentRequest = r.object({
+  trigger: r.text(40),
+  messageId: r.text(LIMITS.id).optional(),
+  editMessageId: r.text(LIMITS.id).optional(),
+  messages: r.history.list(r.looseObject({ id: r.text(LIMITS.id), role: r.text(40) })),
+});
+
+// The new prompt a request carries: its last message, when a user wrote it in the composer or an edit, and the saved
+// message an edit replaces. A Regenerate or a continued reply retries a prompt the chat can already hold, so it has none.
+function newPromptOf(init: RequestInit | undefined): { prompt: string; replaces: string | null } | null {
+  if (typeof init?.body !== "string") return null;
+  const sent = sentRequest.safeParse(JSON.parse(init.body));
+  if (!sent.success || sent.data.trigger !== "submit-message" || sent.data.messageId !== undefined) return null;
+  const tail = sent.data.messages.at(-1);
+  return tail?.role === "user" ? { prompt: tail.id, replaces: sent.data.editMessageId ?? null } : null;
 }
 
 // Waits for `pending` unless `signal` aborts first, and then rejects with the abort reason the way fetch does.
@@ -62,28 +86,48 @@ export function orbitChatTransport(
     beforeSend?: () => Promise<void>;
   },
 ) {
-  return new OrbitChatTransport({
+  // assistant-ui copies a transport with its constructor and init options, so the copy shares `sends` through these closures.
+  const sends = createSendOutcomes();
+  const transport = new OrbitChatTransport({
     api: options?.api ?? "/api/chat",
     headers: options?.headers,
-    fetch: plainRefusals(async (input, init) => {
-      if (init?.method !== "GET") {
-        await unlessAborted(options?.beforeSend?.(), init?.signal);
-        options?.onSend?.();
-      }
-      const response = await (options?.fetch ?? fetch)(input, init);
-      if (!init?.signal?.aborted) {
-        if (response.ok) {
-          const rawTime = response.headers.get(SERVER_TIME_HEADER);
-          if (rawTime && /^\d+$/.test(rawTime)) options?.onServerTime?.(Number(rawTime));
+    fetch: (input, init) => {
+      const sending = init?.method === "GET" ? null : newPromptOf(init);
+      const prompt = sending?.prompt ?? null;
+      sends.begin(prompt, sending?.replaces ?? null);
+      return plainRefusals(async (request, requestInit) => {
+        if (requestInit?.method !== "GET") {
+          try {
+            await unlessAborted(options?.beforeSend?.(), requestInit?.signal);
+            requestInit?.signal?.throwIfAborted();
+          } catch (error) {
+            sends.record(prompt, { type: requestInit?.signal?.aborted ? "stopped" : "settled" });
+            throw error;
+          }
+          sends.record(prompt, { type: "left" });
+          options?.onSend?.();
         }
-        if (init?.method === "GET") options?.onReconnectResponse?.(response.status);
-        else if (response.ok) {
-          const replyId = response.headers.get("x-resumable-stream-id");
-          if (replyId) options?.onReplyId?.(replyId);
+        let response: Response;
+        try {
+          response = await (options?.fetch ?? fetch)(request, requestInit);
+        } catch (error) {
+          sends.record(prompt, { type: "settled" });
+          throw error;
         }
-      }
-      return response;
-    }),
+        if (!requestInit?.signal?.aborted) {
+          if (response.ok) {
+            const rawTime = response.headers.get(SERVER_TIME_HEADER);
+            if (rawTime && /^\d+$/.test(rawTime)) options?.onServerTime?.(Number(rawTime));
+          }
+          if (requestInit?.method === "GET") options?.onReconnectResponse?.(response.status);
+          else if (response.ok) {
+            const replyId = response.headers.get("x-resumable-stream-id");
+            if (replyId) options?.onReplyId?.(replyId);
+          }
+        }
+        return response;
+      }, (notSaved) => sends.record(prompt, notSaved === null ? { type: "settled" } : { type: "saved-nothing", error: notSaved }))(input, init);
+    },
     prepareReconnectToStreamRequest: ({ body }) => {
       const replyId = typeof body?.replyId === "string" ? body.replyId : null;
       const query = replyId ? `?${new URLSearchParams({ replyId })}` : "";
@@ -104,4 +148,5 @@ export function orbitChatTransport(
       },
     }),
   });
+  return Object.assign(transport, { sends });
 }

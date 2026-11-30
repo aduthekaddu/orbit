@@ -105,6 +105,12 @@ export function storedMessageIds(chatId: string): Set<string> {
   return new Set(rows.map((row) => row.id));
 }
 
+/** Whether the user's chat holds a message with this id. Another user's chat, or another chat's message, holds none. */
+export function chatHoldsMessage(userId: string, chatId: string, messageId: string): boolean {
+  return getDb().select({ id: messages.id }).from(messages).innerJoin(chats, eq(chats.id, messages.chatId))
+    .where(and(eq(messages.id, messageId), eq(messages.chatId, chatId), eq(chats.userId, userId))).get() !== undefined;
+}
+
 export function replaceFallbackTitle(chatId: string, fallback: string, title: string) {
   if (!title || title === fallback) return;
   getDb().update(chats).set({ title }).where(and(eq(chats.id, chatId), eq(chats.title, fallback))).run();

@@ -129,7 +129,7 @@ test("an 80,000 letter chat message is refused at the route and never reaches th
   const body = (await response.text()).slice(0, 200);
   await Promise.allSettled(afterTasks);
   assert.equal(response.status, 413, `the route answered ${response.status}: ${body}`);
-  assert.deepEqual(JSON.parse(body), { error: "Message is too long." });
+  assert.deepEqual(JSON.parse(body), { error: "Message is too long.", saved: false });
   assert.equal(providerRequests, before, "the provider received a request for a refused message");
 });
 
@@ -149,7 +149,7 @@ test("a new user message split across multiple text parts over the limit is refu
   };
   const { status, text } = await post(splitMessage);
   assert.equal(status, 413, `the route answered ${status}: ${text.slice(0, 200)}`);
-  assert.deepEqual(JSON.parse(text), { error: "Message is too long." });
+  assert.deepEqual(JSON.parse(text), { error: "Message is too long.", saved: false });
   assert.equal(providerRequests, before, "the provider received a request for a split message over the limit");
   assert.equal(chatStore.storedMessageCount("c-split-long"), 0);
 
@@ -167,7 +167,7 @@ test("a new user message split across multiple text parts over the limit is refu
   };
   const overResult = await post(justOver);
   assert.equal(overResult.status, 413, `the route answered ${overResult.status}: ${overResult.text.slice(0, 200)}`);
-  assert.deepEqual(JSON.parse(overResult.text), { error: "Message is too long." });
+  assert.deepEqual(JSON.parse(overResult.text), { error: "Message is too long.", saved: false });
 
   const splitAssistant = {
     id: "c-split-assistant",
@@ -183,7 +183,7 @@ test("a new user message split across multiple text parts over the limit is refu
   };
   const assistantResult = await post(splitAssistant);
   assert.equal(assistantResult.status, 413, `the route answered ${assistantResult.status}: ${assistantResult.text.slice(0, 200)}`);
-  assert.deepEqual(JSON.parse(assistantResult.text), { error: "Message is too long." });
+  assert.deepEqual(JSON.parse(assistantResult.text), { error: "Message is too long.", saved: false });
 });
 
 test("a new user message split across multiple text parts within the limit is accepted", async () => {
@@ -334,7 +334,7 @@ test("a request body over the size cap is refused before it is parsed", async ()
   const body = JSON.stringify({ ...chatBody("c-huge", "hi"), pad: "a".repeat(LIMITS.requestBytes) });
   const response = await chatRoute.POST(new Request("http://127.0.0.1/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body }));
   assert.equal(response.status, 413);
-  assert.deepEqual(await response.json(), { error: "This chat is too large." });
+  assert.deepEqual(await response.json(), { error: "This chat is too large.", saved: false });
   assert.equal(chatStore.storedMessageCount("c-huge"), 0);
 });
 

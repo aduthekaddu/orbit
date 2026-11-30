@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- A message the server refuses before saving it, for example one that is too long, a key error, or "A reply is still running." from a second tab, now goes back into the composer with its files and the reason. A refused edit does the same and leaves the thread on the message it was editing. Fix the cause and send it again. The next message used to fail with "The chat changed. Reload and try again." until a reload. Stop before a message leaves the browser also puts it back. (#269)
 - The CI dependency gate fails when OSV-Scanner returns a missing or invalid JSON report. (#282)
 - The local TLC model check verifies its downloaded JAR with BSD and GNU checksum tools. (#288)
 - Sandbox CI uses Docker's `cgroupfs` driver to avoid losing memory-kill reports. The setup guide explains the setting for dedicated sandbox hosts. (#242)

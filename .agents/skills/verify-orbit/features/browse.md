@@ -240,11 +240,13 @@ Screenshot: `too-long.png`.
 
 ### refused-send
 
-Sends `[qa:plain]`, then a 60,000 character message that the route refuses with 413. A refusal that saved nothing takes the message off the thread at once and puts its text and files back in the composer with the reason, so no Retry shows. Enter in an empty composer then sends nothing, and a new `[qa:plain]` message gets a reply without a reload. Next it regenerates the reply, gets a 413 on that second branch, sends on the first branch, returns to the second and sends again, then reloads. Then a second tab attaches a file and sends while the first tab streams `[qa:slow]`, gets 409 "A reply is still running.", waits for that reply to be saved, and sends the same message again with the **Send** button. Each new message must get a reply, saved under that message's own row. Issue #269.
+First, in an empty chat, sends a 60,000 character message that the route refuses with 413. The only prompt leaves, the empty-state composer swaps for the thread's, and the reason must still show after the thread settled and painted. Then sends `[qa:plain]` and a second 60,000 character message that the route refuses with 413. A refusal that saved nothing takes the message off the thread at once and puts its text and files back in the composer with the reason, so no Retry shows. Enter in an empty composer then sends nothing, and a new `[qa:plain]` message gets a reply without a reload. Next it regenerates the reply, gets a 413 on that second branch, sends on the first branch, returns to the second and sends again, then reloads. Then a second tab attaches a file and sends while the first tab streams `[qa:slow]`, gets 409 "A reply is still running.", removes the restored file chip and checks that this deletes its pending upload (`DELETE /api/files/<id>?if=pending`), attaches the file again, waits for that reply to be saved, and sends the same message again with the **Send** button. Each new message must get a reply, saved under that message's own row. Issue #269.
 
 Pass lines:
 
 ```
+PASS the first refusal in an empty chat keeps its reason after the empty composer is swapped
+PASS a new message in that chat gets a reply
 PASS the first message gets a reply
 PASS a message over the limit is refused with 413
 PASS the refused message goes back to the composer with the reason, and leaves the thread
@@ -261,6 +263,7 @@ PASS the reply on the refused branch is saved under the new message
 PASS after a reload the thread shows the saved messages only
 PASS the second tab is refused with 409 while a reply runs
 PASS the refused message and its file go back to the second tab's composer
+PASS removing the restored file deletes its pending upload
 PASS the same message sends with the Send button after a 409
 PASS the reply after a 409 is saved under the new message
 PASS no 'The chat changed' after a 409
@@ -268,7 +271,7 @@ PASS the resent message is saved with its file
 PASS the second tab counts only saved branches
 ```
 
-Screenshots: `too-long.png`, `after-too-long.png`, `after-branches.png`, `busy-refused.png`, `after-busy.png`.
+Screenshots: `empty-refused.png`, `too-long.png`, `after-too-long.png`, `after-branches.png`, `busy-refused.png`, `after-busy.png`.
 
 ### chat-manage and thread-polish
 

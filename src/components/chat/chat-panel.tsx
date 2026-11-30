@@ -25,6 +25,7 @@ import { dropNewParam } from "./draft-url";
 import { ModelChoiceProvider } from "./model-picker";
 import { createReplyLink, ReplyLink } from "./reply-link";
 import { StoppedRunSync } from "./stopped-run-sync";
+import { TakeBackProvider } from "./take-back";
 import { Thread } from "./thread";
 import { createToolsStore, ToolsProvider, type AvailableTool } from "./tools-sheet";
 
@@ -184,6 +185,7 @@ export function ChatPanel({
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     // The SDK calls onFinish after an error or an abort too, so a refused first send unlocks the switches.
     onFinish: ({ message, messages, isAbort, isDisconnect }) => {
+      transport.sends.finish();
       tools.sendFinished();
       link.finish({ isAbort, isDisconnect, messages });
       if (!isDisconnect && hasOpenCodeRun(message)) {
@@ -201,6 +203,7 @@ export function ChatPanel({
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
         <ReplyLink link={link} historyLoaded={historyLoaded} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
           <ChatHandleProvider>
+          <TakeBackProvider sends={transport.sends}>
           <ArtifactProvider chatId={chatId} initialArtifacts={initialArtifacts}>
             <StoppedRunSync chatId={chatId} stopped={stopped}>
               <ArtifactWorkspace>
@@ -228,6 +231,7 @@ export function ChatPanel({
               </ArtifactWorkspace>
             </StoppedRunSync>
           </ArtifactProvider>
+          </TakeBackProvider>
           </ChatHandleProvider>
         </ReplyLink>
       </ChatIdProvider>
