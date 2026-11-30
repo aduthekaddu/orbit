@@ -36,6 +36,34 @@ function tableWidthIssues(key: string, props: { columns: string[]; rows: (string
   );
 }
 
+/** A view holds no more elements than any drawn one. */
+const MAX_SPEC_ELEMENTS = 2000;
+
+/**
+ * Why a view a model sends is refused before anything checks it, or null. It reads only the shape of `elements`, so it
+ * costs one pass over the keys. A view has no list to repeat over, and a view larger than any drawn one costs more to
+ * check than it is worth (#300). A view Orbit already stores is not held to this: it is drawn as it was.
+ */
+export function admissionIssue(input: unknown): string | null {
+  const elements = (input as { elements?: unknown } | null)?.elements;
+  if (typeof elements !== "object" || elements === null || Array.isArray(elements)) return null;
+  const keys = Object.keys(elements);
+  if (keys.length > MAX_SPEC_ELEMENTS) return `elements: ${keys.length} elements, more than the ${MAX_SPEC_ELEMENTS} a view can hold`;
+  const repeating = keys.find((key) => {
+    const element = (elements as Record<string, unknown>)[key];
+    return typeof element === "object" && element !== null && (element as { repeat?: unknown }).repeat !== undefined;
+  });
+  return repeating === undefined ? null : `elements.${repeating}.repeat: a view has no list to repeat over`;
+}
+
+/**
+ * Where every repeat reads its rows. The view's state holds only the note, so no repeat has rows to draw: one that named
+ * a missing list drew no rows, and one that named the note failed while it was drawn. A repeat that reads a path that
+ * depends on another repeat's row makes the check walk its children once per path, which takes exponential time (#300).
+ * One path for all of them keeps the check to one walk, and the renderer draws the same empty section.
+ */
+const NO_ROWS = { statePath: "/rows" } as const;
+
 function tightenProps(spec: Spec): { ok: true; spec: Spec } | { ok: false; error: string } {
   const elements: Spec["elements"] = {};
   const lines: string[] = [];
@@ -53,7 +81,7 @@ function tightenProps(spec: Spec): { ok: true; spec: Spec } | { ok: false; error
     if (element.type === "Table") {
       lines.push(...tableWidthIssues(key, parsed.data as { columns: string[]; rows: (string | number)[][] }));
     }
-    elements[key] = { ...element, props: parsed.data };
+    elements[key] = { ...element, props: parsed.data, ...(element.repeat === undefined ? {} : { repeat: NO_ROWS }) };
   }
   if (lines.length > 0) return { ok: false, error: lines.slice(0, 8).join("\n") };
   return { ok: true, spec: { ...spec, elements } };

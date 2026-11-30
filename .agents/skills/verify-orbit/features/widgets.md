@@ -19,6 +19,7 @@ On macOS, run these inside the Linux Playwright image, because verify-orbit read
 - `[qa:huge]` opens at 12 rows, under 900px tall at 390 wide, with a fade on the right edge. Number cells align right. **Show all 220 rows** shows 220 rows, and **Show fewer** returns to 12.
 - `[qa:invalid]` shows one line, "Could not show this view", and no JSON until **Details** opens.
 - `[qa:long]` leaves no page-level sideways scroll at 360 wide.
+- `[qa:repeat]`, a view the model sends with a `repeat`, shows the same one line, "Could not show this view", live and after a reload, and **Details** names `elements.card.repeat`. A saved view with a `repeat` still draws, with no rows, and the unit tests cover it.
 - After a reload, the `[qa:all]`, `[qa:tones]`, and `[qa:huge]` checks still hold.
 - The run prints `MEASURE` lines: the huge widget's height, the depth of nested border boxes, the share of text under 13px on the error screen, and the number of text colors in the widget.
 

@@ -273,6 +273,16 @@ function textSpec() {
   };
 }
 
+function repeatSpec() {
+  return {
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "Repeat" }, children: ["item"], repeat: { statePath: "/note" } },
+      item: { type: "Text", props: { content: "Row" }, children: [] },
+    },
+  };
+}
+
 function specFor(scenario) {
   switch (scenario) {
     case "all":
@@ -294,6 +304,8 @@ function specFor(scenario) {
       return danglingChildSpec();
     case "text":
       return textSpec();
+    case "repeat":
+      return repeatSpec();
     default:
       return null;
   }
