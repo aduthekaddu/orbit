@@ -629,12 +629,29 @@ function ciRun(checkout: Checkout, env: Record<string, string> = {}, detached = 
 
 function ollamaSeen(checkout: Checkout): { url: string; answer: string } | null {
   try {
-    const [url, answer] = fs.readFileSync(path.join(checkout.dir, ".verify/ollama-seen.txt"), "utf8").trim().split(" ");
-    return { url, answer };
+    const record = fs.readFileSync(path.join(checkout.dir, ".verify/ollama-seen.txt"), "utf8");
+    if (!record.endsWith("\n")) return null;
+    const [url, answer] = record.trim().split(" ");
+    return url && answer ? { url, answer } : null;
   } catch {
     return null;
   }
 }
+
+test("mock Ollama readiness requires a complete record", () => {
+  const checkout = new Checkout();
+  const dir = path.join(checkout.dir, ".verify");
+  fs.mkdirSync(dir);
+  const seenFile = path.join(dir, "ollama-seen.txt");
+  const url = "http://127.0.0.1:12345";
+
+  fs.writeFileSync(seenFile, "");
+  assert.equal(ollamaSeen(checkout), null, "an empty file is not ready");
+  fs.appendFileSync(seenFile, url + " 200");
+  assert.equal(ollamaSeen(checkout), null, "an unterminated record is not ready");
+  fs.appendFileSync(seenFile, "\n");
+  assert.deepEqual(ollamaSeen(checkout), { url, answer: "200" });
+});
 
 test("two ci-e2e.sh runs at once each start a mock Ollama on their own port and stop it", async () => {
   const [a, b] = [new Checkout({ stubVerify: true }), new Checkout({ stubVerify: true })];
