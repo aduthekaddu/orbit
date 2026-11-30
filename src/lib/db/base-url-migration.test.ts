@@ -49,11 +49,11 @@ after(async () => {
   await new Promise<void>((resolve, reject) => provider.close((error) => (error ? reject(error) : resolve())));
 });
 
-function previousInstall(name: string, seed: (sqlite: Database.Database) => void) {
+function previousInstall(name: string, seed: (sqlite: Database.Database) => void, through = PREVIOUS) {
   const dir = fs.mkdtempSync(path.join(dataDirectory(), `${name}-`));
   const folder = path.join(dir, "drizzle");
   fs.mkdirSync(path.join(folder, "meta"), { recursive: true });
-  const entries = journal.entries.filter(({ idx }) => idx <= PREVIOUS);
+  const entries = journal.entries.filter(({ idx }) => idx <= through);
   fs.writeFileSync(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
   for (const { tag } of entries) fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(folder, `${tag}.sql`));
   const sqlite = new Database(path.join(dir, "orbit.db"));
@@ -83,7 +83,7 @@ function heldOnDisk(dir: string, secret: string) {
 const fileHash = (file: string) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 // One server start in its own process, which upgrades the database on its first read and prints one JSON line.
-async function boot(dir: string, script: string, secretKey = installKey) {
+async function boot(dir: string, script: string, secretKey = installKey, env: Record<string, string> = {}) {
   const { stdout } = await run(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
     import { createRequire } from "node:module";
     const require = createRequire(${JSON.stringify(modules.db)});
@@ -99,7 +99,7 @@ async function boot(dir: string, script: string, secretKey = installKey) {
     const redactFor = (id) => requestRedactor(parseViewer({ id, role: "admin" }));
     getDb();
     ${script}
-  `], { env: { ...process.env, ORBIT_DATA_DIR: dir, ORBIT_SECRET_KEY: secretKey }, encoding: "utf8", timeout: 60_000 });
+  `], { env: { ...process.env, ...env, ORBIT_DATA_DIR: dir, ORBIT_SECRET_KEY: secretKey }, encoding: "utf8", timeout: 60_000 });
   return JSON.parse(stdout.trim().split("\n").at(-1)!);
 }
 
@@ -217,37 +217,136 @@ test("a pre-signup install keeps its pending provider encrypted until the first 
   assert.deepEqual(requests.splice(0), [{ url: `/v1/models?api-key=${urlKey}`, authorization: `Bearer ${apiKey}` }]);
 });
 
-test("an upgrade under another secret key stops before it changes the database, and runs once the key is back", async () => {
-  const urlKey = `fixture-url-key-${randomBytes(8).toString("hex")}`;
-  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
-  const baseUrl = `${providerOrigin}/v1?api-key=${urlKey}`;
-  const dir = previousInstall("other-key", (sqlite) => {
-    sqlite.exec("INSERT INTO user (id, name, email, role) VALUES ('admin', 'Admin', 'admin@orbit.test', 'admin')");
-    sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES ('openai', 'admin', 'openai-compatible', 'Gateway', ?, ?, 1)")
-      .run(baseUrl, encryptSecret(apiKey));
-    sqlite.prepare("INSERT INTO pending_connection (id, base_url, api_key_ciphertext, model, effort, created_at) VALUES (1, ?, ?, 'pending-model', 'low', 1)")
-      .run(baseUrl, encryptSecret(apiKey));
-  });
+const REFUSAL = /SecretKeyMismatch: The saved provider API keys cannot be read with the secret key in (\S+)\. Orbit stopped before it encrypted the provider base URLs, and changed nothing\. Restore the secret key that saved them, then start Orbit again\. If that key is lost for good, see "Back up your data" in the README\./;
+
+// Starts the install under a key that opens nothing, and under no key at all. Each start must fail, and leave the database and the key file as they were.
+async function assertRefusedUnderOtherKeys(dir: string, secrets: string[]) {
   const database = path.join(dir, "orbit.db");
   const before = fileHash(database);
   const keyFile = path.join(dir, "secret-key");
   const refusals: [string, string][] = [[randomBytes(32).toString("hex"), "ORBIT_SECRET_KEY"], ["", keyFile]];
   for (const [secretKey, source] of refusals) {
     await assert.rejects(boot(dir, `console.log("{}")`, secretKey), (error: Error & { stderr?: string }) => {
-      assert.match(error.stderr ?? "", /SecretKeyMismatch: The saved provider API keys cannot be read with the secret key in (\S+)\. Orbit stopped before it encrypted the provider base URLs, and changed nothing\. Restore the secret key that saved them, then start Orbit again\. If that key is lost for good, see "Back up your data" in the README\./);
+      assert.match(error.stderr ?? "", REFUSAL);
       assert.ok(error.stderr?.includes(`secret key in ${source}.`), `the refusal does not name ${source}: ${error.stderr}`);
-      assert.equal(error.stderr?.includes(urlKey) || error.stderr?.includes(apiKey), false, "the refusal printed a credential");
+      for (const secret of secrets) assert.equal(error.stderr?.includes(secret), false, "the refusal printed a credential");
       return true;
     });
     assert.equal(fileHash(database), before, `the refused upgrade under ${source} changed orbit.db`);
     assert.equal(fs.existsSync(`${database}-wal`) && fs.statSync(`${database}-wal`).size > 0, false, "the refused upgrade left a WAL");
+    assert.equal(fs.existsSync(keyFile), false, `the refused upgrade under ${source} created a new secret key file`);
   }
-  assert.equal(fs.existsSync(keyFile), false, "the refused upgrade created a new secret key file");
+}
+
+const insertConnection = "INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES ('openai', 'admin', 'openai-compatible', 'Gateway', ?, ?, 1)";
+const insertPending = "INSERT INTO pending_connection (id, base_url, api_key_ciphertext, model, effort, created_at) VALUES (1, ?, ?, 'pending-model', 'low', 1)";
+const insertAdmin = "INSERT INTO user (id, name, email, role) VALUES ('admin', 'Admin', 'admin@orbit.test', 'admin')";
+
+const refusalCases: { name: string; seed: (sqlite: Database.Database, baseUrl: string, apiKey: string) => void }[] = [
+  { name: "provider connection and pending provider", seed: (sqlite, baseUrl, apiKey) => { sqlite.exec(insertAdmin); sqlite.prepare(insertConnection).run(baseUrl, encryptSecret(apiKey)); sqlite.prepare(insertPending).run(baseUrl, encryptSecret(apiKey)); } },
+  { name: "provider connection only", seed: (sqlite, baseUrl, apiKey) => { sqlite.exec(insertAdmin); sqlite.prepare(insertConnection).run(baseUrl, encryptSecret(apiKey)); } },
+  { name: "pending provider only", seed: (sqlite, baseUrl, apiKey) => { sqlite.prepare(insertPending).run(baseUrl, encryptSecret(apiKey)); } },
+];
+
+for (const { name, seed } of refusalCases) {
+  test(`an upgrade under another secret key stops before it changes the database, and runs once the key is back: ${name}`, async () => {
+    const urlKey = `fixture-url-key-${randomBytes(8).toString("hex")}`;
+    const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+    const baseUrl = `${providerOrigin}/v1?api-key=${urlKey}`;
+    const dir = previousInstall("other-key", (sqlite) => seed(sqlite, baseUrl, apiKey));
+    await assertRefusedUnderOtherKeys(dir, [urlKey, apiKey]);
+
+    const upgraded = await boot(dir, `
+      const listed = publicConnections(admin).map(({ id, baseUrl, keyReadable }) => ({ id, baseUrl, keyReadable }));
+      const pending = getDb().$client.prepare("SELECT count(*) FROM pending_connection WHERE base_url_ciphertext LIKE 'v1.%'").pluck().get();
+      console.log(JSON.stringify({ listed, pending, onDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
+    `);
+    const masked = redactUrl(baseUrl, new Redactor(null, { apiKey, baseUrl }));
+    assert.deepEqual(upgraded.listed, name === "pending provider only" ? [] : [{ id: "openai", baseUrl: masked, keyReadable: true }]);
+    assert.equal(upgraded.pending, name === "provider connection only" ? 0 : 1, "the pending provider was not encrypted by the upgrade");
+    assert.deepEqual(upgraded.onDisk, [], "the upgrade with the right key left the URL credential in the database files");
+  });
+}
+
+test("a refused upgrade across several releases creates no secret key file and changes nothing", async () => {
+  const urlKey = `fixture-url-key-${randomBytes(8).toString("hex")}`;
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const tavily = `fixture-tavily-key-${randomBytes(8).toString("hex")}`;
+  const baseUrl = `${providerOrigin}/v1?api-key=${urlKey}`;
+  const dir = previousInstall("several-releases", (sqlite) => {
+    sqlite.exec("INSERT INTO user (id, name, email) VALUES ('admin', 'Admin', 'admin@orbit.test')");
+    sqlite.prepare(insertConnection).run(baseUrl, encryptSecret(apiKey));
+    sqlite.prepare("INSERT INTO settings (id, tavily_api_key, updated_at) VALUES (1, ?, 1) ON CONFLICT (id) DO UPDATE SET tavily_api_key = excluded.tavily_api_key").run(tavily);
+  }, journal.entries.findIndex(({ tag }) => tag.startsWith("0017_")));
+  await assertRefusedUnderOtherKeys(dir, [urlKey, apiKey, tavily]);
 
   const upgraded = await boot(dir, `
     const listed = publicConnections(admin).map(({ id, baseUrl, keyReadable }) => ({ id, baseUrl, keyReadable }));
-    console.log(JSON.stringify({ listed, onDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
+    console.log(JSON.stringify({ listed, onDisk: heldOnDisk(${JSON.stringify(urlKey)}), tavily: heldOnDisk(${JSON.stringify(tavily)}) }));
   `);
   assert.deepEqual(upgraded.listed, [{ id: "openai", baseUrl: redactUrl(baseUrl, new Redactor(null, { apiKey, baseUrl })), keyReadable: true }]);
-  assert.deepEqual(upgraded.onDisk, [], "the upgrade with the right key left the URL credential in the database files");
+  assert.deepEqual([upgraded.onDisk, upgraded.tavily], [[], []]);
+});
+
+// A gateway can put the same token in its host name and in an api-key parameter. The host is the generated label.
+const hostToken = () => `gw${randomBytes(8).toString("hex")}`;
+const tokenUrl = (token: string) => `https://${token}.gateway.example/v1?api-key=${token}`;
+
+test("the upgrade replaces a saved label that holds a credential from the base URL", async () => {
+  const token = hostToken();
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const dir = previousInstall("label", (sqlite) => {
+    sqlite.exec(insertAdmin);
+    const insert = sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES (?, 'admin', 'openai-compatible', ?, ?, ?, ?)");
+    insert.run("derived", `${token}.gateway.example`, tokenUrl(token), encryptSecret(apiKey), 1);
+    insert.run("named", "Gateway", `${providerOrigin}/v1`, encryptSecret(apiKey), 2);
+    insert.run("keyed", `Mine ${apiKey}`, `${providerOrigin}/v2`, encryptSecret(apiKey), 3);
+  });
+  assert.deepEqual(heldOnDisk(dir, token), ["orbit.db"]);
+
+  const upgraded = await boot(dir, `
+    const labels = connections.listConnections("admin").map(({ id, label }) => [id, label]);
+    console.log(JSON.stringify({ labels, onDisk: heldOnDisk(${JSON.stringify(token)}), keyOnDisk: heldOnDisk(${JSON.stringify(apiKey)}) }));
+  `);
+  assert.deepEqual(upgraded.labels, [["derived", "Provider"], ["named", "Gateway"], ["keyed", "Provider"]]);
+  assert.deepEqual(upgraded.onDisk, [], "the upgraded database files still hold the token from the base URL");
+  assert.deepEqual(upgraded.keyOnDisk, [], "the upgraded database files still hold the API key in a label");
+});
+
+test("adopting a pending provider labels it without a credential from its base URL", async () => {
+  const token = hostToken();
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const dir = previousInstall("pending-label", (sqlite) => {
+    sqlite.prepare(insertPending).run(tokenUrl(token), encryptSecret(apiKey));
+  });
+  const upgraded = await boot(dir, `
+    getDb().$client.exec(${JSON.stringify(insertAdmin)});
+    connections.seedConnection(admin);
+    console.log(JSON.stringify({ labels: connections.listConnections("admin").map(({ label }) => label), onDisk: heldOnDisk(${JSON.stringify(token)}) }));
+  `);
+  assert.deepEqual(upgraded.labels, ["Provider"]);
+  assert.deepEqual(upgraded.onDisk, [], "the adopted connection's label wrote the token in plain text");
+});
+
+test("seeding the environment provider labels it without a credential from its base URL", async () => {
+  const token = hostToken();
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const dir = previousInstall("env-label", () => {});
+  const upgraded = await boot(dir, `
+    getDb().$client.exec(${JSON.stringify(insertAdmin)});
+    connections.seedConnection(admin);
+    console.log(JSON.stringify({ labels: connections.listConnections("admin").map(({ label }) => label), onDisk: heldOnDisk(${JSON.stringify(token)}) }));
+  `, installKey, { ORBIT_BASE_URL: tokenUrl(token), ORBIT_API_KEY: apiKey });
+  assert.deepEqual(upgraded.labels, ["Provider"]);
+  assert.deepEqual(upgraded.onDisk, [], "the seeded connection's label wrote the token in plain text");
+});
+
+test("a seeded provider keeps its host as the label when the host holds no credential", async () => {
+  const dir = previousInstall("env-host", () => {});
+  const upgraded = await boot(dir, `
+    getDb().$client.exec(${JSON.stringify(insertAdmin)});
+    connections.seedConnection(admin);
+    console.log(JSON.stringify(connections.listConnections("admin").map(({ label }) => label)));
+  `, installKey, { ORBIT_BASE_URL: "https://gateway.example/v1?api-key=fixture-url-key-0123456789", ORBIT_API_KEY: "fixture-api-key-0123456789" });
+  assert.deepEqual(upgraded, ["gateway.example"]);
 });
