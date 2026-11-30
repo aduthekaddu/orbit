@@ -989,7 +989,9 @@ async function browse(scenario) {
   const { sandboxOwner } = readState();
   if (!sandboxOwner) fail("server.json has no sandboxOwner. Run cleanup, then launch again.");
   process.env.ORBIT_SANDBOX_OWNER = sandboxOwner;
-  const cookies = await signInVerify();
+  const { default: run, firstRun } = await import(scenarioPath);
+  // A first-run scenario needs the instance to still have no account, so the harness signs nobody in.
+  const cookies = firstRun ? new Map() : await signInVerify();
   const { chromium } = await import("playwright");
   const browser = await chromium.launch({ executablePath: chromePath() });
   async function sessionContext(session) {
@@ -1019,7 +1021,6 @@ async function browse(scenario) {
     console.log(`shot ${path.relative(repoRoot, file)}`);
   };
   try {
-    const run = (await import(scenarioPath)).default;
     // With no baseUrl, useProvider connects the mock and makes it the default model.
     const useProvider = (provider = {}) =>
       connectProvider(signedSend(cookies), provider.baseUrl ? provider : { ...mockProvider(mockUrl()), ...provider });

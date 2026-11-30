@@ -7,6 +7,7 @@ Browse drives Chrome through Playwright. Use it to prove a click, a layout, or a
 - **Command.** `node .agents/skills/verify-orbit/verify.mjs browse <scenario>`. The scenario file is `scenarios/<scenario>.mjs`.
 - **Browser.** `/usr/bin/google-chrome` when that file exists, and Playwright's own Chromium otherwise. Without Chrome, run `npx playwright install chromium` once first.
 - **Account.** The command signs up `verify@orbit.local` on an empty sandbox, or signs in that account. Then it puts the session cookie in the browser.
+- **First run.** A scenario that exports `firstRun = true` gets a signed-out browser and leaves the sandbox with no account. Run it on a fresh `launch`, before anything else creates an account.
 - **Output.** Each check prints `PASS <name>` or `FAIL <name>: <detail>`. Screenshots go to `.verify/evidence/<scenario>/<name>.png`, and the step lines go to `summary.txt` in the same folder. Each run deletes that scenario's old evidence first.
 - **Exit code.** 1 when any step fails or the scenario throws. A throw prints `FAIL scenario finished` and saves `error.png`.
 
@@ -187,6 +188,22 @@ PASS real sign-in opens a chat
 ```
 
 Screenshots: `stalled-disabled.png`, `stalled-recovered.png`, `signed-in.png`.
+
+### signup-early
+
+Needs a fresh `launch` with no account. Opens `/login` with every script held back and checks that it lands on **Create account**. Types a name, an email, and a password, and checks that **Create account** is disabled. Then it lets the scripts load, presses **Create account**, and checks that the request carries the typed text, that a refused signup leaves the email in the field, and that the form has no **Sign in** link. The signup request is refused in the browser, so the sandbox still has no account and `drive signup` can run next.
+
+Pass lines:
+
+```
+PASS a first visit to /login opens Create account
+PASS Create account is disabled until the page's scripts run
+PASS text typed before the scripts ran is sent
+PASS the typed email stays in the field after a refused signup
+PASS the first-run form has no Sign in link
+```
+
+Screenshots: `typed-before-scripts.png`, `refused.png`.
 
 ### thread-map
 
