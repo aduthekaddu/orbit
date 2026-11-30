@@ -58,40 +58,30 @@ function drawnChildren(element: WidgetElement): string[] {
 
 /**
  * Walks the elements a widget draws while the note holds `note`, once per key, as the renderer would. Returns false
- * when it cannot be drawn: a key the elements do not own, a child that leads back to its own ancestor, or more than
- * MAX_DRAWN elements. A key with two parents is drawn under both.
+ * when it cannot be drawn: a key the elements do not own, or more than MAX_DRAWN elements. A key with two parents is
+ * drawn under both. A parsed spec has no child that leads back to its own ancestor.
  */
 function walkDrawn(spec: Spec, note: string, visit: (key: string, element: WidgetElement, shown: boolean) => void): boolean {
-  const marks = new Map<string, "open" | "done">();
+  const walked = new Set<string>();
   const draw = (key: string): boolean => {
-    const mark = marks.get(key);
-    if (mark) return mark === "done";
-    if (!Object.hasOwn(spec.elements, key) || marks.size >= MAX_DRAWN) return false;
-    marks.set(key, "open");
+    if (walked.has(key)) return true;
+    if (!Object.hasOwn(spec.elements, key) || walked.size >= MAX_DRAWN) return false;
+    walked.add(key);
     const element = spec.elements[key];
     const shown = evaluateVisibility(element.visible, { stateModel: { note } });
     visit(key, element, shown);
-    const drawn = !shown || drawnChildren(element).every(draw);
-    marks.set(key, "done");
-    return drawn;
+    return !shown || drawnChildren(element).every(draw);
   };
   return draw(spec.root);
 }
 
-/**
- * How many elements the public copy can draw, counting a shared child once per parent and every element any note shows.
- * Infinity when the kept edges of different notes form a loop together.
- */
+/** How many elements the public copy can draw, counting a shared child once per parent and every element any note shows. */
 function drawnCount({ root, elements }: PublicSpec): number {
   const counts = new Map<string, number>();
-  const open = new Set<string>();
   const count = (key: string): number => {
-    if (open.has(key)) return Infinity;
     const known = counts.get(key);
     if (known !== undefined) return known;
-    open.add(key);
     const total = (elements[key].children ?? []).reduce((sum, child) => sum + count(child), 1);
-    open.delete(key);
     counts.set(key, total);
     return total;
   };
