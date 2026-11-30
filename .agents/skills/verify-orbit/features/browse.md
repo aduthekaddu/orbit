@@ -238,6 +238,20 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### chat-visits
+
+Seeds a 20-turn `[qa:markdown]` chat through `/api/chat` with the mock provider, then moves between it and **Settings** with the sidebar links, the way a user does in one tab. In each visit it waits until all earlier replies show and sends one message, which the mock answers with a `render_ui` tool call, so the chat's runtime streams a tool call. It then goes to **Settings** and waits until the chat has left the page. After 3 warm-up visits it forces garbage collection through Chrome DevTools Protocol (`HeapProfiler.collectGarbage`) and reads `Runtime.getHeapUsage`. It does that again after 12 more visits, and prints the two heap sizes and the growth per visit. It also counts open stream pipes, through a wrapper around `ReadableStream.prototype.pipeTo` that it adds before the page loads, while the chat is open and after the user leaves it.
+
+When a chat's runtime stays in memory after the user leaves the chat, each visit leaves one more pipe open and 12 visits add 48.4 MB in Chromium, measured in 3 runs (#308). Without that leak, each visit opens one pipe and leaving ends it, and 12 visits added 1.9 to 2.4 MB in 3 runs. The heap check allows 12 MB of growth.
+
+Pass lines:
+
+```
+PASS a chat that streams a tool call opens a stream pipe, and leaving the chat ends it
+PASS heap after garbage collection stays flat across chat visits
+PASS leaving a chat logs no tool pipeline error
+```
+
 ### chat-manage and thread-polish
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
