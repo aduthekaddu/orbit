@@ -9,7 +9,9 @@ Orbit is a web app. The `drive` commands send the same HTTP requests the pages s
 
 The database path is `process.cwd()/data/orbit.db`. Launch uses a sandbox cwd so a run does not open the repo `data/` directory.
 
-Launch reads `ORBIT_VERIFY_PORT`, a whole number from 1 to 65535 outside the range in `/proc/sys/net/ipv4/ip_local_port_range`, default `3210`, and sets auth to trust `127.0.0.1` and `localhost` on that port. One server at a time. If something else owns the selected port, launch stops and names that process. It does not kill it.
+verify.mjs runs on Linux and macOS. It asks the OS about processes and sockets only through `process-lookup.mjs`: `/proc` on Linux, and `ps`, `lsof` and `sysctl` on macOS. `ORBIT_PROCESS_LOOKUP=ps` runs the macOS lookups on Linux, and `proc` forces `/proc`. On Linux that works only with the harness tests' stub app, because Linux lsof lists nothing for Next.js's `next-server (v…` process. Keep one value for every command against one `.verify` folder, because a start time recorded by one lookup does not match the other. See [ADR 0007](../../../docs/adr/0007-verify-orbit-on-macos.md).
+
+Launch reads `ORBIT_VERIFY_PORT`, a whole number from 1 to 65535 outside the range the OS hands out for port 0 (`net.ipv4.ip_local_port_range` on Linux, `net.inet.ip.portrange.first` to `.last` on macOS), default `3210`, and sets auth to trust `127.0.0.1` and `localhost` on that port. One server at a time. If something else owns the selected port, launch stops and names that process. It does not kill it.
 
 Run the commands from the repo root. To use another port, export it for the whole session.
 
@@ -38,7 +40,7 @@ A second launch in the same checkout waits for the first to finish starting the 
 
 Run `node .agents/skills/verify-orbit/verify.mjs doctor` before a drive when anything looks wrong.
 
-Done when it prints `doctor ok`. That means the recorded pid is alive, its cwd is `.verify/sandbox`, a process with that cwd is listening on `127.0.0.1` at the selected port, and `GET /api/setup` returns `signupOpen`.
+Done when it prints `doctor ok`. That means the recorded pid is alive, its cwd is `.verify/sandbox`, a process in its process group is listening on `127.0.0.1` at the selected port, and `GET /api/setup` returns `signupOpen`.
 
 ## Drive
 
@@ -72,7 +74,7 @@ The settings drive uses the fake key `test-key-not-real` against the mock provid
 
 Run `node .agents/skills/verify-orbit/verify.mjs cleanup`.
 
-Done when the sandbox pid is gone, the mock provider is gone, `.verify/sandbox` is gone, and `.verify/evidence/` is still there. Cleanup signals the process groups started by launch. It does not kill by process name. If the recorded pid is not the sandbox server, cleanup refuses to kill it.
+Done when the sandbox pid is gone, the mock provider is gone, `.verify/sandbox` is gone, and `.verify/evidence/` is still there. Cleanup signals the process groups started by launch. It does not kill by process name. It signals the server's group only while the recorded pid runs with `.verify/sandbox` as its cwd, or after that pid exited while a listener on the recorded port is still in its group. If the recorded pid is not the sandbox server, or a lookup cannot tell, cleanup refuses to kill it.
 
 Run cleanup after a failed drive too, so the port is free. Then confirm the evidence file is still on disk.
 

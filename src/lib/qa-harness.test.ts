@@ -6,6 +6,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
+import { processLookup } from "../../.agents/skills/verify-orbit/process-lookup.mjs";
 import { eventually as waitUntil } from "./eventually.mjs";
 
 // These tests copy verify.mjs, ci-e2e.sh, the mocks, connect-provider.mjs and src/lib/sandbox/owner.mjs into a scratch checkout and run them.
@@ -13,6 +14,8 @@ import { eventually as waitUntil } from "./eventually.mjs";
 // verify.mjs imports owner.mjs and connect-provider.mjs, so a checkout that omits either fails every launch and cleanup that loads verify.mjs.
 
 const repo = process.cwd();
+// The helpers below ask this host's own lookups, so they work where the checkouts' verify.mjs does.
+const host = processLookup();
 
 const STUB_APP = `
 import fs from "node:fs";
@@ -114,8 +117,7 @@ function run(command: string, args: string[], options: { cwd: string; env?: Reco
 }
 
 function readRange(): [number, number] {
-  const [low, high] = fs.readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/).map(Number);
-  return [low, high];
+  return host.automaticPortRange() ?? [0, -1];
 }
 
 function canBind(port: number): Promise<boolean> {
@@ -153,26 +155,16 @@ async function eventually<T>(read: () => T | Promise<T>, accept: (value: T) => b
   return waitUntil(read, accept, { timeoutMs: ms, intervalMs: 25, what });
 }
 
-function procEntries(): string[] {
-  return fs.readdirSync("/proc").filter((entry) => /^\d+$/.test(entry));
+function processesUnder(dir: string) {
+  return host.processes().filter(({ pid, command, cwd }) => pid !== process.pid && (command.includes(dir) || cwd.startsWith(dir)));
 }
 
 function pidsUnder(dir: string): number[] {
-  const pids: number[] = [];
-  for (const entry of procEntries()) {
-    const pid = Number(entry);
-    if (pid === process.pid) continue;
-    let cmdline = "";
-    let cwd = "";
-    try {
-      cmdline = fs.readFileSync(`/proc/${entry}/cmdline`, "utf8");
-      cwd = fs.readlinkSync(`/proc/${entry}/cwd`);
-    } catch {
-      continue;
-    }
-    if (cmdline.includes(dir) || cwd.startsWith(dir)) pids.push(pid);
-  }
-  return pids;
+  return processesUnder(dir).map(({ pid }) => pid);
+}
+
+function mockPidsUnder(dir: string): number[] {
+  return processesUnder(dir).filter(({ command }) => command.includes("mock-provider.mjs")).map(({ pid }) => pid);
 }
 
 class Checkout {
@@ -191,6 +183,7 @@ class Checkout {
       "scripts/qa/connect-provider.mjs",
       "scripts/qa/ci-e2e.sh",
       "src/lib/sandbox/owner.mjs",
+      ".agents/skills/verify-orbit/process-lookup.mjs",
     ]) {
       fs.mkdirSync(path.dirname(path.join(this.dir, file)), { recursive: true });
       fs.copyFileSync(path.join(repo, file), path.join(this.dir, file));
@@ -249,16 +242,6 @@ class Checkout {
   }
 }
 
-function procStartTime(pid: number): string {
-  try {
-    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
-    const [state, ...rest] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    return state === "Z" || state === "X" ? "" : (rest[18] ?? "");
-  } catch {
-    return "";
-  }
-}
-
 function killPid(pid: number, group = false) {
   try {
     process.kill(group ? -pid : pid, "SIGKILL");
@@ -272,17 +255,17 @@ async function stopProcessesUnder(dir: string) {
   await eventually(
     () => {
       for (const pid of pidsUnder(dir)) {
-        const started = procStartTime(pid);
+        const started = host.startTime(pid);
         if (!started) continue;
         killed.set(pid, started);
         killPid(pid);
       }
       for (const [pid, started] of killed) {
-        if (procStartTime(pid) !== started) killed.delete(pid);
+        if (host.startTime(pid) !== started) killed.delete(pid);
       }
       const remaining = new Set(killed.keys());
       for (const pid of pidsUnder(dir)) {
-        if (procStartTime(pid)) remaining.add(pid);
+        if (host.startTime(pid)) remaining.add(pid);
       }
       return [...remaining];
     },
@@ -295,7 +278,7 @@ async function teardown(targets: Checkout[], children: TrackedChild[]) {
   const pendingChildren = new Map<number, string>();
   for (const { child, detached } of children) {
     if (child.exitCode !== null || child.signalCode !== null || !child.pid) continue;
-    const started = procStartTime(child.pid);
+    const started = host.startTime(child.pid);
     if (started) pendingChildren.set(child.pid, started);
     if (detached) killPid(child.pid, true);
     killPid(child.pid);
@@ -304,7 +287,7 @@ async function teardown(targets: Checkout[], children: TrackedChild[]) {
     await eventually(
       () => {
         for (const [pid, started] of pendingChildren) {
-          if (procStartTime(pid) !== started) pendingChildren.delete(pid);
+          if (host.startTime(pid) !== started) pendingChildren.delete(pid);
         }
         return [...pendingChildren.keys()];
       },
@@ -389,7 +372,7 @@ test("two launches in one checkout at once share one mock", async () => {
   const port = checkout.record()?.port;
   assert.ok(port);
   assert.deepEqual(new Set(checkout.savedBaseUrls()), new Set([`http://127.0.0.1:${port}/v1`]));
-  const mocks = pidsUnder(checkout.dir).filter((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("mock-provider.mjs"));
+  const mocks = mockPidsUnder(checkout.dir);
   assert.equal(mocks.length, 1, `mock providers: ${mocks}`);
 });
 
@@ -473,7 +456,7 @@ fs.renameSync = function (from, to) {
 
   const record = checkout.record();
   assert.ok(record?.port, `missing mock record: ${JSON.stringify(record)}`);
-  const mockPids = () => pidsUnder(checkout.dir).filter((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("mock-provider.mjs"));
+  const mockPids = () => mockPidsUnder(checkout.dir);
   assert.deepEqual(mockPids(), [record.pid], "only the recorded mock provider should run");
   assert.deepEqual(new Set(checkout.savedBaseUrls()), new Set([`http://127.0.0.1:${record.port}/v1`]));
 
@@ -495,7 +478,7 @@ test("three overlapping launches over a stale mock record share one new mock", a
   for (const result of results) assert.equal(result.code, 0, result.out);
   const record = checkout.record();
   assert.ok(record?.port && record.startTime !== "stale");
-  const mockPids = () => pidsUnder(checkout.dir).filter((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("mock-provider.mjs"));
+  const mockPids = () => mockPidsUnder(checkout.dir);
   assert.deepEqual(mockPids(), [record.pid]);
   assert.deepEqual(new Set(checkout.savedBaseUrls()), new Set([`http://127.0.0.1:${record.port}/v1`]));
 });
@@ -549,7 +532,7 @@ test("cleanup and launch --mock stop a live mock recorded in the previous pid-po
   await oldMock.tracked.done;
   const record = launchCheckout.record();
   assert.ok(record?.pid && record.startTime && record.port);
-  const mockPids = pidsUnder(launchCheckout.dir).filter((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("mock-provider.mjs"));
+  const mockPids = mockPidsUnder(launchCheckout.dir);
   assert.deepEqual(mockPids, [record.pid]);
 });
 
@@ -565,7 +548,7 @@ test("cleanup drops a foreign leftover mock record without killing the process, 
     assert.equal(cleaned.code, 0, cleaned.out);
     assert.match(cleaned.out, /not the mock provider/i);
     assert.match(cleaned.out, /cleanup done/i);
-    assert.notEqual(procStartTime(decoy.child.pid), "", "decoy process stays alive");
+    assert.notEqual(host.startTime(decoy.child.pid), "", "decoy process stays alive");
     assert.equal(checkout.record(), null, "leftover record is dropped");
     assert.equal(fs.existsSync(path.join(checkout.dir, ".verify/server.json")), false, "server record is removed");
     assert.equal(fs.existsSync(path.join(checkout.dir, ".verify/sandbox")), false, "sandbox is removed");
@@ -646,7 +629,7 @@ test("a launch stopped while its mock starts leaves no mock without a record", a
   await eventually(() => fs.existsSync(path.join(checkout.dir, ".verify/mock.log")), Boolean, "mock.log appears", 10_000);
   launch.child.kill("SIGTERM");
   await launch.done;
-  const mockProcesses = () => pidsUnder(checkout.dir).filter((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("mock-provider.mjs"));
+  const mockProcesses = () => mockPidsUnder(checkout.dir);
   const record = checkout.record();
   if (record) {
     assert.deepEqual(mockProcesses(), [record.pid], "the recorded mock is the only one");
@@ -655,29 +638,39 @@ test("a launch stopped while its mock starts leaves no mock without a record", a
   }
 });
 
-test("cleanup treats a zombie named in the mock record as stopped", async () => {
-  const checkout = new Checkout();
-  const parent = run("sh", ["-c", "sleep 0 & echo $!; exec sleep 60"], { cwd: checkout.dir });
-  try {
-    const zombie = await new Promise<number>((resolve) => {
-      parent.child.stdout?.once("data", (chunk: Buffer) => resolve(Number(chunk.toString().trim())));
-    });
-    const stat = () => fs.readFileSync(`/proc/${zombie}/stat`, "utf8");
-    await eventually(stat, (text) => text.slice(text.lastIndexOf(")") + 2, text.lastIndexOf(")") + 3) === "Z", "the child is a zombie");
-    const text = stat();
-    const startTime = text.slice(text.lastIndexOf(")") + 2).split(" ")[19];
-    fs.mkdirSync(path.join(checkout.dir, ".verify"), { recursive: true });
-    fs.writeFileSync(path.join(checkout.dir, ".verify/mock.json"), JSON.stringify({ pid: zombie, startTime, port: 1 }));
-    const started = Date.now();
-    const result = await checkout.verify(["cleanup"]);
-    assert.equal(result.code, 0, result.out);
-    assert.ok(Date.now() - started < 4_000, `cleanup took ${Date.now() - started} ms`);
-    assert.equal(checkout.record(), null);
-  } finally {
-    parent.child.kill("SIGKILL");
-    await parent.done;
-  }
-});
+for (const macos of [false, true]) {
+  test(`cleanup treats a zombie named in the mock record as stopped${macos ? " on a macOS host" : ""}`, async () => {
+    const checkout = new Checkout({ macos });
+    const parent = run("sh", ["-c", "sleep 60 & echo $!; exec sleep 60"], { cwd: checkout.dir });
+    try {
+      const child = await new Promise<number>((resolve) => {
+        parent.child.stdout?.once("data", (chunk: Buffer) => resolve(Number(chunk.toString().trim())));
+      });
+      const startTime = await eventually(() => host.startTime(child), Boolean, "the child runs");
+      // The parent execs sleep, which never reaps its child, so the killed child stays a zombie.
+      process.kill(child, "SIGKILL");
+      const exists = () => {
+        try {
+          process.kill(child, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      await eventually(() => host.startTime(child) === "" && exists(), Boolean, "the child is a zombie");
+      fs.mkdirSync(path.join(checkout.dir, ".verify"), { recursive: true });
+      fs.writeFileSync(path.join(checkout.dir, ".verify/mock.json"), JSON.stringify({ pid: child, startTime, port: 1 }));
+      const started = Date.now();
+      const result = await checkout.verify(["cleanup"]);
+      assert.equal(result.code, 0, result.out);
+      assert.ok(Date.now() - started < 4_000, `cleanup took ${Date.now() - started} ms`);
+      assert.equal(checkout.record(), null);
+    } finally {
+      parent.child.kill("SIGKILL");
+      await parent.done;
+    }
+  });
+}
 
 test("genui-qa reads the mock port from the record and refuses a record that nothing answers", async () => {
   const checkout = new Checkout();
@@ -808,7 +801,7 @@ worker.stdout.on("data", (chunk) => {
 
   assert.equal(trackedSettled, true, "tracked child done promise settled before teardown returned");
   assert.equal(tracked.child.signalCode, "SIGKILL");
-  assert.equal(procStartTime(detachedPid), "", "detached fixture process stopped before teardown returned");
+  assert.equal(host.startTime(detachedPid), "", "detached fixture process stopped before teardown returned");
   assert.deepEqual(pidsUnder(checkout.dir), []);
   assert.equal(await status(detachedPort, "/"), "ECONNREFUSED");
   assert.equal(fs.existsSync(checkout.dir), false);

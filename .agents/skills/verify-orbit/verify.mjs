@@ -8,7 +8,9 @@ import Database from "better-sqlite3";
 import { hashPassword } from "better-auth/crypto";
 import { ownerFromEnv, parseSandboxOwner } from "../../../src/lib/sandbox/owner.mjs";
 import { connectProvider } from "../../../scripts/qa/connect-provider.mjs";
+import { processLookup } from "./process-lookup.mjs";
 
+const lookup = selectLookup();
 const PORT = parsePort(process.env.ORBIT_VERIFY_PORT);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const MOCK_MODEL = "mock-genui";
@@ -37,26 +39,24 @@ function fail(message) {
   process.exit(1);
 }
 
+function selectLookup() {
+  try {
+    return processLookup();
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
+}
+
 function parsePort(value) {
   if (value === undefined || value === "") return 3210;
   const port = /^\d+$/.test(value) ? Number(value) : 0;
   if (port < 1 || port > 65535) fail(`ORBIT_VERIFY_PORT must be a whole number from 1 to 65535. Got "${value}".`);
-  const [low, high] = automaticPortRange();
+  // The mocks bind port 0, and the OS picks those ports from this range. A port outside it is never handed out.
+  const [low, high] = lookup.automaticPortRange() ?? [0, -1];
   if (port >= low && port <= high) {
     fail(`ORBIT_VERIFY_PORT=${port} is inside the range ${low}-${high} that the OS hands to any program asking for a free port, so a mock could take it before Orbit binds it. Pick a port outside that range, such as 3230.`);
   }
   return port;
-}
-
-// The mocks bind port 0, and the OS picks those ports from this range. A port outside it is never handed out.
-function automaticPortRange() {
-  try {
-    const [low, high] = fs.readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/).map(Number);
-    if (Number.isInteger(low) && Number.isInteger(high)) return [low, high];
-  } catch {
-    // No such file outside Linux.
-  }
-  return [0, -1];
 }
 
 function sleep(ms) {
@@ -91,58 +91,19 @@ function alive(pid) {
   }
 }
 
-function procCwd(pid) {
-  try {
-    return fs.readlinkSync(`/proc/${pid}/cwd`);
-  } catch {
-    return "";
-  }
+function cwdOf(pid) {
+  return lookup.cwd(pid) ?? "unknown";
 }
 
-function listenerPids(port = PORT) {
-  const hex = port.toString(16).toUpperCase().padStart(4, "0");
-  const needle = `0100007F:${hex}`;
-  const inodes = new Set();
-  let tcp = "";
-  try {
-    tcp = fs.readFileSync("/proc/net/tcp", "utf8");
-  } catch {
-    return [];
-  }
-  for (const line of tcp.split("\n").slice(1)) {
-    const parts = line.trim().split(/\s+/);
-    if (parts.length < 10 || parts[1]?.toUpperCase() !== needle || parts[3]?.toUpperCase() !== "0A") continue;
-    inodes.add(parts[9]);
-  }
-  if (inodes.size === 0) return [];
-  const pids = [];
-  for (const entry of fs.readdirSync("/proc")) {
-    if (!/^\d+$/.test(entry)) continue;
-    let fds = [];
-    try {
-      fds = fs.readdirSync(`/proc/${entry}/fd`);
-    } catch {
-      continue;
-    }
-    for (const fd of fds) {
-      let target = "";
-      try {
-        target = fs.readlinkSync(`/proc/${entry}/fd/${fd}`);
-      } catch {
-        continue;
-      }
-      const match = /^socket:\[(\d+)\]$/.exec(target);
-      if (match && inodes.has(match[1])) {
-        pids.push(Number(entry));
-        break;
-      }
-    }
-  }
-  return pids;
+// One rule decides whether server.json names the server this checkout started, for launch, doctor and cleanup:
+// the recorded pid runs and its cwd is the sandbox. A lookup that cannot tell gives no cwd, so the answer is no.
+function ownServer(state) {
+  return Boolean(state) && Boolean(lookup.startTime(state.pid)) && lookup.cwd(state.pid) === sandbox;
 }
 
-function sandboxListening(port = PORT) {
-  return listenerPids(port).some((pid) => procCwd(pid) === sandbox);
+// npm starts Next.js in its process group, so the server serves the port when a listener on it is in that group.
+function serving(serverPid, port = PORT, listeners = lookup.listeners(port)) {
+  return validPid(serverPid) && listeners.some((pid) => lookup.group(pid) === serverPid);
 }
 
 function linkIntoSandbox(name) {
@@ -197,27 +158,20 @@ async function request(urlPath, { method = "GET", json, cookies, redirect = "man
 }
 
 function portInUse(pid) {
-  return `port ${PORT} is in use by pid ${pid} cwd ${procCwd(pid) || "unknown"}. Stop that server before launch.`;
-}
-
-function serverListening(serverPid, listeners = listenerPids()) {
-  return listeners.some((pid) => {
-    const [, , group] = procStat(pid);
-    return Number(group) === serverPid;
-  });
+  return `port ${PORT} is in use by pid ${pid} cwd ${cwdOf(pid)}. Stop that server before launch.`;
 }
 
 async function waitReady(serverPid) {
   const deadline = Date.now() + 45_000;
   let last = "the server has not bound the port";
   while (Date.now() < deadline) {
-    const listeners = listenerPids();
-    if (!startTime(serverPid)) {
+    const listeners = lookup.listeners(PORT);
+    if (!lookup.startTime(serverPid)) {
       const [listener] = listeners;
       throw new Error(listener ? portInUse(listener) : `server pid ${serverPid} exited before it was ready. Log: ${logPath}`);
     }
-    // npm starts Next.js in its process group. Only that group's listener can make this launch ready.
-    if (serverListening(serverPid, listeners)) {
+    // Only the launched server's own listener can make this launch ready.
+    if (serving(serverPid, PORT, listeners)) {
       try {
         const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
         // The sandbox server listens on loopback, so plain http is intended.
@@ -225,7 +179,7 @@ async function waitReady(serverPid) {
         const text = await response.text();
         if (response.ok) {
           const body = JSON.parse(text);
-          if (typeof body.signupOpen === "boolean" && serverListening(serverPid)) return body;
+          if (typeof body.signupOpen === "boolean" && serving(serverPid)) return body;
         }
         last = `status ${response.status}`;
       } catch (error) {
@@ -239,7 +193,7 @@ async function waitReady(serverPid) {
 
 function assertOurServer() {
   const state = readState();
-  if (!state || !alive(state.pid) || procCwd(state.pid) !== sandbox || !sandboxListening()) {
+  if (!ownServer(state) || !serving(state.pid)) {
     fail(`sandbox server is not up on ${ORIGIN}. Run launch, then doctor.`);
   }
 }
@@ -247,7 +201,7 @@ function assertOurServer() {
 // launch --mock passes the mock's Anthropic base URL, so Anthropic connections in the sandbox never reach the real API.
 async function launchServer(anthropicBaseUrl = "") {
   const state = readState();
-  if (state && alive(state.pid) && procCwd(state.pid) === sandbox) {
+  if (ownServer(state)) {
     if (state.port !== PORT) {
       fail(`port mismatch. Running=${state.port} requested=${PORT}. Run node .agents/skills/verify-orbit/verify.mjs cleanup, then launch again with ORBIT_VERIFY_PORT=${PORT}, or set ORBIT_VERIFY_PORT=${state.port} to keep using the running server.`);
     }
@@ -282,7 +236,7 @@ function publicUrlEnv() {
 }
 
 async function startServer(anthropicBaseUrl) {
-  const listeners = listenerPids();
+  const listeners = lookup.listeners(PORT);
   if (listeners.length > 0) {
     fail(portInUse(listeners[0]));
   }
@@ -325,7 +279,7 @@ async function startServer(anthropicBaseUrl) {
     console.log(`ready origin=${ORIGIN} pid=${child.pid} signupOpen=${ready.signupOpen ? "yes" : "no"}`);
   } catch (error) {
     killGroup(child.pid, "SIGTERM");
-    if (!startTime(child.pid)) fs.rmSync(statePath, { force: true });
+    if (!lookup.startTime(child.pid)) fs.rmSync(statePath, { force: true });
     throw error;
   }
 }
@@ -334,42 +288,15 @@ function validPid(pid) {
   return Number.isInteger(pid) && pid > 0;
 }
 
-function procStat(pid) {
-  if (!validPid(pid)) return [];
-  try {
-    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
-    return stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-  } catch {
-    return [];
-  }
-}
-
-// Field 22 of /proc/<pid>/stat is the start time in clock ticks since boot. A pid with its start time names one process.
-// A zombie (state Z) keeps its stat file but runs nothing, so it has no start time here.
-function startTime(pid) {
-  const fields = procStat(pid);
-  return fields[0] === "Z" || fields[0] === "X" ? "" : (fields[19] ?? "");
-}
-
-function procCmdline(pid) {
-  if (!validPid(pid)) return null;
-  try {
-    return fs.readFileSync(`/proc/${pid}/cmdline`, "utf8");
-  } catch (error) {
-    if (error?.code === "ENOENT" || error?.code === "ESRCH") return null;
-    return "";
-  }
-}
-
 // Previous verify.mjs versions wrote { pid, port } without startTime. Verify the live process is this checkout's mock
 // before stopping it, and bind its current start time so wait and SIGKILL cannot hit a recycled pid.
 function legacyMock(state) {
   if (!state || state.startTime || !validPid(state.pid)) return { status: "none" };
-  const started = startTime(state.pid);
+  const started = lookup.startTime(state.pid);
   if (!started) return { status: "none" };
-  const cmdline = procCmdline(state.pid);
-  if (cmdline === null || startTime(state.pid) !== started) return { status: "none" };
-  if (!cmdline.split("\0").includes(mockScript)) return { status: "foreign", pid: state.pid };
+  const isMock = lookup.hasArgument(state.pid, mockScript);
+  if (isMock === null || lookup.startTime(state.pid) !== started) return { status: "none" };
+  if (!isMock) return { status: "foreign", pid: state.pid };
   return { status: "running", mock: { pid: state.pid, startTime: started, port: state.port } };
 }
 
@@ -390,7 +317,7 @@ async function stopRunningMock(mock) {
 
 // mock.json is published once, with pid, start time and port together. It names our mock only while that process runs.
 function isRunning(mock) {
-  return Boolean(mock?.startTime) && startTime(mock.pid) === mock.startTime;
+  return Boolean(mock?.startTime) && lookup.startTime(mock.pid) === mock.startTime;
 }
 
 function runningMock() {
@@ -498,7 +425,7 @@ async function spawnMock() {
     // The mock's later stdout lines go nowhere. Its requests are in .verify/mock-requests.jsonl.
     child.stdout.destroy();
     child.unref();
-    const mock = { pid: child.pid, startTime: startTime(child.pid), port: Number(match[1]) };
+    const mock = { pid: child.pid, startTime: lookup.startTime(child.pid), port: Number(match[1]) };
     if (!mock.startTime) throw new Error("mock provider exited right after printing its port");
     // Write to a sibling draft, then rename into place so readers only ever see a complete record.
     fs.writeFileSync(draft, JSON.stringify(mock, null, 2));
@@ -583,12 +510,9 @@ async function stopMock() {
 function doctor() {
   const state = readState();
   if (!state) fail("no server.json. Run launch first.");
-  if (!alive(state.pid)) fail(`pid ${state.pid} is not running.`);
-  if (procCwd(state.pid) !== sandbox) fail(`pid ${state.pid} cwd is not the sandbox.`);
-  const listeners = listenerPids();
-  if (!listeners.some((pid) => procCwd(pid) === sandbox)) {
-    fail(`nothing from the sandbox is listening on ${ORIGIN}.`);
-  }
+  if (!lookup.startTime(state.pid)) fail(`pid ${state.pid} is not running.`);
+  if (!ownServer(state)) fail(`pid ${state.pid} cwd is not the sandbox.`);
+  if (!serving(state.pid)) fail(`nothing from the sandbox is listening on ${ORIGIN}.`);
   // The sandbox server listens on loopback, so plain http is intended.
   return fetch(`${ORIGIN}/api/setup`).then(async (response) => { // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
     const text = await response.text();
@@ -606,7 +530,7 @@ function doctor() {
 }
 
 async function waitForStopped(pid, port, timeoutMs) {
-  const stopped = () => !alive(pid) && listenerPids(port).length === 0;
+  const stopped = () => !alive(pid) && lookup.listeners(port).length === 0;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (stopped()) return true;
@@ -619,23 +543,25 @@ async function waitForStopped(pid, port, timeoutMs) {
 async function stopServer() {
   const state = readState();
   if (!state) {
-    const orphans = listenerPids().filter((pid) => procCwd(pid) === sandbox);
+    const orphans = lookup.listeners(PORT).filter((pid) => lookup.cwd(pid) === sandbox);
     if (orphans.length > 0) fail(`server.json is missing or unreadable, but pid ${orphans.join(", ")} still serves the sandbox. Stop it, then run cleanup again.`);
     return;
   }
-  if (alive(state.pid) && procCwd(state.pid) !== sandbox) {
+  if (!ownServer(state) && alive(state.pid)) {
     fail(`pid ${state.pid} is not the sandbox server. Not killing it.`);
   }
-  if (alive(state.pid) || sandboxListening(state.port)) {
+  // A process group keeps its id while any member runs, so a listener in the recorded group is ours after npm exits.
+  const signalable = () => ownServer(state) || serving(state.pid, state.port);
+  if (signalable()) {
     killGroup(state.pid, "SIGTERM");
   }
   let stopped = await waitForStopped(state.pid, state.port, 5_000);
-  if (!stopped) {
+  if (!stopped && signalable()) {
     killGroup(state.pid, "SIGKILL");
     stopped = await waitForStopped(state.pid, state.port, 5_000);
   }
   if (!stopped) {
-    const listeners = listenerPids(state.port).map((pid) => `${pid} cwd ${procCwd(pid) || "unknown"}`);
+    const listeners = lookup.listeners(state.port).map((pid) => `${pid} cwd ${cwdOf(pid)}`);
     fail(
       `server did not stop. pid ${state.pid} alive=${alive(state.pid) ? "yes" : "no"} listeners ${listeners.join(", ") || "none"}. Sandbox left in place.`,
     );
