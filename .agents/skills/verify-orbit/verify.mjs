@@ -880,18 +880,19 @@ async function driveSettings() {
   const credentialId = body(credentialSaved).id ?? "none";
   const credentialShown = body(await track("/api/connections")).find?.((item) => item.id === credentialId)?.baseUrl ?? "none";
   const credentialModels = await track(`/api/connections/${credentialId}/models`);
-  const credentialRemoved = await send(`/api/connections/${credentialId}`, { method: "DELETE" });
-  const defaultsAfterDelete = body(await track("/api/preferences/model"));
-  if (before.connectionId && before.model && before.effort) {
-    await send("/api/preferences/model", { method: "PUT", json: before });
-  }
   const dataDir = path.join(sandbox, "data");
   const dbHas = (secret) => ["orbit.db", "orbit.db-wal"].some((name) => {
     const file = path.join(dataDir, name);
     return fs.existsSync(file) && fs.readFileSync(file).includes(secret);
   });
+  const credentialStillSaved = body(await track("/api/connections")).some?.((item) => item.id === credentialId) ?? false;
   const dbHasKey = dbHas(FAKE_KEY);
   const dbHasUrlCredential = dbHas(urlCredential);
+  const credentialRemoved = await send(`/api/connections/${credentialId}`, { method: "DELETE" });
+  const defaultsAfterDelete = body(await track("/api/preferences/model"));
+  if (before.connectionId && before.model && before.effort) {
+    await send("/api/preferences/model", { method: "PUT", json: before });
+  }
   const responseHasKey = responses.some((text) => text.includes(FAKE_KEY) || text.includes(urlCredential) || /"(?:apiKey|githubToken|tavilyApiKey)"\s*:/.test(text));
   const settingsFields = Object.keys(body(settings)).sort().join(",");
   const adminFields = Object.keys(body(adminSettings)).sort().join(",");
@@ -914,6 +915,7 @@ async function driveSettings() {
     `defaults after delete connection ${defaultsAfterDelete.connectionId ?? "none"}`,
     `URL credential save status ${credentialSaved.status} shown ${credentialShown.replace(urlCredential, "<credential>")}`,
     `URL credential models status ${credentialModels.status} delete status ${credentialRemoved.status}`,
+    `database checked while the URL credential connection is saved ${credentialStillSaved ? "yes" : "no"}`,
     `database file has the URL credential ${dbHasUrlCredential ? "yes" : "no"}`,
     `any response has the key or an apiKey field ${responseHasKey ? "yes" : "no"}`,
     `database file has the key ${dbHasKey ? "yes" : "no"}`,
@@ -936,6 +938,7 @@ async function driveSettings() {
     [!dbHasKey, "the database file holds the key in plain text"],
     [credentialSaved.status === 201 && credentialShown === `${baseUrl}?api-key=[redacted]`, "a base URL with a credential was not saved and shown masked"],
     [credentialModels.status === 200 && credentialRemoved.status === 200, "the connection with a URL credential did not list its models"],
+    [credentialStillSaved, "the database was checked after the connection with a URL credential was gone"],
     [!dbHasUrlCredential, "the database file holds the URL credential in plain text"],
     [page.status === 200 && pageHasSections, "the settings page has no Connections or Default model section"],
   ];

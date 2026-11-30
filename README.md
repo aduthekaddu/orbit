@@ -136,7 +136,7 @@ Every variable is optional.
 
 ### Back up your data
 
-Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys and base URLs, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
+Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys and base URLs, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. The upgrade that encrypts provider base URLs stops, and changes nothing, when the key in use opens none of the saved provider API keys. Restore the old key and start Orbit again. If that key is lost for good, start the previous release, enter each connection's API key again or delete the connection in Settings, then upgrade. `auth-secret` signs sessions. Without it, you sign in again.
 
 Uploaded files live in `files/` inside the same directory, so copy it with `orbit.db`. A restore that has the database but lost a file shows that file as missing in its chat, and later replies leave it out. The Compose bind mount already covers `files/`.
 

@@ -11,6 +11,13 @@ export class SecretUnreadable extends Error {
   }
 }
 
+export class SecretKeyMismatch extends Error {
+  constructor(source: string) {
+    super(`The saved provider API keys cannot be read with the secret key in ${source}. Orbit stopped before it encrypted the provider base URLs, and changed nothing. Restore the secret key that saved them, then start Orbit again. If that key is lost for good, see "Back up your data" in the README.`);
+    this.name = "SecretKeyMismatch";
+  }
+}
+
 const VERSION = "v1";
 const ASSOCIATED_DATA = "provider_connections.api_key";
 export const BASE_URL_AAD = "provider_connections.base_url";
@@ -63,6 +70,24 @@ function existingKey(): Buffer | null {
   const file = keyFile();
   const saved = readPrivateFile(file);
   return saved === null ? null : parseKey(saved, file);
+}
+
+/**
+ * Throws SecretKeyMismatch when secrets are saved and this server's secret key opens none of them. It never creates a
+ * key file. One readable secret is enough, so an install that re-entered some keys after an earlier key loss still starts.
+ */
+export function requireSecretKeyOpens(ciphertexts: string[], aad = ASSOCIATED_DATA) {
+  const saved = ciphertexts.filter(Boolean);
+  if (saved.length === 0) return;
+  for (const ciphertext of saved) {
+    try {
+      decryptSecret(ciphertext, aad);
+      return;
+    } catch (error) {
+      if (!(error instanceof SecretUnreadable)) throw error;
+    }
+  }
+  throw new SecretKeyMismatch(readEnv("ORBIT_SECRET_KEY") ? "ORBIT_SECRET_KEY" : keyFile());
 }
 
 function encryptionKey(): Buffer {

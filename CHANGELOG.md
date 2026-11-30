@@ -6,7 +6,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 - The CI dependency gate fails when OSV-Scanner returns a missing or invalid JSON report. (#282)
 - The local TLC model check verifies its downloaded JAR with BSD and GNU checksum tools. (#288)
-- Each provider's base URL is now encrypted in the database like its API key, so a credential inside the URL is no longer stored in plain text. Existing connections are encrypted on upgrade, and Settings still shows the masked URL. If the server's secret key is lost, the connection shows **Key unreadable** and asks for the base URL and key again. (#266)
+- Each provider's base URL is now encrypted in the database like its API key, so a credential inside the URL is no longer stored in plain text. Existing connections are encrypted on upgrade, and Settings still shows the masked URL. If the server's secret key is lost, the connection shows **Key unreadable** and asks for the base URL and key again. The upgrade stops, and changes nothing, when the secret key in use cannot open any saved provider API key. (#266)
 - Sandbox CI uses Docker's `cgroupfs` driver to avoid losing memory-kill reports. The setup guide explains the setting for dedicated sandbox hosts. (#242)
 - Long chats stay smooth while a reply streams. In a 60-turn chat the page was busy for about 6 of every 7.7 seconds of streaming and drew about 10 frames a second; it now draws at the full frame rate, and typing in the composer no longer lags.
 - Escape in the composer stops a running reply the same way **Stop** does, so the next message sends instead of failing with "A reply is still running." Enter no longer adds a blank line to the draft while a reply is running, and after **Stop** the cursor returns to the composer.

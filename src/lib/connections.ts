@@ -69,6 +69,18 @@ function openConnection(connection: SavedConnection): ProviderConnection | null 
   return connection.kind === "anthropic" || connection.baseUrl !== null ? connection : null;
 }
 
+/** What the owner must enter again when this server cannot use a connection. A new base URL always needs its key too. */
+export type Reentry = "api-key" | "base-url-and-api-key";
+
+export const REENTER: Record<Reentry, string> = {
+  "api-key": "Re-enter the API key for this connection in Settings.",
+  "base-url-and-api-key": "Re-enter the base URL and API key for this connection in Settings.",
+};
+
+export function reentryOf(connection: SavedConnection): Reentry {
+  return openConnection(connection) ? "api-key" : "base-url-and-api-key";
+}
+
 /** Throws SecretUnreadable when this server's secret key cannot open the saved base URL. */
 export function readableConnection(connection: SavedConnection): ProviderConnection {
   const open = openConnection(connection);

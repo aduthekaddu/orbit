@@ -9,7 +9,7 @@ import { readEnv } from "../env";
 import { parseEnvDreamHour } from "../memory/dream-hour";
 import { dataDirectory } from "../paths";
 import { stripTerminalControls } from "../sandbox/terminal";
-import { encryptSecret, TAVILY_AAD } from "../secrets";
+import { encryptSecret, requireSecretKeyOpens, SecretKeyMismatch, TAVILY_AAD } from "../secrets";
 import { withMigrationLock } from "./migration-lock";
 import * as schema from "./schema";
 
@@ -50,6 +50,11 @@ export function registerMigrationFunctions(sqlite: Database.Database) {
   sqlite.function("orbit_encrypt_secret", (text) => (typeof text === "string" ? encryptSecret(text) : null));
   sqlite.function("orbit_url_host", { deterministic: true }, urlHostLabel);
   sqlite.function("orbit_encrypt_field", (text, aad) => typeof text === "string" && typeof aad === "string" ? encryptSecret(text, aad) : null);
+  // Migration 0027 calls this before it encrypts with the current key, so a replaced key cannot split a connection across two keys.
+  sqlite.function("orbit_require_secret_key", (ciphertexts) => {
+    requireSecretKeyOpens(typeof ciphertexts === "string" ? JSON.parse(ciphertexts) : []);
+    return 1;
+  });
   sqlite.function("orbit_env_dream_hour", parseEnvDreamHour);
 }
 
@@ -66,7 +71,13 @@ function scrubDroppedSecrets(sqlite: Database.Database) {
 }
 
 export function migrateAndScrub(db: ReturnType<typeof drizzle<typeof schema>>, sqlite: Database.Database, migrationsFolder: string) {
-  migrate(db, { migrationsFolder });
+  try {
+    migrate(db, { migrationsFolder });
+  } catch (error) {
+    // Drizzle wraps a statement's error in one that leads with the SQL, which would bury what the admin must do.
+    if (error instanceof Error && error.cause instanceof SecretKeyMismatch) throw error.cause;
+    throw error;
+  }
   scrubDroppedSecrets(sqlite);
 }
 
