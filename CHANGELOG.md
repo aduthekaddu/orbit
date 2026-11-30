@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Moving between chats in one tab no longer makes the tab use more memory with each visit. Before, every visit kept the whole chat in memory until the tab closed, so a long session got slow or crashed. With a 60-turn chat, round trips 11 to 30 between Settings and two chats added about 150 MB; now they add about 1 MB. (#308)
 - Sandbox CI uses Docker's `cgroupfs` driver to avoid losing memory-kill reports. The setup guide explains the setting for dedicated sandbox hosts. (#242)
 - Long chats stay smooth while a reply streams. In a 60-turn chat the page was busy for about 6 of every 7.7 seconds of streaming and drew about 10 frames a second; it now draws at the full frame rate, and typing in the composer no longer lags.
 - Escape in the composer stops a running reply the same way **Stop** does, so the next message sends instead of failing with "A reply is still running." Enter no longer adds a blank line to the draft while a reply is running, and after **Stop** the cursor returns to the composer.
