@@ -275,6 +275,7 @@ function sdkFixture(t: TestContext, reconnect: (signal?: AbortSignal | null) => 
   const transport = orbitChatTransport("chat", {
     fetch: async (_input, init) => init?.method === "GET" ? request(init.signal) : send(init?.signal),
     onReplyId: link.accept,
+    onSend: link.sendStarted,
     onReconnectResponse: link.reconnectResponse,
   });
   const finish = t.mock.fn(link.finish);
@@ -304,8 +305,8 @@ function pageOf(rows: [Omit<UIMessage, "parts"> & { parts: readonly UIMessage["p
 }
 
 // One refresh of the page, as the open tab sees it.
-function show(link: Link, _chat: Chat<UIMessage>, page: ReturnType<typeof pageOf>, failureShown = false) {
-  link.discover(page, failureShown);
+function show(link: Link, chat: Chat<UIMessage>, page: ReturnType<typeof pageOf>, failureShown = false) {
+  link.view({ page, tail: chat.messages.at(-1)?.id ?? null, failureShown, ready: true });
 }
 
 const lostHeaders = () => { throw new TypeError("Network failed before response headers"); };

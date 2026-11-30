@@ -143,6 +143,7 @@ export function ChatPanel({
     onSend: () => {
       if (draft.current) sentDraft.current = true;
       tools.sendStarted();
+      link.sendStarted();
     },
     // A reply ID proves POST /api/chat committed the chat and its prompt, so a reload must open the saved chat.
     onReplyId: (replyId) => {
