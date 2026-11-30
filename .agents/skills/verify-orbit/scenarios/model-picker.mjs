@@ -472,11 +472,13 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
     step("the chip opens the picker when the key cannot be read", chipOpens, "no picker");
     if (chipOpens) {
       await closePicker();
+      const kept = await composer.inputValue();
+      step("the refused message goes back to the composer after the key error", kept === "[qa:plain] with a broken key", `composer holds ${JSON.stringify(kept)}`);
       await pick("mock-genui", null, mock.id);
       const failedIds = await replyIds();
-      await lastReply().getByRole("button", { name: "Retry", exact: true }).click();
+      await composer.press("Enter");
       const recovered = await nextReply(failedIds);
-      step("Retry with another model answers after the key error", recovered.label === "mock-genui", `label reads ${recovered.label}`);
+      step("sending it again with another model answers after the key error", recovered.label === "mock-genui", `label reads ${recovered.label}`);
     }
   }
   await api("DELETE", `/api/connections/${spareId}`);

@@ -126,3 +126,44 @@ test("a clipboard image with no name leaves the name to the server, and the chip
   await add.done;
   assert.equal(add.seen.at(-1)?.name, "image.png");
 });
+
+test("a file put back in the composer after a refused send is removed through the adapter and deletes its pending upload", async () => {
+  const calls = holdFetch();
+  const adapter = createUploadAdapter({ onSent: () => {} });
+  const add = drain(adapter.add({ file: file("refused.txt") }) as AsyncGenerator<PendingAttachment, void>);
+  await eventually(() => calls.length, (n) => n === 1, { timeoutMs: 1000, what: "upload" });
+  const fileId = "9a4a3b68-c3d0-4cb8-a1d4-3e9b6c3d2f10";
+  calls[0]!.answer(201, receipt(fileId, "refused.txt"));
+  await add.done;
+  const sent = await adapter.send(add.seen.at(-1)!);
+  assert.equal(sent.status.type, "complete", "the SDK skips adapter.remove for a completed attachment");
+
+  const restored = adapter.restore(fileId);
+  assert.ok(restored, "the adapter knows the file it sent");
+  const again = drain(adapter.add({ file: restored }) as AsyncGenerator<PendingAttachment, void>);
+  await again.done;
+  assert.equal(calls.filter((call) => call.method === "POST").length, 1, "restoring uploads nothing");
+  const pending = again.seen.at(-1)!;
+  assert.equal(pending.status.type, "requires-action");
+  assert.equal(pending.name, "refused.txt");
+
+  await adapter.remove(pending);
+  const removal = await eventually(() => calls.find((call) => call.method === "DELETE"), Boolean, { timeoutMs: 1000, what: "pending delete" });
+  assert.equal(`${removal!.url.pathname}${removal!.url.search}`, `/api/files/${fileId}?if=pending`);
+});
+
+test("a restored file sends again with its canonical reference, and an unknown file is not restored", async () => {
+  const calls = holdFetch();
+  const adapter = createUploadAdapter({ onSent: () => {} });
+  const add = drain(adapter.add({ file: file("again.txt") }) as AsyncGenerator<PendingAttachment, void>);
+  await eventually(() => calls.length, (n) => n === 1, { timeoutMs: 1000, what: "upload" });
+  const fileId = "0f8c2b9e-6d51-4a8e-9d7c-1a2b3c4d5e6f";
+  calls[0]!.answer(201, receipt(fileId, "again.txt"));
+  await add.done;
+  await adapter.send(add.seen.at(-1)!);
+  const again = drain(adapter.add({ file: adapter.restore(fileId)! }) as AsyncGenerator<PendingAttachment, void>);
+  await again.done;
+  const complete = await adapter.send(again.seen.at(-1)!);
+  assert.deepEqual(complete.content, [{ type: "file", sourceType: "id", data: `/api/files/${fileId}`, mimeType: "text/plain", filename: "again.txt" }]);
+  assert.equal(adapter.restore("5f1b6a44-0000-4000-8000-000000000000"), null);
+});

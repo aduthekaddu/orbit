@@ -238,6 +238,38 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### refused-send
+
+Sends `[qa:plain]`, then a 60,000 character message that the route refuses with 413. A refusal that saved nothing takes the message off the thread at once and puts its text and files back in the composer with the reason, so no Retry shows. Enter in an empty composer then sends nothing, and a new `[qa:plain]` message gets a reply without a reload. Next it regenerates the reply, gets a 413 on that second branch, sends on the first branch, returns to the second and sends again, then reloads. Then a second tab attaches a file and sends while the first tab streams `[qa:slow]`, gets 409 "A reply is still running.", waits for that reply to be saved, and sends the same message again with the **Send** button. Each new message must get a reply, saved under that message's own row. Issue #269.
+
+Pass lines:
+
+```
+PASS the first message gets a reply
+PASS a message over the limit is refused with 413
+PASS the refused message goes back to the composer with the reason, and leaves the thread
+PASS Enter in an empty composer sends nothing
+PASS a new message after a 413 gets a reply without a reload
+PASS the reply after a 413 is saved under the new message
+PASS no 'The chat changed' after a 413
+PASS Regenerate makes a second branch
+PASS a 413 on the second branch goes back to the composer
+PASS a message on the first branch gets a reply
+PASS the second branch holds no refused message
+PASS a message back on the refused branch gets a reply
+PASS the reply on the refused branch is saved under the new message
+PASS after a reload the thread shows the saved messages only
+PASS the second tab is refused with 409 while a reply runs
+PASS the refused message and its file go back to the second tab's composer
+PASS the same message sends with the Send button after a 409
+PASS the reply after a 409 is saved under the new message
+PASS no 'The chat changed' after a 409
+PASS the resent message is saved with its file
+PASS the second tab counts only saved branches
+```
+
+Screenshots: `too-long.png`, `after-too-long.png`, `after-branches.png`, `busy-refused.png`, `after-busy.png`.
+
 ### chat-manage and thread-polish
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).

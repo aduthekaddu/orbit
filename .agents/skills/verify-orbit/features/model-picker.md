@@ -20,7 +20,7 @@ The scenario adds an Anthropic connection in **Settings** and hides `claude-haik
 - At 390 by 844 and 360 by 740 the picker is a bottom sheet with 44px rows, and the effort grid fits.
 - `claude-haiku-4-5` takes only **None**, so **High** moves to **None**. `mock-genui` takes no level, so the chip and the reply label name the model only. A request with an effort the model does not take is saved with outcome `adjusted`.
 - After **Delete** on the Anthropic connection, old replies keep their labels, the picker lists no Claude model, and the chat sends with the defaults.
-- A chat whose saved key cannot be read (the scenario changes one byte of its ciphertext in `orbit.db`) still shows the chip. A send says `Re-enter the API key for this connection in Settings.`, and **Retry** with another model answers.
+- A chat whose saved key cannot be read (the scenario changes one byte of its ciphertext in `orbit.db`) still shows the chip. A send says `Re-enter the API key for this connection in Settings.` and puts the message back in the composer, and sending it again with another model answers.
 - No response body, `server.log`, `mock.log`, the request log, `orbit.db`, or `orbit.db-wal` holds a fake key.
 
 Screenshots in `.verify/evidence/model-picker/`: `popover.png`, `sheet-390.png`, `sheet-360.png`, `label.png`, `ignored.png`, `settings-models.png`, `settings-desktop.png`, `settings-390.png`, `chat-390.png`, `key-unreadable.png`.

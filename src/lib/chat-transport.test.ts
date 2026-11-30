@@ -282,3 +282,187 @@ test("each regenerate action sends a new request identity", async () => {
   assert.equal(typeof identities[2], "string");
   assert.notEqual(identities[1], identities[2]);
 });
+
+const savedTurn: UIMessage[] = [
+  { id: "u0", role: "user", parts: [{ type: "text", text: "hello" }] },
+  { id: "a0", role: "assistant", parts: [{ type: "text", text: "pong" }] },
+];
+type Answer = (signal: AbortSignal | null | undefined) => Response | Promise<Response>;
+const savedNothing = (status: number, error: string): Answer => () => Response.json({ error, saved: false }, { status });
+const replied: Answer = () => new Response('data: {"type":"start"}\n\ndata: {"type":"finish"}\n\n', { headers: { [RESUMABLE_STREAM_ID_HEADER]: "reply" } });
+const textOf = (message: UIMessage | undefined) => (message?.parts ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+
+// A chat whose turn u0, a0 is saved, wired to Orbit's transport the way ChatPanel wires it: the SDK's onFinish settles
+// the send, and a taken-back prompt leaves the thread for the composer.
+function chatAnswering(answers: Answer[], options: Parameters<typeof orbitChatTransport>[1] = {}) {
+  const bodies: { trigger: string; messages: UIMessage[] }[] = [];
+  const transport = orbitChatTransport("c1", {
+    api: "http://orbit.test/api/chat",
+    fetch: async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return answers.shift()!(init?.signal);
+    },
+    ...options,
+  });
+  transport.setRuntime({
+    thread: { getModelContext: () => undefined },
+    threads: { mainItem: { initialize: async () => ({ remoteId: "local" }) } },
+  } as never);
+  const chat = new Chat({ transport, messages: savedTurn, onFinish: () => transport.sends?.finish() });
+  const composer: { text: string; error: string | null }[] = [];
+  transport.sends?.onTakeBack(({ prompt, error }) => {
+    composer.push({ text: textOf(chat.messages.find((message) => message.id === prompt)), error });
+    chat.clearError();
+    chat.messages = chat.messages.filter((message) => message.id !== prompt);
+  });
+  return { chat, bodies, composer };
+}
+
+const ids = (messages: readonly UIMessage[]) => messages.map((message) => message.id);
+
+for (const [status, error] of [[400, "Re-enter the API key for this connection in Settings."], [409, "A reply is still running."], [413, "Message is too long."]] as const) {
+  test(`a ${status} that saved nothing takes the prompt off the thread at once, and the next message sends without it`, async () => {
+    const { chat, bodies, composer } = chatAnswering([savedNothing(status, error), replied]);
+    await chat.sendMessage({ text: "refused text" });
+    assert.deepEqual(ids(chat.messages), ["u0", "a0"]);
+    assert.deepEqual(composer, [{ text: "refused text", error }]);
+    assert.equal(chat.error, undefined, "the reason shows in the composer, not as a failed reply with Retry");
+    await chat.sendMessage({ text: "next" });
+    assert.deepEqual(bodies[1].messages.map((message) => textOf(message)), ["hello", "pong", "next"]);
+  });
+}
+
+test("a refused Regenerate keeps the saved prompt it retried, with its error and Retry", async () => {
+  const { chat, composer } = chatAnswering([savedNothing(409, "A reply is still running.")]);
+  await chat.regenerate();
+  assert.deepEqual(ids(chat.messages), ["u0"]);
+  assert.deepEqual(composer, []);
+  assert.equal(chat.error?.message, "A reply is still running.");
+});
+
+test("a failure that does not say the server saved nothing keeps the prompt and its Retry", async (t) => {
+  const unknown: Record<string, Answer> = {
+    "a gateway's 502": () => new Response("Bad gateway", { status: 502 }),
+    "a 502 after the route saved the prompt": () => Response.json({ error: "The model request failed" }, { status: 502 }),
+    "a dropped connection": () => { throw new TypeError("Failed to fetch"); },
+  };
+  for (const [name, answer] of Object.entries(unknown)) {
+    await t.test(name, async () => {
+      const { chat, composer } = chatAnswering([answer]);
+      await chat.sendMessage({ text: "maybe saved" });
+      assert.equal(textOf(chat.messages.at(-1)), "maybe saved");
+      assert.deepEqual(composer, []);
+      assert.ok(chat.error);
+    });
+  }
+});
+
+test("Stop before the request leaves takes the prompt back, and the next message sends without it", async () => {
+  const { eventually } = await import("./eventually.mjs");
+  let held: Promise<void> | null = new Promise<void>(() => {});
+  let waiting = false;
+  const { chat, bodies, composer } = chatAnswering([replied], {
+    beforeSend: () => {
+      waiting = true;
+      return held ?? Promise.resolve();
+    },
+  });
+  const sending = chat.sendMessage({ text: "stopped early" });
+  await eventually(() => waiting, Boolean, { timeoutMs: 2_000, what: "the send to wait for the tools save" });
+  await chat.stop();
+  await sending;
+  assert.equal(bodies.length, 0);
+  assert.deepEqual(ids(chat.messages), ["u0", "a0"]);
+  assert.deepEqual(composer, [{ text: "stopped early", error: null }]);
+  held = null;
+  await chat.sendMessage({ text: "next" });
+  assert.deepEqual(bodies[0].messages.map((message) => textOf(message)), ["hello", "pong", "next"]);
+});
+
+test("Stop after the request left keeps the prompt, since the server may have saved it", async () => {
+  const { eventually } = await import("./eventually.mjs");
+  const { chat, bodies, composer } = chatAnswering([(signal) => new Promise<Response>((_resolve, reject) => {
+    signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+  })]);
+  const sending = chat.sendMessage({ text: "in flight" });
+  await eventually(() => bodies.length, (count) => count === 1, { timeoutMs: 2_000, what: "the request to leave" });
+  await chat.stop();
+  await sending;
+  assert.equal(textOf(chat.messages.at(-1)), "in flight");
+  assert.deepEqual(composer, []);
+});
+
+test("a refused edit takes its unsaved message back, and the next message sends without it", async () => {
+  let editing: string | null = "u0";
+  const { chat, bodies, composer } = chatAnswering([savedNothing(409, "A reply is still running."), replied], {
+    editMessageId: () => {
+      const id = editing;
+      editing = null;
+      return id;
+    },
+  });
+  await chat.sendMessage({ text: "edited" });
+  assert.deepEqual(ids(chat.messages), ["u0", "a0"]);
+  assert.deepEqual(composer, [{ text: "edited", error: "A reply is still running." }]);
+  assert.equal(chat.error, undefined);
+  await chat.sendMessage({ text: "next" });
+  assert.deepEqual(bodies[1].messages.map((message) => textOf(message)), ["hello", "pong", "next"]);
+});
+
+test("a refusal belongs to its own request: a late Regenerate refusal leaves a newer send's prompt on the thread", async () => {
+  const { eventually } = await import("./eventually.mjs");
+  const held: ((response: Response) => void)[] = [];
+  const later: Answer = () => new Promise<Response>((resolve) => { held.push(resolve); });
+  const { chat, bodies, composer } = chatAnswering([later, later]);
+  const regenerating = chat.regenerate();
+  await eventually(() => bodies.length, (count) => count === 1, { timeoutMs: 2_000, what: "the Regenerate request to leave" });
+  const sending = chat.sendMessage({ text: "fresh" });
+  await eventually(() => bodies.length, (count) => count === 2, { timeoutMs: 2_000, what: "the new message's request to leave" });
+  held[0](Response.json({ error: "The chat changed. Reload and try again.", saved: false }, { status: 409 }));
+  await regenerating;
+  assert.deepEqual(composer, [], "the refused Regenerate has no prompt of its own to take back");
+  assert.equal(textOf(chat.messages.find((message) => message.role === "user" && textOf(message) === "fresh")), "fresh");
+  held[1](new Response('data: {"type":"start"}\n\ndata: {"type":"finish"}\n\n', { headers: { [RESUMABLE_STREAM_ID_HEADER]: "reply" } }));
+  await sending;
+  assert.deepEqual(composer, []);
+});
+
+test("a refusal takes back the prompt of the request it answers, not of another one still waiting", async () => {
+  const { eventually } = await import("./eventually.mjs");
+  const held: ((response: Response) => void)[] = [];
+  const later: Answer = () => new Promise<Response>((resolve) => { held.push(resolve); });
+  const { chat, bodies, composer } = chatAnswering([later, later]);
+  const first = chat.sendMessage({ text: "first" });
+  await eventually(() => bodies.length, (count) => count === 1, { timeoutMs: 2_000, what: "the first request to leave" });
+  const second = chat.sendMessage({ text: "second" });
+  await eventually(() => bodies.length, (count) => count === 2, { timeoutMs: 2_000, what: "the second request to leave" });
+  held[0](Response.json({ error: "Message is too long.", saved: false }, { status: 413 }));
+  await first;
+  assert.deepEqual(composer.map((back) => back.text), ["first"]);
+  assert.ok(chat.messages.some((message) => textOf(message) === "second"));
+  held[1](new Response('data: {"type":"start"}\n\ndata: {"type":"finish"}\n\n', { headers: { [RESUMABLE_STREAM_ID_HEADER]: "reply" } }));
+  await second;
+  assert.deepEqual(composer.map((back) => back.text), ["first"]);
+});
+
+test("the copy assistant-ui makes of the transport sends the open chat id and shares its send outcome", async () => {
+  const bodies: { id: string }[] = [];
+  const transport = orbitChatTransport("open-chat", {
+    api: "http://orbit.test/api/chat",
+    fetch: async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Response.json({ error: "Message is too long.", saved: false }, { status: 413 });
+    },
+  });
+  const copy = transport.__internal_clone();
+  copy.setRuntime({
+    thread: { getModelContext: () => undefined },
+    threads: { mainItem: { initialize: async () => ({ remoteId: "local" }) } },
+  } as never);
+  const chat = new Chat({ transport: copy, messages: savedTurn, onFinish: () => transport.sends?.finish() });
+  const taken: string[] = [];
+  transport.sends?.onTakeBack(({ prompt }) => taken.push(prompt));
+  await chat.sendMessage({ text: "too long" });
+  assert.deepEqual(bodies.map((body) => body.id), ["open-chat"]);
+  assert.deepEqual(taken, [chat.messages.at(-1)?.id]);
+});
