@@ -271,7 +271,11 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
   const errors = [];
   target.on("pageerror", (error) => errors.push(error.message));
   target.on("console", (message) => {
-    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url ? new URL(message.location().url).pathname : ""}`.trim());
+    if (message.type() !== "error") return;
+    const where = message.location().url ? new URL(message.location().url).pathname : "";
+    // A navigation through /new drops the icon link, so Chrome asks for /favicon.ico. https://github.com/aduthekaddu/orbit/issues/384
+    if (where === "/favicon.ico") return;
+    errors.push(`${message.text()} ${where}`.trim());
   });
   // A failed load's console text names no URL, so its location and the failing responses are kept beside it.
   const failed = [];

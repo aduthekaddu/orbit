@@ -246,7 +246,7 @@ PASS phone reduced motion runs no animation of 20 ms or more
 PASS desktop Settings: a cue shows within 100 ms of the click
 ```
 
-Issue #334 adds three more ways to leave a page on the same phone. It taps **New chat** in the drawer, picks Settings and then a chat in the palette opened from the drawer's Search, and deletes the open chat from its row menu. Before that delete it deletes the same chat once and taps **Undo** in the drawer while the draft is on its way, and checks that the wait ends on the chat. The cue for the delete is the drawer's busy orbit mark, because the row leaves at once, and that check has no "nothing shifts" line, because the rows under it move up. The desktop run also clicks **New chat** and picks Files in the palette with Ctrl+K and Enter.
+Issue #334 adds three more ways to leave a page on the same phone. It taps **New chat** in the drawer, picks Settings and then a chat in the palette opened from the drawer's Search, and deletes the open chat from its row menu. Before that delete it deletes the same chat once and taps **Undo** in the drawer while the draft is on its way, and checks that the wait ends on the chat. The cue for the delete is the drawer's busy orbit mark, because the row leaves at once, and that check has no "nothing shifts" line, because the rows under it move up. The desktop run also clicks **New chat** and picks Files in the palette with Ctrl+K and Enter. The phone run's error check skips 404s for `/favicon.ico`, because a navigation through `/new` drops the icon link (#384).
 
 ```
 PASS phone New chat: the cue stays until the page arrives
