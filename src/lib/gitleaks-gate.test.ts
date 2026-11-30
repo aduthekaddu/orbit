@@ -8,19 +8,22 @@ import test, { after, before } from "node:test";
 const gate = path.join(process.cwd(), "scripts/ci/gitleaks-gate.sh");
 const LEAK = "LEAKED-FAKE-KEY";
 
-// Stands in for `docker run ... gitleaks detect`. It reads the history the way gitleaks does, with
+// Stands in for `docker run ... gitleaks detect`. Like git on the read-only checkout, it refuses --remerge-diff without a
+// writable object directory. It reads the history the way gitleaks does, with
 // `git log -p -U0` plus the words of --log-opts or, with none, over every ref, and fails when it sees LEAK.
 const dockerStub = `#!/usr/bin/env bash
 set -euo pipefail
-repo=""; range=()
+repo=""; range=(); objdir=no
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --volume) repo=\${2%%:/repo:ro}; shift 2 ;;
+    --env) case "$2" in GIT_OBJECT_DIRECTORY=*) objdir=yes ;; esac; shift 2 ;;
     --log-opts) read -ra range <<< "$2"; shift 2 ;;
     *) shift ;;
   esac
 done
 if [ "\${#range[@]}" -eq 0 ]; then range=(--full-history --all); fi
+if [[ "\${range[*]}" == *--remerge-diff* && $objdir = no ]]; then echo "fatal: unable to create temporary object directory"; exit 1; fi
 if git -C "$repo" log -p -U0 "\${range[@]}" | grep ${LEAK} > /dev/null; then echo "leaks found: 1"; exit 1; fi
 echo "no leaks found"
 `;
