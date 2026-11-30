@@ -55,7 +55,7 @@ Static theme values in `@theme`:
 | `--spacing-picker-height` | `60vh` | `max-h-picker-height`, the popover and each model list in Settings |
 | `--spacing-sheet-height` | `80dvh` | `max-h-sheet-height`, the bottom sheet |
 | `--spacing-touch` | `max(2.75rem, 44px)` | `min-h-touch`, `h-touch`, rows and cells in the sheet, 44px at every text size |
-| `--ring-width-focus` | `3px` | `ring-focus`, the focus ring width |
+| `--ring-width-focus` | `3px` | `ring-focus`, the width of every focus ring and of the invalid ring on `Input` and `Select`, except two that keep their own width. The scroll area in `scroll-fade.tsx` draws a 2px inset ring, because a 3px ring inside it would cover its content. The slider thumb in `slider.tsx` grows a 4px halo at 30% opacity on hover and on focus, which is a glow and not a ring around a box. A raw ring width on a focus or invalid variant fails `src/lib/ring-width-token.test.ts`, which lists those two |
 | `--text-prose` | `1rem`, line height `1.65` | `text-prose` |
 | `--text-field` | `max(1rem, 16px)`, line height `1.5rem` | `text-field` |
 | `--text-code` | `0.875rem`, line height `1.5rem` | `text-code` |

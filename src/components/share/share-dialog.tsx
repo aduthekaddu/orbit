@@ -284,7 +284,7 @@ function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatc
       break;
   }
   return (
-    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 outline-none scrollbar-thin focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:px-6", className)}>
+    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 outline-none scrollbar-thin focus-visible:ring-focus focus-visible:ring-ring/50 sm:px-6", className)}>
       {body}
     </div>
   );
