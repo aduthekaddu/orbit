@@ -688,9 +688,9 @@ async function signInAccount(credentials, cookies = new Map()) {
   return cookies;
 }
 
-async function seedMember() {
+async function seedMember({ id = crypto.randomUUID(), email = MEMBER_EMAIL, password = MEMBER_PASSWORD, mockBaseUrl } = {}) {
   assertOurServer();
-  const password = await hashPassword(MEMBER_PASSWORD);
+  const passwordHash = await hashPassword(password);
   assertOurServer();
   const sandboxPath = fs.realpathSync(sandbox);
   const dbPath = fs.realpathSync(path.join(sandbox, "data", "orbit.db"));
@@ -699,23 +699,33 @@ async function seedMember() {
   try {
     database.pragma("foreign_keys = ON");
     database.transaction(() => {
-      const admin = database.prepare("SELECT role FROM user WHERE email = ?").get(VERIFY_EMAIL);
+      const admin = database.prepare("SELECT id, role FROM user WHERE email = ?").get(VERIFY_EMAIL);
       if (admin?.role !== "admin") throw new Error("The verify admin is missing. Run launch --mock first.");
-      const member = database.prepare("SELECT role FROM user WHERE email = ?").get(MEMBER_EMAIL);
+      const member = database.prepare("SELECT role FROM user WHERE email = ?").get(email);
       if (member) {
         if (member.role !== "member") throw new Error("The verify member has the wrong role.");
         return;
       }
-      const id = crypto.randomUUID();
       database.prepare("INSERT INTO user (id, email, name, email_verified, role) VALUES (?, ?, 'Member', 1, 'member')")
-        .run(id, MEMBER_EMAIL);
+        .run(id, email);
       database.prepare("INSERT INTO account (id, account_id, provider_id, user_id, password) VALUES (?, ?, 'credential', ?, ?)")
-        .run(crypto.randomUUID(), id, id, password);
+        .run(crypto.randomUUID(), id, id, passwordHash);
+      if (mockBaseUrl) {
+        // Give the fixture its own connection to the running mock, even in Personal mode.
+        const copied = database.prepare(`
+          INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at)
+          SELECT ?, ?, kind, label, base_url, api_key_ciphertext, ?
+          FROM provider_connections
+          WHERE user_id = ? AND kind = 'openai-compatible' AND label = 'Mock' AND base_url = ?
+          ORDER BY created_at DESC, id LIMIT 1
+        `).run(crypto.randomUUID(), id, Date.now(), admin.id, mockBaseUrl);
+        if (copied.changes !== 1) throw new Error("The mock connection is missing. Run launch --mock first.");
+      }
     }).immediate();
   } finally {
     database.close();
   }
-  return { email: MEMBER_EMAIL, password: MEMBER_PASSWORD };
+  return { email, password };
 }
 
 async function driveSignup() {
@@ -999,8 +1009,8 @@ async function browse(scenario) {
     );
     return context;
   }
-  const context = await sessionContext(cookies);
-  const page = await context.newPage();
+  let page;
+  let paginationMemberId;
   const evidence = path.join(evidenceRoot, scenario);
   fs.rmSync(evidence, { recursive: true, force: true });
   fs.mkdirSync(evidence, { recursive: true });
@@ -1020,9 +1030,19 @@ async function browse(scenario) {
   };
   try {
     const run = (await import(scenarioPath)).default;
+    let scenarioCookies = cookies;
+    if (scenario === "list-pagination") {
+      const id = crypto.randomUUID();
+      const baseUrl = mockUrl();
+      const credentials = await seedMember({ id, email: `pagination-${id}@orbit.local`, password: crypto.randomUUID(), mockBaseUrl: baseUrl });
+      paginationMemberId = id;
+      scenarioCookies = await signInAccount(credentials);
+      await connectProvider(signedSend(scenarioCookies), mockProvider(baseUrl));
+    }
+    page = await (await sessionContext(scenarioCookies)).newPage();
     // With no baseUrl, useProvider connects the mock and makes it the default model.
     const useProvider = (provider = {}) =>
-      connectProvider(signedSend(cookies), provider.baseUrl ? provider : { ...mockProvider(mockUrl()), ...provider });
+      connectProvider(signedSend(scenarioCookies), provider.baseUrl ? provider : { ...mockProvider(mockUrl()), ...provider });
     const signInMember = async () => sessionContext(await signInAccount(await seedMember()));
     const context = { page, origin: ORIGIN, step, shot, useProvider, seedMember, signInMember };
     // Only a scenario that reads mockUrl needs the mock, so the check runs on that read.
@@ -1030,9 +1050,20 @@ async function browse(scenario) {
     await run(context);
   } catch (error) {
     step("scenario finished", false, redact(error instanceof Error ? error.message.split("\n")[0] : String(error)));
-    await shot("error").catch(() => {});
+    if (page) await shot("error").catch(() => {});
   } finally {
-    await browser.close();
+    try {
+      await browser.close();
+    } finally {
+      if (paginationMemberId) {
+        try {
+          const removed = await request(`/api/admin/users/${paginationMemberId}`, { method: "DELETE", cookies });
+          step("pagination fixture account removed", removed.status === 200, `HTTP ${removed.status}`);
+        } catch {
+          step("pagination fixture account removed", false, "request failed");
+        }
+      }
+    }
   }
   writeEvidence(scenario, lines);
   if (failed > 0) fail(`browse ${scenario} failed ${failed} step(s)`);
