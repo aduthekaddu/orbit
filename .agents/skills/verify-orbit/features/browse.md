@@ -21,27 +21,40 @@ A scenario exports one default function that receives `{ page, origin, mockUrl, 
 
 ## Scenarios
 
+### list-pagination
+
+On a fresh mock sandbox, opens Files and Artifacts with no rows, then sends a chat with a file and an artifact. Holds the first search response to check what each library displays while loading. Fails **Show more**, then retries to check that the same query and cursor append a new row once. Clears the search and checks how each library restores its first page.
+
+Screenshots show both libraries empty and after pagination at 1280×800 and 390×844.
+
 ### durable-reply
 
 Drops a live connection during text and thinking. Checks reconnect, explicit Stop, switching chats, a second tab, and an older branch. See [Check durable replies](durable-replies.md).
 
 ### retry-stop
 
-Sends `[qa:fail-first] hello <time>`. The mock returns HTTP 500 three times, so the first send shows **Retry**. Clicks **Retry**, waits for `word3`, clicks **Stop**, and reloads.
+Sends `[qa:fail-first] hello <time>`. The mock returns HTTP 500 three times, so the first send shows **Retry**. Clicks **Retry**, waits for `word3`, clicks **Stop**, and reloads. Then it sends `[qa:slow]`, presses Enter and Escape in the composer while the reply streams, and sends `[qa:plain]`.
 
 Pass lines:
 
 ```
 PASS first send shows Retry
 PASS Stop ends the stream early
+PASS focus returns to the composer after Stop
 PASS reply text visible at stop
 PASS reply text survives reload
+PASS Stopped survives reload
 PASS one reply after reload
+PASS Enter during a reply leaves the draft unchanged
+PASS Escape stops the reply and shows Stopped
+PASS the next message sends after Escape
 ```
+
+Escape has to stop the reply on the server, as **Stop** does. If it only dropped the browser's request, the server would keep writing and answer the next send with 409, "A reply is still running."
 
 The reload check is a substring match. The server can save a few words that streamed after the last frame the browser drew, so an exact match would fail for a harmless reason.
 
-Screenshots: `before-stop.png`, `after-reload.png`.
+Screenshots: `before-stop.png`, `after-reload.png`, `after-escape.png`.
 
 ### palette
 
