@@ -1,0 +1,205 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import test, { after, before } from "node:test";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import * as sqliteVec from "sqlite-vec";
+import { Redactor, redactUrl } from "../chat-errors";
+import { dataDirectory } from "../paths";
+import { encryptSecret } from "../secrets";
+import { registerMigrationFunctions } from "./index";
+
+const run = promisify(execFile);
+const migrations = path.resolve("drizzle");
+const modules = Object.fromEntries(
+  Object.entries({ db: "src/lib/db/index.ts", connections: "src/lib/connections.ts", policy: "src/lib/policy.ts", redactor: "src/lib/request-redactor.ts", models: "src/lib/model-list.ts" })
+    .map(([name, file]) => [name, pathToFileURL(path.resolve(file)).href]),
+);
+const journal = JSON.parse(fs.readFileSync(path.join(migrations, "meta/_journal.json"), "utf8")) as { entries: { idx: number; tag: string }[] };
+// The install every server ran before base URLs were encrypted: every migration before the one that encrypts them.
+const encrypting = journal.entries.find(({ tag }) => tag.endsWith("_encrypt_provider_base_url"));
+const PREVIOUS = (encrypting?.idx ?? journal.entries.length) - 1;
+
+const installKey = randomBytes(32).toString("hex");
+const oldSecret = process.env.ORBIT_SECRET_KEY;
+const requests: { url: string; authorization: string | undefined }[] = [];
+const provider = http.createServer((request, response) => {
+  requests.push({ url: request.url ?? "", authorization: request.headers.authorization });
+  response.setHeader("content-type", "application/json");
+  response.end(JSON.stringify({ data: [{ id: "fixture-model" }] }));
+});
+let providerOrigin = "";
+
+before(async () => {
+  process.env.ORBIT_SECRET_KEY = installKey;
+  await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
+  providerOrigin = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
+});
+
+after(async () => {
+  if (oldSecret === undefined) delete process.env.ORBIT_SECRET_KEY;
+  else process.env.ORBIT_SECRET_KEY = oldSecret;
+  await new Promise<void>((resolve, reject) => provider.close((error) => (error ? reject(error) : resolve())));
+});
+
+function previousInstall(name: string, seed: (sqlite: Database.Database) => void) {
+  const dir = fs.mkdtempSync(path.join(dataDirectory(), `${name}-`));
+  const folder = path.join(dir, "drizzle");
+  fs.mkdirSync(path.join(folder, "meta"), { recursive: true });
+  const entries = journal.entries.filter(({ idx }) => idx <= PREVIOUS);
+  fs.writeFileSync(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+  for (const { tag } of entries) fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(folder, `${tag}.sql`));
+  const sqlite = new Database(path.join(dir, "orbit.db"));
+  try {
+    sqlite.pragma("journal_mode = WAL");
+    sqlite.pragma("foreign_keys = ON");
+    sqliteVec.load(sqlite);
+    registerMigrationFunctions(sqlite);
+    migrate(drizzle(sqlite), { migrationsFolder: folder });
+    seed(sqlite);
+  } finally {
+    sqlite.close();
+  }
+  fs.rmSync(folder, { recursive: true });
+  fs.cpSync(migrations, folder, { recursive: true });
+  return dir;
+}
+
+function heldOnDisk(dir: string, secret: string) {
+  return ["orbit.db", "orbit.db-wal"].filter((name) => {
+    const file = path.join(dir, name);
+    return fs.existsSync(file) && fs.readFileSync(file).includes(Buffer.from(secret));
+  });
+}
+
+// One server start in its own process, which upgrades the database on its first read and prints one JSON line.
+async function boot(dir: string, script: string, secretKey = installKey) {
+  const { stdout } = await run(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import { createRequire } from "node:module";
+    const require = createRequire(${JSON.stringify(modules.db)});
+    const fs = require("node:fs");
+    const { getDb } = await import(${JSON.stringify(modules.db)});
+    const connections = await import(${JSON.stringify(modules.connections)});
+    const { parseViewer } = await import(${JSON.stringify(modules.policy)});
+    const { publicConnections, requestRedactor } = await import(${JSON.stringify(modules.redactor)});
+    const { listModels } = await import(${JSON.stringify(modules.models)});
+    process.chdir(${JSON.stringify(dir)});
+    const heldOnDisk = (secret) => ["orbit.db", "orbit.db-wal"].filter((name) => fs.existsSync(name) && fs.readFileSync(name).includes(secret));
+    const admin = parseViewer({ id: "admin", role: "admin" });
+    const redactFor = (id) => requestRedactor(parseViewer({ id, role: "admin" }));
+    getDb();
+    ${script}
+  `], { env: { ...process.env, ORBIT_DATA_DIR: dir, ORBIT_SECRET_KEY: secretKey }, encoding: "utf8", timeout: 60_000 });
+  return JSON.parse(stdout.trim().split("\n").at(-1)!);
+}
+
+test("a signed-up install keeps its connections, and its saved base URL leaves the database files", async () => {
+  const urlKey = `fixture-url-key-${randomBytes(8).toString("hex")}`;
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const baseUrl = `${providerOrigin}/v1?api-key=${urlKey}`;
+  const dir = previousInstall("signed-up", (sqlite) => {
+    sqlite.exec("INSERT INTO user (id, name, email, role) VALUES ('admin', 'Admin', 'admin@orbit.test', 'admin')");
+    const insert = sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES (?, 'admin', ?, ?, ?, ?, ?)");
+    insert.run("openai", "openai-compatible", "Gateway", baseUrl, encryptSecret(apiKey), 1);
+    insert.run("claude", "anthropic", "Claude", null, encryptSecret("fixture-anthropic-key-0001"), 2);
+    sqlite.exec(`
+      INSERT INTO user_preferences (user_id, default_connection_id, default_model, default_effort, provider_setup_complete, updated_at)
+        VALUES ('admin', 'openai', 'fixture-model', 'high', 1, 1);
+      INSERT INTO hidden_models (user_id, connection_id, model_id) VALUES ('admin', 'openai', 'hidden-model');
+    `);
+  });
+  assert.deepEqual(heldOnDisk(dir, urlKey), ["orbit.db"], "the fixture stores the base URL in plain text before the upgrade");
+  const maskedBefore = redactUrl(baseUrl, new Redactor(null, { apiKey, baseUrl }));
+
+  const upgraded = await boot(dir, `
+    const onDisk = heldOnDisk(${JSON.stringify(urlKey)});
+    const listed = publicConnections(admin).map(({ id, kind, label, baseUrl, keyReadable }) => ({ id, kind, label, baseUrl, keyReadable }));
+    const defaults = connections.getModelDefaults("admin");
+    const hidden = connections.hiddenModelIds("admin", "openai");
+    const key = connections.connectionApiKey("admin", "openai");
+    await listModels(connections.pickableConnection(admin, { from: "request", id: "openai" }), key, redactFor("admin"), { cache: false });
+    const masked = listed.find(({ id }) => id === "openai").baseUrl;
+    const edit = await connections.updateConnection(admin, "openai", { label: "Renamed", baseUrl: masked }, redactFor);
+    await listModels(connections.pickableConnection(admin, { from: "request", id: "openai" }), key, redactFor("admin"), { cache: false });
+    const afterEdit = publicConnections(admin).find(({ id }) => id === "openai");
+    console.log(JSON.stringify({ onDisk, listed, defaults, hidden, edit: edit.ok, afterEdit: { label: afterEdit.label, baseUrl: afterEdit.baseUrl }, editedOnDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
+  `);
+
+  assert.deepEqual(upgraded.onDisk, [], "the upgraded server still holds the URL credential in its files");
+  assert.deepEqual(upgraded.listed, [
+    { id: "openai", kind: "openai-compatible", label: "Gateway", baseUrl: maskedBefore, keyReadable: true },
+    { id: "claude", kind: "anthropic", label: "Claude", keyReadable: true },
+  ]);
+  assert.equal(maskedBefore.includes(urlKey), false, maskedBefore);
+  assert.deepEqual(upgraded.defaults, { connectionId: "openai", model: "fixture-model", effort: "high" });
+  assert.deepEqual(upgraded.hidden, ["hidden-model"]);
+  assert.equal(upgraded.edit, true, "resending the masked URL with a new label was refused");
+  assert.deepEqual(upgraded.afterEdit, { label: "Renamed", baseUrl: maskedBefore });
+  assert.deepEqual(upgraded.editedOnDisk, [], "the edit wrote the URL credential in plain text");
+  assert.deepEqual(requests.splice(0), [
+    { url: `/v1/models?api-key=${urlKey}`, authorization: `Bearer ${apiKey}` },
+    { url: `/v1/models?api-key=${urlKey}`, authorization: `Bearer ${apiKey}` },
+  ], "the provider did not get the saved URL before and after the masked edit");
+  assert.deepEqual(heldOnDisk(dir, urlKey), [], "the closed database files hold the URL credential");
+
+  const sqlite = new Database(path.join(dir, "orbit.db"));
+  try {
+    assert.deepEqual(sqlite.prepare("SELECT id FROM provider_connections WHERE base_url_ciphertext IS NULL").pluck().all(), ["claude"], "an Anthropic connection gained a base URL");
+    assert.equal(sqlite.pragma("integrity_check", { simple: true }), "ok");
+    assert.deepEqual(sqlite.pragma("foreign_key_check"), []);
+  } finally {
+    sqlite.close();
+  }
+
+  const repair = await boot(dir, `
+    const listed = publicConnections(admin).map(({ id, baseUrl, keyReadable }) => ({ id, baseUrl, keyReadable }));
+    console.log(JSON.stringify({ listed }));
+  `, randomBytes(32).toString("hex"));
+  assert.deepEqual(repair.listed, [
+    { id: "openai", baseUrl: "", keyReadable: false },
+    { id: "claude", keyReadable: false },
+  ], "a server with another secret key does not list the connections for repair");
+});
+
+test("a pre-signup install keeps its pending provider encrypted until the first account takes it", async () => {
+  const urlKey = `fixture-url-key-${randomBytes(8).toString("hex")}`;
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const baseUrl = `${providerOrigin}/v1?api-key=${urlKey}`;
+  const dir = previousInstall("pending", (sqlite) => {
+    sqlite.prepare("INSERT INTO pending_connection (id, base_url, api_key_ciphertext, model, effort, created_at) VALUES (1, ?, ?, 'pending-model', 'low', 1)")
+      .run(baseUrl, encryptSecret(apiKey));
+  });
+  assert.deepEqual(heldOnDisk(dir, urlKey), ["orbit.db"], "the fixture stores the pending base URL in plain text before the upgrade");
+
+  const upgraded = await boot(dir, `
+    const onDisk = heldOnDisk(${JSON.stringify(urlKey)});
+    getDb().$client.exec("INSERT INTO user (id, name, email, role) VALUES ('admin', 'Admin', 'admin@orbit.test', 'admin')");
+    connections.seedConnection(admin);
+    const [connection] = connections.listConnections("admin");
+    const key = connections.connectionApiKey("admin", connection.id);
+    await listModels(connection, key, redactFor("admin"), { cache: false });
+    const listed = publicConnections(admin).map(({ id, kind, label, baseUrl, keyReadable }) => ({ id, kind, label, baseUrl, keyReadable }));
+    const pending = getDb().$client.prepare("SELECT count(*) FROM pending_connection").pluck().get();
+    console.log(JSON.stringify({ onDisk, listed, defaults: connections.getModelDefaults("admin"), pending, adoptedOnDisk: heldOnDisk(${JSON.stringify(urlKey)}) }));
+  `);
+
+  assert.deepEqual(upgraded.onDisk, [], "the upgraded server still holds the pending URL credential in its files");
+  assert.equal(upgraded.listed.length, 1);
+  const [connection] = upgraded.listed;
+  assert.deepEqual(connection, {
+    id: connection.id, kind: "openai-compatible", label: new URL(providerOrigin).host,
+    baseUrl: redactUrl(baseUrl, new Redactor(null, { apiKey, baseUrl })), keyReadable: true,
+  });
+  assert.deepEqual(upgraded.defaults, { connectionId: connection.id, model: "pending-model", effort: "low" });
+  assert.equal(upgraded.pending, 0);
+  assert.deepEqual(upgraded.adoptedOnDisk, [], "adopting the pending provider wrote the URL credential in plain text");
+  assert.deepEqual(requests.splice(0), [{ url: `/v1/models?api-key=${urlKey}`, authorization: `Bearer ${apiKey}` }]);
+});

@@ -193,12 +193,12 @@ test("a provider that cannot list models is not saved", async () => {
   assert.equal((await list()).length, before);
 });
 
-test("the database file holds no key bytes", () => {
+test("the database file holds no key bytes, including the password in a saved base URL", () => {
   for (const name of ["orbit.db", "orbit.db-wal"]) {
     const file = path.join(dataDirectory(), name);
     if (!fs.existsSync(file)) continue;
     const bytes = fs.readFileSync(file);
-    for (const key of [OPENAI_KEY, ANTHROPIC_KEY]) assert.equal(bytes.includes(Buffer.from(key)), false, `${name} holds ${key}`);
+    for (const key of [OPENAI_KEY, ANTHROPIC_KEY, URL_SECRET]) assert.equal(bytes.includes(Buffer.from(key)), false, `${name} holds ${key}`);
   }
 });
 
