@@ -725,12 +725,26 @@ async function driveSignup() {
   const beforeSetup = await request("/api/setup");
   const openBefore = beforeSetup.status === 200 && JSON.parse(beforeSetup.text).signupOpen === true;
   lines.push(`setup before signup open ${openBefore ? "yes" : "no"}`);
+  // Nobody can sign in to an instance with no account, so its sign-in page sends the visitor to signup.
+  const firstVisit = await request("/login");
+  lines.push(`login before signup status ${firstVisit.status} location ${firstVisit.location ?? "none"}`);
+  if (firstVisit.status !== 307 || firstVisit.location !== "/signup") {
+    writeEvidence("signup", lines);
+    fail("/login on an instance with no account did not redirect to /signup");
+  }
   const page = await request("/signup");
   lines.push(`signup page status ${page.status}`);
   lines.push(`signup page has Create account ${page.text.includes("Create account") ? "yes" : "no"}`);
   if (page.status !== 200 || !page.text.includes("Create account")) {
     writeEvidence("signup", lines);
     fail("signup page is not usable");
+  }
+  // Before the first account, /login only leads back to this form, so the form offers no Sign in link.
+  const loopsBack = page.text.includes('href="/login"');
+  lines.push(`signup page links to /login before the first account ${loopsBack ? "yes" : "no"}`);
+  if (loopsBack) {
+    writeEvidence("signup", lines);
+    fail("the first-run signup form links to /login, which redirects back to it");
   }
   const created = await request("/api/auth/sign-up/email", {
     method: "POST",
