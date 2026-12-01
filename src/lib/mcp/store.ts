@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq } from "drizzle-orm";
 import { Redactor } from "../chat-errors";
-import { getDb } from "../db";
+import { getDb, type OrbitDb } from "../db";
 import { mcpServers, mcpToolPermissions } from "../db/schema";
 import { authReady, authSecrets, sealAuth } from "./auth";
 import { expireCalls, stopCallsForFailedCheck } from "./calls";
@@ -367,8 +367,8 @@ export function readyServers(userId: string): TurnServer[] {
 }
 
 /** The owner's readable MCP credentials, for the Redactor. Nothing else may hold them. */
-export function mcpRedactionSecrets(userId: string): string[] {
-  const rows = getDb().select({ id: mcpServers.id, userId: mcpServers.userId, authKind: mcpServers.authKind, auth: mcpServers.auth })
+export function mcpRedactionSecrets(userId: string, db: Pick<OrbitDb, "select"> = getDb()): string[] {
+  const rows = db.select({ id: mcpServers.id, userId: mcpServers.userId, authKind: mcpServers.authKind, auth: mcpServers.auth })
     .from(mcpServers).where(eq(mcpServers.userId, userId)).all();
   return rows.flatMap((row) => authSecrets(row));
 }
