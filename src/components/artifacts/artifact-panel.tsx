@@ -83,11 +83,15 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
     else router.push(`/c/${chatId}?m=${encodeURIComponent(version.messageId)}&artifact=${encodeURIComponent(version.key)}`);
   }
 
-  const stored = artifact ? context?.storedFor(artifact.key) : undefined;
-  const panel = artifact ? (
+  // The phone dialog keeps showing the last artifact while it plays its exit animation.
+  const [lastShown, setLastShown] = useState(artifact);
+  if (artifact && artifact !== lastShown) setLastShown(artifact);
+  const shown = artifact ?? lastShown;
+  const stored = shown ? context?.storedFor(shown.key) : undefined;
+  const panel = shown ? (
     <ArtifactPanel
-      key={stored?.lineageId ?? artifact.key}
-      artifact={artifact}
+      key={stored?.lineageId ?? shown.key}
+      artifact={shown}
       stored={stored}
       onClose={() => close?.()}
       onFix={fix}
@@ -115,7 +119,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
         </aside>
       ) : null}
       <Dialog open={Boolean(artifact) && !wide} onOpenChange={(open) => { if (!open) close?.(); }}>
-        {!wide && artifact ? (
+        {!wide && shown ? (
           <DialogContent showCloseButton={false} aria-describedby={undefined} onOpenAutoFocus={focusSelf} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
             if (!focusAfterClose.current) return;
             event.preventDefault();
