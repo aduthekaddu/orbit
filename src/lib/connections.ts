@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
+import type Database from "better-sqlite3";
 import { and, eq, exists, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { accountExists, getAdminId } from "./admin-users";
 import { anthropicBaseUrl, normalizeBaseUrl } from "./base-url";
-import { redactUrl, resolveMaskedUrl, type Redactor } from "./chat-errors";
-import { getDb, urlHostLabel } from "./db";
+import { Redactor, redactUrl, resolveMaskedUrl, urlSecrets } from "./chat-errors";
+import { getDb } from "./db";
 import { chats, hiddenModels, pendingConnection, providerConnections, user, userPreferences } from "./db/schema";
 import { DEFAULT_EFFORT, isEffort, type Effort } from "./effort";
 import { readEnv } from "./env";
@@ -12,7 +13,7 @@ import { clearModelCaps, listModels, rememberModelCaps, type ListedModel } from 
 import { getInstance } from "./instance-settings";
 import { checkProviderUrl, providerFetch } from "./net-guard";
 import { policyFor, type UserId, type Viewer } from "./policy";
-import { decryptSecret, encryptSecret, SecretUnreadable } from "./secrets";
+import { BASE_URL_AAD, decryptSecret, encryptSecret, SecretKeyMismatch, secretKeySource, SecretUnreadable } from "./secrets";
 
 export type ConnectionKind = "openai-compatible" | "anthropic";
 
@@ -20,7 +21,13 @@ export type ProviderConnection =
   | { id: string; userId: UserId; kind: "openai-compatible"; label: string; baseUrl: string; createdAt: Date }
   | { id: string; userId: UserId; kind: "anthropic"; label: string; createdAt: Date };
 
-// keyReadable is false when this server's secret key cannot open the saved key, so Settings can say which one to re-enter.
+// The base URL is null when this server's secret key cannot open it. Settings still lists the connection for repair.
+export type SavedConnection =
+  | ProviderConnection
+  | { id: string; userId: UserId; kind: "openai-compatible"; label: string; baseUrl: null; createdAt: Date };
+
+// keyReadable is false when this server's secret key cannot open the saved key or base URL, so Settings can say which
+// connection to re-enter. The base URL is then empty.
 export type PublicConnection =
   | { id: string; kind: "openai-compatible"; label: string; baseUrl: string; createdAt: Date; keySet: true; keyReadable: boolean }
   | { id: string; kind: "anthropic"; label: string; createdAt: Date; keySet: true; keyReadable: boolean };
@@ -40,24 +47,145 @@ export type ConnectionPatch = { label?: string; baseUrl?: string; apiKey?: strin
 export type ModelDefaults = { connectionId: string | null; model: string | null; effort: Effort | null };
 
 const connectionRow = z.discriminatedUnion("kind", [
-  z.object({ id: z.string(), userId: z.string().brand<"UserId">(), kind: z.literal("openai-compatible"), label: z.string(), baseUrl: z.string(), createdAt: z.date() }),
-  z.object({ id: z.string(), userId: z.string().brand<"UserId">(), kind: z.literal("anthropic"), label: z.string(), baseUrl: z.null(), createdAt: z.date() }).transform(({ baseUrl: _none, ...connection }) => connection),
+  z.object({ id: z.string(), userId: z.string().brand<"UserId">(), kind: z.literal("openai-compatible"), label: z.string(), baseUrlCiphertext: z.string(), createdAt: z.date() }),
+  z.object({ id: z.string(), userId: z.string().brand<"UserId">(), kind: z.literal("anthropic"), label: z.string(), baseUrlCiphertext: z.null(), createdAt: z.date() }),
 ]);
+
+function opened(ciphertext: string, aad?: string) {
+  try {
+    return decryptSecret(ciphertext, aad);
+  } catch (error) {
+    if (error instanceof SecretUnreadable) return null;
+    throw error;
+  }
+}
+
+const DEFAULT_LABEL = "Provider";
+
+/** The label of a provider nobody named: its host. It never throws, so a saved URL that does not parse cannot block an upgrade. */
+export function urlHostLabel(raw: unknown): string {
+  try {
+    return (typeof raw === "string" && new URL(raw).host) || DEFAULT_LABEL;
+  } catch {
+    return DEFAULT_LABEL;
+  }
+}
+
+// A credential shorter than this is too likely to match ordinary label text, such as "api" or "dev". The text redactor's
+// threshold is 12, which lets a short token through a host-derived label. A label that wrongly matches only becomes "Provider".
+const MIN_LABEL_CREDENTIAL = 4;
+
+// Labels are stored in plain text, so a label that repeats a credential of any given connection becomes the default.
+function labelWithoutCredentials(label: string, connections: ConnectionSecrets[]) {
+  const lower = label.toLowerCase();
+  const exact = connections.flatMap(({ apiKey, baseUrl }) => [apiKey, ...urlSecrets(baseUrl, { userinfo: "all" })]);
+  const holdsExact = exact.some((value) => value.length >= MIN_LABEL_CREDENTIAL && lower.includes(value.toLowerCase()));
+  return holdsExact || new Redactor(null, ...connections).text(label) !== label ? DEFAULT_LABEL : label;
+}
+
+/** The label of a connection created from a base URL nobody typed in a form: the host, unless the host repeats a credential. */
+export function hostLabel(baseUrl: string | null, apiKey: string) {
+  return labelWithoutCredentials(urlHostLabel(baseUrl), [{ apiKey, baseUrl: baseUrl ?? undefined }]);
+}
+
+// Migration 0027 encrypts the base URLs under this server's key. Under another key, a connection would sit under two.
+const PLAIN_URL_TABLES = [
+  { table: "provider_connections", name: "'the openai-compatible connection ' || id" },
+  { table: "pending_connection", name: "'the provider saved before sign-up'" },
+];
+const SHOWN_NAMES = 5;
+
+type PlainUrlRow = { name: string; apiKeyCiphertext: string };
+
+function plainUrlRows(sqlite: Database.Database): PlainUrlRow[] | null {
+  const pending = PLAIN_URL_TABLES.filter(({ table }) => (sqlite.pragma(`table_info(${table})`) as { name: string }[]).some(({ name }) => name === "base_url"));
+  if (pending.length === 0) return null;
+  return pending.flatMap(({ table, name }) =>
+    sqlite.prepare(`SELECT ${name} AS name, api_key_ciphertext AS apiKeyCiphertext FROM ${table} WHERE base_url IS NOT NULL`).all() as PlainUrlRow[]);
+}
+
+/**
+ * Throws SecretKeyMismatch while migration 0027 is pending and this server's secret key cannot read the API key of a
+ * connection whose base URL 0027 will encrypt: every provider connection with a base URL, and the pending connection. The
+ * error names them. A connection without a base URL is not checked, because 0027 encrypts nothing of it. It runs before
+ * any migration, which can create a key file, so a refusal changes nothing. A connection that an earlier migration
+ * creates is encrypted under the key in use, so it is readable by construction.
+ */
+export function requireProviderKeysOpen(sqlite: Database.Database) {
+  const rows = plainUrlRows(sqlite) ?? [];
+  const unreadable = rows.filter(({ apiKeyCiphertext }) => apiKeyCiphertext && opened(apiKeyCiphertext) === null);
+  if (unreadable.length === 0) return;
+  const names = unreadable.map(({ name }) => name);
+  const more = names.length - SHOWN_NAMES;
+  throw new SecretKeyMismatch(secretKeySource(), more > 0 ? `${names.slice(0, SHOWN_NAMES).join(", ")} and ${more} more` : names.join(", "));
+}
+
+export type SavedLabelCheck = {
+  /** Records the credentials of one row whose base URL is still plain. Migration 0027 calls it for every row before it checks a label. */
+  note(baseUrl: unknown, apiKeyCiphertext: unknown): void;
+  /** The label, or the default when it repeats a credential of any noted connection. */
+  label(label: string): string;
+};
+
+/**
+ * A SQL function cannot query the database while a migration statement runs, so 0027 first passes each row through
+ * `note`, and then every label through `label`. That checks a label against the credentials of all connections and of the
+ * pending connection, also those that earlier migrations create.
+ */
+export function savedLabelCheck(): SavedLabelCheck {
+  const connections: ConnectionSecrets[] = [];
+  return {
+    note(baseUrl, apiKeyCiphertext) {
+      if (typeof baseUrl !== "string") return;
+      connections.push({ apiKey: typeof apiKeyCiphertext === "string" && apiKeyCiphertext ? opened(apiKeyCiphertext) ?? "" : "", baseUrl });
+    },
+    label: (label) => labelWithoutCredentials(label, connections),
+  };
+}
+
+function savedConnection(input: unknown): SavedConnection {
+  const { baseUrlCiphertext, ...connection } = connectionRow.parse(input);
+  if (connection.kind === "anthropic") return connection;
+  return { ...connection, kind: connection.kind, baseUrl: baseUrlCiphertext === null ? null : opened(baseUrlCiphertext, BASE_URL_AAD) };
+}
+
+function openConnection(connection: SavedConnection): ProviderConnection | null {
+  return connection.kind === "anthropic" || connection.baseUrl !== null ? connection : null;
+}
+
+/** What the owner must enter again when this server cannot use a connection. A new base URL always needs its key too. */
+export type Reentry = "api-key" | "base-url-and-api-key";
+
+export const REENTER: Record<Reentry, string> = {
+  "api-key": "Re-enter the API key for this connection in Settings.",
+  "base-url-and-api-key": "Re-enter the base URL and API key for this connection in Settings.",
+};
+
+export function reentryOf(connection: SavedConnection): Reentry {
+  return openConnection(connection) ? "api-key" : "base-url-and-api-key";
+}
+
+/** Throws SecretUnreadable when this server's secret key cannot open the saved base URL. */
+export function readableConnection(connection: SavedConnection): ProviderConnection {
+  const open = openConnection(connection);
+  if (!open) throw new SecretUnreadable();
+  return open;
+}
 
 const columns = {
   id: providerConnections.id,
   userId: providerConnections.userId,
   kind: providerConnections.kind,
   label: providerConnections.label,
-  baseUrl: providerConnections.baseUrl,
+  baseUrlCiphertext: providerConnections.baseUrlCiphertext,
   createdAt: providerConnections.createdAt,
 };
 
 const owned = (userId: UserId, id: string) => and(eq(providerConnections.userId, userId), eq(providerConnections.id, id));
 
-export function listConnections(userId: UserId): ProviderConnection[] {
+export function listConnections(userId: UserId): SavedConnection[] {
   const rows = getDb().select(columns).from(providerConnections).where(eq(providerConnections.userId, userId)).orderBy(providerConnections.createdAt).all();
-  return rows.map((row) => connectionRow.parse(row));
+  return rows.map(savedConnection);
 }
 
 const credentialColumns = { ...columns, ciphertext: providerConnections.apiKeyCiphertext };
@@ -66,9 +194,9 @@ function getConnectionRecord(userId: UserId, id: string) {
   return getDb().select(credentialColumns).from(providerConnections).where(owned(userId, id)).get();
 }
 
-export function getConnection(userId: UserId, id: string): ProviderConnection | null {
+export function getConnection(userId: UserId, id: string): SavedConnection | null {
   const row = getConnectionRecord(userId, id);
-  return row ? connectionRow.parse(row) : null;
+  return row ? savedConnection(row) : null;
 }
 
 /** The plain key, read at call time. Throws SecretUnreadable when this server's secret key cannot open it. */
@@ -78,23 +206,18 @@ export function connectionApiKey(userId: UserId, id: string): string {
   return decryptSecret(row.ciphertext);
 }
 
-function secretsOf(connection: ProviderConnection, apiKey: string): ConnectionSecrets {
-  return { apiKey, baseUrl: connection.kind === "openai-compatible" ? connection.baseUrl : undefined };
+function secretsOf(connection: SavedConnection, apiKey: string): ConnectionSecrets {
+  return { apiKey, baseUrl: connection.kind === "openai-compatible" ? connection.baseUrl ?? undefined : undefined };
 }
 
 function keyOrEmpty(ciphertext: string) {
-  try {
-    return decryptSecret(ciphertext);
-  } catch (error) {
-    if (error instanceof SecretUnreadable) return "";
-    throw error;
-  }
+  return opened(ciphertext) ?? "";
 }
 
 /** Every readable key and every saved base URL of this user's connections, read per request. */
 export function redactionSecrets(userId: UserId): ConnectionSecrets[] {
   const rows = getDb().select(credentialColumns).from(providerConnections).where(eq(providerConnections.userId, userId)).all();
-  return rows.map((row) => secretsOf(connectionRow.parse(row), keyOrEmpty(row.ciphertext)));
+  return rows.map((row) => secretsOf(savedConnection(row), keyOrEmpty(row.ciphertext)));
 }
 
 export type RequestedConnection = { from: "request" | "stored"; id: string } | null;
@@ -108,7 +231,7 @@ export function mayManageConnections(viewer: Viewer): boolean {
   return policyFor(getInstance().hostingMode).mayCreateConnection(viewer);
 }
 
-export function pickableConnection(viewer: Viewer, requested: RequestedConnection): ProviderConnection | null {
+export function pickableConnection(viewer: Viewer, requested: RequestedConnection): SavedConnection | null {
   const ownerId = pickableConnectionOwner(viewer);
   if (requested) {
     const connection = getConnection(ownerId, requested.id);
@@ -119,20 +242,22 @@ export function pickableConnection(viewer: Viewer, requested: RequestedConnectio
   return preferred ?? listConnections(ownerId)[0] ?? null;
 }
 
-export function toPublicConnection(connection: ProviderConnection, redact: Redactor): PublicConnection {
+export function toPublicConnection(connection: SavedConnection, redact: Redactor): PublicConnection {
   const saved = getConnectionRecord(connection.userId, connection.id);
-  const shared = { id: connection.id, label: redact.text(connection.label), createdAt: connection.createdAt, keySet: true, keyReadable: !!saved && keyOrEmpty(saved.ciphertext) !== "" } as const;
+  const keyReadable = !!saved && keyOrEmpty(saved.ciphertext) !== "" && openConnection(connection) !== null;
+  const shared = { id: connection.id, label: redact.text(connection.label), createdAt: connection.createdAt, keySet: true, keyReadable } as const;
   if (connection.kind === "anthropic") return { ...shared, kind: connection.kind };
-  return { ...shared, kind: connection.kind, baseUrl: redactUrl(connection.baseUrl, redact) };
+  return { ...shared, kind: connection.kind, baseUrl: connection.baseUrl === null ? "" : redactUrl(connection.baseUrl, redact) };
 }
 
 export type ConnectionWrite =
-  | { ok: true; connection: ProviderConnection }
+  | { ok: true; connection: SavedConnection }
   | { ok: false; reason: "not-found" | "unreachable" | "key-required" | "conflict" | "forbidden" }
   | { ok: false; reason: "invalid"; error: string };
 
 const LABEL_HOLDS_CREDENTIAL = { ok: false, reason: "invalid", error: "Remove credentials from the label." } as const;
 const REQUIRE_PUBLIC_URL = { ok: false, reason: "invalid", error: "Use a public URL." } as const;
+const ENTER_BASE_URL = { ok: false, reason: "invalid", error: "Enter a base URL." } as const;
 const FORBIDDEN = { ok: false, reason: "forbidden" } as const;
 type RequestRedactor = (userId: UserId) => Redactor;
 
@@ -175,7 +300,12 @@ export async function addConnection(viewer: Viewer, input: NewConnection, redact
   if (redactFor(userId).withCredentials(secrets).text(connection.label) !== connection.label) return LABEL_HOLDS_CREDENTIAL;
   getDb().transaction((tx) => {
     tx.insert(providerConnections)
-      .values({ ...connection, baseUrl: connection.kind === "anthropic" ? null : connection.baseUrl, apiKeyCiphertext: encryptSecret(input.apiKey) })
+      .values({
+        ...base,
+        kind: connection.kind,
+        baseUrlCiphertext: connection.kind === "anthropic" ? null : encryptSecret(connection.baseUrl, BASE_URL_AAD),
+        apiKeyCiphertext: encryptSecret(input.apiKey),
+      })
       .run();
     completeConnectionSetup(tx, userId);
   });
@@ -189,31 +319,34 @@ export async function updateConnection(viewer: Viewer, id: string, patch: Connec
   const userId = viewer.id;
   const record = getConnectionRecord(userId, id);
   if (!record) return { ok: false, reason: "not-found" };
-  const current = connectionRow.parse(record);
+  const current = savedConnection(record);
   const redact = redactFor(userId);
   if (current.kind === "anthropic" && patch.baseUrl !== undefined) return { ok: false, reason: "invalid", error: "An Anthropic connection has no base URL." };
   const apiKey = patch.apiKey?.trim() || undefined;
-  let next: ProviderConnection = { ...current, label: patch.label?.trim() || current.label };
+  let next: SavedConnection = { ...current, label: patch.label?.trim() || current.label };
   if (current.kind === "openai-compatible" && patch.baseUrl !== undefined) {
+    const saved = current.baseUrl;
     const resolved = resolveMaskedUrl({
       submitted: patch.baseUrl,
-      saved: current.baseUrl,
+      saved: saved ?? "",
       redact,
       normalize: normalizeBaseUrl,
       fieldLabel: "Base URL",
     });
     if (!resolved.ok) return { ok: false, reason: "invalid", error: resolved.error };
-    if (!resolved.url) return { ok: false, reason: "invalid", error: "Enter a base URL." };
-    const moved = normalizeBaseUrl(resolved.url) !== normalizeBaseUrl(current.baseUrl);
+    if (!resolved.url) return ENTER_BASE_URL;
+    const moved = saved === null || normalizeBaseUrl(resolved.url) !== normalizeBaseUrl(saved);
     if (moved && !apiKey) return { ok: false, reason: "key-required" };
-    next = { ...next, kind: "openai-compatible", baseUrl: moved ? normalizeBaseUrl(resolved.url) : current.baseUrl };
+    next = { ...next, kind: "openai-compatible", baseUrl: moved || saved === null ? normalizeBaseUrl(resolved.url) : saved };
   }
   const nextSecrets = secretsOf(next, apiKey ?? "");
   if (redact.withCredentials(nextSecrets).text(next.label) !== next.label) return LABEL_HOLDS_CREDENTIAL;
   // A label edit has no provider request. Credential writes, including moves, still validate before saving.
   let models: ListedModel[] | null = null;
   if (apiKey) {
-    const checked = await checkModelsForSave(viewer, next, apiKey, redact);
+    const target = openConnection(next);
+    if (!target) return ENTER_BASE_URL;
+    const checked = await checkModelsForSave(viewer, target, apiKey, redact);
     if (!checked.ok) return checked;
     const refusal = connectionWriteRefusal(viewer, checked.guarded);
     if (refusal) return refusal;
@@ -226,14 +359,14 @@ export async function updateConnection(viewer: Viewer, id: string, patch: Connec
     .update(providerConnections)
     .set({
       label: next.label,
-      ...(apiKey && next.kind === "openai-compatible" ? { baseUrl: next.baseUrl } : {}),
+      ...(apiKey && next.kind === "openai-compatible" && next.baseUrl !== null ? { baseUrlCiphertext: encryptSecret(next.baseUrl, BASE_URL_AAD) } : {}),
       ...(apiKey ? { apiKeyCiphertext: encryptSecret(apiKey) } : {}),
     })
     .where(and(
       owned(userId, id),
       eq(providerConnections.label, record.label),
       eq(providerConnections.apiKeyCiphertext, record.ciphertext),
-      record.baseUrl === null ? isNull(providerConnections.baseUrl) : eq(providerConnections.baseUrl, record.baseUrl),
+      record.baseUrlCiphertext === null ? isNull(providerConnections.baseUrlCiphertext) : eq(providerConnections.baseUrlCiphertext, record.baseUrlCiphertext),
     ))
     .run();
   if (changes === 0) return { ok: false, reason: getConnection(userId, id) ? "conflict" : "not-found" };
@@ -331,14 +464,26 @@ export function seedConnection(viewer: Viewer) {
       const envBaseUrl = readEnv("ORBIT_BASE_URL");
       const envApiKey = readEnv("ORBIT_API_KEY");
       const source = pending
-        ? { baseUrl: pending.baseUrl, ciphertext: pending.apiKeyCiphertext, model: pending.model, effort: isEffort(pending.effort) ? pending.effort : DEFAULT_EFFORT }
+        ? {
+          label: hostLabel(opened(pending.baseUrlCiphertext, BASE_URL_AAD), opened(pending.apiKeyCiphertext) ?? ""),
+          baseUrlCiphertext: pending.baseUrlCiphertext,
+          ciphertext: pending.apiKeyCiphertext,
+          model: pending.model,
+          effort: isEffort(pending.effort) ? pending.effort : DEFAULT_EFFORT,
+        }
         : envBaseUrl && envApiKey
-          ? { baseUrl: envBaseUrl, ciphertext: encryptSecret(envApiKey), model: readEnv("ORBIT_MODEL") ?? null, effort: DEFAULT_EFFORT }
+          ? {
+            label: hostLabel(envBaseUrl, envApiKey),
+            baseUrlCiphertext: encryptSecret(envBaseUrl, BASE_URL_AAD),
+            ciphertext: encryptSecret(envApiKey),
+            model: readEnv("ORBIT_MODEL") ?? null,
+            effort: DEFAULT_EFFORT,
+          }
           : null;
       if (source) {
         const id = randomUUID();
         tx.insert(providerConnections)
-          .values({ id, userId, kind: "openai-compatible", label: urlHostLabel(source.baseUrl), baseUrl: source.baseUrl, apiKeyCiphertext: source.ciphertext, createdAt: new Date() })
+          .values({ id, userId, kind: "openai-compatible", label: source.label, baseUrlCiphertext: source.baseUrlCiphertext, apiKeyCiphertext: source.ciphertext, createdAt: new Date() })
           .run();
         writeModelDefaults(tx, userId, { connectionId: id, model: source.model, effort: source.effort });
       }
