@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { AssistantRuntimeProvider, useAuiState, type ThreadHistoryAdapter, type ThreadRuntime } from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/react-ai-sdk";
@@ -88,7 +88,7 @@ export function ChatPanel({
   // page and then reloads, which drops a draft's picked model. The refresh waits for the connection.
   const refreshOnline = useRef<AbortController | null>(null);
   useEffect(() => () => refreshOnline.current?.abort(), []);
-  const link = useMemo(() => createReplyLink(chatId, () => {
+  const refresh = useCallback(() => {
     if (navigator.onLine) {
       router.refresh();
       return;
@@ -100,7 +100,8 @@ export function ChatPanel({
       waiting.abort();
       router.refresh();
     }, { once: true, signal: waiting.signal });
-  }), [chatId, router]);
+  }, [router]);
+  const link = useMemo(() => createReplyLink(chatId, refresh), [chatId, refresh]);
   // A draft that sent its first message may have a saved chat row before any answer arrives.
   const sentDraft = useRef(false);
   const draft = useRef(isDraft);
@@ -127,7 +128,7 @@ export function ChatPanel({
     // the chat seconds before the headers arrive, so any send counts. A refresh after a failed send changes nothing.
     if (draft.current && sentDraft.current) router.refresh();
   }, [router]);
-  const { state } = useSyncExternalStore(link.subscribe, link.getSnapshot, link.getServerSnapshot);
+  const { state, recovering } = useSyncExternalStore(link.subscribe, link.getSnapshot, link.getServerSnapshot);
   const rows = useMemo(() => initialHistory.messages.map(({ parentId, message }) => ({ id: message.id, parentId })), [initialHistory]);
   const savedIds = useMemo(() => new Set(rows.map((message) => message.id)), [rows]);
   const headId = focusedHead(rows, initialHistory.headId, focusMessageId);
@@ -143,17 +144,22 @@ export function ChatPanel({
     onSend: () => {
       if (draft.current) sentDraft.current = true;
       tools.sendStarted();
+      link.sendStarted();
     },
-    // A reply ID proves POST /api/chat committed the chat and its prompt, so a reload must open the saved chat.
+    // A reply ID proves POST /api/chat committed the chat and its prompt, so a reload must open the saved chat and
+    // the sidebar can list it while the reply streams.
     onReplyId: (replyId) => {
-      if (draft.current) dropNewParam(chatId);
+      if (draft.current) {
+        dropNewParam(chatId);
+        refresh();
+      }
       setSaved(true);
       tools.chatCreated();
       link.accept(replyId);
     },
     onReconnectResponse: link.reconnectResponse,
     onServerTime: link.syncClock,
-  }), [chatId, link, tools]);
+  }), [chatId, link, refresh, tools]);
   const history = useMemo<ThreadHistoryAdapter>(() => ({
     async load() { throw new Error("Chat history requires the ai-sdk/v6 format"); },
     async append() {},
@@ -178,7 +184,8 @@ export function ChatPanel({
     adapters: { history, attachments: uploads },
     toCreateMessage: orbitCreateMessage,
     transport,
-    isSendDisabled: state.kind === "reconnecting" || state.kind === "stopping",
+    // A message sent while a lost send still recovers would save as a sibling of the reply the server saved.
+    isSendDisabled: state.kind === "reconnecting" || state.kind === "stopping" || recovering,
     // An MCP card gives the runtime its answer only after the server recorded it. Once every request in the reply's
     // last step has one, the reply continues through POST /api/chat, which reads the decisions from its own rows.
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -199,7 +206,7 @@ export function ChatPanel({
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
-        <ReplyLink link={link} historyLoaded={historyLoaded} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
+        <ReplyLink link={link} historyLoaded={historyLoaded} history={initialHistory} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
           <LastWrittenBranches thread={runtime.thread} rows={rows} headId={headId} live={liveReplyId !== null} />
           <ChatHandleProvider>
           <ArtifactProvider chatId={chatId} initialArtifacts={initialArtifacts}>

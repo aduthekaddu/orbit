@@ -47,7 +47,7 @@ export default async function sliceReview({ page, origin, useProvider, step, sho
       }
 
       async function removeAction(id) {
-        const link = (await sidebar()).locator(`a[href="/c/${id}"]`);
+        const link = (await sidebar()).locator(`nav a[href="/c/${id}"]`);
         if (!touch) await link.hover();
         await link.locator("..").getByRole("button", { name: /^Actions for / }).click();
         return view.getByRole("menuitem", { name: "Delete" });
@@ -137,7 +137,7 @@ export default async function sliceReview({ page, origin, useProvider, step, sho
             }
           }, `/api/chats/${id}`);
           report("pagehide in the Undo click leaves the row and sends no DELETE",
-            sends === 0 && await (await sidebar()).locator(`a[href="/c/${id}"]`).isVisible(), `DELETEs ${sends}`);
+            sends === 0 && await (await sidebar()).locator(`nav a[href="/c/${id}"]`).isVisible(), `DELETEs ${sends}`);
           await view.unroute(`**/api/chats/${id}`);
         });
 

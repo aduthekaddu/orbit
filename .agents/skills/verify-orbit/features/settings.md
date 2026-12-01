@@ -28,8 +28,9 @@ Preconditions:
 - **Edit.** `PATCH` with a new label returns the new label. `PATCH` with a new base URL and no key returns 400 naming the API key, and the saved base URL stays.
 - **Default model.** `PUT /api/preferences/model` with `mock-genui` at `high` returns those values. An effort outside the six levels returns 400.
 - **Delete.** `DELETE /api/connections/<id>` removes it, and `GET /api/preferences/model` no longer names it. The drive then restores the defaults it found.
+- **Credential in the base URL.** `POST /api/connections` with the mock's base URL plus `?api-key=<random value>` returns 201. `GET /api/connections` shows it as `?api-key=[redacted]`, and its models load. While it is still saved, neither `orbit.db` nor its WAL file holds that value or the fake key. Then the drive deletes it. No response holds that value.
 - **Command.** Run `node .agents/skills/verify-orbit/verify.mjs drive settings`.
-- **Proof.** `.verify/evidence/settings/summary.txt` records each status, the key checks on every response, the settings fields, and whether `orbit.db` holds the key.
+- **Proof.** `.verify/evidence/settings/summary.txt` records each status, the key checks on every response, the settings fields, and whether `orbit.db` holds the key or the URL credential.
 
 ### Connection and effort regressions in Chromium
 
