@@ -13,12 +13,3 @@ commits = [
   "f5e63fb3530eaf32f5a9ad39534a5afb7ead7652",
   "12d813af0f7cd26702de3351eb5516abe7dc9de0",
 ]
-
-[[allowlists]]
-description = "A fake API key fixture value that a test wrote as a literal in this commit, which the next commit replaced with a key built at run time"
-condition = "AND"
-targetRules = ["generic-api-key"]
-paths = ['''^src/lib/db/base-url-migration\.test\.ts$''']
-commits = [
-  "ac6cef44ad748b5e16e9a1427344f42c396f7e5b",
-]
