@@ -39,6 +39,12 @@ function inRename(event: Event) {
   return event.target instanceof HTMLElement && event.target.closest("[data-artifact-rename]") !== null;
 }
 
+/** The phone dialog takes focus itself on open. Focusing its first button, Rename, would open that tooltip over the tabs. */
+function focusSelf(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
+}
+
 export function ArtifactWorkspace({ children }: { children: ReactNode }) {
   const aui = useAui();
   const router = useRouter();
@@ -110,7 +116,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
       ) : null}
       <Dialog open={Boolean(artifact) && !wide} onOpenChange={(open) => { if (!open) close?.(); }}>
         {!wide && artifact ? (
-          <DialogContent showCloseButton={false} aria-describedby={undefined} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
+          <DialogContent showCloseButton={false} aria-describedby={undefined} onOpenAutoFocus={focusSelf} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
             if (!focusAfterClose.current) return;
             event.preventDefault();
             focusAfterClose.current = false;
