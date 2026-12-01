@@ -45,12 +45,15 @@ export default async function chatVisits({ page, origin, step, useProvider }) {
   const visit = async () => {
     await page.getByRole("link", { name: title, exact: true }).click();
     await page.waitForURL(`${origin}/c/${id}`);
-    await eventually(() => replies.count(), (count) => count === TURNS + sent, { timeoutMs: 30_000, what: `${TURNS + sent} replies in the chat` });
+    // A reloaded long chat mounts only its latest messages, so the count to wait for is what the window holds.
+    await eventually(() => replies.count(), (count) => count > 0, { timeoutMs: 30_000, what: "the chat's latest replies to mount" });
+    const mounted = await replies.count();
     const composer = page.getByPlaceholder("Ask anything");
     await composer.fill(`visit ${sent + 1}`);
     await composer.press("Enter");
     sent += 1;
-    await replies.nth(TURNS + sent - 1).getByText("A short note.", { exact: true }).waitFor({ timeout: 30_000 });
+    await eventually(() => replies.count(), (count) => count === mounted + 1, { timeoutMs: 30_000, what: `${mounted + 1} replies in the chat` });
+    await replies.last().getByText("A short note.", { exact: true }).waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
     pipes.inChat.push(await openPipes() - pipes.idle);
     await page.getByRole("link", { name: "Settings", exact: true }).click();
