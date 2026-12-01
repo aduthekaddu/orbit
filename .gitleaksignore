@@ -2,3 +2,5 @@
 234e2d48548f117a824e86268c59eb8830472df2:src/lib/instance-settings.test.ts:generic-api-key:13
 # The split-credential fixture in this commit was a synthetic value. The test now generates it.
 c57e4c2e1b8f32045864ef9688613ef398e93f1e:src/lib/artifacts/store.test.ts:generic-api-key:102
+# The fixed API key and URL key fixtures in this commit were synthetic values. The test now generates them.
+ac6cef44ad748b5e16e9a1427344f42c396f7e5b:src/lib/db/base-url-migration.test.ts:generic-api-key:350

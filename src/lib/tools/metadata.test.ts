@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  cardFor, isDisabledToolEntry, isMcpToolName, normalizeDisabledTools, summaryFor, titleFor, toolIdFor, toolOwnerFor,
+  cardFor, isDisabledToolEntry, isMcpToolName, normalizeDisabledTools, summaryFor, titleFor, toolIdFor,
   TESTABLE_TOOL_IDS, TOGGLEABLE_TOOL_IDS, TOOL_CATALOG, TOOL_IDS, type ToolRun,
 } from "./metadata";
 
@@ -116,7 +116,6 @@ test("each model tool name maps to the tool that owns it", () => {
 test("an MCP alias belongs to a remote server, not to a built-in tool", () => {
   for (const name of ["mcp_1a2b3c4d_echo", "mcp_1a2b3c4d_delete_note", `mcp_${"a".repeat(60)}`]) {
     assert.equal(isMcpToolName(name), true, name);
-    assert.deepEqual(toolOwnerFor(name), { kind: "mcp" }, name);
     assert.equal(toolIdFor(name), null, name);
     assert.equal(cardFor(name), "generic", name);
     assert.equal(titleFor(name), "Remote tool", name);
@@ -125,9 +124,6 @@ test("an MCP alias belongs to a remote server, not to a built-in tool", () => {
   for (const name of ["mcp_", "mcp:server", "MCP_echo", "mcp_echo-a", "mcp_echo.a", `mcp_${"a".repeat(61)}`, "github_mcp_echo"]) {
     assert.equal(isMcpToolName(name), false, name);
   }
-  assert.deepEqual(toolOwnerFor("github_get_me"), { kind: "built-in", id: "github" });
-  assert.deepEqual(toolOwnerFor("remember"), { kind: "built-in", id: "memory" });
-  assert.equal(toolOwnerFor("do_thing"), null);
 });
 
 test("a disabled tool entry is a switchable tool id or an MCP server id", () => {

@@ -51,14 +51,14 @@ function hasLegacyTuple(value: JsonValue): boolean {
 
 // A fresh compiler for each pinned schema, so a long-lived process keeps no compiled schemas from old turns. Formats
 // and extension keywords do not affect argument validation for a schema whose draft can already be compiled.
-function compile(schema: JsonObject): ValidateFunction | null {
+function compileForDraft(schema: JsonObject): ValidateFunction | null {
   const { $schema, ...rest } = schema;
   const options = { strict: false, validateFormats: false, validateSchema: false, allErrors: false } as const;
   const compiler = typeof $schema === "string" && OLDER_DRAFT.test($schema) ? new Ajv(options) : new Ajv2020(options);
   try {
     return compiler.compile(rest);
   } catch {
-    if ($schema !== undefined || rest.$async || !hasLegacyTuple(rest)) return null;
+    if ($schema !== undefined || !hasLegacyTuple(rest)) return null;
   }
   try {
     // Infer Draft-07 only for a valid schema whose keywords it supports. Mixed drafts can lose constraints.
@@ -66,6 +66,13 @@ function compile(schema: JsonObject): ValidateFunction | null {
   } catch {
     return null;
   }
+}
+
+// Every draft's compiled validator passes through here. An async validator (`$async: true`) returns a Promise, which is
+// truthy, so a call would read as valid before the schema had answered.
+function compile(schema: JsonObject): ValidateFunction | null {
+  const validate = compileForDraft(schema);
+  return validate && !("$async" in validate && validate.$async === true) ? validate : null;
 }
 
 export type ArgsCheck = { success: true; value: Record<string, unknown> } | { success: false; error: Error };
