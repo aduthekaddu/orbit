@@ -6,7 +6,7 @@ import { extractArtifactBlocks } from "../artifacts/extract";
 import { listChatArtifacts } from "../artifacts/store";
 import { pathTo } from "../chat-tree";
 import { RENDER_UI_TOOL, catalog } from "../genui/catalog";
-import { NOTE_PATH, calloutShowsNote, parseRenderSpec } from "../genui/spec";
+import { NOTE_PATH, admissionIssue, calloutShowsNote, parseRenderSpec } from "../genui/spec";
 import { getChatForUser, messageRepository } from "../messages";
 import type { UserId } from "../policy";
 import { isMcpToolName, titleFor, toolIdFor } from "../tools/metadata";
@@ -29,15 +29,8 @@ const storedPart = z.object({
   approval: z.object({ approved: z.boolean().optional() }).optional().catch(undefined),
 });
 const widgetOutput = z.object({ ok: z.literal(true), spec: z.unknown() });
-/** Checking a spec costs more than linear time in its size (#300), so a widget larger than any drawn one is refused first. */
-const MAX_SPEC_ELEMENTS = 2000;
 /** Each distinct Button note is one more walk over the widget. */
 const MAX_NOTES = 50;
-/** A repeat needs state a share never has, and checking one can take exponential time (#300), so it is refused before parsing. */
-const checkable = z.object({
-  elements: z.record(z.string(), z.looseObject({ repeat: z.never().optional() }))
-    .refine((elements) => Object.keys(elements).length <= MAX_SPEC_ELEMENTS),
-});
 
 type WidgetElement = Spec["elements"][string];
 type PublicSpec = Extract<SharePart, { type: "widget" }>["spec"];
@@ -58,40 +51,30 @@ function drawnChildren(element: WidgetElement): string[] {
 
 /**
  * Walks the elements a widget draws while the note holds `note`, once per key, as the renderer would. Returns false
- * when it cannot be drawn: a key the elements do not own, a child that leads back to its own ancestor, or more than
- * MAX_DRAWN elements. A key with two parents is drawn under both.
+ * when it cannot be drawn: a key the elements do not own, or more than MAX_DRAWN elements. A key with two parents is
+ * drawn under both. A parsed spec has no child that leads back to its own ancestor.
  */
 function walkDrawn(spec: Spec, note: string, visit: (key: string, element: WidgetElement, shown: boolean) => void): boolean {
-  const marks = new Map<string, "open" | "done">();
+  const walked = new Set<string>();
   const draw = (key: string): boolean => {
-    const mark = marks.get(key);
-    if (mark) return mark === "done";
-    if (!Object.hasOwn(spec.elements, key) || marks.size >= MAX_DRAWN) return false;
-    marks.set(key, "open");
+    if (walked.has(key)) return true;
+    if (!Object.hasOwn(spec.elements, key) || walked.size >= MAX_DRAWN) return false;
+    walked.add(key);
     const element = spec.elements[key];
     const shown = evaluateVisibility(element.visible, { stateModel: { note } });
     visit(key, element, shown);
-    const drawn = !shown || drawnChildren(element).every(draw);
-    marks.set(key, "done");
-    return drawn;
+    return !shown || drawnChildren(element).every(draw);
   };
   return draw(spec.root);
 }
 
-/**
- * How many elements the public copy can draw, counting a shared child once per parent and every element any note shows.
- * Infinity when the kept edges of different notes form a loop together.
- */
+/** How many elements the public copy can draw, counting a shared child once per parent and every element any note shows. */
 function drawnCount({ root, elements }: PublicSpec): number {
   const counts = new Map<string, number>();
-  const open = new Set<string>();
   const count = (key: string): number => {
-    if (open.has(key)) return Infinity;
     const known = counts.get(key);
     if (known !== undefined) return known;
-    open.add(key);
     const total = (elements[key].children ?? []).reduce((sum, child) => sum + count(child), 1);
-    open.delete(key);
     counts.set(key, total);
     return total;
   };
@@ -112,7 +95,7 @@ function shownWhen(notes: string[]): PublicRule {
  */
 function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
-  if (!result.success || !checkable.safeParse(result.data.spec).success) return null;
+  if (!result.success || admissionIssue(result.data.spec)) return null;
   const parsed = parseRenderSpec(result.data.spec);
   if (!parsed.ok) return null;
   const { spec } = parsed;

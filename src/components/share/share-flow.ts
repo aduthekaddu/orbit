@@ -21,7 +21,7 @@ export type PendingWrite =
   | { kind: "stop" };
 
 export type ShareNotice =
-  | { kind: "published"; created: boolean; previewHash: string }
+  | { kind: "published"; created: boolean }
   | { kind: "stopped" }
   | { kind: "failed"; action: "publish" | "stop"; error: string | null };
 
@@ -104,7 +104,7 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
         candidate: candidate.status === "ready" ? { ...candidate, changed: false } : candidate,
         expiry: event.share.expiry,
         pending: null,
-        notice: { kind: "published", created: pending.created, previewHash: pending.body.previewHash },
+        notice: { kind: "published", created: pending.created },
       };
     case "publish-changed": {
       if (pending?.kind !== "publish") return state;

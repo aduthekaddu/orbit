@@ -80,6 +80,23 @@ function SavedThread({ messages, files = {} }: { messages: UIMessage[]; files?: 
   );
 }
 
+test("a saved message whose id holds a line break renders", () => {
+  const html = renderToString(<SavedThread messages={[{ id: "two\nlines", role: "user", parts: [{ type: "text", text: "a prompt with an odd id" }] }]} />);
+  assert.ok(html.includes("a prompt with an odd id"));
+});
+
+test("a long saved chat with a line break in an old message id mounts its latest messages", () => {
+  const messages: UIMessage[] = Array.from({ length: 40 }, (_, index) => ({
+    id: index === 3 ? "two\nlines" : `m${index}`,
+    role: index % 2 === 0 ? "user" : "assistant",
+    parts: [{ type: "text", text: `text of message ${index}` }],
+  }));
+  const html = renderToString(<SavedThread messages={messages} />);
+  const mounted = [...html.matchAll(/data-message-id="([^"]*)"/g)].map((match) => match[1]);
+  assert.equal(mounted.at(-1), "m39");
+  assert.ok(mounted.length <= 12, `${mounted.length} mounted`);
+});
+
 test("a saved file-only message exposes its private attachment instead of an empty bubble", () => {
   const file = filePart("4ed98ed4-cdbf-4922-a090-aa701c291c4f", "private-file-fixture.txt", "text/plain");
   const html = renderToString(<SavedThread messages={[{ id: "only-file", role: "user", parts: [file] }]} />);
