@@ -688,9 +688,20 @@ async function signInAccount(credentials, cookies = new Map()) {
   return cookies;
 }
 
+// The saved base URL is encrypted, so the admin's own list names the connection to the running mock.
+async function adminMockConnectionId(mockBaseUrl) {
+  const listed = await request("/api/connections", { cookies: await signInVerify() });
+  if (listed.status !== 200) throw new Error(`GET /api/connections returned ${listed.status}.`);
+  const wanted = mockBaseUrl.replace(/\/+$/, "");
+  const mock = JSON.parse(listed.text).find((item) => item.kind === "openai-compatible" && item.label === "Mock" && item.baseUrl.replace(/\/+$/, "") === wanted);
+  if (!mock) throw new Error("The mock connection is missing. Run launch --mock first.");
+  return mock.id;
+}
+
 async function seedMember({ id = crypto.randomUUID(), email = MEMBER_EMAIL, password = MEMBER_PASSWORD, mockBaseUrl } = {}) {
   assertOurServer();
   const passwordHash = await hashPassword(password);
+  const mockConnectionId = mockBaseUrl ? await adminMockConnectionId(mockBaseUrl) : null;
   assertOurServer();
   const sandboxPath = fs.realpathSync(sandbox);
   const dbPath = fs.realpathSync(path.join(sandbox, "data", "orbit.db"));
@@ -710,15 +721,14 @@ async function seedMember({ id = crypto.randomUUID(), email = MEMBER_EMAIL, pass
         .run(id, email);
       database.prepare("INSERT INTO account (id, account_id, provider_id, user_id, password) VALUES (?, ?, 'credential', ?, ?)")
         .run(crypto.randomUUID(), id, id, passwordHash);
-      if (mockBaseUrl) {
+      if (mockConnectionId) {
         // Give the fixture its own connection to the running mock, even in Personal mode.
         const copied = database.prepare(`
-          INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at)
-          SELECT ?, ?, kind, label, base_url, api_key_ciphertext, ?
+          INSERT INTO provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at)
+          SELECT ?, ?, kind, label, base_url_ciphertext, api_key_ciphertext, ?
           FROM provider_connections
-          WHERE user_id = ? AND kind = 'openai-compatible' AND label = 'Mock' AND base_url = ?
-          ORDER BY created_at DESC, id LIMIT 1
-        `).run(crypto.randomUUID(), id, Date.now(), admin.id, mockBaseUrl);
+          WHERE user_id = ? AND id = ?
+        `).run(crypto.randomUUID(), id, Date.now(), admin.id, mockConnectionId);
         if (copied.changes !== 1) throw new Error("The mock connection is missing. Run launch --mock first.");
       }
     }).immediate();
@@ -862,16 +872,28 @@ async function driveSettings() {
   const adminSettings = await track("/api/admin/settings");
   const removed = await track(`/api/connections/${id}`, { method: "DELETE" });
   const afterDelete = body(await track("/api/connections"));
+  const urlCredential = `verify-url-credential-${crypto.randomUUID()}`;
+  const credentialSaved = await track("/api/connections", {
+    method: "POST",
+    json: { kind: "openai-compatible", label: "Drive URL credential", baseUrl: `${baseUrl}?api-key=${urlCredential}`, apiKey: FAKE_KEY },
+  });
+  const credentialId = body(credentialSaved).id ?? "none";
+  const credentialShown = body(await track("/api/connections")).find?.((item) => item.id === credentialId)?.baseUrl ?? "none";
+  const credentialModels = await track(`/api/connections/${credentialId}/models`);
+  const dataDir = path.join(sandbox, "data");
+  const dbHas = (secret) => ["orbit.db", "orbit.db-wal"].some((name) => {
+    const file = path.join(dataDir, name);
+    return fs.existsSync(file) && fs.readFileSync(file).includes(secret);
+  });
+  const credentialStillSaved = body(await track("/api/connections")).some?.((item) => item.id === credentialId) ?? false;
+  const dbHasKey = dbHas(FAKE_KEY);
+  const dbHasUrlCredential = dbHas(urlCredential);
+  const credentialRemoved = await send(`/api/connections/${credentialId}`, { method: "DELETE" });
   const defaultsAfterDelete = body(await track("/api/preferences/model"));
   if (before.connectionId && before.model && before.effort) {
     await send("/api/preferences/model", { method: "PUT", json: before });
   }
-  const dataDir = path.join(sandbox, "data");
-  const dbHasKey = ["orbit.db", "orbit.db-wal"].some((name) => {
-    const file = path.join(dataDir, name);
-    return fs.existsSync(file) && fs.readFileSync(file).includes(FAKE_KEY);
-  });
-  const responseHasKey = responses.some((text) => text.includes(FAKE_KEY) || /"(?:apiKey|githubToken|tavilyApiKey)"\s*:/.test(text));
+  const responseHasKey = responses.some((text) => text.includes(FAKE_KEY) || text.includes(urlCredential) || /"(?:apiKey|githubToken|tavilyApiKey)"\s*:/.test(text));
   const settingsFields = Object.keys(body(settings)).sort().join(",");
   const adminFields = Object.keys(body(adminSettings)).sort().join(",");
   const pageHasSections = ["Connections", "Default model"].every((label) => page.text.includes(label));
@@ -891,6 +913,10 @@ async function driveSettings() {
     `admin settings status ${adminSettings.status} fields ${adminFields}`,
     `delete status ${removed.status} listed after ${Array.isArray(afterDelete) && afterDelete.some((item) => item.id === id) ? "yes" : "no"}`,
     `defaults after delete connection ${defaultsAfterDelete.connectionId ?? "none"}`,
+    `URL credential save status ${credentialSaved.status} shown ${credentialShown.replace(urlCredential, "<credential>")}`,
+    `URL credential models status ${credentialModels.status} delete status ${credentialRemoved.status}`,
+    `database checked while the URL credential connection is saved ${credentialStillSaved ? "yes" : "no"}`,
+    `database file has the URL credential ${dbHasUrlCredential ? "yes" : "no"}`,
     `any response has the key or an apiKey field ${responseHasKey ? "yes" : "no"}`,
     `database file has the key ${dbHasKey ? "yes" : "no"}`,
   ];
@@ -910,6 +936,10 @@ async function driveSettings() {
     [defaultsAfterDelete.connectionId !== id, "the defaults still name the deleted connection"],
     [!responseHasKey, "a response leaked the key"],
     [!dbHasKey, "the database file holds the key in plain text"],
+    [credentialSaved.status === 201 && credentialShown === `${baseUrl}?api-key=[redacted]`, "a base URL with a credential was not saved and shown masked"],
+    [credentialModels.status === 200 && credentialRemoved.status === 200, "the connection with a URL credential did not list its models"],
+    [credentialStillSaved, "the database was checked after the connection with a URL credential was gone"],
+    [!dbHasUrlCredential, "the database file holds the URL credential in plain text"],
     [page.status === 200 && pageHasSections, "the settings page has no Connections or Default model section"],
   ];
   const failed = checks.find(([ok]) => !ok);
