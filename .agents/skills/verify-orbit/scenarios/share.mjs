@@ -442,6 +442,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const viewport = { width, height };
       const phone = await newContext({ viewport, isMobile: true, hasTouch: true }, ownerCookies);
       const ownerPhone = await phone.newPage();
+      await ownerPhone.goto(`${origin}/tools`);
       await ownerPhone.goto(`${origin}/c/${chatId}`);
       await settle(() => composer(ownerPhone).isEnabled(), Boolean, "the phone chat to hydrate", 15_000);
       const sheet = await openShare(ownerPhone);
@@ -464,6 +465,27 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const previewButton = await sheet.dialog.getByRole("button", { name: SHARE_WIDGET.button, exact: true }).boundingBox();
       step(`${width}x${height}: the preview widget button is at least 44px tall`, previewButton !== null && previewButton.height >= 44, JSON.stringify(previewButton));
       await shot(`sheet-${width}`, ownerPhone);
+      const previewOpen = sheet.dialog.getByRole("button", { name: `Open ${SHARE_ARTIFACT_TITLE}`, exact: true });
+      const previewPanel = ownerPhone.getByRole("dialog", { name: SHARE_ARTIFACT_TITLE });
+      const previewState = async () => ({
+        path: new URL(ownerPhone.url()).pathname,
+        artifact: await previewPanel.isVisible(),
+        share: await sheet.dialog.isVisible(),
+      });
+      await clickWhenHydrated(previewOpen, "the phone preview artifact card to hydrate");
+      await previewPanel.waitFor(WAIT);
+      await ownerPhone.goBack();
+      const previewBack = await settle(previewState, (state) => !state.artifact || state.path !== `/c/${chatId}`, "Back to close the preview artifact", 5_000).catch(previewState);
+      step(`${width}x${height}: Back closes the preview artifact and keeps the Share sheet open in the chat`,
+        previewBack.path === `/c/${chatId}` && !previewBack.artifact && previewBack.share, JSON.stringify(previewBack));
+      if (previewBack.share) {
+        await previewOpen.click();
+        await previewPanel.waitFor(WAIT);
+        step(`${width}x${height}: Close on the preview artifact returns focus to its Open button`, await closeArtifactBy(ownerPhone, previewPanel, "Close"));
+        const previewClosed = await previewState();
+        step(`${width}x${height}: the Share sheet stays open in the chat after the preview artifact closes`,
+          previewClosed.path === `/c/${chatId}` && !previewClosed.artifact && previewClosed.share, JSON.stringify(previewClosed));
+      }
       if (controls.stop) {
         await sheet.dialog.getByRole("button", { name: "Stop sharing", exact: true }).tap();
         const ask = sheet.dialog.getByRole("group", { name: "Stop sharing" });
@@ -507,6 +529,35 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       step(`${width}x${height}: the public artifact opens full screen and runs`,
         box !== null && box.width >= width - 1 && box.height >= height - 1 && await fits(reader.reader), JSON.stringify(box));
       await shot(`public-artifact-${width}`, reader.reader);
+
+      const sharePath = new URL(url).pathname;
+      const readerOpen = reader.reader.getByRole("button", { name: `Open ${SHARE_ARTIFACT_TITLE}`, exact: true });
+      const readerState = async () => ({ path: redact(new URL(reader.reader.url()).pathname), open: await panel.isVisible() });
+      const readerSettled = (predicate, what) => settle(readerState, predicate, what, 5_000).catch(readerState);
+      await reader.reader.goto(`${origin}/login`);
+      await reader.reader.goto(url);
+      await clickWhenHydrated(readerOpen, "the phone artifact card to hydrate after a page before it");
+      await panel.waitFor(WAIT);
+      await reader.reader.goBack();
+      const readerBack = await readerSettled((state) => !state.open || state.path !== redact(sharePath), "Back to close the public artifact or leave the page");
+      step(`${width}x${height}: Back closes the public artifact and stays on the shared page`, readerBack.path === redact(sharePath) && !readerBack.open, JSON.stringify(readerBack));
+      await shot(`public-back-${width}`, reader.reader);
+      await reader.reader.goForward();
+      const readerForward = await readerSettled((state) => state.open, "Forward to open the public artifact again");
+      step(`${width}x${height}: Forward opens the public artifact again`, readerForward.path === redact(sharePath) && readerForward.open, JSON.stringify(readerForward));
+      if (readerForward.open) step(`${width}x${height}: Close after Forward returns focus to the Open button`, await closeArtifactBy(reader.reader, panel, "Close"));
+      await reader.reader.goBack();
+      const readerLeft = await readerSettled((state) => state.path !== redact(sharePath), "Back to leave the shared page");
+      step(`${width}x${height}: after Close, one Back leaves the shared page for the page before it`, readerLeft.path === "/login", JSON.stringify(readerLeft));
+      await reader.reader.goForward();
+      await clickWhenHydrated(readerOpen, "the phone artifact card to hydrate before a reload");
+      await panel.waitFor(WAIT);
+      await reader.reader.reload();
+      const readerReloaded = await readerSettled((state) => state.open, "the public artifact to open again after a reload");
+      await reader.reader.goBack();
+      const readerReloadBack = await readerSettled((state) => !state.open || state.path !== redact(sharePath), "Back to close the public artifact after a reload");
+      step(`${width}x${height}: a reload keeps the public artifact open, and Back then closes it on the shared page`,
+        readerReloaded.open && readerReloadBack.path === redact(sharePath) && !readerReloadBack.open, JSON.stringify({ readerReloaded, readerReloadBack }));
       await reader.reader.close();
     }
 

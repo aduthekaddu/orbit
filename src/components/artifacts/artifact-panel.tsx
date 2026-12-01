@@ -22,10 +22,9 @@ import { cn } from "@/lib/utils";
 import { ArtifactDiff } from "./artifact-diff";
 import { ArtifactFrame } from "./artifact-frame";
 import { ArtifactVersions } from "./artifact-versions";
-import { useArtifact } from "./use-artifact";
+import { useArtifact, WIDE_SCREEN } from "./use-artifact";
 import { useArtifactTheme } from "./use-artifact-theme";
 
-const WIDE_SCREEN = "(min-width: 1024px)";
 function subscribeWidth(callback: () => void) {
   const media = window.matchMedia(WIDE_SCREEN);
   media.addEventListener("change", callback);

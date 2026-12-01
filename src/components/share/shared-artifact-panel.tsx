@@ -14,7 +14,7 @@ import { useDesktop } from "@/components/use-desktop";
 export type ArtifactFrames = "preview" | { token: string };
 
 /** `index` is the artifact's place in `snapshot.artifacts`, which numbers the public frame. */
-export type SharedArtifact = { index: number; title: string; kind: ArtifactKind; code: string };
+export type SharedArtifact = { key: string; index: number; title: string; kind: ArtifactKind; code: string };
 
 /** Runs the reviewed block in the chat's sandboxed srcDoc, the way the public frame route builds it. */
 function LocalFrame({ artifact, onError, onClose }: { artifact: SharedArtifact; onError: (message: string) => void; onClose: () => void }) {
