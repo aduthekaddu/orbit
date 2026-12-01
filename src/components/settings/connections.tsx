@@ -65,7 +65,7 @@ export function ConnectionSettings({
               <p className="truncate text-sm">{connection.label}</p>
               <p className="text-meta wrap-anywhere text-muted-foreground">
                 {KIND_LABELS[connection.kind]}
-                {connection.kind === "openai-compatible" ? ` · ${hostOf(connection.baseUrl)}` : null}
+                {connection.kind === "openai-compatible" && connection.baseUrl ? ` · ${hostOf(connection.baseUrl)}` : null}
               </p>
               {connection.keyReadable ? null : (
                 <p className="flex items-center gap-1.5 text-meta text-destructive">

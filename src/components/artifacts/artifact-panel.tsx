@@ -348,7 +348,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
               }
             }}
             onBlur={() => endRename(true, false)}
-            className="h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
+            className="h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11"
           />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
