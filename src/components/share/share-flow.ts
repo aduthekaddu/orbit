@@ -20,6 +20,8 @@ export type PendingWrite =
   | { kind: "confirm-stop"; revision: number }
   | { kind: "stop"; revision: number };
 
+export type Pending = PendingWrite | { kind: "confirm-discard" };
+
 export type ShareNotice =
   | { kind: "published"; created: boolean }
   | { kind: "stopped" }
@@ -31,7 +33,7 @@ export type ShareFlow = {
   link: LinkState;
   candidate: CandidateState;
   expiry: ShareExpiry | null;
-  pending: PendingWrite | null;
+  pending: Pending | null;
   notice: ShareNotice | null;
 };
 
@@ -53,7 +55,8 @@ export type ShareEvent =
   | { type: "keep" }
   | { type: "confirm-stop" }
   | { type: "stopped" }
-  | { type: "stop-failed"; error: string | null };
+  | { type: "stop-failed"; error: string | null }
+  | { type: "close" };
 
 export function startShare(leaf: ShareLeaf): ShareFlow {
   return { link: { status: "loading" }, candidate: candidateFor(leaf), expiry: null, pending: null, notice: null };
@@ -92,7 +95,8 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
     case "preview-retry":
       return candidate.status === "failed" ? { ...state, candidate: { status: "loading", leafId: candidate.leafId, changed: false } } : state;
     case "choose-expiry":
-      return pending?.kind === "publish" || link.status !== "ready" ? state : { ...state, expiry: event.expiry };
+      if (pending?.kind === "publish" || link.status !== "ready") return state;
+      return { ...state, expiry: event.expiry, notice: null, pending: pending?.kind === "confirm-discard" ? null : pending };
     case "publish": {
       if (pending || link.status !== "ready" || candidate.status !== "ready" || state.expiry === null) return state;
       const input = { leafId: candidate.leafId, previewHash: candidate.preview.previewHash, expiry: state.expiry, revision: link.revision };
@@ -121,21 +125,31 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
     case "stop":
       return !pending && link.status === "ready" && link.share ? { ...state, pending: { kind: "confirm-stop", revision: link.revision }, notice: null } : state;
     case "keep":
-      return pending?.kind === "confirm-stop" ? { ...state, pending: null } : state;
+      return pending?.kind === "confirm-stop" || pending?.kind === "confirm-discard" ? { ...state, pending: null } : state;
     case "confirm-stop":
       return pending?.kind === "confirm-stop" ? { ...state, pending: { kind: "stop", revision: pending.revision } } : state;
     case "stopped":
       return pending?.kind === "stop" ? { ...state, link: { status: "loading" }, pending: null, notice: { kind: "stopped" } } : state;
     case "stop-failed":
       return pending?.kind === "stop" ? { ...state, pending: null, notice: { kind: "failed", action: "stop", error: event.error } } : state;
+    case "close":
+      return asksBeforeClose(state) ? { ...state, pending: { kind: "confirm-discard" } } : state;
   }
+}
+
+export function hasUnsavedExpiry(state: ShareFlow): boolean {
+  return state.link.status === "ready" && state.link.share !== null && state.expiry !== null && state.expiry !== state.link.share.expiry;
+}
+
+export function asksBeforeClose(state: ShareFlow): boolean {
+  return hasUnsavedExpiry(state) && (state.pending === null || state.pending.kind === "confirm-stop");
 }
 
 /**
  * What the link shows next to the preview on screen. `live` means the link works but no preview is loaded to compare with.
  * A link that shows an older copy reads `outdated`, so Copy never passes for a copy of the preview.
  */
-export type LinkStatus = "checking" | "unknown" | "none" | "current" | "outdated" | "expired" | "live";
+export type LinkStatus = "checking" | "unknown" | "none" | "current" | "unsaved" | "outdated" | "expired" | "live";
 
 export function linkStatus(state: ShareFlow, now: number): LinkStatus {
   const { link, candidate } = state;
@@ -143,23 +157,23 @@ export function linkStatus(state: ShareFlow, now: number): LinkStatus {
   if (link.status === "failed") return "unknown";
   if (!link.share) return "none";
   if (isExpired(link.share, now)) return "expired";
-  if (candidate.status !== "ready") return "live";
-  return link.share.snapshotHash === candidate.preview.previewHash ? "current" : "outdated";
+  if (candidate.status === "ready" && link.share.snapshotHash !== candidate.preview.previewHash) return "outdated";
+  if (hasUnsavedExpiry(state)) return "unsaved";
+  return candidate.status === "ready" ? "current" : "live";
 }
 
-/** The one write the panel offers. A current link whose expiry is unchanged has nothing to publish, so Copy is the next step. */
+/** The one write the panel offers. */
 export type PublishAction = "create" | "update" | "renew" | null;
 
-export function publishAction(state: ShareFlow, status: LinkStatus): PublishAction {
+export function publishAction(status: LinkStatus): PublishAction {
   switch (status) {
     case "none":
       return "create";
     case "expired":
       return "renew";
     case "outdated":
+    case "unsaved":
       return "update";
-    case "current":
-      return state.link.status === "ready" && state.link.share && state.expiry !== state.link.share.expiry ? "update" : null;
     default:
       return null;
   }

@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
-import { linkStatus, publishAction, shareTransition, startShare, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type CandidateState, type ShareLeaf, type ShareNotice } from "./share-flow";
+import { asksBeforeClose, hasUnsavedExpiry, linkStatus, publishAction, shareTransition, startShare, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type CandidateState, type ShareLeaf, type ShareNotice } from "./share-flow";
 import { requestLink, requestPreview, requestPublish, requestRevoke } from "./share-requests";
 import { EXPIRY_LABEL, leftOutText, shareDate } from "./share-summary";
 import { SharedPage } from "./shared-thread";
@@ -28,12 +28,15 @@ const STATUS: Record<LinkStatus, { label: string; dot: string }> = {
   none: { label: "Not shared", dot: "bg-muted-foreground/40" },
   current: { label: "Shared", dot: "bg-positive" },
   live: { label: "Shared", dot: "bg-positive" },
+  unsaved: { label: "Shared, expiry not saved", dot: "bg-warning" },
   outdated: { label: "Shared, older version", dot: "bg-warning" },
   expired: { label: "Link expired", dot: "bg-muted-foreground" },
 };
 
 /** One sentence on who can read what, and what the next press does. Dates are the reader's own. */
-function statusLine(status: LinkStatus, share: ChatShare | null): string | null {
+function statusLine(status: LinkStatus, share: ChatShare | null, unsaved: boolean): string | null {
+  const expiry = unsaved ? " and the new expiry" : "";
+  const ending = share?.expiresAt ? `ends on ${shareDate(share.expiresAt)}` : "never expires";
   switch (status) {
     case "none":
       return "Create a link to publish the preview. Anyone with the link can read it without signing in.";
@@ -41,10 +44,13 @@ function statusLine(status: LinkStatus, share: ChatShare | null): string | null 
       return "Anyone with the link can read the preview without signing in.";
     case "live":
       return share ? `Anyone with the link can read the version from ${shareDate(share.updatedAt)}.` : null;
+    case "unsaved":
+      return share ? `The link still ${ending}. Update it to save the new expiry.` : null;
     case "outdated":
-      return share ? `The link still shows the version from ${shareDate(share.updatedAt)}. Update it to publish the preview.` : null;
+      if (!share) return null;
+      return `The link still shows the version from ${shareDate(share.updatedAt)}${unsaved ? ` and ${ending}` : ""}. Update it to publish the preview${expiry}.`;
     case "expired":
-      return share?.expiresAt ? `The link stopped working on ${shareDate(share.expiresAt)}. Renew it to publish the preview at the same address.` : null;
+      return share?.expiresAt ? `The link stopped working on ${shareDate(share.expiresAt)}. Renew it to publish the preview${expiry} at the same address.` : null;
     default:
       return null;
   }
@@ -86,6 +92,16 @@ function Waiting({ label }: { label: string }) {
 }
 
 const fullWidth = "w-full sm:w-auto lg:w-full pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50";
+const askButton = "flex-1 pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50";
+
+function Ask({ label, text, children }: { label: string; text: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-col gap-3 rounded-lg border bg-surface-raised p-3 lg:mt-auto">
+      <p className="text-sm">{text}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}
 
 function LinkField({ share, primary, copyRef }: { share: ChatShare; primary: boolean; copyRef: RefObject<HTMLButtonElement | null> }) {
   const { copied, failed, copy } = useCopy();
@@ -138,25 +154,28 @@ function ExpiryField({ state, share, now, dispatch }: { state: ShareFlow; share:
  * dialog itself when a focused button unmounts, so focus on an ancestor of the panel counts as lost too. Focus the owner
  * put elsewhere, such as in the preview, stays where it is.
  */
-function useHandOff(panel: RefObject<HTMLElement | null>, target: RefObject<HTMLElement | null>, when: unknown) {
+function useHandOff(panel: RefObject<HTMLElement | null>, target: RefObject<HTMLElement | null>, when: unknown, enabled = true) {
+  const handled = useRef<unknown>(null);
   useEffect(() => {
     const root = panel.current;
-    if (when === null || !root) return;
+    if (!enabled || when === null || !root || handled.current === when) return;
+    handled.current = when;
     const active = document.activeElement;
     if (active && active !== document.body && !root.contains(active) && !active.contains(root)) return;
     target.current?.focus();
-  }, [panel, target, when]);
+  }, [panel, target, when, enabled]);
 }
 
 /** Who can read the link, what it shows, and the one next step. It comes before the preview, so Tab reaches it first. */
-function LinkPanel({ state, dispatch, now, className }: { state: ShareFlow; dispatch: Dispatch; now: number; className?: string }) {
+function LinkPanel({ state, dispatch, now, onClose, className }: { state: ShareFlow; dispatch: Dispatch; now: number; onClose: () => void; className?: string }) {
   const panel = useRef<HTMLElement>(null);
   const copyRef = useRef<HTMLButtonElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const stopRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
   const status = linkStatus(state, now);
-  const action = publishAction(state, status);
+  const action = publishAction(status);
   const share = state.link.status === "ready" ? state.link.share : null;
   const { pending, candidate } = state;
   const publishing = pending?.kind === "publish";
@@ -164,16 +183,19 @@ function LinkPanel({ state, dispatch, now, className }: { state: ShareFlow; disp
   const canPublish = candidate.status === "ready" && pending === null;
   const left = candidate.status === "ready" ? leftOutText(candidate.preview.leftOut) : null;
   const notice = noticeText(state, status);
-  const [kept, setKept] = useState(0);
+  const [answered, setAnswered] = useState<{ back: "stop" | "action" } | null>(null);
+  const discarding = pending?.kind === "confirm-discard";
 
+  // A pending confirmation can defer new preview focus, but cannot replay an already handled preview.
+  useHandOff(panel, action ? primaryRef : copyRef, candidate.status === "ready" && candidate.changed ? candidate : null, pending === null);
   useHandOff(panel, copyRef, state.notice?.kind === "published" ? state.notice : null);
   useHandOff(panel, primaryRef, state.notice?.kind === "stopped" && state.link.status === "ready" ? state.notice : null);
   useHandOff(panel, cancelRef, pending?.kind === "confirm-stop" ? pending : null);
-  useHandOff(panel, stopRef, kept === 0 ? null : kept);
-  useHandOff(panel, action ? primaryRef : copyRef, candidate.status === "ready" && candidate.changed ? candidate : null);
+  useHandOff(panel, answered?.back === "action" ? primaryRef : stopRef, answered);
+  useEffect(() => { if (discarding) keepRef.current?.focus(); }, [discarding]);
 
   const { label, dot } = STATUS[status];
-  const line = statusLine(status, share);
+  const line = statusLine(status, share, hasUnsavedExpiry(state));
   return (
     <section ref={panel} aria-label="Link" className={cn("flex min-w-0 flex-col gap-4 sm:gap-5", className)}>
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -219,33 +241,45 @@ function LinkPanel({ state, dispatch, now, className }: { state: ShareFlow; disp
       </div>
 
       {confirming ? (
-        <div role="group" aria-label="Stop sharing" className="flex flex-col gap-3 rounded-lg border bg-surface-raised p-3 lg:mt-auto">
-          <p className="text-sm">The link stops working for everyone. Sharing again makes a new link.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              ref={cancelRef}
-              variant="ghost"
-              aria-disabled={pending?.kind === "stop" || undefined}
-              onClick={() => {
-                if (pending?.kind !== "confirm-stop") return;
-                dispatch({ type: "keep" });
-                setKept((count) => count + 1);
-              }}
-              className="flex-1 pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50"
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              aria-disabled={pending?.kind === "stop" || undefined}
-              aria-busy={pending?.kind === "stop" || undefined}
-              onClick={() => dispatch({ type: "confirm-stop" })}
-              className="flex-1 pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50"
-            >
-              {pending?.kind === "stop" ? "Stopping" : "Stop sharing"}
-            </Button>
-          </div>
-        </div>
+        <Ask label="Stop sharing" text="The link stops working for everyone. Sharing again makes a new link.">
+          <Button
+            ref={cancelRef}
+            variant="ghost"
+            aria-disabled={pending?.kind === "stop" || undefined}
+            onClick={() => {
+              if (pending?.kind !== "confirm-stop") return;
+              dispatch({ type: "keep" });
+              setAnswered({ back: "stop" });
+            }}
+            className={askButton}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            aria-disabled={pending?.kind === "stop" || undefined}
+            aria-busy={pending?.kind === "stop" || undefined}
+            onClick={() => dispatch({ type: "confirm-stop" })}
+            className={askButton}
+          >
+            {pending?.kind === "stop" ? "Stopping" : "Stop sharing"}
+          </Button>
+        </Ask>
+      ) : discarding ? (
+        <Ask label="Unsaved expiry" text="The new expiry is not saved.">
+          <Button
+            ref={keepRef}
+            variant="ghost"
+            onClick={() => {
+              dispatch({ type: "keep" });
+              setAnswered({ back: "action" });
+            }}
+            className={askButton}
+          >
+            Keep editing
+          </Button>
+          <Button variant="outline" onClick={onClose} className={askButton}>Discard</Button>
+        </Ask>
       ) : share ? (
         <div className="border-t pt-4 lg:mt-auto">
           <Button ref={stopRef} variant="ghost" aria-disabled={pending !== null || undefined} onClick={() => dispatch({ type: "stop" })} className={cn(fullWidth, "text-destructive hover:text-destructive")}>
@@ -291,10 +325,10 @@ function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatc
 }
 
 /** Nothing here sends a request, so each state renders the same in a test as in the dialog. */
-export function ShareFlowView({ state, dispatch, now }: { state: ShareFlow; dispatch: Dispatch; now: number }) {
+export function ShareFlowView({ state, dispatch, now, onClose }: { state: ShareFlow; dispatch: Dispatch; now: number; onClose: () => void }) {
   return (
     <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(var(--spacing-share-preview-min),1fr)] gap-5 overflow-y-auto px-4 pb-4 scrollbar-thin sm:px-6 sm:pb-6 lg:grid-cols-[minmax(0,1fr)_var(--spacing-share-panel)] lg:grid-rows-1 lg:gap-6 lg:pt-1">
-      <LinkPanel state={state} dispatch={dispatch} now={now} className="lg:col-start-2 lg:row-start-1" />
+      <LinkPanel state={state} dispatch={dispatch} now={now} onClose={onClose} className="lg:col-start-2 lg:row-start-1" />
       <PreviewPane state={state} dispatch={dispatch} className="lg:col-start-1 lg:row-start-1" />
     </div>
   );
@@ -390,9 +424,13 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onReopen, trigger 
     event.preventDefault();
     trigger.current?.focus();
   };
-  const view = <ShareFlowView state={state} dispatch={dispatch} now={now} />;
+  const changeOpen = (next: boolean) => {
+    if (!next && asksBeforeClose(state)) dispatch({ type: "close" });
+    else onOpenChange(next);
+  };
+  const view = <ShareFlowView state={state} dispatch={dispatch} now={now} onClose={() => onOpenChange(false)} />;
   return desktop ? (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
         aria-describedby={undefined}
         onCloseAutoFocus={restoreFocus}
@@ -405,7 +443,7 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onReopen, trigger 
       </DialogContent>
     </Dialog>
   ) : (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={changeOpen}>
       <SheetContent onCloseAutoFocus={restoreFocus} className="h-sheet-height">
         <div className="flex shrink-0 items-center px-4 pt-4 pb-3">
           <SheetTitle>Share chat</SheetTitle>
