@@ -9,7 +9,7 @@ const now = Date.parse("2026-02-01T12:00:00.000Z");
 function share(chatId: string, title: string, expiresAt: string | null): ShareSummary {
   return {
     chatId, title, url: `https://orbit.test/s/${chatId.padEnd(43, "A")}`,
-    updatedAt: "2026-01-02T12:00:00.000Z", expiresAt, expiry: expiresAt === null ? "never" : "7d",
+    updatedAt: "2026-01-02T12:00:00.000Z", expiresAt, expiry: expiresAt === null ? "never" : "7d", revision: 1,
   };
 }
 

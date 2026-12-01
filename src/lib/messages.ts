@@ -110,6 +110,34 @@ export function replaceFallbackTitle(chatId: string, fallback: string, title: st
   getDb().update(chats).set({ title }).where(and(eq(chats.id, chatId), eq(chats.title, fallback))).run();
 }
 
+/** Masks each run of text or reasoning parts as one text, in place, so a credential split across parts is found too. Returns whether a part changed. */
+export function maskTextRuns(parts: unknown[], redact: Redactor, source: unknown[] = parts): boolean {
+  let changed = false;
+  for (const kind of ["text", "reasoning"] as const) {
+    const indexes: number[] = [];
+    const texts: string[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const item = parts[i];
+      if (item && typeof item === "object" && (item as { type?: unknown }).type === kind && typeof (item as { text?: unknown }).text === "string") {
+        indexes.push(i);
+        const raw = (source[i] as { text?: unknown } | undefined)?.text;
+        texts.push(typeof raw === "string" ? raw : (item as { text: string }).text);
+      }
+    }
+    if (indexes.length < 2) continue;
+    // The run is masked as written, then each part alone, the order the live stream uses, so a key split across
+    // parts becomes one marker in both.
+    const masked = redact.maskSegments(texts).map((text) => redact.text(text));
+    for (let i = 0; i < indexes.length; i++) {
+      const target = parts[indexes[i]] as { text: string };
+      if (target.text === masked[i]) continue;
+      target.text = masked[i];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** Masks every part, and each run of text or reasoning parts as one text, so a credential split across parts is found too. */
 export function redactPartsCrossBoundary(parts: unknown, redact: Redactor): unknown {
   if (!Array.isArray(parts)) return redact.value(parts);
@@ -122,22 +150,7 @@ export function redactPartsCrossBoundary(parts: unknown, redact: Redactor): unkn
     }
     return masked;
   });
-  for (const kind of ["text", "reasoning"] as const) {
-    const indexes: number[] = [];
-    const texts: string[] = [];
-    for (let i = 0; i < copy.length; i++) {
-      const item = copy[i];
-      if (item && typeof item === "object" && (item as { type?: unknown }).type === kind && typeof (item as { text?: unknown }).text === "string") {
-        indexes.push(i);
-        texts.push((item as { text: string }).text);
-      }
-    }
-    if (indexes.length < 2) continue;
-    const masked = redact.maskSegments(texts);
-    for (let i = 0; i < indexes.length; i++) {
-      (copy[indexes[i]] as { text: string }).text = masked[i];
-    }
-  }
+  maskTextRuns(copy, redact, parts);
   return copy;
 }
 
@@ -398,9 +411,15 @@ function syncSavedArtifacts(chatId: string, messageId: string, redact: Redactor)
   syncMessageArtifacts(saved.userId as UserId, chatId, messageId, JSON.parse(saved.parts), saved.createdAt, redact, db);
 }
 
-/** Saves a reply with a visible part, and its artifact rows, unless a row its plan copied has changed. Returns whether it saved. */
+function isStoppedMark(part: unknown) {
+  if (!part || typeof part !== "object") return false;
+  const { type, data } = part as { type?: unknown; data?: { reason?: unknown } };
+  return type === "data-reply-end" && data?.reason === "stopped";
+}
+
+/** Saves a reply with a visible part or a Stopped mark, and its artifact rows, unless a row its plan copied has changed. Returns whether it saved. */
 export function finishChatReply(plan: ReplyPlan, parts: unknown, redact: Redactor, reply?: ReplyRecord): boolean {
-  if (!assistantHasVisiblePart(parts)) return false;
+  if (!assistantHasVisiblePart(parts) && !(Array.isArray(parts) && parts.some(isStoppedMark))) return false;
   const db = getDb();
   return db.transaction(() => {
     if (!unchanged(savedText(plan.chatId, plan.prompt.id), plan.prompt.saved)) return false;

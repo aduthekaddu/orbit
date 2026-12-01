@@ -11,7 +11,8 @@ import { eventually } from "../../../../src/lib/eventually.mjs";
 
 const WAIT = { timeout: 30_000 };
 const DB_PATH = fileURLToPath(new URL("../../../../.verify/sandbox/data/orbit.db", import.meta.url));
-const PHONES = [[390, 844], [360, 740]];
+// 667 by 375 is a short landscape phone, where the Share panel is taller than the sheet (#347).
+const PHONES = [[390, 844], [360, 740], [667, 375]];
 const TITLES = { first: "Share demo renamed", final: "Share demo final" };
 const OWNER_EMAIL = "verify@orbit.local";
 // Owner controls a reader must never see. Content can hold these words, such as the "Open Share demo" card, so names match whole.
@@ -109,6 +110,48 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const preview = await response.json();
       if (revision) await dialog.getByText(`revision ${revision}.`).waitFor(WAIT);
       return { dialog, preview, request: response.request().postDataJSON(), status: response.status() };
+    }
+    // The dialog's text in the render the click makes, before any request that render sends can answer.
+    async function firstOpen(target) {
+      await target.evaluate(() => {
+        window.__shareFirstRender = new Promise((resolve) => {
+          const observer = new MutationObserver(() => {
+            const dialog = document.querySelector('[role="dialog"]');
+            if (!dialog) return;
+            observer.disconnect();
+            resolve(dialog.textContent ?? "");
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+        });
+      });
+      await clickWhenHydrated(shareButton(target), "the Share button to reopen");
+      const text = await target.evaluate(() => window.__shareFirstRender);
+      const dialog = shareDialog(target);
+      await dialog.waitFor(WAIT);
+      await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+      return text;
+    }
+    // Presses Update link and closes the dialog while the PUT is held. `meanwhile` runs while it is closed, then `end`
+    // answers the PUT, and Share reopens once the answer has reached the page.
+    async function updateEndsWhileClosed(dialog, end, meanwhile = async () => {}) {
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      await page.route("**/api/chats/*/share", async (route) => {
+        if (route.request().method() !== "PUT") return route.continue();
+        await gate;
+        await end(route);
+      });
+      const put = page.waitForRequest((request) => request.method() === "PUT" && request.url().endsWith("/share"), WAIT);
+      await dialog.getByRole("button", { name: "Update link", exact: true }).click();
+      const request = await put;
+      await dialog.getByRole("button", { name: "Updating link", exact: true }).waitFor(WAIT);
+      await closeDialog(page);
+      await meanwhile();
+      release();
+      const response = await request.response();
+      await response?.finished();
+      await page.unroute("**/api/chats/*/share");
+      return { status: response?.status() ?? null, first: await firstOpen(page) };
     }
     async function closeDialog(target) {
       await target.keyboard.press("Escape");
@@ -406,13 +449,21 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await sheet.dialog.getByRole("button", { name: "Update link", exact: true }).waitFor(WAIT);
       // The sheet slides up as it opens, so the controls are measured once its bottom edge meets the screen's.
       await settle(() => sheet.dialog.boundingBox(), (box) => box !== null && Math.abs(box.y + box.height - height) <= 1, "the Share sheet to finish opening", 5_000);
-      const onScreen = async (name) => {
-        const box = await sheet.dialog.getByRole("button", { name, exact: true }).boundingBox();
-        return box !== null && box.y >= 0 && box.y + box.height <= height && box.x >= 0 && box.x + box.width <= width;
+      // A control is reachable when it scrolls fully onto the screen and a tap at its center lands on it.
+      const reachable = async (scope, name) => {
+        const button = scope.getByRole("button", { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        return button.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          const inside = box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth;
+          return inside && node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        });
       };
-      const controls = { update: await onScreen("Update link"), copy: await onScreen("Copy link"), stop: await onScreen("Stop sharing") };
-      step(`${width}x${height}: the Share sheet keeps Update, Copy and Stop sharing on screen with no sideways scroll`,
+      const controls = { update: await reachable(sheet.dialog, "Update link"), copy: await reachable(sheet.dialog, "Copy link"), stop: await reachable(sheet.dialog, "Stop sharing") };
+      step(`${width}x${height}: the Share sheet can bring Update, Copy and Stop sharing on screen with no sideways scroll`,
         await fits(ownerPhone) && controls.update && controls.copy && controls.stop, JSON.stringify(controls));
+      const previewButton = await sheet.dialog.getByRole("button", { name: SHARE_WIDGET.button, exact: true }).boundingBox();
+      step(`${width}x${height}: the preview widget button is at least 44px tall`, previewButton !== null && previewButton.height >= 44, JSON.stringify(previewButton));
       await shot(`sheet-${width}`, ownerPhone);
       const previewOpen = sheet.dialog.getByRole("button", { name: `Open ${SHARE_ARTIFACT_TITLE}`, exact: true });
       const previewPanel = ownerPhone.getByRole("dialog", { name: SHARE_ARTIFACT_TITLE });
@@ -435,11 +486,39 @@ export default async function share({ page, origin, step, shot, useProvider, sig
         step(`${width}x${height}: the Share sheet stays open in the chat after the preview artifact closes`,
           previewClosed.path === `/c/${chatId}` && !previewClosed.artifact && previewClosed.share, JSON.stringify(previewClosed));
       }
+      if (controls.stop) {
+        await sheet.dialog.getByRole("button", { name: "Stop sharing", exact: true }).tap();
+        const ask = sheet.dialog.getByRole("group", { name: "Stop sharing" });
+        await ask.waitFor(WAIT);
+        const question = { cancel: await reachable(ask, "Cancel"), stop: await reachable(ask, "Stop sharing") };
+        step(`${width}x${height}: the Stop sharing question can bring Cancel and Stop sharing on screen`, question.cancel && question.stop, JSON.stringify(question));
+        await shot(`sheet-stop-${width}`, ownerPhone);
+        await ask.getByRole("button", { name: "Cancel", exact: true }).tap();
+      }
+      await sheet.dialog.getByRole("combobox", { name: "Expires" }).click();
+      await ownerPhone.getByRole("option", { name: "7 days", exact: true }).click();
+      await ownerPhone.getByRole("listbox").waitFor({ state: "hidden", ...WAIT });
+      const outside = { x: width / 2, y: (await sheet.dialog.boundingBox()).y / 2 };
+      await ownerPhone.touchscreen.tap(outside.x, outside.y);
+      await sheet.dialog.getByRole("group", { name: "Unsaved expiry" }).waitFor(WAIT);
+      const answers = { keep: await reachable(sheet.dialog, "Keep editing"), discard: await reachable(sheet.dialog, "Discard") };
+      step(`${width}x${height}: a tap outside with an unsaved expiry asks in the sheet, with Keep editing and Discard on screen`,
+        answers.keep && answers.discard, JSON.stringify(answers));
+      await shot(`sheet-ask-${width}`, ownerPhone);
+      await ownerPhone.touchscreen.tap(outside.x, outside.y);
+      step(`${width}x${height}: a second tap outside closes the sheet and saves nothing`,
+        await sheet.dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false) && rows(chatId)[0].expires_at === null);
       await phone.close();
 
       const reader = await readPublic(anon, url, viewport);
       await reader.reader.getByRole("heading", { level: 1, name: TITLES.first }).waitFor(WAIT);
       step(`${width}x${height}: the public page has no sideways scroll`, await fits(reader.reader));
+      // The reader above resizes a mouse context, so a touch reader measures the coarse-pointer size.
+      const touchReader = await newContext({ viewport, isMobile: true, hasTouch: true });
+      const touchPage = await readPublic(touchReader, url);
+      const publicButton = await touchPage.reader.getByRole("button", { name: SHARE_WIDGET.button, exact: true }).boundingBox();
+      step(`${width}x${height}: the public widget button is at least 44px tall on touch`, publicButton !== null && publicButton.height >= 44, JSON.stringify(publicButton));
+      await touchReader.close();
       await shot(`public-${width}`, reader.reader, { fullPage: true });
       await clickWhenHydrated(reader.reader.getByRole("button", { name: `Open ${SHARE_ARTIFACT_TITLE}`, exact: true }), "the phone artifact card to hydrate");
       const panel = reader.reader.getByRole("dialog", { name: SHARE_ARTIFACT_TITLE });
@@ -504,10 +583,37 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     step("after a stale Update, focus comes back to Update link once the new preview loads",
       await settle(() => focused(page), (name) => name === "Update link", "focus on Update link", 5_000).then(() => true, () => false));
     const fresh = await (await staleRefresh).json();
+    // Cancel must restore its opener even though this changed preview is still current in the dialog.
+    await update.dialog.getByRole("button", { name: "Stop sharing", exact: true }).click();
+    const staleStop = update.dialog.getByRole("group", { name: "Stop sharing" });
+    await staleStop.getByRole("button", { name: "Cancel", exact: true }).click();
+    step("canceling Stop sharing after a stale Update gives focus back to Stop sharing",
+      await settle(() => focused(page), (name) => name === "Stop sharing", "focus on Stop sharing after the conflict", 5_000).then(() => true, () => false));
     const keptRow = rows(chatId)[0];
     step("a stale Update answers 409 and keeps the old copy, URL and expiry",
       staleUpdate.status === 409 && keptRow.snapshot === stored && keptRow.token === tokenOf(url) && keptRow.expires_at === null);
     await update.dialog.getByRole("combobox", { name: "Expires" }).click();
+    await page.getByRole("option", { name: "1 day", exact: true }).click();
+    const expiryOf = (dialog) => dialog.getByRole("combobox", { name: "Expires" }).textContent();
+    const NOT_PUBLISHED = "Could not publish the link";
+    // A first render that still shows "Updating link" opened before the answer landed. The answer then shows in the open
+    // dialog, and the next try presses Update link again.
+    const reopened = await settle(async () => {
+      const result = await updateEndsWhileClosed(update.dialog, (route) => route.abort("failed"));
+      if (result.first.includes("Updating link")) await update.dialog.getByText(NOT_PUBLISHED, { exact: true }).waitFor(WAIT);
+      return result.first;
+    }, (first) => !first.includes("Updating link"), "a Share open after the failed update landed");
+    step("an Update link that fails after the dialog closed shows the failure when Share reopens",
+      reopened.includes(NOT_PUBLISHED), JSON.stringify({ failure: reopened.includes(NOT_PUBLISHED), checking: reopened.includes("Checking link") }));
+    step("the reopened dialog keeps the 1 day pick and offers Update link again",
+      await expiryOf(update.dialog) === "1 day" && await update.dialog.getByRole("button", { name: "Update link", exact: true }).isVisible());
+    await shot("update-failed-while-closed");
+    await closeDialog(page);
+    const afterFailure = await openShare(page, rev2);
+    await afterFailure.dialog.getByRole("button", { name: "Update link", exact: true }).waitFor(WAIT);
+    step("once the failure has been on screen, the next open starts fresh",
+      !(await afterFailure.dialog.getByText(NOT_PUBLISHED, { exact: true }).isVisible()) && await expiryOf(afterFailure.dialog) === "Never");
+    await afterFailure.dialog.getByRole("combobox", { name: "Expires" }).click();
     await page.getByRole("option", { name: "1 day", exact: true }).click();
     // The PUT is held until the dialog has been closed and reopened, so the check needs no timer.
     let release;
@@ -544,6 +650,90 @@ export default async function share({ page, origin, step, shot, useProvider, sig
         && Math.abs(updatedRow.expires_at - (updatedRow.updated_at + day)) <= 1 && updatedRow.snapshot === JSON.stringify(fresh.snapshot),
       JSON.stringify({ status: updated.status, expiry: updated.sent.expiry, delta: updatedRow.expires_at - updatedRow.updated_at }));
     await shot("updated");
+    const writes = [];
+    const onWrite = (request) => { if (request.method() !== "GET" && request.url().endsWith("/share")) writes.push(request.method()); };
+    page.on("request", onWrite);
+    const expiresOf = (dialog) => dialog.getByRole("combobox", { name: "Expires" });
+    async function pickExpiry(dialog, label) {
+      await expiresOf(dialog).click();
+      await page.getByRole("option", { name: label, exact: true }).click();
+      await page.getByRole("listbox").waitFor({ state: "hidden", ...WAIT });
+    }
+    const unchanged = () => writes.length === 0 && rows(chatId)[0].expires_at === updatedRow.expires_at && rows(chatId)[0].updated_at === updatedRow.updated_at;
+    await pickExpiry(update.dialog, "7 days");
+    step("a new expiry reads as not saved, says when the link still ends, and drops the Link updated line",
+      await linkStatusOf(update.dialog) === "unsaved"
+        && await update.dialog.getByText(/^The link still ends on .+\. Update it to save the new expiry\.$/).isVisible()
+        && await update.dialog.getByText(/^Link updated/).count() === 0,
+      (await update.dialog.locator('section[aria-label="Link"]').innerText()).replace(/https?:\S+/g, "<link>").replace(/\s*\n\s*/g, " | "));
+    await shot("expiry-unsaved");
+    const unsaved = update.dialog.getByRole("group", { name: "Unsaved expiry" });
+    await page.keyboard.press("Escape");
+    step("Escape with an unsaved expiry keeps the dialog open and asks, with focus on Keep editing",
+      await unsaved.waitFor({ timeout: 5_000 }).then(() => true, () => false)
+        && await settle(() => focused(page), (name) => name === "Keep editing", "focus on Keep editing", 5_000).then(() => true, () => false));
+    await shot("expiry-ask");
+    await unsaved.getByRole("button", { name: "Keep editing", exact: true }).click();
+    step("Keep editing ends the question, keeps the pick, and gives focus back to a working Update link",
+      await unsaved.count() === 0 && (await expiresOf(update.dialog).innerText()).trim() === "7 days"
+        && await update.dialog.getByRole("button", { name: "Update link", exact: true }).getAttribute("aria-disabled") === null
+        && await settle(() => focused(page), (name) => name === "Update link", "focus on Update link", 5_000).then(() => true, () => false));
+    await update.dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await unsaved.waitFor(WAIT);
+    const closeAsked = await settle(() => focused(page), (name) => name === "Keep editing", "focus on Keep editing", 5_000).then(() => true, () => false);
+    await unsaved.getByRole("button", { name: "Discard", exact: true }).click();
+    await update.dialog.waitFor({ state: "hidden", ...WAIT });
+    step("the Close button asks too and moves focus to Keep editing, and Discard closes with no request and the one-day expiry kept",
+      closeAsked && unchanged(), writes.join(" "));
+    const reopened = await openShare(page);
+    step("reopening after Discard shows the saved 1 day and its end date",
+      (await expiresOf(reopened.dialog).innerText()).trim() === "1 day" && await reopened.dialog.getByText(/^Ends /).isVisible());
+    await pickExpiry(reopened.dialog, "30 days");
+    await page.keyboard.press("Escape");
+    await unsaved.waitFor(WAIT);
+    await page.keyboard.press("Escape");
+    step("a second Escape while it asks closes without a request, so the question never traps the owner",
+      await reopened.dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false) && unchanged(), writes.join(" "));
+    page.off("request", onWrite);
+    await openShare(page);
+    await update.dialog.getByRole("combobox", { name: "Expires" }).click();
+    await page.getByRole("option", { name: "7 days", exact: true }).click();
+    const CHANGED = "The chat changed. Check the new preview, then try again.";
+    // Previews wait at this gate, so the dialog can close while the refused update's new preview still loads.
+    let openPreviewGate = () => {};
+    let previewGate = Promise.resolve();
+    const closePreviewGate = () => { previewGate = new Promise((resolve) => { openPreviewGate = resolve; }); };
+    await page.route("**/share/preview", async (route) => {
+      await previewGate;
+      // A reopen sends a newer preview and the page aborts the held one, which leaves nothing to continue.
+      await route.continue().catch((error) => { if (!/already handled/.test(error.message)) throw error; });
+    });
+    let edits = 0;
+    const refused = await settle(async () => {
+      edits += 1;
+      closePreviewGate();
+      const result = await updateEndsWhileClosed(update.dialog, (route) => route.continue(),
+        () => secondTab.request.patch(`${origin}/api/chats/${chatId}`, { data: { title: `${TITLES.final} edit ${edits}` } }));
+      if (result.first.includes("Updating link")) {
+        openPreviewGate();
+        await update.dialog.getByText(CHANGED, { exact: true }).waitFor(WAIT);
+      }
+      return result;
+    }, ({ first }) => !first.includes("Updating link"), "a Share open after the refused update landed");
+    await closeDialog(page);
+    const whileLoading = await firstOpen(page);
+    openPreviewGate();
+    await page.unroute("**/share/preview");
+    const changedShown = await update.dialog.getByText(CHANGED, { exact: true }).waitFor(WAIT).then(() => true, () => false);
+    step("closing Share while the refused update's new preview loads keeps the refusal for the next open",
+      !whileLoading.includes("Checking link") && changedShown, JSON.stringify({ checking: whileLoading.includes("Checking link"), changed: changedShown }));
+    step("an Update link refused with 409 after the dialog closed says the chat changed when Share reopens",
+      refused.status === 409 && !refused.first.includes("Checking link") && changedShown,
+      JSON.stringify({ status: refused.status, checking: refused.first.includes("Checking link"), changed: changedShown }));
+    step("the dialog reopened after the 409 keeps the 7 days pick and offers Update link for the new preview",
+      await expiryOf(update.dialog) === "7 days" && await update.dialog.getByRole("button", { name: "Update link", exact: true }).isVisible());
+    const restored = await secondTab.request.patch(`${origin}/api/chats/${chatId}`, { data: { title: TITLES.final } });
+    if (!restored.ok()) throw new Error(`restoring the chat title answered ${restored.status()}`);
     await closeDialog(page);
     await page.route("**/share/preview", (route) => route.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ error: "Share snapshot is too large." }) }));
     const tooLarge = await openShare(page);
@@ -641,6 +831,12 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     const stopGroup = recreate.dialog.getByRole("group", { name: "Stop sharing" });
     await stopGroup.waitFor(WAIT);
     step("Stop sharing in the chat asks first and moves focus to Cancel", await settle(() => focused(page), (name) => name === "Cancel", "focus on Cancel", 5_000).then(() => true, () => false));
+    await stopGroup.getByRole("button", { name: "Cancel", exact: true }).click();
+    step("Cancel keeps the link and gives focus back to Stop sharing",
+      await stopGroup.count() === 0 && rows(chatId).length === 1
+        && await settle(() => focused(page), (name) => name === "Stop sharing", "focus on Stop sharing", 5_000).then(() => true, () => false));
+    await recreate.dialog.getByRole("button", { name: "Stop sharing", exact: true }).click();
+    await stopGroup.waitFor(WAIT);
     const revokedFromChat = page.waitForResponse((response) => response.request().method() === "DELETE" && response.url().endsWith("/share"), WAIT);
     await stopGroup.getByRole("button", { name: "Stop sharing", exact: true }).click();
     const chatDelete = await revokedFromChat;
@@ -670,14 +866,28 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     } finally {
       seeded.close();
     }
-    const memberPreview = await json(await member.request.post(`${origin}/api/chats/${memberChat}/share/preview`, { data: { leafId: `${memberChat}-m` } }));
-    const memberPublish = await json(await member.request.put(`${origin}/api/chats/${memberChat}/share`, { data: { leafId: `${memberChat}-m`, expiry: "never", previewHash: memberPreview.body?.previewHash } }));
+    const memberSharePath = `${origin}/api/chats/${memberChat}/share`;
+    const memberState = await member.request.get(memberSharePath);
+    const memberRevision = memberState.headers()["etag"];
+    if (!memberState.ok() || !memberRevision) {
+      throw new Error(`The member's share state must include an ETag (GET answered ${memberState.status()})`);
+    }
+    const memberLeaf = `${memberChat}-m`;
+    const memberPreview = await json(await member.request.post(`${memberSharePath}/preview`, { data: { leafId: memberLeaf } }));
+    const data = { leafId: memberLeaf, expiry: "never", previewHash: memberPreview.body?.previewHash };
+    const withoutRevision = await member.request.put(memberSharePath, { data });
+    step("the member's own publish without If-Match answers 428 and writes no row",
+      memberPreview.status === 200 && withoutRevision.status() === 428 && rows(memberChat).length === 0,
+      JSON.stringify({ state: memberState.status(), preview: memberPreview.status, publish: withoutRevision.status() }));
+    const memberPublish = await json(await member.request.put(memberSharePath, { headers: { "If-Match": memberRevision }, data }));
     const memberUrl = memberPublish.body?.share?.url;
     const memberLive = memberUrl ? (await anon.request.get(memberUrl)).status() : null;
     const removedMember = await page.request.delete(`${origin}/api/admin/users/${memberId}`);
+    const memberGone = memberUrl ? (await anon.request.get(memberUrl)).status() : null;
+    const remainingShares = rows(memberChat).length;
     step("deleting the owning account makes its share answer 404",
-      memberPublish.status === 200 && memberLive === 200 && removedMember.ok() && (await anon.request.get(memberUrl)).status() === 404 && rows(memberChat).length === 0,
-      JSON.stringify({ publish: memberPublish.status, live: memberLive, remove: removedMember.status() }));
+      memberPublish.status === 200 && memberLive === 200 && removedMember.ok() && memberGone === 404 && remainingShares === 0,
+      JSON.stringify({ publish: memberPublish.status, live: memberLive, remove: removedMember.status(), gone: memberGone, remainingShares }));
   } finally {
     for (const cleanup of cleanups.reverse()) await cleanup().catch(() => {});
     for (const context of contexts) await context.close().catch(() => {});

@@ -37,14 +37,15 @@ function withoutReasoning(body: BodyInit | null | undefined): string | null {
   }
 }
 
-// A provider that rejects reasoning_effort gets the request again without it. onDropped reports that only when the
-// retry succeeds, so the reply can say its effort was ignored. A failed retry leaves the SDK to retry with the effort.
+// A provider that rejects reasoning_effort gets the request again without it. Ollama's rejection says the model does
+// not support thinking. onDropped reports that only when the retry succeeds, so the reply can say its effort was
+// ignored. A failed retry leaves the SDK to retry with the effort.
 function fetchWithReasoningFallback(baseFetch: typeof fetch, onDropped: () => void): typeof fetch {
   return async (input, init) => {
     const response = await baseFetch(input, init);
     if (response.status !== 400 && response.status !== 422) return response;
     const body = withoutReasoning(init?.body);
-    if (body === null || !/reasoning/i.test(await response.clone().text())) return response;
+    if (body === null || !/reasoning|thinking/i.test(await response.clone().text())) return response;
     const retried = await baseFetch(input, { ...init, body });
     if (retried.ok) onDropped();
     return retried;
@@ -70,13 +71,17 @@ export function orbitModel(options: {
   onDropped?: () => void;
 }) {
   const baseURL = normalizeBaseUrl(options.baseUrl);
+  const suffixStart = baseURL.search(/[?#]/);
+  const suffix = suffixStart === -1 ? "" : baseURL.slice(suffixStart);
   const baseFetch = options.fetch ?? globalThis.fetch;
+  const fetch = sessionFetch(baseURL, options.chatId, fetchWithReasoningFallback(baseFetch, options.onDropped ?? (() => {})));
   const provider = createOpenAICompatible({
     name: "orbit",
-    baseURL,
+    baseURL: suffix ? baseURL.slice(0, suffixStart) : baseURL,
     apiKey: options.apiKey,
     headers: openCodeSessionHeader(baseURL, options.chatId),
-    fetch: sessionFetch(baseURL, options.chatId, fetchWithReasoningFallback(baseFetch, options.onDropped ?? (() => {}))),
+    // The SDK appends the endpoint before calling fetch. Keep the original query encoding and repeated keys.
+    fetch: suffix ? (input, init) => fetch(`${input}${suffix}`, init) : fetch,
   });
   return provider(options.model);
 }

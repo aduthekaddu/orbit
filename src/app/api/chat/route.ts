@@ -12,11 +12,11 @@ import { mcpRetry, reconcileForModel } from "@/lib/mcp/history";
 import { mcpNetworkFor } from "@/lib/mcp/policy";
 import { APPROVAL_WAITING, mcpApprovalSecret, savedReplyResponse } from "@/lib/mcp/recovery";
 import { embedPending } from "@/lib/memory/embed";
-import { attachMemoryNotes, quotedMemoryNotes, recall } from "@/lib/memory/recall";
+import { attachMemoryNotes, quotedMemoryNotes, startRecall } from "@/lib/memory/recall";
 import { toolInstructionFor, toolInstructionsFor, toolsForTurn } from "@/lib/tools";
 import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
-import { connectionApiKey, mayManageConnections, pickableConnection } from "@/lib/connections";
+import { connectionApiKey, mayManageConnections, pickableConnection, REENTER } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
 import { beginTurn, chatExists, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, referencedFiles, setChatDisabledTools, storedAssistantParts, storedMessageIds, storedUserFileParts, textFromParts, touchChat } from "@/lib/messages";
 import { chatChoice, NOTHING_PINNED, resolveChoice, sameChoice, setChatChoice, type ReplyRecord } from "@/lib/model-choice";
@@ -71,7 +71,6 @@ const bodySchema = r.object({
 const UNRESOLVED = {
   "no-connection": "Add a provider connection in Settings.",
   "no-model": "Choose a default model in Settings.",
-  "key-unreadable": "Re-enter the API key for this connection in Settings.",
 } as const;
 
 const TEXT_TOO_LONG = "text-too-long";
@@ -178,6 +177,7 @@ export async function POST(request: Request) {
       const shared = !mayManageConnections(session.user);
       const error = shared && resolved.reason === "key-unreadable" ? "The shared provider is unavailable."
         : shared && resolved.reason === "no-connection" ? "No provider connection is available."
+        : resolved.reason === "key-unreadable" ? REENTER[resolved.reenter]
         : UNRESOLVED[resolved.reason];
       return Response.json({ error }, { status: 400 });
     }
@@ -205,6 +205,7 @@ export async function POST(request: Request) {
 
   let detached = false;
   let closeTools = async () => {};
+  let saveStopped = (): ReplyRecord | null => null;
   let logRequestError: (message: string) => void = () => console.error("chat request error");
   const respond = (replyId: string, stream: ReadableStream<UIMessageChunk>, endReason: () => ReplyEndReason | null) => {
     after(() => run.done);
@@ -283,6 +284,15 @@ export async function POST(request: Request) {
     }
     const { chat, write, messagesBeforeTurn } = turn;
     bindReplyPlan(run, write.id, write.prompt.id);
+    // A Stop before the model call starts saves a new reply as its Stopped mark alone.
+    saveStopped = () => {
+      if (write.continues) return null;
+      const record: ReplyRecord = { connectionId: connection.id, model: choice.model, effort: null, effortOutcome: null };
+      const endPart: ReplyEndPart = { type: "data-reply-end", data: { reason: "stopped" } };
+      if (!finishChatReply(write, [endPart], redact, record)) return null;
+      touchChat(chat.id);
+      return record;
+    };
     // A chat pins its model on its first send, so a later change of the defaults does not move it.
     if (!sameChoice(chatChoice(chat), choice)) setChatChoice(session.user, chat.id, choice);
     const draftOff = parsed.data.disabledTools ?? [];
@@ -371,6 +381,10 @@ export async function POST(request: Request) {
     const regenerationId = parsed.data.trigger === "regenerate-message"
       ? parsed.data.regenerationId ?? crypto.randomUUID()
       : originalCalls?.[0]?.regenerationId ?? undefined;
+    // The memory query to Ollama and GitHub setup read nothing from each other, so their waits overlap. The query starts first.
+    // Memory rows are read and marked used only after setup and the abort check, so a memory deleted or a Stop during setup counts.
+    const recalling = memoryActive ? startRecall(userId, textFromParts(lastUser?.parts), 3) : Promise.resolve(() => []);
+    recalling.catch(() => {});
     const loaded = await toolsForTurn({ instance, user: { id: userId, memory, github } }, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
       disabled: disabledTools,
       mcp: {
@@ -391,13 +405,13 @@ export async function POST(request: Request) {
       }
     };
     const tools = loaded.tools;
-    const recalled = memoryActive ? await recall(userId, textFromParts(lastUser?.parts), 3) : [];
-    const notes = quotedMemoryNotes(recalled.map((hit) => hit.memory));
+    const recall = await recalling;
     const instructions = [toolInstructionFor("render_ui"), ARTIFACT_INSTRUCTIONS, files ? FILE_INSTRUCTIONS : null, ...toolInstructionsFor(tools).filter((line) => line !== RENDER_UI_SYSTEM)]
       .filter((part) => part !== null)
       .join("\n\n");
     const modelMessages = await convertToModelMessages(stripOrbitTiming(files?.messages ?? uiMessages), { tools });
     signal.throwIfAborted();
+    const notes = quotedMemoryNotes(recall().map((hit) => hit.memory));
     const result = streamText({
       model: languageModelFor({ connection, apiKey, model: choice.model, chatId: chat.id, fetch, onDropped: () => { dropped = true; } }),
       instructions,
@@ -450,7 +464,8 @@ export async function POST(request: Request) {
           const settled = interrupted ? settleReasoningTimes(toolParts) : toolParts;
           // Each MCP call is saved with its data part, as its row stands now.
           const parts = mcp ? mcp.withCallParts(settled) : settled;
-          if (!assistantHasVisiblePart(parts)) {
+          const stoppedByUser = isAborted && signal.reason === "stopped";
+          if (!assistantHasVisiblePart(parts) && !stoppedByUser) {
             const types = Array.isArray(responseMessage.parts)
               ? responseMessage.parts
                   .map((part) => (part && typeof part === "object" && "type" in part ? String(part.type) : "?"))
@@ -466,9 +481,11 @@ export async function POST(request: Request) {
             return;
           }
           if (!Array.isArray(parts)) return;
-          const reason = isAborted && signal.reason === "stopped" ? "stopped" : "failed";
+          const reason = stoppedByUser ? "stopped" : "failed";
           const endPart: ReplyEndPart = { type: "data-reply-end", data: { reason } };
-          if (finishChatReply(write, withFileContext([...parts, endPart]), redact, record)) {
+          // A reply stopped before any visible part keeps only its mark, so no empty text reaches the next turn's model.
+          const kept = assistantHasVisiblePart(parts) ? parts : [];
+          if (finishChatReply(write, withFileContext([...kept, endPart]), redact, record)) {
             savedEndReason = reason;
             touchChat(chat.id);
           }
@@ -484,13 +501,16 @@ export async function POST(request: Request) {
   } catch (error) {
     await closeTools();
     if (signal.aborted && run.identity) {
+      const replyId = run.identity.replyId;
+      const saved = signal.reason === "stopped" && !replyWasDiscarded(run) ? saveStopped() : null;
       const stream = new ReadableStream<UIMessageChunk>({
         start(controller) {
+          if (saved) controller.enqueue({ type: "start", messageId: replyId, messageMetadata: { reply: saved } });
           controller.enqueue({ type: "abort" });
           controller.close();
         },
       });
-      return respond(run.identity.replyId, stream, () => null);
+      return respond(replyId, stream, () => (saved ? "stopped" : null));
     }
     const message = error instanceof Error ? error.message : "The model request failed";
     logRequestError(message);

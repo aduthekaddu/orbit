@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { WarningCircleIcon } from "@phosphor-icons/react";
@@ -11,6 +11,16 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+const noSubscribe = () => () => {};
+
+// The fields keep their own text, and submit reads it from the form. On a slow connection people type before the
+// page's scripts run, and React state would never see that text.
+function typed(form: HTMLFormElement) {
+  const data = new FormData(form);
+  const field = (name: string) => String(data.get(name) ?? "");
+  return { name: field("name"), email: field("email"), password: field("password") };
+}
 
 function useAuthSubmit(fallbackError: string) {
   const router = useRouter();
@@ -48,12 +58,11 @@ function useAuthSubmit(fallbackError: string) {
 }
 
 export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const { submit, run, onFieldChange } = useAuthSubmit("Could not sign in");
 
-  async function onSubmit(event: React.FormEvent) {
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const { email, password } = typed(event.currentTarget);
     await run(() => authClient.signIn.email({ email, password }));
   }
 
@@ -63,11 +72,8 @@ export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
         <Input
           id="email"
           type="email"
-          value={email}
-          onChange={(event) => {
-            onFieldChange();
-            setEmail(event.target.value);
-          }}
+          name="email"
+          onChange={onFieldChange}
           required
         />
       </Field>
@@ -75,11 +81,8 @@ export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
         <Input
           id="password"
           type="password"
-          value={password}
-          onChange={(event) => {
-            onFieldChange();
-            setPassword(event.target.value);
-          }}
+          name="password"
+          onChange={onFieldChange}
           minLength={8}
           required
         />
@@ -91,14 +94,13 @@ export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
   );
 }
 
-export function SignupForm({ inviteToken }: { inviteToken?: string }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+/** `signIn` is false on an instance with no account, where the sign-in page only leads back here. */
+export function SignupForm({ inviteToken, signIn = true }: { inviteToken?: string; signIn?: boolean }) {
   const { submit, run, onFieldChange } = useAuthSubmit("Could not create account");
 
-  async function onSubmit(event: React.FormEvent) {
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const { name, email, password } = typed(event.currentTarget);
     await run(() => authClient.signUp.email({
       name,
       email,
@@ -112,11 +114,8 @@ export function SignupForm({ inviteToken }: { inviteToken?: string }) {
       <Field id="name" label="Name">
         <Input
           id="name"
-          value={name}
-          onChange={(event) => {
-            onFieldChange();
-            setName(event.target.value);
-          }}
+          name="name"
+          onChange={onFieldChange}
           required
         />
       </Field>
@@ -124,11 +123,8 @@ export function SignupForm({ inviteToken }: { inviteToken?: string }) {
         <Input
           id="email"
           type="email"
-          value={email}
-          onChange={(event) => {
-            onFieldChange();
-            setEmail(event.target.value);
-          }}
+          name="email"
+          onChange={onFieldChange}
           required
         />
       </Field>
@@ -136,18 +132,15 @@ export function SignupForm({ inviteToken }: { inviteToken?: string }) {
         <Input
           id="password"
           type="password"
-          value={password}
-          onChange={(event) => {
-            onFieldChange();
-            setPassword(event.target.value);
-          }}
+          name="password"
+          onChange={onFieldChange}
           minLength={8}
           required
         />
       </Field>
       <FormError message={submit.status === "failed" ? submit.error : ""} />
       <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"}>Create account</SubmitButton>
-      <QuietLink href="/login">Sign in</QuietLink>
+      {signIn ? <QuietLink href="/login">Sign in</QuietLink> : null}
     </form>
   );
 }
@@ -177,10 +170,13 @@ function FormError({ message }: { message: string }) {
 }
 
 function SubmitButton({ pending, children }: { pending: boolean; children: React.ReactNode }) {
+  // Disabled in the server's HTML and until the scripts run. A press before that would submit the bare form, which
+  // reloads the page and empties the fields.
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
   return (
     <Button
       type="submit"
-      disabled={pending}
+      disabled={pending || !ready}
       aria-busy={pending}
       className="mt-1 w-full [&_svg]:[--primary:var(--primary-foreground)]"
     >

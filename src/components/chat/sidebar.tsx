@@ -1,10 +1,11 @@
 "use client";
 
-import { useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
 import { authClient } from "@/lib/auth-client";
+import { homePath, newDraftId } from "@/lib/home-path";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
 import type { Role } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -12,21 +13,22 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { OrbitMark } from "@/components/orbit-mark";
-import { groupChatsByRecency } from "@/components/shell/chat-groups";
-import { serverTodaySnapshot, subscribeToday, todaySnapshot } from "@/components/shell/today";
+import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
+import { subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd } from "@/components/shell/shortcuts";
-import { ChatRow, focusChatRow, type ChatSummary } from "./chat-row-menu";
+import { ChatRow, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "./chat-row-menu";
 
-// Null on the server: its timezone is not the reader's, so buckets are computed only in the browser.
-function useToday() {
-  return useSyncExternalStore(subscribeToday, todaySnapshot, serverTodaySnapshot);
+// Hydration reuses the server's day, so the first browser render matches the server HTML.
+function useToday(serverToday: Today | null) {
+  return useSyncExternalStore(subscribeToday, todaySnapshot, () => serverToday);
 }
 
 const footerLinkClass =
-  "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11";
+  "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11";
 
 export function Sidebar({
   chats,
+  serverToday,
   email,
   role,
   onNewChat,
@@ -35,39 +37,65 @@ export function Sidebar({
   onDelete,
   beforeSignOut,
   onCollapse,
+  leaving,
   onNavigate,
 }: {
   chats: ChatSummary[];
+  /** The reader's day in the server render, or null when the server does not know the reader's zone. */
+  serverToday: Today | null;
   email: string;
   role: Role;
   onNewChat: () => void;
   onSearch: () => void;
   onRename: (chat: ChatSummary, title: string) => void;
-  onDelete: (chat: ChatSummary) => void;
+  onDelete: (chat: ChatSummary, input: DeleteInput) => void;
   /** Runs before Sign out ends the session. */
   beforeSignOut: () => Promise<boolean>;
   onCollapse?: () => void;
-  /** Called when a link is followed, including the current page's, which changes no route. */
-  onNavigate?: () => void;
+  /** The link whose page is on its way. Its row looks pressed until that page arrives. */
+  leaving: string | null;
+  /** Called when a link is followed, including the current page's. `event.preventDefault()` takes the navigation over. */
+  onNavigate: (href: string, event: NavigateEvent) => void;
 }) {
   const pathname = usePathname();
-  const today = useToday();
+  const today = useToday(serverToday);
+  // A link to `/` would show an empty page while `/` redirects, so the link names its target. The server and the
+  // browser would mint different draft ids, so the id comes after hydration, and each page gets a fresh one.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  useEffect(() => setDraftId(newDraftId()), [pathname]);
+  const homeHref = draftId === null ? "/" : homePath(chats, draftId);
   const groups = today === null ? [{ label: null, chats }] : groupChatsByRecency(chats, today);
 
-  function remove(chat: ChatSummary, active: boolean) {
+  function remove(chat: ChatSummary, active: boolean, input: DeleteInput) {
     const order = groups.flatMap((group) => group.chats);
     const index = order.findIndex((item) => item.id === chat.id);
     const neighbor = order[index + 1] ?? order[index - 1];
-    onDelete(chat);
-    // Deleting the open chat opens a draft, whose composer takes focus. Otherwise the row's place does.
-    if (!active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
+    onDelete(chat, input);
+    if (input === "pointer" && !active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
   }
+
+  // Every row gets these same functions, so a memoized row skips the render when only another row changed. They call
+  // the latest props, which a row reads only from its events.
+  const latest = useRef({ onNavigate, onRename, remove });
+  useLayoutEffect(() => {
+    latest.current = { onNavigate, onRename, remove };
+  });
+  const [rowHandlers] = useState(() => ({
+    navigate: (href: string, event: NavigateEvent) => latest.current.onNavigate(href, event),
+    rename: (chat: ChatSummary, title: string) => latest.current.onRename(chat, title),
+    remove: (chat: ChatSummary, active: boolean, input: DeleteInput) => latest.current.remove(chat, active, input),
+  }));
 
   return (
     <div className="flex h-full w-64 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-14">
-        <Link href="/" onClick={onNavigate} className="mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-          <OrbitMark className="size-5" />
+        <Link
+          href={homeHref}
+          onNavigate={(event) => onNavigate(homeHref, event)}
+          aria-busy={leaving === homeHref || undefined}
+          className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-focus focus-visible:ring-ring/50", leaving === homeHref && "bg-accent")}
+        >
+          <OrbitMark className="size-5" busy={leaving !== null} />
           <span className="text-sm font-medium tracking-tight">orbit</span>
         </Link>
         {onCollapse && (
@@ -84,7 +112,14 @@ export function Sidebar({
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" onClick={onNewChat} aria-label="New chat" className="text-muted-foreground hover:text-foreground">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onNewChat}
+              aria-label="New chat"
+              aria-busy={leaving === "/new" || undefined}
+              className={cn("text-muted-foreground hover:text-foreground", leaving === "/new" && "bg-accent text-foreground transition-none")}
+            >
               <NotePencilIcon weight="light" className="size-[18px]" />
             </Button>
           </TooltipTrigger>
@@ -97,32 +132,38 @@ export function Sidebar({
       <button
         type="button"
         onClick={onSearch}
-        className="mx-2 flex h-8 pointer-coarse:h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-surface-sunken pr-1.5 pl-2.5 text-sm text-muted-foreground transition-colors outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="mx-2 flex h-8 pointer-coarse:h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-surface-sunken pr-1.5 pl-2.5 text-sm text-muted-foreground transition-colors outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
       >
         <MagnifyingGlassIcon weight="regular" className="size-3.5" />
         <span className="flex-1 text-left">Search</span>
         <ShortcutKbd name="palette" />
       </button>
 
-      <nav className="scrollbar-thin mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-3">
-        {groups.map((group) => (
-          <div key={group.label ?? "all"} className="flex flex-col gap-px">
-            {group.label && <h2 className="px-2.5 pb-1 text-meta font-medium text-muted-foreground">{group.label}</h2>}
-            {group.chats.map((chat) => {
-              const active = pathname === `/c/${chat.id}`;
-              return (
-                <ChatRow
-                  key={chat.id}
-                  chat={chat}
-                  active={active}
-                  onNavigate={onNavigate}
-                  onRename={(title) => onRename(chat, title)}
-                  onDelete={() => remove(chat, active)}
-                />
-              );
-            })}
-          </div>
-        ))}
+      {/* Headings and rows are siblings in one list, so a regroup after hydration (a first visit, a new zone, or midnight)
+          gives no row a new parent and React keeps every row. With the 1px gap, mt-3.75 keeps 16px between groups. */}
+      <nav className="scrollbar-thin mt-3 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-3">
+        {groups.flatMap((group) => [
+          group.label && (
+            <h2 key={group.label} className="mt-3.75 px-2.5 pb-1 text-meta font-medium text-muted-foreground first:mt-0">
+              {group.label}
+            </h2>
+          ),
+          ...group.chats.map((chat) => {
+            const href = `/c/${chat.id}`;
+            const active = pathname === href;
+            return (
+              <ChatRow
+                key={chat.id}
+                chat={chat}
+                active={active}
+                pending={leaving === href}
+                onNavigate={rowHandlers.navigate}
+                onRename={rowHandlers.rename}
+                onDelete={rowHandlers.remove}
+              />
+            );
+          }),
+        ])}
       </nav>
 
       <div className="flex shrink-0 flex-col gap-px border-t p-2">
@@ -139,9 +180,15 @@ export function Sidebar({
           <Link
             key={href}
             href={href}
-            onClick={onNavigate}
+            onNavigate={(event) => onNavigate(href, event)}
             aria-current={pathname === href ? "page" : undefined}
-            className={cn(footerLinkClass, pathname === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+            aria-busy={leaving === href || undefined}
+            className={cn(
+              footerLinkClass,
+              pathname === href || leaving === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              // A press shows at once. A fade would keep the old fill on screen for the first frames after the tap.
+              leaving === href && "transition-none",
+            )}
           >
             <Icon weight="light" className="size-[18px] shrink-0" />
             {label}
@@ -241,7 +288,7 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
           </p>
         ) : null}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setDialog(false)} disabled={busy}>
+          <Button data-autofocus variant="ghost" onClick={() => setDialog(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={signOut} disabled={busy}>

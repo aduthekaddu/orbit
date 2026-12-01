@@ -9,6 +9,8 @@ import { requestJson, useLatestRequest } from "@/lib/request-json";
 import { versionSummary } from "./artifact-versions";
 
 type ArtifactContextValue = {
+  /** The block key `?artifact=` names, whether or not its block is mounted. */
+  selectedKey: string | null;
   artifact: Artifact | undefined;
   register: (artifact: Artifact) => () => void;
   open: (key: string) => void;
@@ -141,8 +143,9 @@ export function ArtifactProvider({ chatId, initialArtifacts, children }: {
     });
   }, [chatId, latest]);
   const value = useMemo(() => ({
+    selectedKey: key,
     artifact, register, open, close, storedFor, hasLive, applyRename, refresh, refreshFailed,
-  }), [artifact, register, open, close, storedFor, hasLive, applyRename, refresh, refreshFailed]);
+  }), [artifact, key, register, open, close, storedFor, hasLive, applyRename, refresh, refreshFailed]);
   return createElement(ArtifactContext.Provider, { value }, children);
 }
 

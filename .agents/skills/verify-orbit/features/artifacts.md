@@ -17,7 +17,7 @@ The scenario also checks the Code tab, Reload, Copy and Download, and verifies t
 
 Last, it saves a reply whose reasoning holds an HTML block before the reply's own HTML block. Thought must show no artifact card for its block, and the reply's **Open** must show the reply's HTML while Thought is open and after Thought closes.
 
-The layout checks use 1440 by 900 and 390 by 844 viewports. The phone preview must fill a dialog, and neither page may scroll horizontally.
+The layout checks use 1440 by 900 and 390 by 844 viewports. The phone preview must fill a dialog, and neither page may scroll horizontally. Closing the phone dialog must start the `exit` animation on `[data-slot=dialog-overlay]` and `[data-slot=dialog-content]` before the panel leaves the page.
 
 Browser Back follows the layout. At 1440 by 900 the scenario opens `/tools`, then the chat, opens an artifact beside the thread and presses Back, which must still land on `/tools`. On the phone it does the same with touch. Back must close the full-screen artifact and stay in the chat, and Forward must open the same `?artifact=` again. Close, a double press on Close, and Close after a reload that kept the artifact open must each close it and stay in the chat, and one more Back must reach `/tools`. After a double Close, Forward must open the same artifact again. The same holds after `window.next.router.refresh()`, which a finished reply calls, followed by Back, Forward, a reload and Close. Last, `window.next.router.push` to the same chat, as the command palette does, closes the artifact, and Close on the next one must stay in the chat.
 
@@ -38,6 +38,8 @@ It asks for a small HTML page with a button that changes color, clicks the card'
 Run `node .agents/skills/verify-orbit/verify.mjs browse artifact-navigation` after `launch --mock` to check that a preview cannot load another URL into its frame. It starts a probe on a free loopback port and edits an HTML block to send the frame there, at load, after a delay, and again after Reload. A pass requires the artifact's error report to show that the code ran, and the probe to get no request from the frame. Evidence goes to `.verify/evidence/artifact-navigation/`.
 
 Run `node .agents/skills/verify-orbit/verify.mjs browse artifact-review` after `launch --mock` for the PR review regressions. It checks older branches, earlier code edits that grow and shrink, TSX downloads, editor Escape, keyboard tabs, long-error fades and phone Fix focus. Evidence goes to `.verify/evidence/artifact-review/`.
+
+Run `node .agents/skills/verify-orbit/verify.mjs browse artifact-open-focus` after `launch --mock` for focus when a phone opens a saved artifact. A tap on **Open** and a page load with `?artifact=` must focus the dialog itself and show no tooltip. The first Tab must reach **Rename artifact** and show its tooltip, Escape must close that tooltip before the dialog, Tab must keep the order Rename, Close, Preview, Reload, Copy, Download, and hovering **Rename artifact** in the wide panel must still show its tooltip. Evidence goes to `.verify/evidence/artifact-open-focus/`.
 
 Stored versions, rename, Diff and the `/artifacts` library have their own scenario, `browse artifacts-page`. See [Artifacts page](artifacts-page.md).
 

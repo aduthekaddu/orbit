@@ -215,8 +215,23 @@ export default async function artifacts({ page, origin, step, shot }) {
   step("phone dialog fills the screen", bounds && Math.abs(bounds.width - 390) <= 1 && Math.abs(bounds.height - 844) <= 1, JSON.stringify(bounds));
   step("phone has no horizontal overflow", await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await shot("mobile", mobile);
+  await mobile.evaluate(() => {
+    window.__animations = [];
+    document.addEventListener("animationstart", (event) => {
+      const slot = event.target.getAttribute("data-slot");
+      if (slot) window.__animations.push(`${event.animationName} ${slot}`);
+    }, true);
+  });
   await mobile.getByRole("button", { name: "Close", exact: true }).click();
   step("phone Close removes the artifact URL parameter", !new URL(mobile.url()).searchParams.has("artifact"));
+  const exits = ["exit dialog-overlay", "exit dialog-content"];
+  const closing = await eventually(() => mobile.evaluate(() => window.__animations), (seen) => exits.every((name) => seen.includes(name)), {
+    timeoutMs: 2_000,
+    what: "the phone artifact overlay and panel exit animations",
+  }).catch(() => mobile.evaluate(() => window.__animations));
+  step("phone Close plays the overlay and panel exit", exits.every((name) => closing.includes(name)), JSON.stringify(closing));
+  await sheet.waitFor({ state: "hidden", timeout: 5_000 });
+  step("phone panel leaves after its exit", await mobile.locator("[data-slot=dialog-content]").count() === 0);
 
   const chatPath = new URL(chatUrl).pathname;
   const mobileOpen = mobile.locator('[data-message-role="assistant"]').first().getByRole("button", { name: /^Open / });

@@ -2,9 +2,11 @@ process.env.TZ = "America/New_York";
 
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import { msUntilNextMidnight, serverTodaySnapshot, subscribeToday, todaySnapshot } from "./today";
+import { msUntilNextMidnight, subscribeToday, todaySnapshot } from "./today";
 
 const HOUR = 3_600_000;
+const ZONE = "America/New_York";
+const calendar = (year: number, month: number, day: number) => ({ timeZone: ZONE, day: Date.UTC(year, month - 1, day) / 86_400_000 });
 const local = (year: number, month: number, day: number, hour = 0, minute = 0, second = 0, ms = 0) =>
   new Date(year, month - 1, day, hour, minute, second, ms).getTime();
 
@@ -32,8 +34,18 @@ test("the delay lands on the next local midnight", () => {
   }
 });
 
-test("the server snapshot stays null", () => {
-  assert.equal(serverTodaySnapshot(), null);
+test("the snapshot is the same object until the day changes", () => {
+  mock.timers.enable({ apis: ["Date"], now: local(2026, 3, 8, 9) });
+  try {
+    const morning = todaySnapshot();
+    mock.timers.setTime(local(2026, 3, 8, 23, 59));
+    assert.equal(todaySnapshot(), morning);
+    mock.timers.setTime(local(2026, 3, 9));
+    assert.notEqual(todaySnapshot(), morning);
+    assert.deepEqual(todaySnapshot(), calendar(2026, 3, 9));
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("sitting idle, the store moves to the new day on the first midnight tick", () => {
@@ -47,18 +59,18 @@ test("sitting idle, the store moves to the new day on the first midnight tick", 
       seen = todaySnapshot();
     });
 
-    assert.equal(seen, local(2026, 3, 8));
+    assert.deepEqual(seen, calendar(2026, 3, 8));
     mock.timers.tick(59_999);
     assert.equal(beats, 0);
-    assert.equal(seen, local(2026, 3, 8));
+    assert.deepEqual(seen, calendar(2026, 3, 8));
 
     mock.timers.tick(1);
     assert.equal(beats, 1);
-    assert.equal(seen, local(2026, 3, 9));
+    assert.deepEqual(seen, calendar(2026, 3, 9));
 
     mock.timers.tick(24 * HOUR);
     assert.equal(beats, 2);
-    assert.equal(seen, local(2026, 3, 10));
+    assert.deepEqual(seen, calendar(2026, 3, 10));
 
     unsubscribe();
     mock.timers.tick(24 * HOUR);

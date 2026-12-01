@@ -1,0 +1,114 @@
+diff --git a/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js b/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js
+index 46a6da0..d2b5075 100644
+--- a/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js
++++ b/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js
+@@ -243,12 +243,14 @@ var ExternalStoreThreadRuntimeCore = class extends BaseThreadRuntimeCore {
+ 	}
+ 	constructor(contextProvider, store) {
+ 		super(contextProvider);
++		// Orbit patch, removed by https://github.com/aduthekaddu/orbit/issues/400.
++		captureThreadRuntimeDisposal(this).addEventListener("abort", () => this._disposeToolInvocations(), { once: true });
+ 		this.__internal_setAdapter(store);
+ 	}
+ 	__internal_setAdapter(store) {
+ 		if (this._store === store) {
+ 			const retained = store.unstable_enableToolInvocations ? retainedToolInvocations.get(this.repository) : void 0;
+-			if (retained && retained.host !== this) this._runTrackerUpdate(() => this._claimToolInvocations(retained));
++			if (retained && retained.host !== this && !captureThreadRuntimeDisposal(this).aborted) this._runTrackerUpdate(() => this._claimToolInvocations(retained));
+ 			return;
+ 		}
+ 		this._updateStoreSnapshot(store);
+@@ -514,6 +516,13 @@ var ExternalStoreThreadRuntimeCore = class extends BaseThreadRuntimeCore {
+ 		}
+ 		return retained.tracker;
+ 	}
++	_disposeToolInvocations() {
++		const retained = retainedToolInvocations.get(this.repository);
++		if (retained?.host !== this) return;
++		retainedToolInvocations.delete(this.repository);
++		if (this._toolInvocations === retained.tracker) this._toolInvocations = null;
++		retained.tracker.dispose();
++	}
+ 	/**
+ 	* Feed the current message snapshot into the tool-invocations tracker.
+ 	* Opt-in via `adapter.unstable_enableToolInvocations: true`. The tracker
+@@ -521,6 +530,7 @@ var ExternalStoreThreadRuntimeCore = class extends BaseThreadRuntimeCore {
+ 	* state-transition contract.
+ 	*/
+ 	_driveToolInvocations() {
++		if (captureThreadRuntimeDisposal(this).aborted) return;
+ 		if (!this._store.unstable_enableToolInvocations) {
+ 			if (this._toolInvocations) {
+ 				this._toolInvocations.reset();
+diff --git a/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js b/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js
+index bf75c9a..917a1e5 100644
+--- a/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js
++++ b/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js
+@@ -89,16 +89,21 @@ var ToolInvocationTracker = class {
+ 	*/
+ 	_pipelineDead = false;
+ 	_pipelineRestartUsed = false;
++	_lifetime = new AbortController();
+ 	constructor(getTools, callbacks, isClientToolCall) {
+ 		this._getTools = getTools;
+ 		this._callbacks = callbacks;
+ 		this._isClientToolCall = isClientToolCall;
+-		this._initPipeline();
+ 	}
+ 	/**
+-	* Build the assistant-stream pipeline. Called once from the constructor
+-	* and at most once again if `_pipelineDead` is set (see F.4 in
++	* Build the assistant-stream pipeline. Called once for the first live tool
++	* call and at most once again if `_pipelineDead` is set (see F.4 in
+ 	* EDGE_CASES.md).
++	*
++	* Orbit patch, removed by https://github.com/aduthekaddu/orbit/issues/400.
++	* React can render a runtime and throw the render away without a commit, so
++	* nothing would dispose it. Opening the pipe only for a live tool call keeps
++	* such a render from holding a pipe.
+ 	*/
+ 	_initPipeline() {
+ 		const [stream, controller] = createAssistantStreamController();
+@@ -115,7 +120,8 @@ var ToolInvocationTracker = class {
+ 			} catch (err) {
+ 				console.error("[ToolInvocationTracker] result chunk handling failed", err);
+ 			}
+-		} })).catch((err) => {
++		} }), { signal: this._lifetime.signal }).catch((err) => {
++			if (this._lifetime.signal.aborted) return;
+ 			console.error("[ToolInvocationTracker] stream pipeline failed; will attempt single restart on next setState", err);
+ 			this._pipelineDead = true;
+ 		});
+@@ -126,6 +132,7 @@ var ToolInvocationTracker = class {
+ 	*/
+ 	setState(snapshot) {
+ 		try {
++			if (this._lifetime.signal.aborted) return;
+ 			if (this._pipelineDead) {
+ 				if (this._pipelineRestartUsed) return;
+ 				this._pipelineRestartUsed = true;
+@@ -183,6 +190,16 @@ var ToolInvocationTracker = class {
+ 		}
+ 	}
+ 	/**
++	* Orbit patch, removed by https://github.com/aduthekaddu/orbit/issues/400.
++	* Chromium keeps a stream with a pending read alive as a GC root, so the
++	* pipeline must end before a disposed runtime and its messages can be freed.
++	*/
++	dispose() {
++		if (this._lifetime.signal.aborted) return;
++		this.abort({ discardPending: true });
++		this._lifetime.abort();
++	}
++	/**
+ 	* Abort any in-flight `execute()` invocations. Resolves once all of them
+ 	* have settled (or immediately if none are running).
+ 	*
+@@ -550,6 +567,7 @@ var ToolInvocationTracker = class {
+ 				entry = void 0;
+ 			}
+ 			if (!entry) {
++				if (!this._controller) this._initPipeline();
+ 				const discarded = wasDiscarded || discardedToolCallIds?.has(content.toolCallId) === true;
+ 				if (discarded && !hasFinalResult(content)) this._discardedToolCallIds.add(content.toolCallId);
+ 				const ownership = this._isClientToolCall?.(content);
