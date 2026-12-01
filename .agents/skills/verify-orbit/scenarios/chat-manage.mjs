@@ -184,6 +184,40 @@ function viewportRun(context, { label, touch, page }) {
     return id;
   }
 
+  // Issue #312: the server saves a draft's chat when its first reply starts, so the row must show while it streams.
+  async function rowWhileStreaming() {
+    const id = await newDraft();
+    await send(`[qa:slow] row while streaming ${label}`);
+    const prompt = page.locator("[data-turn-id]").last();
+    await prompt.waitFor({ timeout: 10_000 });
+    await prompt.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
+    const promptTop = async () => Math.round((await prompt.boundingBox())?.y ?? -1);
+    const topAtSend = await promptTop();
+    await lastReply().getByText("word3").waitFor({ timeout: 15_000 });
+    await lastReply().evaluate((node) => { node.dataset.qaFirstNode = "yes"; });
+    const listed = await eventually(async () => (await rowLink(await list(), id).count()) > 0, Boolean, { timeoutMs: 5_000, what: "the new chat in the sidebar while its reply streams" }).catch(() => false);
+    if (label === "1440") await shot("row-while-streaming");
+    // The open drawer hides the page from the accessibility tree, so Stop is read after it closes.
+    await closeList();
+    const streaming = await page.getByRole("button", { name: "Stop", exact: true }).isVisible();
+    const text = await replyText(lastReply()).catch(() => "");
+    const topWithRow = await promptTop();
+    step(
+      `${label}: a new chat's sidebar row links to it while the first reply still streams`,
+      listed && streaming && !wordsIntact(text),
+      `row ${listed}, Stop visible ${streaming}, ${wordCount(text)} words on screen`,
+    );
+    await replyDone("word50", 30_000).catch(() => {});
+    const final = await replyText(lastReply()).catch(() => "");
+    const sameNode = await lastReply().evaluate((node) => node.dataset.qaFirstNode === "yes").catch(() => false);
+    const replies = await page.locator('[data-message-role="assistant"]').count();
+    step(
+      `${label}: the reply keeps streaming into the same message after the row appears`,
+      sameNode && replies === 1 && wordsIntact(final) && topWithRow === topAtSend,
+      `same node ${sameNode}, ${replies} replies, ${wordCount(final)} words, prompt top ${topAtSend}px -> ${topWithRow}px`,
+    );
+  }
+
   async function reloadMidStream() {
     const id = await newDraft();
     await send("[qa:slow] reload during the first reply");
@@ -586,6 +620,7 @@ function viewportRun(context, { label, touch, page }) {
 
   return async ({ last }) => {
     const first = await drafts();
+    await rowWhileStreaming();
     const reloaded = await reloadMidStream();
     await offlineDraft();
     const renamed = await rename(first);

@@ -12,6 +12,7 @@ import * as schema from "@/lib/db/schema";
 import { seedTestConnection } from "@/lib/connection-fixture";
 import { connectionApiKey } from "@/lib/connections";
 import { getInstance } from "@/lib/instance-settings";
+import { BASE_URL_AAD, decryptSecret } from "@/lib/secrets";
 import type { UserId } from "@/lib/session";
 import { getGithub } from "@/lib/user-github";
 import { startMockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
@@ -98,7 +99,7 @@ function patchConnection(id: string, body: unknown) {
 }
 
 function savedBaseUrl(id: string) {
-  return (db!.$client.prepare("select base_url from provider_connections where id = ?").get(id) as { base_url: string }).base_url;
+  return decryptSecret(db!.$client.prepare("select base_url_ciphertext from provider_connections where id = ?").pluck().get(id) as string, BASE_URL_AAD);
 }
 
 test("GET and PUT /api/admin/settings and GET /api/connections mask userinfo, query credentials, and stored keys in saved URLs while keeping them on the server", async () => {
