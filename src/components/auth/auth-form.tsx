@@ -91,7 +91,8 @@ export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
   );
 }
 
-export function SignupForm({ inviteToken }: { inviteToken?: string }) {
+/** `signIn` is false on an instance with no account, where the sign-in page only leads back here. */
+export function SignupForm({ inviteToken, signIn = true }: { inviteToken?: string; signIn?: boolean }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -147,7 +148,7 @@ export function SignupForm({ inviteToken }: { inviteToken?: string }) {
       </Field>
       <FormError message={submit.status === "failed" ? submit.error : ""} />
       <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"}>Create account</SubmitButton>
-      <QuietLink href="/login">Sign in</QuietLink>
+      {signIn ? <QuietLink href="/login">Sign in</QuietLink> : null}
     </form>
   );
 }
