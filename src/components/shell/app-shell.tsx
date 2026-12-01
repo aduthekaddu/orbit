@@ -366,7 +366,7 @@ export function AppShell({
         <a
           href="#content"
           onClick={skipToContent}
-          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-focus focus-visible:ring-ring/50"
         >
           {pathname.startsWith("/c/") ? "Skip to chat" : "Skip to content"}
         </a>

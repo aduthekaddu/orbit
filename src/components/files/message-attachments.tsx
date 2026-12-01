@@ -42,7 +42,7 @@ export function SentFileChip({ view }: { view: SentFileView }) {
     <li className="flex w-56 max-w-full min-w-0 items-center gap-2.5 rounded-xl border bg-surface-raised py-1.5 pr-1 pl-1.5">
       {sent && preview ? (
         <Dialog>
-          <DialogTrigger aria-label={`Preview ${view.name}`} className="shrink-0 cursor-zoom-in rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          <DialogTrigger aria-label={`Preview ${view.name}`} className="shrink-0 cursor-zoom-in rounded-lg outline-none focus-visible:ring-focus focus-visible:ring-ring/50">
             <FileTile kind="image" src={preview} />
           </DialogTrigger>
           <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 p-3 sm:max-w-3xl">

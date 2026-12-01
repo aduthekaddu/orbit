@@ -284,7 +284,7 @@ function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatc
       break;
   }
   return (
-    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 outline-none scrollbar-thin focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:px-6", className)}>
+    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 outline-none scrollbar-thin focus-visible:ring-focus focus-visible:ring-ring/50 sm:px-6", className)}>
       {body}
     </div>
   );
@@ -293,7 +293,7 @@ function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatc
 /** Nothing here sends a request, so each state renders the same in a test as in the dialog. */
 export function ShareFlowView({ state, dispatch, now }: { state: ShareFlow; dispatch: Dispatch; now: number }) {
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-5 px-4 pb-4 sm:px-6 sm:pb-6 lg:grid-cols-[minmax(0,1fr)_var(--spacing-share-panel)] lg:grid-rows-1 lg:gap-6">
+    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(var(--spacing-share-preview-min),1fr)] gap-5 overflow-y-auto px-4 pb-4 scrollbar-thin sm:px-6 sm:pb-6 lg:grid-cols-[minmax(0,1fr)_var(--spacing-share-panel)] lg:grid-rows-1 lg:gap-6 lg:pt-1">
       <LinkPanel state={state} dispatch={dispatch} now={now} className="lg:col-start-2 lg:row-start-1" />
       <PreviewPane state={state} dispatch={dispatch} className="lg:col-start-1 lg:row-start-1" />
     </div>

@@ -2,6 +2,8 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { getInstance } = await import("./lib/instance-settings");
     getInstance();
+    const { maskSavedCredentialsAtStart } = await import("./lib/mask-saved-credentials");
+    maskSavedCredentialsAtStart();
     const { backfillArtifacts } = await import("./lib/artifacts/backfill");
     const { skipped, ...counts } = backfillArtifacts();
     if (!skipped) console.info("[artifacts] backfill finished", counts);
