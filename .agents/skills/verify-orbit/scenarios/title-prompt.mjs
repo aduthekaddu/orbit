@@ -13,12 +13,22 @@ function requests() {
     .map((line) => JSON.parse(line));
 }
 
-function userText(entry) {
+function textOf(entry, role) {
   const messages = Array.isArray(entry.body?.messages) ? entry.body.messages : [];
   return messages
-    .filter((message) => message.role === "user")
+    .filter((message) => message.role === role)
     .map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? "")))
     .join("");
+}
+
+const userText = (entry) => textOf(entry, "user");
+
+function quotedFirstMessage(text) {
+  try {
+    return JSON.parse(text)?.firstMessage;
+  } catch {
+    return undefined;
+  }
 }
 
 export default async function titlePrompt({ page, origin, step, shot }) {
@@ -42,7 +52,7 @@ export default async function titlePrompt({ page, origin, step, shot }) {
   const titleRequest = await eventually(
     () =>
       requests().find(
-        (entry) => entry.body?.stream !== true && userText(entry).includes("Write a title of at most six words.") && userText(entry).includes(head),
+        (entry) => entry.body?.stream !== true && textOf(entry, "system").includes("Write a title of at most six words.") && userText(entry).includes(head),
       ),
     Boolean,
     { timeoutMs: 10_000, intervalMs: 100, what: "the title request in the mock provider log" },
@@ -52,9 +62,9 @@ export default async function titlePrompt({ page, origin, step, shot }) {
   step("reply request carries the whole first message", replyLength >= message.length, `user text ${replyLength} characters`);
   const titleText = titleRequest ? userText(titleRequest) : "";
   const titleLength = Array.from(titleText).length;
-  step("title request was sent", Boolean(titleRequest));
+  step("title request was sent with its instruction as the system message", Boolean(titleRequest));
   step("title prompt holds at most 2,100 characters", titleRequest !== undefined && titleLength <= 2_100, `title prompt ${titleLength} characters`);
-  step("title prompt ends with the first 2,000 characters", titleText.endsWith(message.slice(0, 2_000)));
+  step("title user message is the first 2,000 characters as quoted data", quotedFirstMessage(titleText) === message.slice(0, 2_000));
 
   let titled = false;
   for (let attempt = 0; attempt < 8 && !titled; attempt += 1) {

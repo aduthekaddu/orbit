@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
-import { focusedHead } from "./chat-tree";
 import { getDb } from "./db";
-import { getChatForUser, messageRepository } from "./messages";
 
 /** A run of snippet text, flagged when it is a word the search matched. */
 export type SnippetPart = { text: string; match: boolean };
@@ -185,7 +183,7 @@ export function searchMessages(userId: string, q: string): SearchHit[] {
          WHERE messages_fts MATCH @match
            AND chats.user_id = @userId
            AND messages.role IN ('user', 'assistant')
-         ORDER BY bm25(messages_fts)
+         ORDER BY messages.created_at DESC, messages.id ASC
          LIMIT 20`,
       )
       .all({ match, userId, prefix, ...markers }) as SearchRow[];
@@ -198,24 +196,4 @@ export function searchMessages(userId: string, q: string): SearchHit[] {
     });
     return [];
   }
-}
-
-export function openHitPath(userId: string, chatId: string, messageId: string): string[] {
-  if (!getChatForUser(chatId, userId)) return [];
-  const history = messageRepository(chatId);
-  const rows = history.messages.map(({ parentId, message }) => ({ id: message.id, parentId }));
-  const head = focusedHead(rows, history.headId, messageId);
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const path: string[] = [];
-  const seen = new Set<string>();
-  let id: string | null = head;
-  while (id !== null) {
-    if (seen.has(id)) return [];
-    seen.add(id);
-    const row = byId.get(id);
-    if (!row) return [];
-    path.push(id);
-    id = row.parentId;
-  }
-  return path.reverse();
 }

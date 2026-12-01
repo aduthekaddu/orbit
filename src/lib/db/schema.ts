@@ -127,7 +127,7 @@ export const providerConnections = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     label: text("label").notNull(),
-    baseUrl: text("base_url"),
+    baseUrlCiphertext: text("base_url_ciphertext"),
     apiKeyCiphertext: text("api_key_ciphertext").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -135,7 +135,7 @@ export const providerConnections = sqliteTable(
     index("provider_connections_user_id_idx").on(table.userId),
     check(
       "provider_connections_base_url",
-      sql`(${table.kind} = 'openai-compatible' AND ${table.baseUrl} IS NOT NULL) OR (${table.kind} = 'anthropic' AND ${table.baseUrl} IS NULL)`,
+      sql`(${table.kind} = 'openai-compatible' AND ${table.baseUrlCiphertext} IS NOT NULL) OR (${table.kind} = 'anthropic' AND ${table.baseUrlCiphertext} IS NULL)`,
     ),
   ],
 );
@@ -159,7 +159,7 @@ export const pendingConnection = sqliteTable(
   "pending_connection",
   {
     id: integer("id").primaryKey(),
-    baseUrl: text("base_url").notNull(),
+    baseUrlCiphertext: text("base_url_ciphertext").notNull(),
     apiKeyCiphertext: text("api_key_ciphertext").notNull(),
     model: text("model"),
     effort: text("effort").notNull(),
@@ -184,6 +184,7 @@ export const chats = sqliteTable(
     model: text("model"),
     reasoningEffort: text("reasoning_effort"),
     disabledTools: text("disabled_tools").notNull().default("[]"),
+    shareRevision: integer("share_revision").notNull().default(0),
   },
   (table) => [index("chats_user_id_idx").on(table.userId)],
 );
@@ -455,3 +456,10 @@ export const mcpCalls = sqliteTable(
     check("mcp_calls_claim", sql`${table.status} <> 'dispatching' OR ${table.claimedBy} IS NOT NULL`),
   ],
 );
+
+// One row per one-time startup pass that has finished. src/lib/mask-saved-credentials.ts writes its row in the
+// transaction that does its work, under the migration lock, so a pass cut short runs again and a finished one never does.
+export const startupPasses = sqliteTable("startup_passes", {
+  name: text("name", { enum: ["mask-saved-credentials"] }).primaryKey(),
+  finishedAt: integer("finished_at", { mode: "timestamp_ms" }).notNull(),
+});

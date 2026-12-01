@@ -23,7 +23,7 @@ export default async function deleteCompat({ page, origin, step, shot }) {
       await view.goto(`${origin}/settings`);
       if (phone) await view.getByRole("button", { name: "Open sidebar" }).click();
       const sidebar = phone ? view.getByRole("dialog", { name: "Chats" }) : view.locator("aside").first();
-      const row = sidebar.locator(`a[href="/c/${id}"]`);
+      const row = sidebar.locator(`nav a[href="/c/${id}"]`);
       if (!phone) await row.hover();
       await row.locator("..").getByRole("button", { name: /^Actions for / }).click();
       const remove = view.getByRole("menuitem", { name: "Delete" });

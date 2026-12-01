@@ -38,7 +38,7 @@ const adminGithubToken = crypto.randomUUID();
 const adminSearxng = "https://search.example";
 
 type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Response | Promise<Response>;
-type Spec = { route: string; method: string; status: number; params?: Record<string, string>; query?: string; input?: object; raw?: Uint8Array; body?: unknown; reaches?: boolean; turn?: boolean };
+type Spec = { route: string; method: string; status: number; params?: Record<string, string>; query?: string; input?: object; raw?: Uint8Array; body?: unknown; reaches?: boolean; turn?: boolean; headers?: Record<string, string> };
 type Accounts = Awaited<ReturnType<typeof createTwoAccounts>>;
 type Subject = Accounts["member"] & { chat: string; connection: string };
 
@@ -101,7 +101,10 @@ before(async () => {
   const preview = await routeRequest({ ...adminShare, route: "chats/[id]/share/preview", method: "POST", input: { leafId: adminReply } }, accounts.admin.cookie);
   assert.equal(preview.status, 200);
   const { previewHash } = await preview.json();
-  const published = await routeRequest({ ...adminShare, input: { leafId: adminReply, expiry: "never", previewHash } }, accounts.admin.cookie);
+  const link = await routeRequest({ ...adminShare, method: "GET" }, accounts.admin.cookie);
+  const revision = link.headers.get("etag");
+  assert.ok(revision);
+  const published = await routeRequest({ ...adminShare, headers: { "if-match": revision }, input: { leafId: adminReply, expiry: "never", previewHash } }, accounts.admin.cookie);
   assert.equal(published.status, 200);
   sqlite.prepare("INSERT INTO mcp_servers (id, user_id, label, url, auth_kind, created_at, updated_at) VALUES (?, ?, 'Admin server', 'https://mcp.example/mcp', 'none', 1, 1)").run(adminMcpServer, admin);
   sqlite.prepare(`INSERT INTO mcp_calls (id, user_id, chat_id, reply_id, tool_call_id, submission_id, server_id, server_revision, approved_hash, tool_name, alias, mode, args, status, display, created_at, updated_at)
@@ -127,7 +130,7 @@ function routeRequest(spec: Omit<Spec, "status">, cookie?: string) {
   assert.ok(handler, `Missing ${spec.method} ${spec.route}`);
   const params = spec.params ?? {};
   const pathname = spec.route.replace(/\[(\w+)\]/g, (_, key: string) => encodeURIComponent(params[key] ?? "missing"));
-  const headers = new Headers({ origin });
+  const headers = new Headers({ origin, ...spec.headers });
   if (cookie) headers.set("cookie", cookie);
   if (spec.input) headers.set("content-type", "application/json");
   if (spec.raw) headers.set("content-type", "text/plain");
@@ -205,8 +208,8 @@ test("admin access preserves a member's private data, live stream, and completed
       { route: "chats/[id]/artifacts", method: "GET", params: { id } },
       { route: "chats/[id]/share", method: "GET", params: { id } },
       { route: "chats/[id]/share/preview", method: "POST", params: { id }, input: { leafId: replyId } },
-      { route: "chats/[id]/share", method: "PUT", params: { id }, input: { leafId: replyId, expiry: "never", previewHash: "0".repeat(64) } },
-      { route: "chats/[id]/share", method: "DELETE", params: { id } },
+      { route: "chats/[id]/share", method: "PUT", params: { id }, headers: { "if-match": '"0"' }, input: { leafId: replyId, expiry: "never", previewHash: "0".repeat(64) } },
+      { route: "chats/[id]/share", method: "DELETE", params: { id }, headers: { "if-match": '"0"' } },
       stream,
     ];
     for (const operation of operations) {
@@ -320,8 +323,8 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
     { route: "chats/[id]/stop", method: "POST", status: 404, params: { id: adminChat } },
     { route: "chats/[id]/share", method: "GET", status: 404, params: { id: adminChat } },
     { route: "chats/[id]/share/preview", method: "POST", status: 404, params: { id: adminChat }, input: { leafId: adminReply } },
-    { route: "chats/[id]/share", method: "PUT", status: 404, params: { id: adminChat }, input: { leafId: adminReply, expiry: "never", previewHash: "0".repeat(64) } },
-    { route: "chats/[id]/share", method: "DELETE", status: 404, params: { id: adminChat } },
+    { route: "chats/[id]/share", method: "PUT", status: 404, params: { id: adminChat }, headers: { "if-match": '"0"' }, input: { leafId: adminReply, expiry: "never", previewHash: "0".repeat(64) } },
+    { route: "chats/[id]/share", method: "DELETE", status: 404, params: { id: adminChat }, headers: { "if-match": '"0"' } },
     { route: "shares", method: "GET", status: 200, body: { shares: [] } },
     { route: "chat", method: "POST", status: 404, input: chatBody(adminChat) },
     { route: "chat", method: "POST", status: 409, input: chatBody(subject.chat, adminPrompt) },
