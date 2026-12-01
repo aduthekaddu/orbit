@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
+import { useInBrowser } from "@/components/browser-date";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -72,15 +73,6 @@ function dreamLine(status: Exclude<DreamStatus, { state: "never" }>) {
   }
   const chats = `${status.chats} ${status.chats === 1 ? "chat" : "chats"}`;
   return `Last dream ${formatDayTime(status.finishedAt)}. ${chats}, ${status.added} added, ${status.merged} merged`;
-}
-
-function subscribeNothing() {
-  return () => {};
-}
-
-// False on the server and during hydration. The server's time zone is not the reader's, so dates are formatted only in the browser.
-function useInBrowser() {
-  return useSyncExternalStore(subscribeNothing, () => true, () => false);
 }
 
 function sourceHref(memory: MemoryItem) {
