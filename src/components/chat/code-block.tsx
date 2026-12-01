@@ -13,8 +13,9 @@ import { useCodeEdit } from "./code-edit-context";
 import { EditorFooter } from "./editor-footer";
 import { codeHeaderClass, HighlightedCode } from "./highlighted-code";
 import { useCopy } from "./use-copy";
+import { useReturnFocus } from "./use-return-focus";
 
-const headerButton = "flex h-6 pointer-coarse:h-11 items-center rounded-md px-2 text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50";
+const headerButton = "flex h-6 pointer-coarse:h-11 items-center rounded-md px-2 text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50";
 
 type BlockNode = CodeHeaderProps["node"] | SyntaxHighlighterProps["node"];
 
@@ -49,6 +50,7 @@ function useCodeBlock(language: string | undefined, code: string, node: BlockNod
 export function CodeHeader({ language, code, node }: CodeHeaderProps) {
   const { copied, failed, copy } = useCopy();
   const { edit, artifacts, start, active, index, artifact, wrapped } = useCodeBlock(language, code, node);
+  const editButton = useReturnFocus<HTMLButtonElement>(active);
   const register = artifacts?.register;
   const messageId = edit?.messageId;
   const key = artifact?.key;
@@ -72,6 +74,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
         streaming={Boolean(edit?.streaming)}
         onOpen={() => artifacts.open(key)}
         onEdit={edit?.enabled ? () => edit.setActive(start) : undefined}
+        editRef={editButton}
       />
     );
   }
@@ -98,7 +101,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
             </button>
           ) : null}
           {edit?.enabled ? (
-            <button type="button" onClick={() => edit.setActive(start)} aria-label="Edit code" className={headerButton}>
+            <button ref={editButton} type="button" onClick={() => edit.setActive(start)} aria-label="Edit code" className={headerButton}>
               Edit
             </button>
           ) : null}
@@ -106,7 +109,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
             type="button"
             onClick={() => copy(code)}
             aria-label={copied ? "Copied" : failed ? "Copy failed" : "Copy code"}
-            className="flex size-6 pointer-coarse:size-11 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="flex size-6 pointer-coarse:size-11 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
           >
             {copied ? <CheckIcon weight="regular" className="size-3.5" /> : failed ? <WarningCircleIcon className="size-3.5 text-destructive" /> : <CopyIcon weight="regular" className="size-3.5" />}
           </button>
@@ -130,11 +133,14 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
     if (await edit.save(edit.messageId, next)) edit.setActive(null);
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function onEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
       event.preventDefault();
       edit?.setActive(null);
     }
+  }
+
+  function onTextKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       if (!edit?.saving) void commit();
@@ -142,7 +148,7 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
   }
 
   return (
-    <div className="mb-4 overflow-hidden rounded-b-lg border border-primary/40 bg-surface-sunken">
+    <div onKeyDown={onEditorKeyDown} className="mb-4 overflow-hidden rounded-b-lg border border-primary/40 bg-surface-sunken">
       <textarea
         autoFocus
         spellCheck={false}
@@ -150,7 +156,7 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
         value={draft}
         aria-label={`Edit ${language || "code"} block`}
         onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={onKeyDown}
+        onKeyDown={onTextKeyDown}
         className="block max-h-[60vh] min-h-20 w-full resize-none bg-transparent px-3 py-3 font-mono text-field whitespace-pre outline-none field-sizing-content scrollbar-thin"
       />
       <EditorFooter error={edit?.error} saving={edit?.saving} onCancel={() => edit?.setActive(null)} onSave={() => void commit()} />

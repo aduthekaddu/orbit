@@ -25,7 +25,7 @@ function preview(hash: string): SharePreview {
 const leaf = { kind: "saved", id: "leaf-1" } as const;
 const run = (events: ShareEvent[], from: ShareFlow = startShare(leaf)) => events.reduce(shareTransition, from);
 const loaded = (hash: string, link: ChatShare | null, leafId = "leaf-1"): ShareEvent[] => [
-  { type: "link-loaded", share: link },
+  { type: "link-loaded", share: link, revision: 1 },
   { type: "preview-loaded", leafId, preview: preview(hash) },
 ];
 
@@ -35,7 +35,7 @@ test("a new link starts at Never, an existing one keeps its expiry, and the two 
   assert.equal(linkStatus(fresh, published), "none");
   assert.equal(publishAction("none"), "create");
 
-  const previewFirst = run([{ type: "preview-loaded", leafId: "leaf-1", preview: preview("a") }, { type: "link-loaded", share: share("a") }]);
+  const previewFirst = run([{ type: "preview-loaded", leafId: "leaf-1", preview: preview("a") }, { type: "link-loaded", share: share("a"), revision: 1 }]);
   assert.deepEqual(previewFirst, run(loaded("a", share("a"))));
   assert.equal(previewFirst.expiry, "7d");
 });
@@ -59,13 +59,13 @@ test("a link that shows the preview reads unsaved and offers Update only while t
 
 test("a picked expiry drops the last result line, so nothing says the link is updated while a change waits", () => {
   const sent = run([...loaded("a", share("a")), { type: "choose-expiry", expiry: "1d" }, { type: "publish" }]);
-  const updated = shareTransition(sent, { type: "published", share: share("a", { expiry: "1d" }) });
+  const updated = shareTransition(sent, { type: "published", share: share("a", { expiry: "1d" }), revision: 2 });
   assert.equal(updated.notice?.kind, "published");
   assert.equal(shareTransition(updated, { type: "choose-expiry", expiry: "7d" }).notice, null);
 });
 
 test("a picked expiry reads unsaved on a live link without a preview, and outdated or expired links keep their status", () => {
-  const waiting = run([{ type: "leaf", leaf: { kind: "running" } }, { type: "link-loaded", share: share("a") }, { type: "choose-expiry", expiry: "1d" }]);
+  const waiting = run([{ type: "leaf", leaf: { kind: "running" } }, { type: "link-loaded", share: share("a"), revision: 1 }, { type: "choose-expiry", expiry: "1d" }]);
   assert.equal(linkStatus(waiting, published), "unsaved");
   assert.equal(shareTransition(waiting, { type: "publish" }), waiting, "Update link waits for a preview");
   const outdated = shareTransition(run(loaded("b", share("a"))), { type: "choose-expiry", expiry: "1d" });
@@ -117,13 +117,13 @@ test("a link reads expired from the instant the server stops serving it, and off
 
 test("a preview that fails or waits keeps the link's Stop sharing", () => {
   for (const events of [
-    [{ type: "link-loaded", share: share("a") }, { type: "preview-failed", leafId: "leaf-1", tooLarge: true }],
-    [{ type: "leaf", leaf: { kind: "running" } }, { type: "link-loaded", share: share("a") }],
+    [{ type: "link-loaded", share: share("a"), revision: 1 }, { type: "preview-failed", leafId: "leaf-1", tooLarge: true }],
+    [{ type: "leaf", leaf: { kind: "running" } }, { type: "link-loaded", share: share("a"), revision: 1 }],
   ] satisfies ShareEvent[][]) {
     const state = run(events);
     assert.equal(linkStatus(state, published), "live");
     assert.equal(publishAction("live"), null);
-    assert.deepEqual(shareTransition(state, { type: "stop" }).pending, { kind: "confirm-stop" });
+    assert.deepEqual(shareTransition(state, { type: "stop" }).pending, { kind: "confirm-stop", revision: 1 });
     assert.equal(shareTransition(state, { type: "publish" }), state, "nothing publishes without a preview");
   }
 });
@@ -131,14 +131,14 @@ test("a preview that fails or waits keeps the link's Stop sharing", () => {
 test("a publish sends the preview it was pressed for, even when the branch changes before the answer", () => {
   const ready = shareTransition(run(loaded("a", null)), { type: "choose-expiry", expiry: "1d" });
   const publishing = shareTransition(ready, { type: "publish" });
-  assert.deepEqual(publishing.pending, { kind: "publish", body: { leafId: "leaf-1", previewHash: "a".repeat(64), expiry: "1d" }, created: true });
+  assert.deepEqual(publishing.pending, { kind: "publish", input: { leafId: "leaf-1", previewHash: "a".repeat(64), expiry: "1d", revision: 1 }, created: true });
   assert.equal(shareTransition(publishing, { type: "publish" }), publishing, "a second press sends nothing");
   assert.equal(shareTransition(publishing, { type: "choose-expiry", expiry: "30d" }), publishing);
 
   const moved = shareTransition(publishing, { type: "leaf", leaf: { kind: "saved", id: "leaf-2" } });
   assert.deepEqual(moved.pending, publishing.pending);
-  const done = shareTransition(moved, { type: "published", share: share("a", { expiry: "1d" }) });
-  assert.deepEqual(done.notice, { kind: "published", created: true, previewHash: "a".repeat(64) });
+  const done = shareTransition(moved, { type: "published", share: share("a", { expiry: "1d" }), revision: 2 });
+  assert.deepEqual(done.notice, { kind: "published", created: true });
   assert.equal(linkStatus(shareTransition(done, { type: "preview-loaded", leafId: "leaf-2", preview: preview("b") }), published), "outdated");
 });
 
@@ -162,19 +162,41 @@ test("stopping asks once, removes the link, and a failure keeps it", () => {
   const failed = shareTransition(stopping, { type: "stop-failed", error: null });
   assert.deepEqual(failed.link, live.link);
   assert.deepEqual(failed.notice, { kind: "failed", action: "stop", error: null });
-  const stopped = shareTransition(stopping, { type: "stopped" });
-  assert.deepEqual(stopped.link, { status: "ready", share: null });
+  const stopped = run([{ type: "stopped" }, { type: "link-loaded", share: null, revision: 2 }], stopping);
+  assert.deepEqual(stopped.link, { status: "ready", share: null, revision: 2 });
   assert.equal(linkStatus(stopped, published), "none");
   assert.equal(stopped.expiry, "7d", "a new link starts from the last expiry the owner saw");
+});
+
+test("a stale write reloads the link and requires a new confirmation with the latest revision", () => {
+  const ready = run(loaded("b", share("a")));
+  for (const sent of [
+    run([{ type: "publish" }], ready),
+    run([{ type: "stop" }, { type: "confirm-stop" }], ready),
+  ]) {
+    const changed = shareTransition(sent, { type: "link-changed" });
+    assert.equal(changed.pending, null);
+    assert.equal(linkStatus(changed, published), "checking");
+    assert.equal(shareTransition(changed, { type: "publish" }), changed);
+    assert.equal(shareTransition(changed, { type: "stop" }), changed);
+
+    const refreshed = shareTransition(changed, { type: "link-loaded", share: share("a", { expiry: "30d" }), revision: 2 });
+    assert.equal(refreshed.pending, null);
+    assert.equal(refreshed.expiry, "30d");
+    const publish = shareTransition(refreshed, { type: "publish" }).pending;
+    assert.equal(publish?.kind === "publish" && publish.input.revision, 2);
+    const stop = run([{ type: "stop" }, { type: "confirm-stop" }], refreshed).pending;
+    assert.deepEqual(stop, { kind: "stop", revision: 2 });
+  }
 });
 
 test("events a state does not expect change nothing", () => {
   const state = run(loaded("a", share("a")));
   for (const event of [
-    { type: "link-loaded", share: null },
+    { type: "link-loaded", share: null, revision: 2 },
     { type: "preview-loaded", leafId: "leaf-1", preview: preview("z") },
     { type: "preview-loaded", leafId: "other", preview: preview("z") },
-    { type: "published", share: share("z") },
+    { type: "published", share: share("z"), revision: 2 },
     { type: "stopped" },
     { type: "keep" },
     { type: "leaf", leaf },

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useAuiState } from "@assistant-ui/react";
 import { CheckIcon, ShareNetworkIcon } from "@phosphor-icons/react";
-import { SHARE_EXPIRIES, type ChatShare } from "@/lib/share/contract";
+import { SHARE_EXPIRIES, SHARE_LINK_CHANGED, type ChatShare } from "@/lib/share/contract";
 import { useLatestRequest } from "@/lib/request-json";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/components/chat/use-copy";
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
-import { asksBeforeClose, linkStatus, publishAction, shareTransition, startShare, hasUnsavedExpiry, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type ShareLeaf } from "./share-flow";
+import { asksBeforeClose, hasUnsavedExpiry, linkStatus, publishAction, shareTransition, startShare, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type CandidateState, type ShareLeaf, type ShareNotice } from "./share-flow";
 import { requestLink, requestPreview, requestPublish, requestRevoke } from "./share-requests";
 import { EXPIRY_LABEL, leftOutText, shareDate } from "./share-summary";
 import { SharedPage } from "./shared-thread";
@@ -62,21 +62,21 @@ const ACTION_LABEL: Record<Exclude<PublishAction, null>, { idle: string; busy: s
   renew: { idle: "Renew link", busy: "Renewing link" },
 };
 
-function noticeText(state: ShareFlow): { text: string; alert: boolean } | null {
+function noticeText(state: ShareFlow, status: LinkStatus): { text: string; alert: boolean } | null {
   const { notice, candidate } = state;
   if (notice?.kind === "failed") {
     const fallback = notice.action === "stop" ? "Could not stop sharing" : "Could not publish the link";
     return { text: notice.error ?? fallback, alert: true };
   }
-  if (candidate.status === "ready" && candidate.changed) {
-    const current = state.link.status === "ready" && state.link.share?.snapshotHash === candidate.preview.previewHash;
-    return { text: current ? "The chat changed. The link already shows the new preview." : "The chat changed. Check the new preview, then try again.", alert: false };
+  if (notice?.kind === "link-changed") {
+    return { text: SHARE_LINK_CHANGED, alert: true };
   }
-  if (notice?.kind === "published") {
+  if (candidate.status === "ready" && candidate.changed) {
+    return { text: status === "current" ? "The chat changed. The link already shows the new preview." : "The chat changed. Check the new preview, then try again.", alert: false };
+  }
+  if (notice?.kind === "published" && status !== "expired") {
     if (notice.created) return { text: "Link created. Copy it to share.", alert: false };
-    // The branch on screen can change while the update runs, and the link then shows the copy that was sent.
-    const showsPreview = candidate.status === "ready" && candidate.preview.previewHash === notice.previewHash;
-    return { text: showsPreview ? "Link updated. It now shows the preview." : "Link updated.", alert: false };
+    return { text: status === "current" ? "Link updated. It now shows the preview." : "Link updated.", alert: false };
   }
   if (notice?.kind === "stopped") return { text: "Sharing stopped. The old link no longer works.", alert: false };
   return null;
@@ -182,14 +182,14 @@ function LinkPanel({ state, dispatch, now, onClose, className }: { state: ShareF
   const confirming = pending?.kind === "confirm-stop" || pending?.kind === "stop";
   const canPublish = candidate.status === "ready" && pending === null;
   const left = candidate.status === "ready" ? leftOutText(candidate.preview.leftOut) : null;
-  const notice = noticeText(state);
+  const notice = noticeText(state, status);
   const [answered, setAnswered] = useState<{ back: "stop" | "action" } | null>(null);
   const discarding = pending?.kind === "confirm-discard";
 
   // A pending confirmation can defer new preview focus, but cannot replay an already handled preview.
   useHandOff(panel, action ? primaryRef : copyRef, candidate.status === "ready" && candidate.changed ? candidate : null, pending === null);
   useHandOff(panel, copyRef, state.notice?.kind === "published" ? state.notice : null);
-  useHandOff(panel, primaryRef, state.notice?.kind === "stopped" ? state.notice : null);
+  useHandOff(panel, primaryRef, state.notice?.kind === "stopped" && state.link.status === "ready" ? state.notice : null);
   useHandOff(panel, cancelRef, pending?.kind === "confirm-stop" ? pending : null);
   useHandOff(panel, answered?.back === "action" ? primaryRef : stopRef, answered);
   useEffect(() => { if (discarding) keepRef.current?.focus(); }, [discarding]);
@@ -318,7 +318,7 @@ function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatc
       break;
   }
   return (
-    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 outline-none scrollbar-thin focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:px-6", className)}>
+    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 outline-none scrollbar-thin focus-visible:ring-focus focus-visible:ring-ring/50 sm:px-6", className)}>
       {body}
     </div>
   );
@@ -327,12 +327,21 @@ function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatc
 /** Nothing here sends a request, so each state renders the same in a test as in the dialog. */
 export function ShareFlowView({ state, dispatch, now, onClose }: { state: ShareFlow; dispatch: Dispatch; now: number; onClose: () => void }) {
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-5 px-4 pb-4 sm:px-6 sm:pb-6 lg:grid-cols-[minmax(0,1fr)_var(--spacing-share-panel)] lg:grid-rows-1 lg:gap-6">
+    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(var(--spacing-share-preview-min),1fr)] gap-5 overflow-y-auto px-4 pb-4 scrollbar-thin sm:px-6 sm:pb-6 lg:grid-cols-[minmax(0,1fr)_var(--spacing-share-panel)] lg:grid-rows-1 lg:gap-6 lg:pt-1">
       <LinkPanel state={state} dispatch={dispatch} now={now} onClose={onClose} className="lg:col-start-2 lg:row-start-1" />
       <PreviewPane state={state} dispatch={dispatch} className="lg:col-start-1 lg:row-start-1" />
     </div>
   );
 }
+
+/** What a write that did not land leaves for the owner to read: its failure, or the preview that changed under it. */
+function refusal({ notice, candidate }: ShareFlow): ShareNotice | CandidateState | null {
+  if (notice?.kind === "failed") return notice;
+  return (candidate.status === "loading" || candidate.status === "ready") && candidate.changed ? candidate : null;
+}
+
+/** The panel draws a changed preview's line only once that preview has loaded. */
+const drawn = (refused: ShareNotice | CandidateState) => !("status" in refused) || refused.status === "ready";
 
 function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
   return kind === "saved" && id !== null ? { kind, id } : { kind: kind === "saved" ? "unsaved" : kind };
@@ -343,12 +352,12 @@ function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
  * resize between dialog and sheet keeps its state. The link loads once, the preview follows the branch on screen while
  * open, and each request runs on entering its state.
  */
-function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger }: {
+function ShareSession({ chatId, savedIds, open, onOpenChange, onReopen, trigger }: {
   chatId: string;
   savedIds: ReadonlySet<string>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onWriting: (writing: boolean) => void;
+  onReopen: (reopen: boolean) => void;
   trigger: RefObject<HTMLButtonElement | null>;
 }) {
   const desktop = useDesktop();
@@ -366,12 +375,18 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
 
   const { link, candidate, pending } = state;
   const writing = pending?.kind === "publish" || pending?.kind === "stop";
-  useEffect(() => onWriting(writing), [writing, onWriting]);
+  const refused = refusal(state);
+  const shownRefusal = useRef<typeof refused>(null);
+  // A write that is sending, or one refused while the dialog was closed, must be on screen at the next open.
+  useEffect(() => {
+    if (open && (refused === null || drawn(refused))) shownRefusal.current = refused;
+    onReopen(writing || (refused !== null && refused !== shownRefusal.current));
+  }, [open, writing, refused, onReopen]);
 
   useEffect(() => {
     if (link.status !== "loading") return;
     void requestLink(chatId, linkRequest(), {
-      onOk: ({ share }) => dispatch({ type: "link-loaded", share }),
+      onOk: (link) => dispatch({ type: "link-loaded", ...link }),
       onFailed: () => dispatch({ type: "link-failed" }),
     });
   }, [link, chatId, linkRequest]);
@@ -387,17 +402,20 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
 
   useEffect(() => {
     if (pending?.kind === "publish") {
-      void requestPublish(chatId, pending.body, writeRequest(), {
-        onOk: ({ share }) => dispatch({ type: "published", share }),
-        // 409 means the chat changed since this preview, so load the new one and wait for another press.
-        onFailed: (failure) => dispatch(failure.kind === "http" && failure.status === 409
-          ? { type: "publish-changed" }
-          : { type: "publish-failed", error: failure.kind === "http" ? failure.error : null }),
+      void requestPublish(chatId, pending.input, writeRequest(), {
+        onOk: (link) => dispatch({ type: "published", ...link }),
+        onFailed: (failure) => {
+          if (failure.kind === "http" && failure.status === 412) return dispatch({ type: "link-changed" });
+          if (failure.kind === "http" && failure.status === 409) return dispatch({ type: "publish-changed" });
+          dispatch({ type: "publish-failed", error: failure.kind === "http" ? failure.error : null });
+        },
       });
     } else if (pending?.kind === "stop") {
-      void requestRevoke(chatId, writeRequest(), {
+      void requestRevoke(chatId, pending.revision, writeRequest(), {
         onOk: () => dispatch({ type: "stopped" }),
-        onFailed: (failure) => dispatch({ type: "stop-failed", error: failure.kind === "http" ? failure.error : null }),
+        onFailed: (failure) => dispatch(failure.kind === "http" && failure.status === 412
+          ? { type: "link-changed" }
+          : { type: "stop-failed", error: failure.kind === "http" ? failure.error : null }),
       });
     }
   }, [pending, chatId, writeRequest]);
@@ -405,11 +423,6 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
   const restoreFocus = (event: Event) => {
     event.preventDefault();
     trigger.current?.focus();
-  };
-  // The dialog takes focus itself, so Tab starts at the panel instead of jumping into a select or the close button.
-  const focusSelf = (event: Event) => {
-    event.preventDefault();
-    (event.currentTarget as HTMLElement).focus();
   };
   const changeOpen = (next: boolean) => {
     if (!next && asksBeforeClose(state)) dispatch({ type: "close" });
@@ -420,7 +433,6 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
         aria-describedby={undefined}
-        onOpenAutoFocus={focusSelf}
         onCloseAutoFocus={restoreFocus}
         className="flex h-share-dialog-height flex-col gap-0 p-0 sm:max-w-[min(var(--container-share-dialog),calc(100%-var(--spacing)*8))]"
       >
@@ -446,13 +458,14 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
  * The Share button and its session, returned apart. The toolbar moves between the header and the thread as the layout
  * changes, which remounts the button, so the caller keeps `session` at a place that does not move and a write in flight
  * survives the move. It loads nothing until opened, so a chat that is never shared never asks for a preview. Each open
- * starts a fresh session, unless a write from the last one is still sending: then that session reopens and shows it.
+ * starts a fresh session, unless a write from the last one is still sending or was refused while closed: then that session
+ * reopens and shows it.
  */
 export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): { button: ReactNode; session: ReactNode } {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState(0);
-  const writing = useRef(false);
-  const onWriting = useCallback((value: boolean) => { writing.current = value; }, []);
+  const reopen = useRef(false);
+  const onReopen = useCallback((value: boolean) => { reopen.current = value; }, []);
   const trigger = useRef<HTMLButtonElement>(null);
   const button = (
     <Button
@@ -463,7 +476,7 @@ export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): {
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={() => {
-        if (!writing.current) setSession((count) => count + 1);
+        if (!reopen.current) setSession((count) => count + 1);
         setOpen(true);
       }}
       className="text-muted-foreground hover:text-foreground"
@@ -473,6 +486,6 @@ export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): {
   );
   return {
     button,
-    session: session > 0 ? <ShareSession key={session} chatId={chatId} savedIds={savedIds} open={open} onOpenChange={setOpen} onWriting={onWriting} trigger={trigger} /> : null,
+    session: session > 0 ? <ShareSession key={session} chatId={chatId} savedIds={savedIds} open={open} onOpenChange={setOpen} onReopen={onReopen} trigger={trigger} /> : null,
   };
 }

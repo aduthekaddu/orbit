@@ -9,7 +9,7 @@ import * as sqliteVec from "sqlite-vec";
 import { dataDirectory } from "../paths";
 import { registerMigrationFunctions } from "./index";
 
-test("the shares migration leaves the populated MCP-era database intact", () => {
+test("the shares and share revision migrations preserve chats and existing publications", () => {
   const work = mkdtempSync(join(dataDirectory(), "shares-migration-"));
   const sqlite = new Database(join(work, "orbit.db"));
   try {
@@ -41,14 +41,27 @@ test("the shares migration leaves the populated MCP-era database intact", () => 
         VALUES ('server', 'legacy', 'Legacy MCP', 'https://mcp.example/mcp', 'none', 2, 2);
     `);
     const legacyRows = () => ["user", "chats", "messages", "artifacts", "attachments", "mcp_servers"].map((table) =>
-      sqlite.prepare(`SELECT * FROM ${table}`).all(),
+      sqlite.prepare<[], Record<string, unknown>>(`SELECT * FROM ${table}`).all(),
     );
     const before = legacyRows();
     assert.ok(before.every((rows) => rows.length === 1));
 
-    migrate(db, { migrationsFolder: "drizzle" });
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, sharesAt + 1) }));
+    migrate(db, { migrationsFolder: previous });
     assert.deepEqual(legacyRows(), before);
     assert.deepEqual(sqlite.prepare("SELECT * FROM shares").all(), []);
+    sqlite.exec(`
+      INSERT INTO shares (id, user_id, chat_id, token, title, snapshot, created_at, updated_at)
+        VALUES ('share', 'legacy', 'chat', 'legacy-token', 'Legacy chat', '{}', 2, 2);
+    `);
+    const published = sqlite.prepare("SELECT * FROM shares").all();
+
+    migrate(db, { migrationsFolder: "drizzle" });
+    const after = legacyRows();
+    assert.deepEqual(after, before.map((rows, index) => index === 1
+      ? rows.map((row) => ({ ...row, share_revision: 0 }))
+      : rows));
+    assert.deepEqual(sqlite.prepare("SELECT * FROM shares").all(), published);
     assert.deepEqual(sqlite.pragma("foreign_key_check"), []);
     assert.equal(sqlite.pragma("integrity_check", { simple: true }), "ok");
   } finally {

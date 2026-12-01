@@ -10,17 +10,31 @@ const buckets = [
 
 export type ChatGroup<T> = { label: (typeof buckets)[number]["label"]; chats: T[] };
 
-export function startOfDay(date: Date) {
-  const day = new Date(date);
-  day.setHours(0, 0, 0, 0);
-  return day.getTime();
+/** The reader's calendar date, as whole days since 1970-01-01 in `timeZone`. */
+export type Today = { readonly timeZone: string; readonly day: number };
+
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** The calendar date of `instant` in `timeZone`, as whole days since 1970-01-01. */
+export function calendarDay(instant: number, timeZone: string) {
+  let format = dateFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", { timeZone, calendar: "gregory", year: "numeric", month: "numeric", day: "numeric" });
+    dateFormats.set(timeZone, format);
+  }
+  const parts = format.formatToParts(instant);
+  const part = (type: "year" | "month" | "day") => Number(parts.find((item) => item.type === type)?.value);
+  return Date.UTC(part("year"), part("month") - 1, part("day")) / DAY_MS;
 }
 
-export function groupChatsByRecency<T extends { updatedAt: string }>(chats: T[], today: number): ChatGroup<T>[] {
+export function todayIn(timeZone: string, now: number): Today {
+  return { timeZone, day: calendarDay(now, timeZone) };
+}
+
+export function groupChatsByRecency<T extends { updatedAt: string }>(chats: T[], today: Today): ChatGroup<T>[] {
   const groups: ChatGroup<T>[] = buckets.map((bucket) => ({ label: bucket.label, chats: [] }));
   for (const chat of chats) {
-    // Round, not floor: a day across a DST change is 23 or 25 hours long.
-    const daysAgo = Math.round((today - startOfDay(new Date(chat.updatedAt))) / DAY_MS);
+    const daysAgo = today.day - calendarDay(Date.parse(chat.updatedAt), today.timeZone);
     groups[buckets.findIndex((bucket) => daysAgo <= bucket.maxDaysAgo)].chats.push(chat);
   }
   return groups.filter((group) => group.chats.length > 0);
