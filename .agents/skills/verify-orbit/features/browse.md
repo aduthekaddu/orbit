@@ -346,6 +346,24 @@ PASS leaving a chat logs no tool pipeline error
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
 
+### motion
+
+Sends `[qa:artifact-form] motion` in one chat and makes a second, inactive chat. Then it opens and closes the Share dialog, the model picker, and the chat actions menu. At 1280×800 with a mouse it also opens and closes the Search dialog, and it hovers the Share button, the Search button, the Tools link, and the inactive chat row. At 390×844 on a touch screen it also opens and closes the sidebar drawer and opens the artifact panel. Each run also repeats the steps with `reducedMotion: "reduce"`.
+
+A probe records each animation and transition that starts during a step. It reads `document.getAnimations()` every frame and listens for `animationstart` and `transitionrun`, so an animation shorter than a frame still counts. The curve comes from the running effect: the transition's own easing, or the keyframes' easing for a CSS animation. A step names the animations it expects, such as the overlay `enter` and the `[data-slot=dialog-content]` `enter`, or a transition on the hovered element. It waits until each one has run and no finite animation has run for 5 frames.
+
+With normal motion, each step passes when every expected animation ran and every recorded one runs on `ease-orbit`, `cubic-bezier(0.2, 0.7, 0.2, 1)`. Only the mark's satellite (`orbit-x`, `orbit-y`, `orbit-z`) and `shimmer` may use another curve. With reduced motion, each expected animation still runs, and nothing runs for 20 ms or more in total.
+
+The phone artifact panel has no close step, because the panel unmounts at once and plays no exit animation. The desktop artifact panel has no open or close animation.
+
+Pass lines look like these:
+
+```
+PASS desktop Share dialog opens: overlay enter + dialog enter seen, all <n> on ease-orbit
+PASS desktop reduced Share dialog opens: overlay enter + dialog enter seen, nothing runs for 20 ms or more
+```
+
+Screenshots: `share-desktop.png`, `share-phone.png`, `share-desktop-reduced.png`, `share-phone-reduced.png`.
 ### tooltip-refocus
 
 Opens an `[qa:artifact-html]` preview and focuses **Reload** in the artifact toolbar. Then it presses Tab, Shift+Tab, Tab, Tab, Shift+Tab, two animation frames apart, so focus returns to a button while its tooltip is still closing. It runs at 1440×900, at 390×844 with touch, and at 1440×900 with reduced motion. It also checks Escape, hover out and back, and a click on **Reload**. The output lists each tooltip's `data-state` after each key, and every `tooltip.open` event with the tooltips mounted when it fired.
