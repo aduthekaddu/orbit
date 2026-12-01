@@ -39,6 +39,12 @@ function inRename(event: Event) {
   return event.target instanceof HTMLElement && event.target.closest("[data-artifact-rename]") !== null;
 }
 
+/** The phone dialog takes focus itself on open. Focusing its first button, Rename, would open that tooltip over the tabs. */
+function focusSelf(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
+}
+
 export function ArtifactWorkspace({ children }: { children: ReactNode }) {
   const aui = useAui();
   const router = useRouter();
@@ -114,7 +120,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
       ) : null}
       <Dialog open={Boolean(artifact) && !wide} onOpenChange={(open) => { if (!open) close?.(); }}>
         {!wide && shown ? (
-          <DialogContent showCloseButton={false} aria-describedby={undefined} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
+          <DialogContent showCloseButton={false} aria-describedby={undefined} onOpenAutoFocus={focusSelf} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
             if (!focusAfterClose.current) return;
             event.preventDefault();
             focusAfterClose.current = false;
@@ -346,7 +352,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
               }
             }}
             onBlur={() => endRename(true, false)}
-            className="h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
+            className="h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11"
           />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-0.5">

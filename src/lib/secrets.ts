@@ -11,8 +11,16 @@ export class SecretUnreadable extends Error {
   }
 }
 
+export class SecretKeyMismatch extends Error {
+  constructor(source: string, connections: string) {
+    super(`The secret key in ${source} cannot read the saved API keys of ${connections}. Orbit stopped before it encrypted the provider base URLs, and changed nothing. Restore the secret key that saved them, then start Orbit again. If that key is lost for good, start the previous version of Orbit, re-enter or delete those connections in Settings, then upgrade.`);
+    this.name = "SecretKeyMismatch";
+  }
+}
+
 const VERSION = "v1";
 const ASSOCIATED_DATA = "provider_connections.api_key";
+export const BASE_URL_AAD = "provider_connections.base_url";
 export const TAVILY_AAD = "instance_settings.tavily_api_key";
 export const GITHUB_AAD = "user_github.token";
 const KEY_HEX = /^[0-9a-f]{64}$/i;
@@ -62,6 +70,11 @@ function existingKey(): Buffer | null {
   const file = keyFile();
   const saved = readPrivateFile(file);
   return saved === null ? null : parseKey(saved, file);
+}
+
+/** Where this server reads its secret key from, for an error that tells the admin which key to restore. */
+export function secretKeySource() {
+  return readEnv("ORBIT_SECRET_KEY") ? "ORBIT_SECRET_KEY" : keyFile();
 }
 
 function encryptionKey(): Buffer {

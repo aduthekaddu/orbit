@@ -21,6 +21,30 @@ export function turnLabel(text: string) {
   return text.trim().split("\n")[0].slice(0, 120);
 }
 
+type ThreadMessage = { id: string; role: string; content: readonly { type: string; text?: string }[] };
+
+/**
+ * The thread's prompts as one string. A store selector that returns it gives the same value on every streamed token,
+ * so the map renders again only when a prompt is added, removed, or edited.
+ */
+export function turnsKey(messages: readonly ThreadMessage[]) {
+  return JSON.stringify(
+    messages
+      .filter((message) => message.role === "user")
+      .map((message) => [message.id, turnLabel(message.content.map((part) => (part.type === "text" ? part.text ?? "" : "")).join(" "))]),
+  );
+}
+
+export function turnsFromKey(key: string): Turn[] {
+  return (JSON.parse(key) as [string, string][]).map(([id, text]) => ({ id, text }));
+}
+
+export type MapPosition = { current: number; visible: boolean[] };
+
+export function samePosition(a: MapPosition, b: MapPosition) {
+  return a.current === b.current && a.visible.length === b.visible.length && a.visible.every((shown, index) => shown === b.visible[index]);
+}
+
 type ShortcutKey = Pick<KeyboardEvent, "altKey" | "shiftKey" | "metaKey" | "ctrlKey" | "key" | "isComposing">;
 
 /** The prompt index Alt+Arrow jumps to, or null when the key combination belongs to the page. */

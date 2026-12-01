@@ -1,6 +1,6 @@
 import { AuthShell } from "@/components/auth/auth-shell";
 import { QuietLink, SignupForm } from "@/components/auth/auth-form";
-import { signupOpen } from "@/lib/instance-settings";
+import { firstRun, signupOpen } from "@/lib/instance-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ export default function SignupPage() {
   }
   return (
     <AuthShell title="Create account">
-      <SignupForm />
+      <SignupForm signIn={!firstRun()} />
     </AuthShell>
   );
 }
