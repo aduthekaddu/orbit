@@ -26,7 +26,9 @@ import { getGithub, saveGithub } from "@/lib/user-github";
 import { parseViewer } from "@/lib/policy";
 import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
-import { saveMemory } from "@/lib/memory/store";
+import { deleteMemory, getMemory, saveMemory } from "@/lib/memory/store";
+import { eventually } from "@/lib/eventually.mjs";
+import { clearGithubToolCache } from "@/lib/tools/github";
 import { REMEMBER_INSTRUCTIONS } from "@/lib/memory/recall";
 
 const PROVIDER_KEY = "made-up-provider-key-0001";
@@ -1496,4 +1498,109 @@ test("a chat whose earlier reply searched the web continues with Web search off"
   assert.deepEqual(calls, ["web_search", "web_search"], "the earlier calls still reach the model");
   assert.equal((next.sent?.messages ?? []).filter((message) => message.role === "tool").length, 2);
   assert.match(JSON.stringify(messages.listMessages(chatId)), /Plain reply\./);
+});
+
+// An Ollama stand-in that holds every embed request until released, so a test sees which requests are open at once.
+async function startGatedOllama() {
+  let arrivals = 0;
+  const open = new Set<() => void>();
+  let released = false;
+  const server = http.createServer((req, res) => {
+    req.resume();
+    arrivals += 1;
+    const answer = () => res.writeHead(503).end();
+    if (released) answer();
+    else {
+      open.add(answer);
+      res.on("close", () => open.delete(answer));
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
+    arrivals: () => arrivals,
+    pending: () => open.size,
+    release() {
+      released = true;
+      for (const answer of open) answer();
+      open.clear();
+    },
+    async close() {
+      this.release();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+test("GitHub tool setup and memory recall wait together, not one after the other, before the model request", async (t) => {
+  const note = saveMemory(USER_ID, { text: "orbitparallelcomet is a setup fixture", kind: "fact", source: "user" });
+  const ollama = await startGatedOllama();
+  const previousUrl = process.env.ORBIT_OLLAMA_URL;
+  process.env.ORBIT_OLLAMA_URL = ollama.url;
+  clearGithubToolCache(USER_ID);
+  const releaseGithub = github.holdStart();
+  const requestsBefore = github.requests.length;
+  const githubRequests = () => github.requests.length - requestsBefore;
+  let turn: ReturnType<typeof turnWith> | undefined;
+  t.after(async () => {
+    releaseGithub();
+    ollama.release();
+    await turn?.catch(() => undefined);
+    await ollama.close();
+    if (previousUrl === undefined) delete process.env.ORBIT_OLLAMA_URL;
+    else process.env.ORBIT_OLLAMA_URL = previousUrl;
+    getDb().$client.prepare("delete from memories where id = ?").run(note.id);
+    clearGithubToolCache(USER_ID);
+  });
+
+  const modelRequests = openAiBodies.length;
+  turn = turnWith({ id: "c-setup-parallel", messages: [userMessage("c-setup-parallel-u1", "[text] orbitparallelcomet")] });
+  await eventually(githubRequests, (count) => count >= 1, { timeoutMs: 3_000, what: "GitHub setup to reach the MCP server" });
+  await eventually(ollama.arrivals, (count) => count === 1, { timeoutMs: 3_000, what: "the memory query to reach Ollama while GitHub setup is still waiting" });
+  assert.equal(ollama.pending(), 1, "the memory query is still waiting when GitHub setup starts waiting");
+  assert.equal(openAiBodies.length, modelRequests, "the model has not been called while both waits are open");
+
+  releaseGithub();
+  ollama.release();
+  const result = await turn;
+  assert.equal(result.status, 200);
+  assert.match(result.text, /Plain reply\./);
+  assert.equal(toolNames(result.sent).some((name) => name.startsWith("github_")), true, "GitHub tools reached the model");
+  assert.match(JSON.stringify(result.sent?.messages), /orbitparallelcomet is a setup fixture/, "the recalled note reached the model");
+});
+
+test("a memory deleted while GitHub setup is waiting does not reach the model", async (t) => {
+  const note = saveMemory(USER_ID, { text: "orbitdeletedcomet is the planted fixture", kind: "fact", source: "user" });
+  const ollama = await startGatedOllama();
+  const previousUrl = process.env.ORBIT_OLLAMA_URL;
+  process.env.ORBIT_OLLAMA_URL = ollama.url;
+  clearGithubToolCache(USER_ID);
+  const releaseGithub = github.holdStart();
+  const requestsBefore = github.requests.length;
+  let turn: ReturnType<typeof turnWith> | undefined;
+  t.after(async () => {
+    releaseGithub();
+    ollama.release();
+    await turn?.catch(() => undefined);
+    await ollama.close();
+    if (previousUrl === undefined) delete process.env.ORBIT_OLLAMA_URL;
+    else process.env.ORBIT_OLLAMA_URL = previousUrl;
+    getDb().$client.prepare("delete from memories where id = ?").run(note.id);
+    clearGithubToolCache(USER_ID);
+  });
+
+  turn = turnWith({ id: "c-setup-deleted", messages: [userMessage("c-setup-deleted-u1", "[text] orbitdeletedcomet")] });
+  await eventually(() => github.requests.length - requestsBefore, (count) => count >= 1, { timeoutMs: 3_000, what: "GitHub setup to reach the MCP server" });
+  await eventually(ollama.arrivals, (count) => count === 1, { timeoutMs: 3_000, what: "the memory query to reach Ollama" });
+  ollama.release();
+  await eventually(ollama.pending, (count) => count === 0, { timeoutMs: 3_000, what: "Ollama to answer the memory query" });
+  // A route that reads memory rows as soon as Ollama answers marks the note used here. A route that waits for GitHub first never does.
+  await eventually(() => getMemory(USER_ID, note.id)?.lastUsedAt ?? null, (usedAt) => usedAt !== null, { timeoutMs: 500, what: "an early recall to mark the note used" }).catch(() => undefined);
+  assert.equal(deleteMemory(USER_ID, note.id), true);
+
+  releaseGithub();
+  const result = await turn;
+  assert.equal(result.status, 200);
+  assert.doesNotMatch(JSON.stringify(result.sent?.messages), /planted fixture/, "the deleted note stays out of the model request");
 });

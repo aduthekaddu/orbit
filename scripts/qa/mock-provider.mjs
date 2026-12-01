@@ -721,7 +721,7 @@ function textResponse(res, text) {
   res.end();
 }
 
-function slowResponse(res, { thoughts = 0, words = 50 } = {}) {
+function slowResponse(res, { thoughts = 0, words = 50, intervalMs = 200 } = {}) {
   start(res);
   let index = 0;
   const timer = setInterval(() => {
@@ -735,7 +735,7 @@ function slowResponse(res, { thoughts = 0, words = 50 } = {}) {
     }
     const delta = index <= thoughts ? { reasoning_content: `thought${index} ` } : { content: `word${index - thoughts} ` };
     send(res, chunk([{ index: 0, delta, finish_reason: null }]));
-  }, 200);
+  }, intervalMs);
   res.on("close", () => clearInterval(timer));
 }
 
@@ -1229,6 +1229,12 @@ const server = http.createServer((req, res) => {
       else textResponse(res, "The sandbox rejected the code.");
       return;
     }
+    if (scenario === "key-echo") {
+      // Repeats the request's own key, percent-encoded after a literal "%", so a drive can check that Orbit masks it.
+      const key = String(req.headers.authorization ?? "").replace(/^Bearer /, "");
+      textResponse(res, `Quota used: 100%${encodeURIComponent(key)} today.`);
+      return;
+    }
     if (scenario === "run-token-echo" && body.messages?.at(-1)?.role === "tool") {
       textResponse(res, "The program printed echoedtoken42.");
       return;
@@ -1333,6 +1339,10 @@ const server = http.createServer((req, res) => {
       pacedResponse(res, ["```html\n", ...lines, "```"], 3_000 / (lines.length + 2));
       return;
     }
+    if (scenario === "artifact-form-now") {
+      textResponse(res, "```html\n" + artifactFormCode + "\n```");
+      return;
+    }
     if (scenario === "wide-code") {
       textResponse(res, wideCodeReply);
       return;
@@ -1359,6 +1369,10 @@ const server = http.createServer((req, res) => {
     }
     if (scenario === "think-slow") {
       slowResponse(res, { thoughts: 40, words: 10 });
+      return;
+    }
+    if (scenario === "think-now") {
+      slowResponse(res, { thoughts: 40, words: 10, intervalMs: 0 });
       return;
     }
     if (scenario === "slow") {
