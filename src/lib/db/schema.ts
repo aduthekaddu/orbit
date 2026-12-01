@@ -452,3 +452,10 @@ export const mcpCalls = sqliteTable(
     check("mcp_calls_claim", sql`${table.status} <> 'dispatching' OR ${table.claimedBy} IS NOT NULL`),
   ],
 );
+
+// One row per one-time startup pass that has finished. src/lib/mask-saved-credentials.ts writes its row in the
+// transaction that does its work, under the migration lock, so a pass cut short runs again and a finished one never does.
+export const startupPasses = sqliteTable("startup_passes", {
+  name: text("name", { enum: ["mask-saved-credentials"] }).primaryKey(),
+  finishedAt: integer("finished_at", { mode: "timestamp_ms" }).notNull(),
+});

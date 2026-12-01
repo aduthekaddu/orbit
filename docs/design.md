@@ -55,7 +55,7 @@ Static theme values in `@theme`:
 | `--spacing-picker-height` | `60vh` | `max-h-picker-height`, the popover and each model list in Settings |
 | `--spacing-sheet-height` | `80dvh` | `max-h-sheet-height`, the bottom sheet |
 | `--spacing-touch` | `max(2.75rem, 44px)` | `min-h-touch`, `h-touch`, rows and cells in the sheet, 44px at every text size |
-| `--ring-width-focus` | `3px` | `ring-focus`, the focus ring width |
+| `--ring-width-focus` | `3px` | `ring-focus`, the width of every focus ring and of the invalid ring on `Input` and `Select`, except two that keep their own width. The scroll area in `scroll-fade.tsx` draws a 2px inset ring, because a 3px ring inside it would cover its content. The slider thumb in `slider.tsx` grows a 4px halo at 30% opacity on hover and on focus, which is a glow and not a ring around a box. A raw ring width on a focus or invalid variant fails `src/lib/ring-width-token.test.ts`, which lists those two |
 | `--text-prose` | `1rem`, line height `1.65` | `text-prose` |
 | `--text-field` | `max(1rem, 16px)`, line height `1.5rem` | `text-field` |
 | `--text-code` | `0.875rem`, line height `1.5rem` | `text-code` |
@@ -88,7 +88,7 @@ Utilities: `num` (Geist Mono, tabular figures), `shimmer`, `scrollbar-none`, `sc
 
 ## Components
 
-`src/components/ui/` holds shadcn-style primitives on individual `@radix-ui/react-*` packages: `Button`, `Input`, `Label`, `Slider`, `Tooltip`, `ToggleGroup`, `Select`, `Dialog`, `Popover`, `Sheet`, `Switch`, `Skeleton`, `Kbd`. Each sets `data-slot` for styling from a parent. `Sheet` is a bottom sheet on the Dialog primitives, built like the chat drawer: full width, `bg-popover`, rounded top corners, at most `max-h-sheet-height`, sliding up from the bottom edge. It focuses itself on open instead of its first field, so a phone keyboard does not cover it. `Switch` is a `role="switch"` button. `DESKTOP_QUERY` and `useDesktop()` in `src/components/use-desktop.ts` are the one 48rem breakpoint test for script.
+`src/components/ui/` holds shadcn-style primitives on individual `@radix-ui/react-*` packages: `Button`, `Input`, `Label`, `Tooltip`, `ToggleGroup`, `Select`, `Dialog`, `Popover`, `Sheet`, `Switch`, `Skeleton`, `Kbd`. Each sets `data-slot` for styling from a parent. `Sheet` is a bottom sheet on the Dialog primitives, built like the chat drawer: full width, `bg-popover`, rounded top corners, at most `max-h-sheet-height`, sliding up from the bottom edge. It focuses itself on open instead of its first field, so a phone keyboard does not cover it. `Switch` is a `role="switch"` button. `DESKTOP_QUERY` and `useDesktop()` in `src/components/use-desktop.ts` are the one 48rem breakpoint test for script.
 
 `OrbitMark` (`src/components/orbit-mark.tsx`) is the app's only loading indicator. Pass `busy` while the assistant is thinking or streaming and the moon travels the ring, passing behind the planet on the far side. `tone` is `"accent"` (sun ring and moon) or `"mono"` (muted). It is `aria-hidden`, so pair it with a status label where the state matters to a screen reader.
 
@@ -173,7 +173,7 @@ A sent message shows its files above the bubble, outside the folded text: thumbn
 
 ### Share links
 
-**Share** (`ShareNetworkIcon`, `Chat actions` toolbar) opens a dialog of `max-w-share-dialog` and `h-share-dialog-height`, and the bottom sheet under 48rem. From 64rem the preview sits on the left at reading width and a `w-share-panel` column sits on the right. Below that the panel stacks above the preview. The panel comes first in the page order, so Tab reaches its controls before the preview's. The dialog takes focus itself on open.
+**Share** (`ShareNetworkIcon`, `Chat actions` toolbar) opens a dialog of `max-w-share-dialog` and `h-share-dialog-height`, and the bottom sheet under 48rem. From 64rem the preview sits on the left at reading width and a `w-share-panel` column sits on the right. Below that the panel stacks above the preview. When the panel leaves the preview less than `share-preview-min`, as on a phone held sideways, the panel and preview scroll together inside the dialog or sheet, so every panel control stays reachable. The panel comes first in the page order, so Tab reaches its controls before the preview's. The dialog takes focus itself on open.
 
 The panel reads top to bottom: a status with a 6px dot (**Not shared**, **Shared**, **Shared, older version**, or **Link expired**) and one sentence on who can read what, the **Left out** counts and the **Expires** select in one label column, the link in a sunken mono well with **Copy link**, then one action. Exactly one ivory button shows: **Create link**, **Update link** when the link shows another copy or the expiry changed, **Renew link** after expiry, else **Copy link**. **Stop sharing** sits under it in `text-destructive` and asks once inside the panel. Busy presses read `Creating link`, `Updating link`, or `Stopping`, stay focusable with `aria-disabled`, and ignore repeats. Closing the dialog does not stop a write that is sending: reopening it shows that write until it lands, and only then does a new open load a fresh preview. Focus moves to **Copy link** after a publish, to **Cancel** when Stop sharing asks, back to the action after a changed chat reloads the preview, and back to the Open button when an artifact closes.
 

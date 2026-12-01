@@ -186,7 +186,7 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
             if (!fromRail && event.currentTarget.matches(":focus-visible")) setOpen(true);
           }}
           onClick={(event) => setOpen(event.detail === 0 || !open)}
-          className="absolute -top-4 right-0 h-4 w-5 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="absolute -top-4 right-0 h-4 w-5 rounded-md outline-none focus-visible:ring-focus focus-visible:ring-ring/50"
         />
         <ol
           ref={rail}

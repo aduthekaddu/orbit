@@ -5,7 +5,7 @@ import { z } from "zod";
 import { accountExists, getAdminId } from "./admin-users";
 import { anthropicBaseUrl, normalizeBaseUrl } from "./base-url";
 import { Redactor, redactUrl, resolveMaskedUrl, urlSecrets } from "./chat-errors";
-import { getDb } from "./db";
+import { getDb, type OrbitDb } from "./db";
 import { chats, hiddenModels, pendingConnection, providerConnections, user, userPreferences } from "./db/schema";
 import { DEFAULT_EFFORT, isEffort, type Effort } from "./effort";
 import { readEnv } from "./env";
@@ -215,8 +215,8 @@ function keyOrEmpty(ciphertext: string) {
 }
 
 /** Every readable key and every saved base URL of this user's connections, read per request. */
-export function redactionSecrets(userId: UserId): ConnectionSecrets[] {
-  const rows = getDb().select(credentialColumns).from(providerConnections).where(eq(providerConnections.userId, userId)).all();
+export function redactionSecrets(userId: UserId, db: Pick<OrbitDb, "select"> = getDb()): ConnectionSecrets[] {
+  const rows = db.select(credentialColumns).from(providerConnections).where(eq(providerConnections.userId, userId)).all();
   return rows.map((row) => secretsOf(savedConnection(row), keyOrEmpty(row.ciphertext)));
 }
 

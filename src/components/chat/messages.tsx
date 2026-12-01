@@ -278,7 +278,7 @@ function UserText() {
             flushSync(() => setFold(toggledFold(fold)));
             toggle.current?.scrollIntoView({ block: "nearest" });
           }}
-          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
         >
           {folded ? "Show more" : "Show less"}
         </button>

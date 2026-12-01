@@ -107,7 +107,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
                     {view === "messages" && (
                       <ThreadPrimitive.ScrollToBottom
                         data-scroll-to-bottom
-                        className="flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-meta text-muted-foreground shadow-card transition-opacity duration-200 ease-orbit outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-0"
+                        className="flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-meta text-muted-foreground shadow-card transition-opacity duration-200 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-0"
                       >
                         <ArrowDownIcon weight="regular" className="size-3.5" />
                         Jump to latest

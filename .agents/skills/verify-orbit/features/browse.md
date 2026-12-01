@@ -56,6 +56,22 @@ The reload check is a substring match. The server can save a few words that stre
 
 Screenshots: `before-stop.png`, `after-reload.png`, `after-escape.png`.
 
+### focus-rings
+
+Sends five instant mock replies (plain text, a wide code block, reasoning, an artifact and a memory note with a unique text), then presses Tab through the chat, the open artifact panel, the Share dialog, the command palette, each app page, the memory editor and a connection dialog. In each region it names the controls Tab must reach, by role and name, and keeps pressing Tab, up to 150 times, until it has reached them all. A control not reached in time fails the region, so a loop or an artifact frame that holds focus cannot end the walk early. At each stop it waits for the ring's box-shadow transition and reads the computed ring. A ring counts when its layer has an alpha above zero, and its width is compared with `--ring-width-focus` resolved to pixels. On `/settings` and in the connection dialog it also marks a blurred `Select` and `Input` as invalid and reads the ring they show. The scenario deletes its chat and its memory note when it ends, also after a failure.
+
+Pass lines:
+
+```
+PASS chat with replies, a code block and an artifact card: every focus stop shows a ring as wide as --ring-width-focus
+PASS /settings: every focus stop shows a ring as wide as --ring-width-focus
+PASS /settings select: an invalid control that is not focused shows a ring as wide as --ring-width-focus
+```
+
+A stop with no ring fails with its tag, name, outline and classes. A control that keeps the browser's own outline, the composer, and an artifact iframe do not count.
+
+Screenshots: `chat.png`, `connection-dialog.png`.
+
 ### palette
 
 Presses Ctrl+K in a chat, types `Settings`, and presses Enter. Then it opens the palette again and presses Escape. Then it sends `[qa:plain] quokkanest` and searches messages with `/api/search` aborted, answering HTTP 500, and held for 3 seconds.
