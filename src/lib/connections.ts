@@ -105,32 +105,44 @@ function plainUrlRows(sqlite: Database.Database): PlainUrlRow[] | null {
     sqlite.prepare(`SELECT ${label} AS label, base_url AS baseUrl, api_key_ciphertext AS apiKeyCiphertext FROM ${table} WHERE base_url IS NOT NULL`).all() as PlainUrlRow[]);
 }
 
-export type BaseUrlUpgrade = {
-  /** The saved label, or the default when it repeats a credential of any connection the upgrade encrypts. */
-  savedLabel(label: string): string;
+/**
+ * Throws SecretKeyMismatch while migration 0027 is pending and this server's secret key cannot read the API key of a
+ * connection whose base URL 0027 will encrypt: every provider connection with a base URL, and the pending connection. The
+ * error names them. A connection without a base URL is not checked, because 0027 encrypts nothing of it. It runs before
+ * any migration, which can create a key file, so a refusal changes nothing. A connection that an earlier migration
+ * creates is encrypted under the key in use, so it is readable by construction.
+ */
+export function requireProviderKeysOpen(sqlite: Database.Database) {
+  const rows = plainUrlRows(sqlite) ?? [];
+  const unreadable = rows.filter(({ apiKeyCiphertext }) => apiKeyCiphertext && opened(apiKeyCiphertext) === null);
+  if (unreadable.length === 0) return;
+  const known = rows.map(({ baseUrl, apiKeyCiphertext }) => ({ apiKey: apiKeyCiphertext ? opened(apiKeyCiphertext) ?? "" : "", baseUrl }));
+  const names = unreadable.map(({ label }) => (label === null ? PENDING_NAME : `"${labelWithoutCredentials(label, known)}"`));
+  const more = names.length - SHOWN_NAMES;
+  throw new SecretKeyMismatch(secretKeySource(), more > 0 ? `${names.slice(0, SHOWN_NAMES).join(", ")} and ${more} more` : names.join(", "));
+}
+
+export type SavedLabelCheck = {
+  /** Records the credentials of one row whose base URL is still plain. Migration 0027 calls it for every row before it checks a label. */
+  note(baseUrl: unknown, apiKeyCiphertext: unknown): void;
+  /** The label, or the default when it repeats a credential of any noted connection. */
+  label(label: string): string;
 };
 
 /**
- * Null unless migration 0027 is pending. Otherwise it checks the rows 0027 will encrypt, which are the connections with a
- * base URL and the pending connection. It throws SecretKeyMismatch, naming them, when this server's secret key cannot
- * read the API key of one of them, because the URL would then sit under a new key while its API key stays under the old
- * one. A connection without a base URL is not checked: the upgrade encrypts nothing of it. The check runs before any
- * migration, which can create a key file, so a refusal changes nothing. The decrypted keys stay in the returned object
- * only until the migrations end.
+ * A SQL function cannot query the database while a migration statement runs, so 0027 first passes each row through
+ * `note`, and then every label through `label`. That checks a label against the credentials of all connections and of the
+ * pending connection, also those that earlier migrations create.
  */
-export function planBaseUrlUpgrade(sqlite: Database.Database): BaseUrlUpgrade | null {
-  const rows = plainUrlRows(sqlite);
-  if (rows === null) return null;
-  const connections = rows.map(({ baseUrl, apiKeyCiphertext }) => ({ apiKey: apiKeyCiphertext ? opened(apiKeyCiphertext) : "", baseUrl }));
-  const unreadable = rows.filter((_, index) => connections[index].apiKey === null);
-  if (unreadable.length > 0) {
-    const known = connections.map(({ apiKey, baseUrl }) => ({ apiKey: apiKey ?? "", baseUrl }));
-    const names = unreadable.map(({ label }) => (label === null ? PENDING_NAME : `"${labelWithoutCredentials(label, known)}"`));
-    const more = names.length - SHOWN_NAMES;
-    throw new SecretKeyMismatch(secretKeySource(), more > 0 ? `${names.slice(0, SHOWN_NAMES).join(", ")} and ${more} more` : names.join(", "));
-  }
-  const readable = connections as ConnectionSecrets[];
-  return { savedLabel: (label) => labelWithoutCredentials(label, readable) };
+export function savedLabelCheck(): SavedLabelCheck {
+  const connections: ConnectionSecrets[] = [];
+  return {
+    note(baseUrl, apiKeyCiphertext) {
+      if (typeof baseUrl !== "string") return;
+      connections.push({ apiKey: typeof apiKeyCiphertext === "string" && apiKeyCiphertext ? opened(apiKeyCiphertext) ?? "" : "", baseUrl });
+    },
+    label: (label) => labelWithoutCredentials(label, connections),
+  };
 }
 
 function savedConnection(input: unknown): SavedConnection {
