@@ -6,6 +6,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { getTableColumns } from "drizzle-orm";
 import { CREDENTIAL_NOUNS, logProviderError, REDACTED, Redactor, redactUrl, streamErrorMessage, type SettingsLabels, type StoredCredentials } from "./chat-errors";
 import { instanceSettings, userGithub } from "./db/schema";
+import { assertLinearGrowth, assertNoSlowerThan } from "./measure-growth";
 import { renderUiTool } from "./genui/tool";
 import { createRunCodeTool } from "./tools/run-code";
 
@@ -320,6 +321,45 @@ test("a key of one repeated character is matched in time that grows with the tex
   assert.ok(elapsed < 500, `masking 400,000 characters took ${elapsed.toFixed(0)} ms`);
 });
 
+// What the percent search takes grows with the text. A key is cut to a few hundred characters so each sample is quick.
+const timedMask = (key: string, text: string) => {
+  const redactor = only({ apiKey: key });
+  redactor.text("%");
+  const started = performance.now();
+  const masked = redactor.text(text);
+  return { masked, elapsed: performance.now() - started };
+};
+
+test("a percent-encoded form of a key is matched in time that grows with the text, not with the text times the key", async () => {
+  await assertLinearGrowth("masking characters after a %", 60_000, (size) => {
+    const run = timedMask("x".repeat(1_000), `%${"x".repeat(size)}`);
+    assert.equal(run.masked, `%${REDACTED}`);
+    return run.elapsed;
+  });
+  await assertLinearGrowth("masking escapes", 20_000, (size) => {
+    const run = timedMask("x".repeat(500), "%78".repeat(size));
+    assert.equal(run.masked, REDACTED);
+    return run.elapsed;
+  });
+});
+
+test("a percent-encoded form of a key that nearly matches over a long run is searched in time that grows with the text", async () => {
+  const keyOf = (letter: string, length: number) => `${letter.repeat(length - 1)}y`;
+  // Every input has an easy twin of the same size whose key starts with a letter the text never holds.
+  const against = async (what: string, keyLength: number, text: string, masks: boolean) => {
+    const hard = () => {
+      const run = timedMask(keyOf("x", keyLength), text);
+      assert.equal(run.masked.includes(REDACTED), masks);
+      return run.elapsed;
+    };
+    const easy = () => timedMask(keyOf("z", keyLength), text).elapsed;
+    await assertNoSlowerThan(what, 6, hard, easy);
+  };
+  await against("masking a long run that nearly matches", 500, `%${"x".repeat(400_000)}`, false);
+  await against("masking escapes that nearly match", 400, "%78".repeat(100_000), false);
+  await against("masking escapes among near matches", 400, `${"x".repeat(60_000)}%78${"x".repeat(60_000)}%78y${"x".repeat(60_000)}`, true);
+});
+
 test("a key that overlaps its own next copy is masked to the end of that copy", () => {
   const key = "made-up-made-up-made-up";
   assert.equal(only({ apiKey: key }).text(`${key}-made-up`), REDACTED);
@@ -337,6 +377,38 @@ test("percent-encoded forms of a stored credential are masked in text and withhe
   const hyphen = "made-up-provider-key";
   const partialHyphen = "made%2dup-provider-key";
   assert.equal(only({ apiKey: hyphen }).text(partialHyphen), REDACTED);
+});
+
+test("a literal % or %-escape before a percent-encoded credential does not hide it", () => {
+  const key = "4d+made/up=provider-key";
+  const hexTail = "e+made/up=search-key";
+  const redactor = only({ apiKey: key, tavilyApiKey: hexTail });
+  const once = encodeURIComponent(key);
+  const twice = encodeURIComponent(once);
+  const lower = once.replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase());
+  const tailOnce = encodeURIComponent(hexTail);
+  const forms = [key, once, twice, lower, hexTail, tailOnce];
+  for (const input of [`100%${once}`, `100%${twice}`, `100%${lower}`, `%20%${once}`, `rate 5%${once} ok`, `%4${tailOnce}`, `%%${once}`]) {
+    const masked = redactor.text(input);
+    assert.ok(masked.includes(REDACTED), `${JSON.stringify(input)} was not masked: ${JSON.stringify(masked)}`);
+    for (const form of forms) assert.equal(masked.includes(form), false, `${JSON.stringify(input)} kept a form of the key`);
+    assert.equal(redactor.diagnostic(`failed ${input}`), REDACTED);
+  }
+  assert.equal(redactor.text(`100%${once} ok`), "100%[redacted] ok");
+});
+
+test("a form-encoded credential whose spaces were encoded a second time is masked, also after a literal %", () => {
+  const key = "4d made up space key 06";
+  const redactor = only({ apiKey: key });
+  const form = encodeURIComponent(key).replaceAll("%20", "+");
+  const twice = encodeURIComponent(form);
+  assert.ok(twice.includes("%2B"));
+  for (const input of [twice, `100%${twice}`, `%${twice} ok`, `100%${twice.replaceAll("%2B", "%2b")}`]) {
+    const masked = redactor.text(input);
+    assert.ok(masked.includes(REDACTED), `${JSON.stringify(input)} was not masked: ${JSON.stringify(masked)}`);
+    assert.equal(masked.includes("made"), false, `${JSON.stringify(input)} kept part of the key`);
+    assert.equal(redactor.diagnostic(`failed ${input}`), REDACTED);
+  }
 });
 
 test("base64 and Basic-auth base64 forms of a stored credential are masked in text and withheld in diagnostics", () => {
@@ -519,13 +591,17 @@ test("property: createStream matches text() across random inputs, encodings, bas
     'made+up/quote"key=0002',
     "made up space key 0003",
     "made-up-utf8-key-🔑-04",
+    "4d+made/up=hex-led-key-05",
   ];
-  const redactor = new Redactor({
-    apiKey: keys[0],
-    tavilyApiKey: keys[1],
-    githubToken: keys[2],
-    baseUrl: `https://user:${encodeURIComponent(keys[3])}@example.com/v1`,
-  });
+  const redactor = new Redactor(
+    {
+      apiKey: keys[0],
+      tavilyApiKey: keys[1],
+      githubToken: keys[2],
+      baseUrl: `https://user:${encodeURIComponent(keys[3])}@example.com/v1`,
+    },
+    { apiKey: keys[4] },
+  );
 
   const makeRng = (seed: number) => {
     let state = seed >>> 0;
@@ -536,7 +612,7 @@ test("property: createStream matches text() across random inputs, encodings, bas
   };
 
   const pick = <T,>(rng: () => number, items: readonly T[]): T => items[Math.floor(rng() * items.length)]!;
-  const noisePool = ["hello ", "world", "1234", "%", "%2", "%2F", "\\", "\\u00", "\\n", "=", "==", "dXNl", "🔑", "made-up-", "\u001b[31m", "\u001b[0m", " ", ":"];
+  const noisePool = ["hello ", "world", "1234", "%", "%2", "%2F", "\\", "\\u00", "\\n", "=", "==", "dXNl", "🔑", "made-up-", "\u001b[31m", "\u001b[0m", " ", ":", "100%", "%4"];
 
   const encodeVariant = (rng: () => number, key: string): string => {
     const kind = Math.floor(rng() * 9);
@@ -577,6 +653,11 @@ test("property: createStream matches text() across random inputs, encodings, bas
       }
       const input = pieces.join("");
       const expected = redactor.text(input);
+      for (const key of keys) {
+        for (const form of [key, encodeURIComponent(key)]) {
+          assert.equal(expected.includes(form), false, `seed=${seed} trial=${trial} text() kept a form of ${key} in ${JSON.stringify(input)}`);
+        }
+      }
       const stream = redactor.createStream();
       let out = "";
       let pos = 0;

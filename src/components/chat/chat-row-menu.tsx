@@ -48,7 +48,7 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
       type="button"
       {...props}
       className={cn(
-        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-surface-raised hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
+        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-surface-raised hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
         className,
       )}
     >
@@ -206,7 +206,7 @@ export function ChatRow({
             }
           }}
           onBlur={() => endRename(true, false)}
-          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
+          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11"
         />
       ) : (
         <Link
@@ -215,7 +215,7 @@ export function ChatRow({
           onClick={onNavigate}
           data-chat-link={chat.id}
           aria-current={active ? "page" : undefined}
-          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:py-3"
+          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:py-3"
         >
           {label}
         </Link>

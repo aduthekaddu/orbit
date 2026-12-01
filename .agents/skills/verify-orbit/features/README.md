@@ -5,7 +5,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 ## Baseline preconditions
 
 - The port set by `ORBIT_VERIFY_PORT` on `127.0.0.1` is free, default `3210`. Export another port if the deployment owns `3210`.
-- Parallel runs on one host, each in its own checkout, need only different `ORBIT_VERIFY_PORT` values. The mock provider and the mock Ollama pick free ports. verify-orbit refuses a port inside the range in `/proc/sys/net/ipv4/ip_local_port_range`, where the OS picks those free ports.
+- Parallel runs on one host, each in its own checkout, need only different `ORBIT_VERIFY_PORT` values. The mock provider and the mock Ollama pick free ports. verify-orbit refuses a port inside the range where the OS picks those free ports: `net.ipv4.ip_local_port_range` on Linux, `net.inet.ip.portrange.first` to `.last` on macOS.
 - `npm run build` has produced `.next`.
 - Launch with `node .agents/skills/verify-orbit/verify.mjs launch` so the server cwd is `.verify/sandbox` and `data/orbit.db` is created there.
 - Run `node .agents/skills/verify-orbit/verify.mjs doctor` and require `doctor ok` plus the sandbox cwd.
@@ -40,7 +40,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Durable replies](./durable-replies.md) reconnects a dropped stream and checks that Stop saves the thinking duration.
 - [Reading and appearance](./appearance.md) measures reply type, line length, input sizes, and contrast in every theme, and checks that saved appearance paints from the server.
 - [Widgets and tool lines](./widgets.md) checks that `render_ui` draws one surface with formatted numbers, colored callouts, and a capped table, and that finished tool calls shrink to one line.
-- [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, the empty chat, sign out, and the thread map shortcut.
+- [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, the Settings status rows while they check, the empty chat, sign out, and the thread map shortcut.
 - [Thread polish](./thread-polish.md) checks draft chats, rename and delete with undo, the sidebar footer, the message fold, streaming position, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the dream status.
 
 - [Branching](./branching.md) keeps edited prompts and regenerated answers, switches versions, and restores the last written branch.

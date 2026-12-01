@@ -25,10 +25,10 @@ It checks, at 1280 by 800:
 - **Refresh failure.** With `GET /api/chats/<id>/artifacts` answering 500, an inline code edit shows `Could not refresh artifacts` above the thread while the panel is closed, and **Retry** clears it.
 - **Chat delete.** Deleting a chat from the sidebar, after the five-second Undo ends, removes its artifact from the list and the search.
 - **Privacy.** Signed out, the four artifact API routes answer 401 and `/artifacts` redirects to `/login`. In Team mode a seeded member sees `No artifacts`, an empty `GET /api/artifacts`, and 404 for the admin's artifact and chat. The scenario then removes the member and restores the hosting mode.
-- **Phones.** At 390 by 844 and 360 by 740 with touch, `/artifacts` opens on the list. Rows, filter pills, Back, version buttons, tabs and actions are at least 44px tall. Preview, Code and Diff have no sideways scroll. The rename field is at least 16px. **Back** and browser Back return to the list.
+- **Phones.** At 390 by 844 and 360 by 740 with touch, `/artifacts` opens on the list. Rows, filter pills, Back, version buttons, tabs and actions are at least 44px tall. Preview, Code and Diff have no sideways scroll. The rename field is at least 16px. **Back** and browser Back return to the list. After a reload on a detail opened from `/tools`, after browser Back then Forward, and after a chat rename from the sidebar drawer followed by a reload, **Back** returns to the list and one browser Back reaches `/tools`.
 
 `browse security-headers` also loads `/artifacts`, checks its `frame-ancestors 'none'` and `X-Frame-Options: DENY` headers, and checks that a page on another loopback port cannot frame it.
 
 The labels and attributes the scenario finds are in the `UI` table at the top of `scenarios/artifacts-page.mjs`.
 
-Proof goes in `.verify/evidence/artifacts-page/summary.txt` and the screenshots `versions.png`, `renamed.png`, `diff.png`, `fold-focus.png`, `late-detail.png`, `refresh-failed.png`, `list.png`, `search.png`, `open-in-chat.png`, `empty.png`, `list-390.png`, `detail-390.png`, `diff-390.png`, `list-360.png` and `diff-360.png`. Post them in the PR thread. Do not commit them.
+Proof goes in `.verify/evidence/artifacts-page/summary.txt` and the screenshots `versions.png`, `renamed.png`, `diff.png`, `fold-focus.png`, `late-detail.png`, `refresh-failed.png`, `list.png`, `search.png`, `open-in-chat.png`, `empty.png`, `list-390.png`, `detail-390.png`, `diff-390.png`, `list-360.png`, `diff-360.png` and `reload-back-390.png`. Post them in the PR thread. Do not commit them.

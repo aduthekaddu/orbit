@@ -34,22 +34,38 @@ scan() {
   rm -f "$errors"
 }
 
-# One object per vulnerable package and advisory: id, name, version, and whether it is dev only.
+# Require one report before emitting an array of advisories. A clean scan has an empty results
+# array. Optional package fields can be omitted, but malformed entries must fail the gate.
 flatten() {
-  jq '[.results[]?.packages[]?
+  jq --exit-status --slurp '
+    def nonempty_string: type == "string" and length > 0;
+    def valid_package:
+      type == "object" and
+      (.package | type == "object" and (.name | nonempty_string) and (.version | nonempty_string)) and
+      (if has("dependency_groups") then (.dependency_groups | type == "array" and all(.[]; type == "string")) else true end) and
+      (if has("vulnerabilities") then (.vulnerabilities | type == "array" and all(.[]; type == "object" and (.id | nonempty_string))) else true end);
+    def valid_source:
+      type == "object" and (.packages | type == "array" and all(.[]; valid_package));
+    if length == 1 and (.[0] | type == "object" and (.results | type == "array" and all(.[]; valid_source)))
+    then [.[0].results[].packages[]
        | {name: .package.name, version: .package.version, dev: ((.dependency_groups // []) | index("dev") != null)} as $package
-       | .vulnerabilities[]?
-       | {id: .id, name: $package.name, version: $package.version, dev: $package.dev}]'
+       | (.vulnerabilities // [])[]
+       | {id: .id, name: $package.name, version: $package.version, dev: $package.dev}]
+    else error("expected one complete OSV-Scanner JSON report")
+    end' || {
+      echo "::error title=OSV-Scanner::missing or invalid JSON report for $1" >&2
+      return 1
+    }
 }
 
 report() {
   jq --raw-output '.[] | "  \(.id)  \(.name)@\(.version)\(if .dev then "  (dev)" else "" end)"'
 }
 
-head_vulnerabilities=$(scan package-lock.json head | flatten)
+head_vulnerabilities=$(scan package-lock.json head | flatten package-lock.json)
 
 if [ -n "$base_lockfile" ]; then
-  base_vulnerabilities=$(scan "$base_lockfile" base | flatten)
+  base_vulnerabilities=$(scan "$base_lockfile" base | flatten "$base_lockfile")
   # Count each advisory per package. It is new when it affects more copies than before, or more
   # production copies, which covers a dev dependency that becomes a production one. A bump from one
   # vulnerable version to another keeps the counts, so it passes.
