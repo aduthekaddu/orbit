@@ -57,6 +57,11 @@ export type UploadAdapter = AttachmentAdapter & {
   retry: (id: string) => void;
   /** The last removal the server could not confirm, shown under the thread composer. */
   notice: () => string | null;
+  /**
+   * A file this adapter sent, as a placeholder `add` takes back as a ready chip, or null for a file it never sent. A
+   * refused message gives its files back to the composer this way, so removing a chip deletes the pending upload.
+   */
+  restore: (fileId: string) => File | null;
 };
 
 /**
@@ -65,6 +70,8 @@ export type UploadAdapter = AttachmentAdapter & {
  */
 export function createUploadAdapter({ onSent }: { onSent: (receipt: FileReceipt) => void }): UploadAdapter {
   const uploads = new Map<string, Upload>();
+  const sent = new Map<string, FileReceipt>();
+  const restores = new WeakMap<File, FileReceipt>();
   const listeners = new Set<() => void>();
   const acquire = slots(FILE_LIMITS.uploadsPerOwner);
   let version = 0;
@@ -109,6 +116,13 @@ export function createUploadAdapter({ onSent }: { onSent: (receipt: FileReceipt)
       // A pasted screenshot can have no name. The server names it from its sniffed type, and the chip takes that name.
       const name = file.name || "image";
       const base = { id, type: attachmentType(file), name, contentType: file.type, file };
+      const restored = restores.get(file);
+      if (restored) {
+        uploads.set(id, { state: { status: "ready", receipt: restored }, controller: null, wake: null });
+        emit();
+        yield { ...base, name: restored.name, status: { type: "requires-action", reason: "composer-send" } };
+        return;
+      }
       uploads.set(id, { state: { status: "queued" }, controller: null, wake: null });
       notice = null;
       emit();
@@ -158,6 +172,7 @@ export function createUploadAdapter({ onSent }: { onSent: (receipt: FileReceipt)
       const state = uploads.get(attachment.id)?.state;
       if (state?.status !== "ready") throw new Error(`${attachment.name} is not uploaded yet.`);
       const { receipt } = state;
+      sent.set(receipt.id, receipt);
       onSent(receipt);
       return {
         id: attachment.id,
@@ -184,5 +199,12 @@ export function createUploadAdapter({ onSent }: { onSent: (receipt: FileReceipt)
       wake?.("retry");
     },
     notice: () => notice,
+    restore(fileId) {
+      const receipt = sent.get(fileId);
+      if (!receipt) return null;
+      const placeholder = new File([], receipt.name, { type: receipt.mediaType });
+      restores.set(placeholder, receipt);
+      return placeholder;
+    },
   };
 }

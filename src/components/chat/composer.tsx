@@ -11,6 +11,7 @@ import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/
 import { DraftLeavesUndoFocus } from "@/components/shell/undo-toast";
 import { ModelChip } from "./model-picker";
 import { useReplyLink } from "./reply-link";
+import { useTakeBack } from "./take-back";
 import { ToolsTrigger } from "./tools-sheet";
 
 const roundAction =
@@ -31,6 +32,7 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
   const stopping = reply.kind === "stopping";
   const files = useComposerFiles();
   const aui = useAui();
+  const refused = useTakeBack();
   const running = useAuiState((state) => state.thread.isRunning) || reconnecting || stopping;
   const input = useRef<HTMLTextAreaElement | null>(null);
   const setInput = useCallback((element: HTMLTextAreaElement | null) => {
@@ -57,6 +59,7 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
     >
       {needsOwnConnection && <p className="px-4 pt-3 text-sm text-muted-foreground">Connect your own provider to keep chatting.</p>}
       {files.notice ? <p role="alert" className="px-4 pt-3 text-meta text-destructive">{files.notice}</p> : null}
+      {refused ? <p role="alert" className="px-4 pt-3 text-meta text-destructive">{refused}</p> : null}
       <DraftAttachments files={files} />
       <ComposerPrimitive.Input
         ref={setInput}

@@ -10,6 +10,7 @@ import { Redactor } from "@/lib/chat-errors";
 import { getDb } from "@/lib/db";
 import { eventually } from "@/lib/eventually.mjs";
 import { beginTurn, deleteChat } from "@/lib/messages";
+import { createUploadAdapter } from "@/components/files/upload-adapter";
 
 type Handler = (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response> | Response;
 type Receipt = { id: string; name: string; kind: string; mediaType: string; size: number; textChars?: number | null };
@@ -197,6 +198,55 @@ test("concurrent uploads charge the logical quota even when bytes match", async 
   assert.deepEqual(results.map((response) => response.status).sort(), [201, 409]);
   await Promise.all(results.map((response) => response.body?.cancel()));
   assert.equal(privateFiles().length, before + 1);
+});
+
+test("a file a refused send gave back to the composer stops counting against storage when the user removes it", async (t) => {
+  const { cookie } = await createTestAccount({ role: "member", name: "Restored fixture", email: "files-restored@orbit.test" });
+  const saved = process.env.ORBIT_FILES_MAX_MB;
+  process.env.ORBIT_FILES_MAX_MB = "1";
+  const realFetch = globalThis.fetch;
+  // The browser adapter talks to the real file routes as this member.
+  globalThis.fetch = (async (input: string | URL, init: RequestInit = {}) => {
+    const url = new URL(String(input), LOCAL_AUTH_URL);
+    const method = init.method ?? "GET";
+    const id = url.pathname.slice("/api/files".length + 1);
+    const headers = new Headers(init.headers);
+    if (init.body instanceof Blob && init.body.type) headers.set("content-type", init.body.type);
+    return send(method, id, url.searchParams, cookie, { body: init.body, headers, signal: init.signal });
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    if (saved === undefined) delete process.env.ORBIT_FILES_MAX_MB;
+    else process.env.ORBIT_FILES_MAX_MB = saved;
+  });
+
+  const adapter = createUploadAdapter({ onSent: () => {} });
+  const settle = async (generator: AsyncGenerator<{ id: string; status: { type: string } }, void>) => {
+    let last: { id: string; status: { type: string } } | undefined;
+    for await (const attachment of generator) last = attachment;
+    return last!;
+  };
+  const big = new File([Buffer.alloc(600 * 1024, 0x71)], "refused.txt", { type: "text/plain" });
+  const pending = await settle(adapter.add({ file: big }) as never);
+  assert.equal(pending.status.type, "requires-action");
+  const complete = await adapter.send(pending as never);
+  const fileId = String(complete.content[0] && "data" in complete.content[0] ? complete.content[0].data : "").replace("/api/files/", "");
+  const restored = adapter.restore(fileId);
+  assert.ok(restored, "the refused message's file can go back to the composer");
+  const back = await settle(adapter.add({ file: restored }) as never);
+
+  const room = () => upload("probe.txt", Buffer.alloc(600 * 1024, 0x72), { cookie });
+  const full = await room();
+  assert.equal(full.status, 409, "the restored file still counts while it sits in the composer");
+  await full.body?.cancel();
+
+  await adapter.remove(back as never);
+  const freed = await eventually(async () => {
+    const response = await room();
+    await response.body?.cancel();
+    return response.status;
+  }, (status) => status === 201, { timeoutMs: 5_000, what: "the removed file's quota to come back" });
+  assert.equal(freed, 201);
 });
 
 test("an interrupted stream leaves no receipt, charge, or partial file", { timeout: 10_000 }, async () => {

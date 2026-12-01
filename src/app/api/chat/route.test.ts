@@ -903,7 +903,7 @@ test("a send to another user's chat answers 404 and writes nothing", async () =>
   db.insert(schema.chats).values({ id: "c-theirs", userId: other, title: "Theirs", createdAt: new Date(3_000), updatedAt: new Date(3_000) }).run();
   const response = await post({ id: "c-theirs", trigger: "submit-message", messages: [userMessage("theirs-u1")] });
   assert.equal(response.status, 404);
-  assert.deepEqual(await response.json(), { error: "Not found" });
+  assert.deepEqual(await response.json(), { error: "Not found", saved: false });
   assert.deepEqual(messages.listMessages("c-theirs"), []);
   assert.equal(findReplyRun("c-theirs", other), null);
   assert.deepEqual(db.$client.prepare("select user_id as userId, title, updated_at as updatedAt from chats where id = 'c-theirs'").get(), { userId: other, title: "Theirs", updatedAt: 3_000 });

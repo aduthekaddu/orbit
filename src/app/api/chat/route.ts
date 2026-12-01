@@ -18,7 +18,7 @@ import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
 import { connectionApiKey, mayManageConnections, pickableConnection, REENTER } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
-import { beginTurn, chatExists, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, referencedFiles, setChatDisabledTools, storedAssistantParts, storedMessageIds, storedUserFileParts, textFromParts, touchChat } from "@/lib/messages";
+import { beginTurn, chatExists, chatHoldsMessage, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, referencedFiles, setChatDisabledTools, storedAssistantParts, storedMessageIds, storedUserFileParts, textFromParts, touchChat } from "@/lib/messages";
 import { chatChoice, NOTHING_PINNED, resolveChoice, sameChoice, setChatChoice, type ReplyRecord } from "@/lib/model-choice";
 import { FILE_CONTEXT_PART, FILE_LIMITS, fileIdFromUrl } from "@/lib/files/limits";
 import { branchHasFiles, FILE_INSTRUCTIONS, fileContextPart, projectFiles, type FileCaps } from "@/lib/files/model-input";
@@ -34,6 +34,7 @@ import { getMemoryEnabled } from "@/lib/preferences";
 import { modelRedactors } from "@/lib/request-redactor";
 import { getGithub } from "@/lib/user-github";
 import { disabledToolsSchema, LIMITS, r, readJsonBody } from "@/lib/route-schema";
+import { refusal } from "@/lib/chat-refusal";
 import { sessionFrom, unauthorized } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -124,18 +125,23 @@ export async function POST(request: Request) {
 
   const body = await readJsonBody(request, LIMITS.requestBytes);
   if (!body.ok) {
-    if (body.reason === "too-large") return Response.json({ error: "This chat is too large." }, { status: 413 });
-    return Response.json({ error: "Invalid chat request" }, { status: 400 });
+    if (body.reason === "too-large") return refusal("This chat is too large.", 413, false);
+    return refusal("Invalid chat request", 400, false);
   }
   const parsed = bodySchema.safeParse(body.json);
-  if (!parsed.success) return Response.json({ error: "Invalid chat request" }, { status: 400 });
+  if (!parsed.success) return refusal("Invalid chat request", 400, false);
 
   const userId = session.user.id;
   const chatId = parsed.data.id;
+  // Every answer after this point says whether the chat holds the request's incoming prompt, its last user message.
+  // The answer is read when it is built, so a replay of a prompt an earlier submission saved says so.
+  const incomingPrompt = parsed.data.messages.findLast((message) => message.role === "user")?.id;
+  const refuse = (error: string, status: number) =>
+    refusal(error, status, incomingPrompt !== undefined && chatHoldsMessage(userId, chatId, incomingPrompt));
   // Another user's chat answers 404 before anything reads its messages. A missing chat is a draft:
   // beginTurn creates it with the first prompt.
   const existingChat = getChatForUser(chatId, userId);
-  if (!existingChat && chatExists(chatId)) return Response.json({ error: "Not found" }, { status: 404 });
+  if (!existingChat && chatExists(chatId)) return refuse("Not found", 404);
 
   const storedIds = storedMessageIds(chatId);
   const promptFiles: PromptFile[] = [];
@@ -150,16 +156,16 @@ export async function POST(request: Request) {
       continue;
     }
     if (added.error.issues.some((issue) => (issue.code === "too_big" && issue.path.at(-1) === "text") || issue.message === TEXT_TOO_LONG)) {
-      return Response.json({ error: "Message is too long." }, { status: 413 });
+      return refuse("Message is too long.", 413);
     }
-    return Response.json({ error: "Invalid chat request" }, { status: 400 });
+    return refuse("Invalid chat request", 400);
   }
 
   // A transport retry of work that already recorded MCP calls joins that reply or answers its saved state, so no
   // second model turn runs and no recorded call gets new ids.
   const recoverMcpRetry = (ids: ReadonlySet<string>) => {
     const retry = mcpRetry(userId, chatId, parsed.data, ids);
-    if (retry.kind === "waiting") return Response.json({ error: APPROVAL_WAITING }, { status: 409 });
+    if (retry.kind === "waiting") return refuse(APPROVAL_WAITING, 409);
     if (retry.kind === "recover") {
       const live = findReplyRun(chatId, userId, retry.replyId);
       return live ? replyResponse(live.run, retry.replyId) : savedReplyResponse(session.user, chatId, retry.replyId);
@@ -171,7 +177,7 @@ export async function POST(request: Request) {
 
   const requested = parsed.data.modelChoice;
   const resolveSend = (chat: ReturnType<typeof getChatForUser>) => {
-    if (requested && !pickableConnection(session.user, { from: "request", id: requested.connectionId })) return Response.json({ error: "Not found" }, { status: 404 });
+    if (requested && !pickableConnection(session.user, { from: "request", id: requested.connectionId })) return refuse("Not found", 404);
     const resolved = resolveChoice(session.user, chat ?? NOTHING_PINNED, requested);
     if (!resolved.ok) {
       const shared = !mayManageConnections(session.user);
@@ -179,7 +185,7 @@ export async function POST(request: Request) {
         : shared && resolved.reason === "no-connection" ? "No provider connection is available."
         : resolved.reason === "key-unreadable" ? REENTER[resolved.reenter]
         : UNRESOLVED[resolved.reason];
-      return Response.json({ error }, { status: 400 });
+      return refuse(error, 400);
     }
     return resolved;
   };
@@ -196,9 +202,9 @@ export async function POST(request: Request) {
       const joins = tail?.role === "assistant" && storedIds.has(tail.id) && callsForReplies(userId, chatId, [tail.id]).has(tail.id);
       const live = tail && joins ? findReplyRun(chatId, userId, tail.id) : null;
       if (live) return replyResponse(live.run, live.replyId);
-      return Response.json({ error: "A reply is still running." }, { status: 409 });
+      return refuse("A reply is still running.", 409);
     }
-    return Response.json({ error: "Too many replies running." }, { status: 429 });
+    return refuse("Too many replies running.", 429);
   }
   const { run } = reserved;
   const signal = run.controller.signal;
@@ -216,11 +222,11 @@ export async function POST(request: Request) {
 
   try {
     // Deletion can discard a reservation before this request resumes to write its prompt.
-    if (replyWasDiscarded(run) || !accountExists(userId)) return Response.json({ error: "Not found" }, { status: 404 });
+    if (replyWasDiscarded(run) || !accountExists(userId)) return refuse("Not found", 404);
     // A stopping reply can delay this send. Read the choice, credentials, and settings after claiming the slot.
     // A chat deleted while the send waited stays deleted.
     const latestChat = getChatForUser(chatId, userId);
-    if (existingChat && !latestChat) return Response.json({ error: "Not found" }, { status: 404 });
+    if (existingChat && !latestChat) return refuse("Not found", 404);
     if (latestChat) {
       const recovered = recoverMcpRetry(storedMessageIds(chatId));
       if (recovered) return recovered;
@@ -249,15 +255,15 @@ export async function POST(request: Request) {
     // A new prompt's files are checked before the turn writes anything. beginTurn claims them again in its transaction.
     if (promptFiles.length > 0) {
       const admitted = admitPromptFiles(userId, chatId, promptFiles, referencedFiles(chatId, parsed.data.editMessageId));
-      if (!admitted.ok) return Response.json({ error: admitted.error }, { status: 400 });
+      if (!admitted.ok) return refuse(admitted.error, 400);
       if (admitted.binary.size > 0) {
         const caps = await capsForFiles();
         if (replyWasDiscarded(run) || !accountExists(userId) || (existingChat && !getChatForUser(chatId, userId))) {
-          return Response.json({ error: "Not found" }, { status: 404 });
+          return refuse("Not found", 404);
         }
         for (const kind of admitted.binary) {
           const supported = kind === "image" ? caps?.images : caps?.pdf;
-          if (supported !== true) return Response.json({ error: BINARY_REFUSED[kind][supported === false ? "false" : "null"] }, { status: 400 });
+          if (supported !== true) return refuse(BINARY_REFUSED[kind][supported === false ? "false" : "null"], 400);
         }
       }
     }
@@ -266,21 +272,21 @@ export async function POST(request: Request) {
     const turn = beginTurn(chatId, userId, incoming, inputRedact, parsed.data.trigger, parsed.data.editMessageId);
     if (!turn.ok) {
       if (turn.error === "not-found") {
-        return Response.json({ error: "Not found" }, { status: 404 });
+        return refuse("Not found", 404);
       }
       if (turn.error === "invalid-edit") {
-        return Response.json({ error: "Invalid edit request" }, { status: 400 });
+        return refuse("Invalid edit request", 400);
       }
       if (turn.error === "no-prompt") {
-        return Response.json({ error: "A chat request needs a user message." }, { status: 400 });
+        return refuse("A chat request needs a user message.", 400);
       }
       if (turn.error === "file-unavailable") {
-        return Response.json({ error: "A file is no longer available. Attach it again." }, { status: 400 });
+        return refuse("A file is no longer available. Attach it again.", 400);
       }
       if (turn.error === "cross-chat") {
-        return Response.json({ error: "A message id belongs to a different chat." }, { status: 409 });
+        return refuse("A message id belongs to a different chat.", 409);
       }
-      return Response.json({ error: "The chat changed. Reload and try again." }, { status: 409 });
+      return refuse("The chat changed. Reload and try again.", 409);
     }
     const { chat, write, messagesBeforeTurn } = turn;
     bindReplyPlan(run, write.id, write.prompt.id);
@@ -334,7 +340,7 @@ export async function POST(request: Request) {
       role: message.role,
       parts: (message.role === "assistant" ? stored.get(message.id) ?? message.parts ?? [] : message.parts ?? []) as UIMessage["parts"],
     })) as UIMessage[]);
-    if (!reconciled.ok) return Response.json({ error: APPROVAL_WAITING }, { status: 409 });
+    if (!reconciled.ok) return refuse(APPROVAL_WAITING, 409);
     const uiMessages = reconciled.messages;
     // Use saved file references and keep the matching text as typed. The path check has already compared any echoes.
     const savedFiles = storedUserFileParts(chat.id, incoming.filter((message) => message.role === "user").map((message) => message.id));
@@ -514,7 +520,7 @@ export async function POST(request: Request) {
     }
     const message = error instanceof Error ? error.message : "The model request failed";
     logRequestError(message);
-    return Response.json({ error: "The model request failed" }, { status: 502 });
+    return refuse("The model request failed", 502);
   } finally {
     if (!detached) releaseReplyRun(run);
   }
