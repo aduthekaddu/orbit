@@ -14,7 +14,7 @@ On macOS, run these inside the Linux Playwright image, because verify-orbit read
 
 ## `browse widgets`
 
-- `[qa:all]` renders inside `[data-tool-name="render_ui"]` with no "Generated UI" or "Succeeded" text, on one `[data-genui]` surface. No element inside the surface has a solid border on all four sides. `42,000` shows with tabular figures. The editable text has a dashed border at rest and a solid one on focus. **Save note** shows a focus ring after Tab.
+- `[qa:all]` renders inside `[data-tool-name="render_ui"]` with no "Generated UI" or "Succeeded" text, on one `[data-genui]` surface. No element inside the surface has a solid border on all four sides. `42,000` shows with tabular figures. The editable text has a dashed border at rest and a solid one on focus. **Save note** shows a focus ring after Tab. At 390 and 360 wide with touch, **Save note** is at least 44px tall.
 - `[qa:tones]` shows each callout's left rule in `--info`, `--warning`, or `--positive`. A rise shows an up arrow in the positive color. A drop of 8% with `changeTone: "positive"` is positive. `2026` has no comma.
 - `[qa:huge]` opens at 12 rows, under 900px tall at 390 wide, with a fade on the right edge. Number cells align right. **Show all 220 rows** shows 220 rows, and **Show fewer** returns to 12.
 - `[qa:invalid]` shows one line, "Could not show this view", and no JSON until **Details** opens.

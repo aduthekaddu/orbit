@@ -9,7 +9,7 @@ const derived = [
   "memories_vec", "memories_vec_chunks", "memories_vec_info", "memories_vec_rowids", "memories_vec_vector_chunks00",
   "messages_fts", "messages_fts_config", "messages_fts_data", "messages_fts_docsize", "messages_fts_idx",
 ];
-const instance = ["__drizzle_migrations", "instance_settings", "pending_connection", "sqlite_sequence", "verification"];
+const instance = ["__drizzle_migrations", "instance_settings", "pending_connection", "sqlite_sequence", "startup_passes", "verification"];
 
 test("every SQLite table has an owner or a documented instance purpose, and user rows cascade", async (t) => {
   const sqlite = getDb().$client;
