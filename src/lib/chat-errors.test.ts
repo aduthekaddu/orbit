@@ -6,6 +6,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { getTableColumns } from "drizzle-orm";
 import { CREDENTIAL_NOUNS, logProviderError, REDACTED, Redactor, redactUrl, streamErrorMessage, type SettingsLabels, type StoredCredentials } from "./chat-errors";
 import { instanceSettings, userGithub } from "./db/schema";
+import { assertLinearGrowth, assertNoSlowerThan } from "./measure-growth";
 import { renderUiTool } from "./genui/tool";
 import { createRunCodeTool } from "./tools/run-code";
 
@@ -320,38 +321,43 @@ test("a key of one repeated character is matched in time that grows with the tex
   assert.ok(elapsed < 500, `masking 400,000 characters took ${elapsed.toFixed(0)} ms`);
 });
 
-test("a percent-encoded form of a key is matched in time that grows with the text, not with the text times the key", () => {
-  const timed = (key: string, text: string) => {
-    const redactor = only({ apiKey: key });
-    redactor.text("%");
-    const started = performance.now();
-    const masked = redactor.text(text);
-    return { masked, elapsed: performance.now() - started };
-  };
-  const afterPercent = timed("x".repeat(4_000), `%${"x".repeat(400_000)}`);
-  assert.equal(afterPercent.masked, `%${REDACTED}`);
-  assert.ok(afterPercent.elapsed < 500, `masking 400,000 characters after a % took ${afterPercent.elapsed.toFixed(0)} ms`);
-  const escapes = timed("x".repeat(1_500), "%78".repeat(100_000));
-  assert.equal(escapes.masked, REDACTED);
-  assert.ok(escapes.elapsed < 500, `masking 300,000 characters of escapes took ${escapes.elapsed.toFixed(0)} ms`);
+// What the percent search takes grows with the text. A key is cut to a few hundred characters so each sample is quick.
+const timedMask = (key: string, text: string) => {
+  const redactor = only({ apiKey: key });
+  redactor.text("%");
+  const started = performance.now();
+  const masked = redactor.text(text);
+  return { masked, elapsed: performance.now() - started };
+};
+
+test("a percent-encoded form of a key is matched in time that grows with the text, not with the text times the key", async () => {
+  await assertLinearGrowth("masking characters after a %", 60_000, (size) => {
+    const run = timedMask("x".repeat(1_000), `%${"x".repeat(size)}`);
+    assert.equal(run.masked, `%${REDACTED}`);
+    return run.elapsed;
+  });
+  await assertLinearGrowth("masking escapes", 20_000, (size) => {
+    const run = timedMask("x".repeat(500), "%78".repeat(size));
+    assert.equal(run.masked, REDACTED);
+    return run.elapsed;
+  });
 });
 
-test("a percent-encoded form of a key that nearly matches over a long run is searched in time that grows with the text", () => {
-  const nearMiss = (size: number, text: string) => {
-    const redactor = only({ apiKey: `${"x".repeat(size - 1)}y` });
-    redactor.text("%");
-    const started = performance.now();
-    const masked = redactor.text(text);
-    return { masked, elapsed: performance.now() - started };
+test("a percent-encoded form of a key that nearly matches over a long run is searched in time that grows with the text", async () => {
+  const keyOf = (letter: string, length: number) => `${letter.repeat(length - 1)}y`;
+  // Every input has an easy twin of the same size whose key starts with a letter the text never holds.
+  const against = async (what: string, keyLength: number, text: string, masks: boolean) => {
+    const hard = () => {
+      const run = timedMask(keyOf("x", keyLength), text);
+      assert.equal(run.masked.includes(REDACTED), masks);
+      return run.elapsed;
+    };
+    const easy = () => timedMask(keyOf("z", keyLength), text).elapsed;
+    await assertNoSlowerThan(what, 6, hard, easy);
   };
-  const run = nearMiss(2_000, `%${"x".repeat(200_000)}`);
-  assert.equal(run.masked, `%${"x".repeat(200_000)}`);
-  assert.ok(run.elapsed < 500, `masking 200,000 characters that nearly match a 2,000-character key took ${run.elapsed.toFixed(0)} ms`);
-  const escapes = nearMiss(1_000, "%78".repeat(100_000));
-  assert.equal(escapes.masked, "%78".repeat(100_000));
-  assert.ok(escapes.elapsed < 500, `masking 300,000 characters of escapes that nearly match took ${escapes.elapsed.toFixed(0)} ms`);
-  const mixed = nearMiss(1_000, `${"x".repeat(50_000)}%78${"x".repeat(50_000)}%78y${"x".repeat(50_000)}`);
-  assert.ok(mixed.elapsed < 500, `masking 150,000 characters with escapes among near matches took ${mixed.elapsed.toFixed(0)} ms`);
+  await against("masking a long run that nearly matches", 500, `%${"x".repeat(400_000)}`, false);
+  await against("masking escapes that nearly match", 400, "%78".repeat(100_000), false);
+  await against("masking escapes among near matches", 400, `${"x".repeat(60_000)}%78${"x".repeat(60_000)}%78y${"x".repeat(60_000)}`, true);
 });
 
 test("a key that overlaps its own next copy is masked to the end of that copy", () => {
