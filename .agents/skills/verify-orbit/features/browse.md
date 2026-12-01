@@ -225,22 +225,28 @@ Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashe
 
 ### long-chat-window
 
-Sends 12 `[qa:markdown]` turns in a new chat, which mounts every message in that tab. Reloads the chat and checks that only the latest messages mount, with the last reply on screen. Scrolls the thread to the top and checks that the earlier messages mount and the message that was at the top does not move. Reloads again, picks the first prompt in the thread map, and checks that it mounts and takes focus. Opens the chat with `?m=` on an early message and checks that it mounts and is on screen.
+Sends 12 turns in a new chat, which mounts every message in that tab. Turn 1 is an HTML artifact and turn 3 is a prompt of 100 lines. Reloads the chat and checks that only the latest messages mount, with the end of the last reply between the top of the thread and the Jump to latest strip, and that an **Earlier messages** button is there. Scrolls the thread to the top and checks that the earlier messages mount, including the 100-line prompt that folds itself, and that the message that was at the top does not move. Reloads again, focuses the button, presses Enter, and checks that earlier messages mount and the first of them takes focus. Reloads again, picks the first prompt in the thread map, and checks that it mounts and takes focus. Opens the chat with `?m=` on an early message, and with `?artifact=` for the block in turn 1, and checks that the message is on screen and the panel opens. Edits a prompt near the end, which opens a shorter branch, and switches back to the longer branch, and checks that each opens with a window.
 
 Pass lines:
 
 ```
 PASS the chat sent in this session shows every message
 PASS a reloaded long chat mounts only its latest messages
-PASS the reply at the end of the chat is on screen
+PASS the reply at the end of the chat is on screen above the jump strip
+PASS a reloaded long chat offers its earlier messages as a button
 PASS scrolling up reaches the first prompt
 PASS messages mounted above the reader do not move what is on screen
+PASS the button is gone once every message is mounted
+PASS the button mounts earlier messages and moves focus to the first of them
 PASS picking the first prompt in the map mounts it and moves focus to it
 PASS the map jump mounted the earlier messages
 PASS a search hit in an old message is mounted and on screen
+PASS an artifact link to an old reply opens its panel
+PASS an edited prompt opens its branch with a window, not every message
+PASS switching to the longer sibling branch mounts only its latest messages
 ```
 
-Screenshots: `opened.png` and `search-hit.png`.
+Screenshots: `opened.png`, `search-hit.png` and `artifact-link.png`.
 
 ### long-message
 

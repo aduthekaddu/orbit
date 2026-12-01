@@ -3,42 +3,51 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { ThreadPrimitive, useAuiState } from "@assistant-ui/react";
-import { earlierStart, openingStart, promptAtOrBefore } from "@/lib/message-window";
+import { useArtifact } from "@/components/artifacts/use-artifact";
+import { Button } from "@/components/ui/button";
+import { artifactMessageId } from "@/lib/artifacts/detect";
+import { branchChanged, earlierStart, focusIndex, messageKey, openingStart, promptAtOrBefore, readMessageKey } from "@/lib/message-window";
 import { messageByRole } from "./messages";
 
 const COMPONENTS = { UserMessage: messageByRole.user, AssistantMessage: messageByRole.assistant, SystemMessage: messageByRole.system };
 
 // Prepending to a thread moves what the reader sees unless the scroll position makes up the difference, and a browser's
 // own scroll anchoring would make it up a second time, so anchoring is off from the render until the position is set.
-type Held = { top: number; height: number };
+// The difference is the move of one message that stays mounted, not the change in the thread's height: a long prompt
+// folds itself in a layout effect after the batch mounts, and only the message's own move counts that.
+type Held = { id: string; top: number };
 
-const ROLES = { u: "user", a: "assistant", s: "system" } as const;
+type Shown = { ids: readonly string[]; from: number | null };
 
 /**
  * Which saved messages are mounted. A reloaded chat mounts its latest messages and mounts earlier ones as the reader
  * scrolls up, so opening it and sending in it cost the same however long it is. A chat that starts empty in this tab
- * mounts everything it gets.
+ * mounts everything it gets. Switching to another branch starts the window again.
  */
 export function useMessageWindow(viewport: RefObject<HTMLElement | null>, focusMessageId: string | null | undefined) {
+  const requestedArtifact = useArtifact()?.selectedKey ?? null;
   // A string, so this does not render again on each streamed token: it changes when a message is added or replaced.
-  const key = useAuiState((state) => state.thread.messages.map((message) => `${message.role === "user" ? "u" : message.role === "assistant" ? "a" : "s"}${message.id}`).join("\n"));
-  const { ids, roles } = useMemo(() => {
-    const entries = key === "" ? [] : key.split("\n");
-    return { ids: entries.map((entry) => entry.slice(1)), roles: entries.map((entry) => ROLES[entry[0] as keyof typeof ROLES]) };
-  }, [key]);
-  const [from, setFrom] = useState<number | null>(null);
-  if (from === null && ids.length > 0) setFrom(openingStart(roles, focusMessageId ? ids.indexOf(focusMessageId) : -1));
+  const key = useAuiState((state) => messageKey(state.thread.messages));
+  const { ids, roles } = useMemo(() => readMessageKey(key), [key]);
+  const [shown, setShown] = useState<Shown>({ ids: [], from: null });
+  if (shown.ids !== ids) {
+    const opening = () => openingStart(roles, focusIndex(ids, [focusMessageId, requestedArtifact === null ? null : artifactMessageId(requestedArtifact)]));
+    const from = shown.from === null ? (ids.length > 0 ? opening() : null) : branchChanged(shown.ids, ids) ? openingStart(roles, -1) : shown.from;
+    setShown({ ids, from });
+  }
+  const from = shown.from;
   const start = from === null ? 0 : promptAtOrBefore(roles, Math.min(from, ids.length - 1));
 
   const held = useRef<Held | null>(null);
-  const showFrom = useCallback((target: number, now: boolean) => {
+  const showFrom = useCallback((target: number, jumping: boolean) => {
     const element = viewport.current;
-    if (element) {
-      held.current = { top: element.scrollTop, height: element.scrollHeight };
+    const anchor = jumping ? null : element?.querySelector<HTMLElement>("[data-message-id]");
+    if (element && anchor) {
+      held.current = { id: anchor.dataset.messageId ?? "", top: anchor.getBoundingClientRect().top };
       element.style.overflowAnchor = "none";
     }
-    const apply = () => setFrom((current) => Math.min(current ?? target, target));
-    if (now) flushSync(apply);
+    const apply = () => setShown((current) => ({ ids: current.ids, from: Math.min(current.from ?? target, target) }));
+    if (jumping) flushSync(apply);
     else apply();
   }, [viewport]);
 
@@ -47,16 +56,24 @@ export function useMessageWindow(viewport: RefObject<HTMLElement | null>, focusM
     const before = held.current;
     if (!element || !before) return;
     held.current = null;
-    element.scrollTop = before.top + element.scrollHeight - before.height;
+    const settle = () => {
+      const anchor = element.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(before.id)}"]`);
+      if (anchor) element.scrollTop += anchor.getBoundingClientRect().top - before.top;
+    };
+    // Messages in the batch can lay themselves out again as they mount, which moves the anchor after this effect, so
+    // the position is set again once those updates have run, and once more before anchoring comes back.
+    settle();
+    queueMicrotask(settle);
     requestAnimationFrame(() => {
+      settle();
       element.style.overflowAnchor = "";
     });
   }, [start, viewport]);
 
-  const sentinel = useRef<HTMLDivElement>(null);
+  const earlier = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const root = viewport.current;
-    const node = sentinel.current;
+    const node = earlier.current;
     if (!root || !node || start === 0) return;
     // Observed again after each step, so a step that leaves the top still close mounts the next one.
     const observer = new IntersectionObserver((entries) => {
@@ -73,14 +90,25 @@ export function useMessageWindow(viewport: RefObject<HTMLElement | null>, focusM
     showFrom(promptAtOrBefore(roles, index), true);
   }, [ids, roles, start, showFrom]);
 
-  return { ids, start, sentinel, reveal };
+  /** The button's step: the next earlier messages mount and the first of them takes focus, so the button leaving does not lose it. */
+  const showEarlier = useCallback(() => {
+    const target = earlierStart(roles, start);
+    showFrom(target, true);
+    viewport.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(ids[target])}"]`)?.focus();
+  }, [ids, roles, start, showFrom, viewport]);
+
+  return { ids, start, earlier, reveal, showEarlier };
 }
 
 export function MessageList({ messageWindow }: { messageWindow: ReturnType<typeof useMessageWindow> }) {
-  const { ids, start, sentinel } = messageWindow;
+  const { ids, start, earlier, showEarlier } = messageWindow;
   return (
     <>
-      {start > 0 ? <div ref={sentinel} aria-hidden className="h-px -mb-[calc(1.5rem+1px)]" /> : null}
+      {start > 0 ? (
+        <Button ref={earlier} type="button" variant="ghost" size="sm" onClick={showEarlier} className="mx-auto text-muted-foreground pointer-coarse:min-h-touch">
+          Earlier messages
+        </Button>
+      ) : null}
       {ids.slice(start).map((id, offset) => (
         <ThreadPrimitive.MessageByIndex key={id} index={start + offset} components={COMPONENTS} />
       ))}

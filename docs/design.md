@@ -110,6 +110,8 @@ The thread footer is opaque under a 16px fade. Its top row is a 44px strip (`dat
 
 While a reply is running, Escape in the composer is **Stop**: it ends the reply on the server and the reply shows Stopped. Enter leaves the draft as typed, and Shift+Enter still adds a line. A key that ends an IME composition stays with the input method. Before a reply runs, Escape takes back a send that is still preparing its files. After **Stop**, focus moves to the composer with a mouse or keyboard. On touch it stays out of the field, so the keyboard does not open.
 
+A reloaded chat mounts only its latest 12 messages, starting at a prompt (`src/components/chat/message-window.tsx`). **Earlier messages** is a centered ghost button at the top of the thread while earlier messages are not mounted. It mounts the next 12 and moves focus to the first of them. Scrolling within 1200px of the top does the same. The scroll position holds what is on screen in place. Browser find, Select All and heading navigation see only the mounted messages.
+
 A user message taller than 14 lines folds to 12 under a fade, with **Show more**, which then reads **Show less**. The fold is measured again when the width or the text size changes. Copy copies the whole message while it is folded.
 
 With a mouse, Copy and Edit sit beside a user message on hover, and the bubble leaves them 4rem. On touch they sit under the bubble at 44px, on one line with the branch picker, so they take no width from the text. On touch the reply's action row grows to 44px, so its buttons and the reply label never clip.
