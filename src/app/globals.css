@@ -208,6 +208,8 @@
   --container-share-dialog: 60rem;
   --spacing-share-dialog-height: min(85dvh, 52rem);
   --spacing-share-panel: 18rem;
+  /* When the stacked Share panel leaves less than this, the panel and preview scroll together instead (#347). */
+  --spacing-share-preview-min: 10rem;
   /* A touch row stays 44px when a smaller text size shrinks rem. */
   --spacing-touch: max(2.75rem, 44px);
   --ring-width-focus: 3px;

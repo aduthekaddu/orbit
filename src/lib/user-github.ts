@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { Redactor, redactUrl, resolveMaskedUrl } from "./chat-errors";
 import { redactionSecrets } from "./connections";
-import { getDb } from "./db";
+import { getDb, type OrbitDb } from "./db";
 import { toolStatus, userGithub } from "./db/schema";
 import { readEnv } from "./env";
 import { decryptSecret, encryptSecret, GITHUB_AAD, SecretUnreadable } from "./secrets";
@@ -40,8 +40,8 @@ function githubFrom(row: unknown): UserGithubRecord {
   return { githubToken, githubMcpUrl, githubTokenSet, githubTokenReadable };
 }
 
-export function getGithub(userId: UserId): UserGithubRecord {
-  const row = getDb().select().from(userGithub).where(eq(userGithub.userId, userId)).get();
+export function getGithub(userId: UserId, db: Pick<OrbitDb, "select"> = getDb()): UserGithubRecord {
+  const row = db.select().from(userGithub).where(eq(userGithub.userId, userId)).get();
   return githubFrom(row ?? { tokenCiphertext: "", mcpUrl: "" });
 }
 

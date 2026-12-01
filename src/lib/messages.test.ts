@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { before, after } from "node:test";
+import { eq } from "drizzle-orm";
 import { Redactor } from "./chat-errors";
 import { getDb, type OrbitDb } from "./db";
 import * as schema from "./db/schema";
@@ -417,4 +418,22 @@ test("rename applies its display redactor to the normalized title", (t) => {
   const renamed = renameChat(chat.id, "u1", " Trip  plans ", display);
   assert.deepEqual(text.mock.calls.map((call) => call.arguments[0]), [" Trip  plans ", "Trip plans"]);
   assert.equal(renamed?.title, "Display title");
+});
+
+test("a prompt that swaps one stored credential for another does not pass the stale-write check", () => {
+  const first = "made-up-provider-key-0001";
+  const second = "made-up-tavily-key-0002";
+  const both = new Redactor({ apiKey: first, tavilyApiKey: second });
+  const chat = "c-swapped-credential";
+  mods.db.insert(mods.schema.chats).values({ id: chat, userId: "u1", title: "Swap", createdAt: new Date(), updatedAt: new Date() }).run();
+  // A row an older version saved as typed, with the first credential in it.
+  const saved = `use ${first} please`;
+  mods.db.insert(mods.schema.messages).values({
+    id: "swap-prompt", chatId: chat, role: "user", content: saved,
+    parts: JSON.stringify([{ type: "text", text: saved }]), position: 0, createdAt: new Date(),
+  }).run();
+  mods.db.update(mods.schema.chats).set({ headId: "swap-prompt" }).where(eq(mods.schema.chats.id, chat)).run();
+
+  assert.equal(mods.persistIncoming(chat, [message("swap-prompt", "user", `use ${second} please`)], both), "stale");
+  assert.equal(mods.persistIncoming(chat, [message("swap-prompt", "user", saved)], both), "ok");
 });
