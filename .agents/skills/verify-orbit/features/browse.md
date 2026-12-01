@@ -285,6 +285,9 @@ PASS saved chat: no Jump to latest button over an empty thread
 
 Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashes.
 
+### sidebar-hydration
+
+Creates five chats and sets their `updated_at` in the sandbox database to now and 1, 3, 10, and 40 days ago, so the sidebar shows all five recency groups. The 10-day chat is renamed `Hover target <time>`. The browser runs in `Pacific/Kiritimati` while the sandbox server runs in UTC. One plain load lets the browser save the `orbit-time-zone` cookie. Then it opens the newest chat with the `/_next/static/chunks/**` scripts held, so the page shows its server HTML, moves the pointer over the hover target row, releases the scripts, and reads the sidebar ten animation frames after hydration. The pointer does not move again. Last, it clears the cookie and repeats the held load to check the first-visit path. It needs no mock provider.
 ### long-chat-window
 
 Sends 12 turns in a new chat, which mounts every message in that tab. Turn 1 is an HTML artifact and turn 3 is a prompt of 100 lines. Reloads the chat and checks that only the latest messages mount, with the end of the last reply between the top of the thread and the Jump to latest strip, and that an **Earlier messages** button is there. Scrolls the thread to the top and checks that the earlier messages mount, including the 100-line prompt that folds itself, and that the message that was at the top does not move. Reloads again, focuses the button, presses Enter, and checks that earlier messages mount and the first of them takes focus. Reloads again, picks the first prompt in the thread map, and checks that it mounts and takes focus. Opens the chat with `?m=` on an early message, and with `?artifact=` for the block in turn 1, and checks that the message is on screen and the panel opens. Edits a prompt near the end, which opens a shorter branch, and switches back to the longer branch, and checks that each opens with a window.
@@ -292,6 +295,21 @@ Sends 12 turns in a new chat, which mounts every message in that tab. Turn 1 is 
 Pass lines:
 
 ```
+PASS the hover target chat is renamed
+PASS the browser saves its time zone for the server
+PASS before hydration the pointer's row shows hover and its actions button
+PASS the server HTML already holds the recency headings
+PASS hydration keeps the same headings
+PASS hydration leaves the row in place
+PASS hydration keeps the row's element
+PASS after hydration the row still shows hover and its actions button with no pointer move
+PASS the console reports no hydration error
+PASS with no saved zone, the server HTML has no headings
+PASS with no saved zone, the browser adds the headings
+PASS with no saved zone, hydration still keeps the row's element
+```
+
+Screenshots: `held.png`, `hydrated.png`.
 PASS the chat sent in this session shows every message
 PASS a reloaded long chat mounts only its latest messages
 PASS the reply at the end of the chat is on screen above the jump strip
