@@ -12,7 +12,6 @@ import {
   type MessagePrimitive as MessagePrimitiveTypes,
   type TextMessagePartComponent,
 } from "@assistant-ui/react";
-import { useAISDKChat } from "@assistant-ui/react-ai-sdk";
 import { ArrowClockwiseIcon, CheckIcon, CopyIcon, PencilSimpleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { OrbitMark } from "@/components/orbit-mark";
@@ -25,6 +24,7 @@ import { ReplyEnd } from "./reply-end";
 import { ReplyLabel } from "./reply-label";
 import { useReplyLink } from "./reply-link";
 import { RunCard } from "@/components/tools/run-card";
+import { useChatHandle } from "./chat-handle";
 import { useEditTarget } from "./chat-id";
 import { BranchPicker } from "./branch-picker";
 import { COPIED_MS } from "./use-copy";
@@ -173,7 +173,7 @@ function AssistantMessage() {
 
 function UserMessage() {
   const reply = useReplyLink();
-  const chat = useAISDKChat();
+  const chat = useChatHandle();
   const running = useAuiState((s) => s.thread.isRunning);
   const busy = running || reply.kind === "reconnecting" || reply.kind === "stopping";
   const id = useAuiState((s) => s.message.id);
@@ -215,7 +215,7 @@ function UserMessage() {
       </div>
       {(reconnecting || lost) && <ReplyStatus kind={reconnecting ? "reconnecting" : "lost"} />}
       {lost && (
-        <Button variant="outline" size="xs" onClick={() => void chat?.regenerate({ messageId: id })}>
+        <Button variant="outline" size="xs" onClick={() => void chat()?.regenerate({ messageId: id })}>
           <ArrowClockwiseIcon weight="regular" />
           Retry
         </Button>
@@ -281,7 +281,7 @@ function UserText() {
             flushSync(() => setFold(toggledFold(fold)));
             toggle.current?.scrollIntoView({ block: "nearest" });
           }}
-          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
         >
           {folded ? "Show more" : "Show less"}
         </button>

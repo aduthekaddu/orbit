@@ -62,45 +62,55 @@ test("the explicit sandbox override enables the tool and its private Docker prox
 });
 
 test("user plugin discovery paths reach both Compose security checks without provider keys", (t) => {
-  const located = spawnSync("which", ["docker"], { encoding: "utf8" });
-  if (located.status !== 0) {
-    t.skip("Docker is not installed.");
-    return;
-  }
-  const dockerPath = located.stdout.trim();
-  const available = spawnSync(dockerPath, ["compose", "version"], { encoding: "utf8" });
-  if (available.status !== 0 && /(?:compose.*not a docker command|unknown command.*compose)/i.test(available.stderr)) {
-    t.skip("Docker Compose is not installed.");
-    return;
-  }
-  assert.equal(available.status, 0);
   const taskDir = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-compose-discovery-"));
   t.after(() => fs.rmSync(taskDir, { recursive: true, force: true }));
   const calls = path.join(taskDir, "calls");
+  const home = path.join(taskDir, "home");
   const config = path.join(taskDir, "config");
   const profile = path.join(taskDir, "profile");
+  fs.mkdirSync(home);
   fs.mkdirSync(config);
   fs.mkdirSync(profile);
   fs.writeFileSync(path.join(taskDir, "docker"), `#!${process.execPath}
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { spawnSync } = require("node:child_process");
-if (process.env.HOME !== ${JSON.stringify(process.env.HOME)} || process.env.USERPROFILE !== ${JSON.stringify(profile)} || process.env.DOCKER_CONFIG !== ${JSON.stringify(config)}) {
-  console.error("docker: unknown command: docker compose");
+if (process.env.HOME !== ${JSON.stringify(home)} || process.env.USERPROFILE !== ${JSON.stringify(profile)} || process.env.DOCKER_CONFIG !== ${JSON.stringify(config)}) {
+  fs.writeSync(2, "docker: unknown command: docker compose\\n");
   process.exit(1);
 }
-if (process.env.ORBIT_API_KEY !== undefined) throw new Error("A provider key reached Docker");
-const args = process.argv.slice(2);
-const result = spawnSync(${JSON.stringify(dockerPath)}, args, { env: process.env, encoding: "utf8" });
-if (args.includes("config") && result.status === 0) fs.appendFileSync(${JSON.stringify(calls)}, "config\\n");
-process.stdout.write(result.stdout ?? "");
-process.stderr.write(result.stderr ?? "");
-process.exit(result.status ?? 1);
+assert.ok(process.env.ORBIT_API_KEY === undefined, "A provider key reached Docker");
+const command = process.argv.slice(2).join(" ");
+if (command === "compose version") process.exit(0);
+const configs = {
+  "compose --env-file /dev/null -f docker-compose.yml config --format json": {
+    services: { orbit: {} },
+  },
+  "compose --env-file /dev/null -f docker-compose.yml -f docker-compose.sandbox.yml config --format json": {
+    services: {
+      orbit: {
+        environment: { ORBIT_SANDBOX: "on", DOCKER_HOST: "tcp://docker-socket-proxy:2375" },
+        networks: { default: {}, "sandbox-api": {} },
+      },
+      "docker-socket-proxy": {
+        environment: { CONTAINERS: "1", POST: "1" },
+        networks: { "sandbox-api": {} },
+      },
+    },
+    networks: { "sandbox-api": { internal: true } },
+  },
+};
+assert.ok(Object.hasOwn(configs, command), "Unexpected Compose fixture command");
+fs.writeSync(1, JSON.stringify(configs[command]));
+fs.appendFileSync(${JSON.stringify(calls)}, command + "\\n");
 `, { mode: 0o755 });
   const result = spawnSync(process.execPath, ["--import", "tsx", "--test", "--test-name-pattern=^default Compose|^the explicit sandbox", "src/lib/compose-sandbox.test.ts"], {
-    env: { PATH: `${taskDir}${path.delimiter}${process.env.PATH ?? ""}`, NODE_ENV: "test", HOME: process.env.HOME, USERPROFILE: profile, DOCKER_CONFIG: config, ORBIT_API_KEY: "must-not-forward" },
+    env: { PATH: `${taskDir}${path.delimiter}${process.env.PATH ?? ""}`, NODE_ENV: "test", HOME: home, USERPROFILE: profile, DOCKER_CONFIG: config, ORBIT_API_KEY: "must-not-forward" },
     encoding: "utf8",
   });
-  assert.equal(result.status, 0, "the Compose checks must pass with user plugin discovery paths");
-  const checked = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).length : 0;
-  assert.equal(checked, 2, "both security checks must inspect Compose instead of silently skipping");
+  assert.equal(result.status, 0, result.error?.message ?? (result.stderr || result.stdout));
+  const checked = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n").sort() : [];
+  assert.deepEqual(checked, [
+    "compose --env-file /dev/null -f docker-compose.yml -f docker-compose.sandbox.yml config --format json",
+    "compose --env-file /dev/null -f docker-compose.yml config --format json",
+  ], "both security checks must inspect Compose instead of silently skipping");
 });

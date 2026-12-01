@@ -117,7 +117,7 @@ Every variable is optional.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `ORBIT_BASE_URL`, `ORBIT_API_KEY`, `ORBIT_MODEL` | Empty | When the first account is created, save an OpenAI-compatible connection from the base URL and key, with `ORBIT_MODEL` as the default model. After that, connections live in the database and these variables are not read again. |
-| `ORBIT_SECRET_KEY` | Generated into `data/secret-key` | 64 hex characters. The key that encrypts provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. See [Back up your data](#back-up-your-data). |
+| `ORBIT_SECRET_KEY` | Generated into `data/secret-key` | 64 hex characters. The key that encrypts provider API keys and base URLs, the Tavily key, GitHub tokens, and MCP server credentials. See [Back up your data](#back-up-your-data). |
 | `ORBIT_ANTHROPIC_BASE_URL` | `https://api.anthropic.com/v1` | Where Anthropic connections send messages and list models. |
 | `ORBIT_SEARXNG_URL` | Empty, or `http://searxng:8080` in Compose | Seed the instance search URL on a new database. For a local Next.js server, use `http://127.0.0.1:8888`. |
 | `ORBIT_TAVILY_API_KEY` | Empty | Seed the instance Tavily key on a new database. Tavily runs when SearXNG fails or returns no results. |
@@ -136,7 +136,7 @@ Every variable is optional.
 
 ### Back up your data
 
-Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. `auth-secret` signs sessions. Without it, you sign in again.
+Orbit keeps everything in its data directory, `./data` unless `ORBIT_DATA_DIR` says otherwise. Stop Orbit, then copy the whole directory. Keep `secret-key` with `orbit.db`. Orbit uses it to encrypt provider API keys and base URLs, the Tavily key, GitHub tokens, and MCP server credentials. If you restore the database without the key, enter those credentials again. If you set `ORBIT_SECRET_KEY`, keep that value instead. The upgrade that encrypts provider base URLs stops, and changes nothing, when the key in use cannot read the API key of a connection that has a base URL, and it names those connections. Restore the old key and start Orbit again. If that key is lost for good, start the previous release, enter each named connection's API key again or delete the connection in Settings, then upgrade. An Anthropic connection has no base URL, so a lost key alone does not stop the upgrade. `auth-secret` signs sessions. Without it, you sign in again.
 
 Uploaded files live in `files/` inside the same directory, so copy it with `orbit.db`. A restore that has the database but lost a file shows that file as missing in its chat, and later replies leave it out. The Compose bind mount already covers `files/`.
 
@@ -168,6 +168,8 @@ docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d --build
 The default Compose deployment has no Docker proxy or Docker API connection. For a source build, start with `ORBIT_SANDBOX=on npm start -- -p 3210 -H 127.0.0.1`.
 
 Each run has only the image's standard library. It has no network or persistent files. See [Security](SECURITY.md#code-sandbox) for limits and the Docker proxy trade-off.
+
+On Linux with cgroup v2, the `systemd` cgroup driver can remove a container's cgroup before Docker records an out-of-memory kill. When Docker misses that event, the run shows `Exit 137`. On a dedicated sandbox host, you can use `native.cgroupdriver=cgroupfs` in the Docker daemon's `exec-opts` to avoid this race. The setting applies to every container the daemon starts. See [Configure the Docker cgroup driver](https://docs.docker.com/reference/cli/dockerd/#configure-cgroup-driver).
 
 ### Deploy behind Cloudflare
 

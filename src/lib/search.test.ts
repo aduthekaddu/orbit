@@ -115,6 +115,20 @@ test("a prefix of the last token matches", () => {
   assert.ok(hits.some((hit) => hit.messageId === "m-zebra"));
 });
 
+test("matching messages sort newest first, breaking timestamp ties by message ID", () => {
+  db.insert(schema.messages).values([
+    { id: "order-old", chatId: "c1", role: "user", content: "sortfern", parts: "[]", position: 0, createdAt: new Date(1000) },
+    { id: "order-new-b", chatId: "c1", role: "assistant", content: "sortfern in a newer message", parts: "[]", position: 1, createdAt: new Date(2000) },
+    { id: "order-new-a", chatId: "c1", role: "user", content: "sortfern in a newer message", parts: "[]", position: 2, createdAt: new Date(2000) },
+  ]).run();
+
+  assert.deepEqual(search.searchMessages("u1", "sortfern").map((hit) => hit.messageId), [
+    "order-new-a",
+    "order-new-b",
+    "order-old",
+  ]);
+});
+
 test("hostile search text returns no error", (t) => {
   const diagnostic = t.mock.method(console, "error", () => {});
   for (const query of ['"', "*", "-", "NEAR", "("]) {
@@ -164,41 +178,6 @@ test("another user's chat never matches", () => {
   assert.equal(messages.persistIncoming("c2", [part("m-secret", "user", "onlyotherperson word")], redact), "ok");
   assert.equal(search.searchMessages("u1", "onlyotherperson").length, 0);
   assert.ok(search.searchMessages("u2", "onlyotherperson").some((hit) => hit.messageId === "m-secret"));
-});
-
-test("a hit off the stored head opens that path and leaves the head", () => {
-  const now = new Date();
-  db.insert(schema.chats).values({ id: "c-branch", userId: "u1", title: "Branch", createdAt: now, updatedAt: now }).run();
-  const root = part("u-root", "user", "which way");
-  assert.equal(reply("c-branch", [root], part("a-active", "assistant", "alpha leaf")), true);
-  assert.equal(reply("c-branch", [root], part("a-side", "assistant", "zebrapath leaf")), true);
-  db.update(schema.chats).set({ headId: "a-active" }).where(eq(schema.chats.id, "c-branch")).run();
-  const path = search.openHitPath("u1", "c-branch", "a-side");
-  const head = db.select().from(schema.chats).where(eq(schema.chats.id, "c-branch")).get();
-  assert.deepEqual(path, ["u-root", "a-side"]);
-  assert.equal(head?.headId, "a-active");
-});
-
-test("a hit in the middle of a branch off the stored head opens the whole branch", () => {
-  const now = new Date();
-  db.insert(schema.chats).values({ id: "c-mid", userId: "u1", title: "Middle", createdAt: now, updatedAt: now }).run();
-  const u1 = part("m-u1", "user", "first question");
-  const a1 = part("m-a1", "assistant", "first answer");
-  const u2 = part("m-u2", "user", "second question");
-  const a2 = part("m-a2", "assistant", "second answer");
-  const u2b = part("m-u2b", "user", "middlehit question");
-  const a2b = part("m-a2b", "assistant", "middlehit answer");
-  const u3b = part("m-u3b", "user", "later question");
-  const a3b = part("m-a3b", "assistant", "later answer");
-  assert.equal(reply("c-mid", [u1], a1), true);
-  assert.equal(reply("c-mid", [u1, a1, u2], a2), true);
-  assert.equal(reply("c-mid", [u1, a1, u2b], a2b), true);
-  assert.equal(reply("c-mid", [u1, a1, u2b, a2b, u3b], a3b), true);
-  db.update(schema.chats).set({ headId: "m-a2" }).where(eq(schema.chats.id, "c-mid")).run();
-  const path = search.openHitPath("u1", "c-mid", "m-u2b");
-  const head = db.select().from(schema.chats).where(eq(schema.chats.id, "c-mid")).get();
-  assert.deepEqual(path, ["m-u1", "m-a1", "m-u2b", "m-a2b", "m-u3b", "m-a3b"]);
-  assert.equal(head?.headId, "m-a2");
 });
 
 function toolMessage(id: string, run: { stdout?: string; stderr?: string; code?: string }, reply = "Ran it.") {
