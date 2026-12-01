@@ -174,10 +174,7 @@ export function redactUIMessageStream(
     controller: TransformStreamDefaultController<UIMessageChunk>,
   ): boolean => {
     if (channel.closed.length === 0) return false;
-    if (channel.active) {
-      resolveClosedIntoActive(channel, controller);
-      return true;
-    }
+    if (channel.active) return resolveClosedIntoActive(channel, controller);
     if (releaseSafePrefix(channel, controller)) return true;
     const last = channel.closed[channel.closed.length - 1];
     if (last.afterEnd.length === 0) return false;
@@ -219,28 +216,64 @@ export function redactUIMessageStream(
     channel.pendingBuffer = "";
   };
 
+  // Sends the held parts masked together with the text the open part has so far. The last characters of the held text
+  // that could still begin a key stay held when the open part has no text to finish them yet, so a key cannot be cut
+  // between a part that is sent and a part that has not started its text. Returns false when nothing could be sent.
   const resolveClosedIntoActive = <S extends UIMessageChunk, E extends UIMessageChunk>(
     channel: DeltaChannel<S, E>,
     controller: TransformStreamDefaultController<UIMessageChunk>,
-  ) => {
-    if (channel.closed.length === 0 || !channel.active) return;
-    const first = channel.closed[0];
-    const segments = [...channel.closed.map((seg) => seg.tail), channel.pendingBuffer];
+  ): boolean => {
+    if (channel.closed.length === 0 || !channel.active) return false;
+    const closed = channel.closed;
+    const first = closed[0];
+    const segments = [...closed.map((seg) => seg.tail), channel.pendingBuffer];
     const masked = redact.maskSegments(segments, { lookbehind: first.lookbehind, inSpan: first.inSpan });
-    emitClosedSegments(channel, masked, controller);
-    if (channel.active.start) {
-      controller.enqueue(channel.active.start);
-      channel.active.start = undefined;
-    }
     const nextText = masked[masked.length - 1];
-    channel.pendingBuffer = "";
-    const out = channel.active.stream.push(nextText);
-    if (out) {
-      emitDelta(controller, channel.kind, channel.active.id, out, channel.active.providerMetadata);
-      channel.active.providerMetadata = undefined;
+    const probe = redact.createStream();
+    probe.push(masked.join(""));
+    const retain = probe.takeTail().tail.length - nextText.length;
+    if (retain <= 0) {
+      emitClosedSegments(channel, masked, controller);
+      if (channel.active.start) {
+        controller.enqueue(channel.active.start);
+        channel.active.start = undefined;
+      }
+      channel.pendingBuffer = "";
+      const out = channel.active.stream.push(nextText);
+      if (out) {
+        emitDelta(controller, channel.kind, channel.active.id, out, channel.active.providerMetadata);
+        channel.active.providerMetadata = undefined;
+      }
+      for (const item of channel.active.interleaved) controller.enqueue(item);
+      channel.active.interleaved = [];
+      return true;
     }
-    for (const item of channel.active.interleaved) controller.enqueue(item);
-    channel.active.interleaved = [];
+    let sendUpTo = masked.slice(0, -1).reduce((total, text) => total + text.length, 0) - retain;
+    if (sendUpTo < 0) return false;
+    let split = 0;
+    while (split < closed.length && masked[split].length <= sendUpTo) sendUpTo -= masked[split++].length;
+    if (split === closed.length) return false;
+    const head = masked[split].slice(0, sendUpTo);
+    if (split === 0 && head === "") return false;
+    const kept = closed.slice(split);
+    channel.closed = closed.slice(0, split);
+    emitClosedSegments(channel, masked.slice(0, split), controller);
+    const edge = kept[0];
+    if (edge.start) controller.enqueue(edge.start);
+    edge.start = undefined;
+    if (head !== "") {
+      emitDelta(controller, channel.kind, edge.id, head, edge.providerMetadata);
+      edge.providerMetadata = undefined;
+    }
+    edge.lookbehind = ((first.lookbehind ?? "") + masked.slice(0, split).join("") + head).slice(-128);
+    edge.inSpan = false;
+    kept.forEach((seg, i) => {
+      seg.tail = masked[split + i].slice(i === 0 ? head.length : 0);
+    });
+    channel.closed = kept;
+    channel.pendingBuffer = nextText;
+    channel.held = heldOf(channel);
+    return true;
   };
 
   const flushChannel = <S extends UIMessageChunk, E extends UIMessageChunk>(
