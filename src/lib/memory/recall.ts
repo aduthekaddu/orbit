@@ -73,9 +73,9 @@ export type PendingRecall = () => Recall[];
 export async function startRecall(userId: UserId, query: string, k: number): Promise<PendingRecall> {
   const trimmed = query.trim();
   if (!trimmed || k < 1) return () => [];
-  const embedded = memoryCount(userId) === 0 ? null : await embedQuery(trimmed);
+  const embedded = await embedQuery(trimmed);
   return () => {
-    if (!embedded || memoryCount(userId) === 0) return [];
+    if (memoryCount(userId) === 0) return [];
     const textIds = textMatchIds(userId, trimmed, TEXT_LIMIT);
     const vectorIds = embedded.ok && embedded.vectors[0] ? vectorMatchIds(userId, embedded.vectors[0], VECTOR_LIMIT) : [];
     const fused = fuseRanks(textIds, vectorIds, k);
