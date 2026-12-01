@@ -9,7 +9,7 @@ import { readEnv } from "../env";
 import { parseEnvDreamHour } from "../memory/dream-hour";
 import { dataDirectory } from "../paths";
 import { stripTerminalControls } from "../sandbox/terminal";
-import { requireProviderKeysOpen, savedLabel, urlHostLabel } from "../connections";
+import { planBaseUrlUpgrade, urlHostLabel } from "../connections";
 import { encryptSecret, TAVILY_AAD } from "../secrets";
 import { withMigrationLock } from "./migration-lock";
 import * as schema from "./schema";
@@ -42,9 +42,10 @@ export function registerMigrationFunctions(sqlite: Database.Database) {
   sqlite.function("orbit_encrypt_secret", (text) => (typeof text === "string" ? encryptSecret(text) : null));
   sqlite.function("orbit_url_host", { deterministic: true }, urlHostLabel);
   sqlite.function("orbit_encrypt_field", (text, aad) => typeof text === "string" && typeof aad === "string" ? encryptSecret(text, aad) : null);
-  // Migration 0027 replaces a saved label that holds a credential before it encrypts the base URL.
-  sqlite.function("orbit_saved_label", (label, baseUrl, apiKeyCiphertext) =>
-    typeof label === "string" ? savedLabel(label, typeof baseUrl === "string" ? baseUrl : null, typeof apiKeyCiphertext === "string" ? apiKeyCiphertext : "") : label);
+  // Migration 0027 calls this. migrateAndScrub replaces it with the check against every connection's credentials.
+  sqlite.function("orbit_saved_label", () => {
+    throw new Error("Migration 0027 must run through migrateAndScrub, which checks each label against every connection's credentials.");
+  });
   sqlite.function("orbit_env_dream_hour", parseEnvDreamHour);
 }
 
@@ -61,8 +62,9 @@ function scrubDroppedSecrets(sqlite: Database.Database) {
 }
 
 export function migrateAndScrub(db: ReturnType<typeof drizzle<typeof schema>>, sqlite: Database.Database, migrationsFolder: string) {
-  // Migrations before 0027 can create a secret key file, so the check runs before the first of them.
-  requireProviderKeysOpen(sqlite);
+  // Migrations before 0027 can create a secret key file, so the plan checks the keys before the first of them.
+  const upgrade = planBaseUrlUpgrade(sqlite);
+  if (upgrade) sqlite.function("orbit_saved_label", (label) => (typeof label === "string" ? upgrade.savedLabel(label) : label));
   migrate(db, { migrationsFolder });
   scrubDroppedSecrets(sqlite);
 }

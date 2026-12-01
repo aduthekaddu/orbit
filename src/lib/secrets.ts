@@ -12,8 +12,8 @@ export class SecretUnreadable extends Error {
 }
 
 export class SecretKeyMismatch extends Error {
-  constructor(source: string) {
-    super(`The saved provider API keys cannot be read with the secret key in ${source}. Orbit stopped before it encrypted the provider base URLs, and changed nothing. Restore the secret key that saved them, then start Orbit again. If that key is lost for good, see "Back up your data" in the README.`);
+  constructor(source: string, connections: string) {
+    super(`The secret key in ${source} cannot read the saved API keys of ${connections}. Orbit stopped before it encrypted the provider base URLs, and changed nothing. Restore the secret key that saved them, then start Orbit again. If that key is lost for good, start the previous version of Orbit, re-enter or delete those connections in Settings, then upgrade.`);
     this.name = "SecretKeyMismatch";
   }
 }

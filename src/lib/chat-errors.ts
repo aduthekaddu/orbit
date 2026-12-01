@@ -102,7 +102,8 @@ function collectParamSecrets(raw: string, found: string[]) {
   }
 }
 
-function urlSecrets(rawUrl: string | undefined): string[] {
+/** The exact credential values a URL carries: userinfo, and the values of credential-named query and fragment parameters. */
+export function urlSecrets(rawUrl: string | undefined): string[] {
   if (!rawUrl) return [];
   let url: URL;
   try {

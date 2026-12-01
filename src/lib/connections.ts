@@ -4,7 +4,7 @@ import { and, eq, exists, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { accountExists, getAdminId } from "./admin-users";
 import { anthropicBaseUrl, normalizeBaseUrl } from "./base-url";
-import { Redactor, redactUrl, resolveMaskedUrl } from "./chat-errors";
+import { Redactor, redactUrl, resolveMaskedUrl, urlSecrets } from "./chat-errors";
 import { getDb } from "./db";
 import { chats, hiddenModels, pendingConnection, providerConnections, user, userPreferences } from "./db/schema";
 import { DEFAULT_EFFORT, isEffort, type Effort } from "./effort";
@@ -71,36 +71,66 @@ export function urlHostLabel(raw: unknown): string {
   }
 }
 
-// Labels are stored in plain text, so a label that repeats a credential of its own connection becomes the default.
-function labelWithoutCredentials(label: string, secrets: ConnectionSecrets) {
-  return new Redactor(null, secrets).text(label) === label ? label : DEFAULT_LABEL;
+// A credential shorter than this is too likely to match ordinary label text, such as "api" or "dev". The text redactor's
+// threshold is 12, which lets a short token through a host-derived label. A label that wrongly matches only becomes "Provider".
+const MIN_LABEL_CREDENTIAL = 4;
+
+// Labels are stored in plain text, so a label that repeats a credential of any given connection becomes the default.
+function labelWithoutCredentials(label: string, connections: ConnectionSecrets[]) {
+  const lower = label.toLowerCase();
+  const exact = connections.flatMap(({ apiKey, baseUrl }) => [apiKey, ...urlSecrets(baseUrl)]);
+  const holdsExact = exact.some((value) => value.length >= MIN_LABEL_CREDENTIAL && lower.includes(value.toLowerCase()));
+  return holdsExact || new Redactor(null, ...connections).text(label) !== label ? DEFAULT_LABEL : label;
 }
 
 /** The label of a connection created from a base URL nobody typed in a form: the host, unless the host repeats a credential. */
 export function hostLabel(baseUrl: string | null, apiKey: string) {
-  return labelWithoutCredentials(urlHostLabel(baseUrl), { apiKey, baseUrl: baseUrl ?? undefined });
-}
-
-/** Migration 0027 calls this for each saved label while the base URL is still plain. */
-export function savedLabel(label: string, baseUrl: string | null, apiKeyCiphertext: string) {
-  return labelWithoutCredentials(label, { apiKey: opened(apiKeyCiphertext) ?? "", baseUrl: baseUrl ?? undefined });
+  return labelWithoutCredentials(urlHostLabel(baseUrl), [{ apiKey, baseUrl: baseUrl ?? undefined }]);
 }
 
 // Migration 0027 encrypts the base URLs under this server's key. Under another key, a connection would sit under two.
-const PLAIN_URL_TABLES = ["provider_connections", "pending_connection"];
+const PLAIN_URL_TABLES = [
+  { table: "provider_connections", label: "label" },
+  { table: "pending_connection", label: "NULL" },
+];
+const PENDING_NAME = "the provider saved before sign-up";
+const SHOWN_NAMES = 5;
+
+type PlainUrlRow = { label: string | null; baseUrl: string; apiKeyCiphertext: string };
+
+function plainUrlRows(sqlite: Database.Database): PlainUrlRow[] | null {
+  const pending = PLAIN_URL_TABLES.filter(({ table }) => (sqlite.pragma(`table_info(${table})`) as { name: string }[]).some(({ name }) => name === "base_url"));
+  if (pending.length === 0) return null;
+  return pending.flatMap(({ table, label }) =>
+    sqlite.prepare(`SELECT ${label} AS label, base_url AS baseUrl, api_key_ciphertext AS apiKeyCiphertext FROM ${table} WHERE base_url IS NOT NULL`).all() as PlainUrlRow[]);
+}
+
+export type BaseUrlUpgrade = {
+  /** The saved label, or the default when it repeats a credential of any connection the upgrade encrypts. */
+  savedLabel(label: string): string;
+};
 
 /**
- * Throws SecretKeyMismatch while migration 0027 is pending, provider API keys are saved, and this server's secret key
- * opens none of them. It runs before any migration, which can create a key file, so a refusal changes nothing. One
- * readable key is enough, so an install that re-entered some keys after an earlier key loss still upgrades.
+ * Null unless migration 0027 is pending. Otherwise it checks the rows 0027 will encrypt, which are the connections with a
+ * base URL and the pending connection. It throws SecretKeyMismatch, naming them, when this server's secret key cannot
+ * read the API key of one of them, because the URL would then sit under a new key while its API key stays under the old
+ * one. A connection without a base URL is not checked: the upgrade encrypts nothing of it. The check runs before any
+ * migration, which can create a key file, so a refusal changes nothing. The decrypted keys stay in the returned object
+ * only until the migrations end.
  */
-export function requireProviderKeysOpen(sqlite: Database.Database) {
-  const saved = PLAIN_URL_TABLES.flatMap((table) => {
-    const columns = (sqlite.pragma(`table_info(${table})`) as { name: string }[]).map(({ name }) => name);
-    return columns.includes("base_url") ? sqlite.prepare(`SELECT api_key_ciphertext FROM ${table}`).pluck().all() as string[] : [];
-  }).filter(Boolean);
-  if (saved.length === 0 || saved.some((ciphertext) => opened(ciphertext) !== null)) return;
-  throw new SecretKeyMismatch(secretKeySource());
+export function planBaseUrlUpgrade(sqlite: Database.Database): BaseUrlUpgrade | null {
+  const rows = plainUrlRows(sqlite);
+  if (rows === null) return null;
+  const connections = rows.map(({ baseUrl, apiKeyCiphertext }) => ({ apiKey: apiKeyCiphertext ? opened(apiKeyCiphertext) : "", baseUrl }));
+  const unreadable = rows.filter((_, index) => connections[index].apiKey === null);
+  if (unreadable.length > 0) {
+    const known = connections.map(({ apiKey, baseUrl }) => ({ apiKey: apiKey ?? "", baseUrl }));
+    const names = unreadable.map(({ label }) => (label === null ? PENDING_NAME : `"${labelWithoutCredentials(label, known)}"`));
+    const more = names.length - SHOWN_NAMES;
+    throw new SecretKeyMismatch(secretKeySource(), more > 0 ? `${names.slice(0, SHOWN_NAMES).join(", ")} and ${more} more` : names.join(", "));
+  }
+  const readable = connections as ConnectionSecrets[];
+  return { savedLabel: (label) => labelWithoutCredentials(label, readable) };
 }
 
 function savedConnection(input: unknown): SavedConnection {
