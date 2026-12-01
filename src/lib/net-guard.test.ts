@@ -48,47 +48,65 @@ test("Community URLs require public HTTPS, and the fixture allows plain HTTP onl
   assert.equal(await checkProviderUrl(`http://${publicIPv4}/v1`), false);
 });
 
-// The guard decides by address. macOS configures only 127.0.0.1 and ::1 on loopback, so the allowed fixture uses 127.0.0.1 and
-// the denied fixture uses ::1. Both are explicit loopback addresses that Linux and macOS both route.
+// The guard decides by address. The allowed fixture uses 127.0.0.1, which every host routes. The denied fixture needs a second
+// loopback address: macOS configures only 127.0.0.1 and ::1, and a Linux container may have no IPv6 loopback, so try each.
 const reachable = "127.0.0.1";
-const guarded = "::1";
+const guardedCandidates = [{ host: "::1", family: 6 as const }, { host: "127.0.0.2", family: 4 as const }];
+const missingAddressCodes = new Set(["EADDRNOTAVAIL", "EAFNOSUPPORT"]);
 
 async function startFixture(t: TestContext, host: string, listener: RequestListener) {
   const server = createServer(listener);
-  t.after(() => new Promise<void>((resolve, reject) => {
+  t.after(() => new Promise<void>((resolve) => {
     server.closeAllConnections();
-    server.close((error) => error ? reject(error) : resolve());
+    server.close(() => resolve());
   }));
   server.listen(0, host);
-  await once(server, "listening");
+  await Promise.race([once(server, "listening"), once(server, "error").then(([error]) => { throw error; })]);
   const address = server.address();
   assert.ok(address && typeof address === "object");
   return address.port;
 }
 
+async function startGuardedFixture(t: TestContext, listener: RequestListener) {
+  for (const candidate of guardedCandidates) {
+    try {
+      return { ...candidate, port: await startFixture(t, candidate.host, listener) };
+    } catch (error) {
+      if (!missingAddressCodes.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    }
+  }
+  return null;
+}
+
 test("the guarded transport checks socket destinations and redirects with local fixtures", async (t) => {
   let privateRequests = 0;
   let redirectRequests = 0;
-  const deniedPort = await startFixture(t, guarded, (_request, response) => {
+  const denied = await startGuardedFixture(t, (_request, response) => {
     privateRequests += 1;
     response.end("denied fixture");
   });
+  if (!denied) {
+    t.skip(`this host has neither ${guardedCandidates.map((c) => c.host).join(" nor ")} on loopback, so the denied fixture cannot bind`);
+    return;
+  }
+  const { host: guarded, family: guardedFamily, port: deniedPort } = denied;
+  const guardedUrlHost = guardedFamily === 6 ? `[${guarded}]` : guarded;
   const publicPort = await startFixture(t, reachable, (request, response) => {
     if (request.url === "/redirect") {
       redirectRequests += 1;
-      response.writeHead(302, { location: `http://[${guarded}]:${deniedPort}/` });
+      response.writeHead(302, { location: `http://${guardedUrlHost}:${deniedPort}/` });
     }
     response.end("allowed fixture");
   });
 
   const { guardedFetch, checkProviderUrl } = await import("./net-guard");
   const blocklist = new BlockList();
-  blocklist.addAddress(guarded, "ipv6");
+  blocklist.addAddress(guarded, guardedFamily === 6 ? "ipv6" : "ipv4");
   let lookupsForChangingHost = 0;
   const lookup = async (hostname: string) => {
-    if (hostname === "mixed.fixture.invalid") return [{ address: reachable, family: 4 }, { address: guarded, family: 6 }];
+    if (hostname === "mixed.fixture.invalid") return [{ address: reachable, family: 4 }, { address: guarded, family: guardedFamily }];
     const changed = hostname === "changing.fixture.invalid" && ++lookupsForChangingHost > 1;
-    return [changed ? { address: guarded, family: 6 } : { address: reachable, family: 4 }];
+    return [changed ? { address: guarded, family: guardedFamily } : { address: reachable, family: 4 }];
   };
   const fetch = guardedFetch(blocklist, { lookup, allowsHttp: () => true });
   const fixtureResponse = await fetch(`http://allowed.fixture.invalid:${publicPort}/`, { signal: AbortSignal.timeout(2000) });
@@ -97,7 +115,7 @@ test("the guarded transport checks socket destinations and redirects with local 
   assert.equal(await checkProviderUrl(`https://mixed.fixture.invalid:${publicPort}/`, { lookup, blocklist }), false);
   assert.equal(await checkProviderUrl(`https://changing.fixture.invalid:${deniedPort}/`, { lookup, blocklist }), true);
   for (const url of [
-    `http://[${guarded}]:${deniedPort}/`, `http://changing.fixture.invalid:${deniedPort}/`,
+    `http://${guardedUrlHost}:${deniedPort}/`, `http://changing.fixture.invalid:${deniedPort}/`,
     `http://mixed.fixture.invalid:${publicPort}/`, `http://${reachable}:${publicPort}/redirect`,
   ]) {
     await assert.rejects(fetch(url, { signal: AbortSignal.timeout(2000) }), (error: unknown) => error instanceof TypeError, url);
