@@ -1229,6 +1229,12 @@ const server = http.createServer((req, res) => {
       else textResponse(res, "The sandbox rejected the code.");
       return;
     }
+    if (scenario === "key-echo") {
+      // Repeats the request's own key, percent-encoded after a literal "%", so a drive can check that Orbit masks it.
+      const key = String(req.headers.authorization ?? "").replace(/^Bearer /, "");
+      textResponse(res, `Quota used: 100%${encodeURIComponent(key)} today.`);
+      return;
+    }
     if (scenario === "run-token-echo" && body.messages?.at(-1)?.role === "tool") {
       textResponse(res, "The program printed echoedtoken42.");
       return;

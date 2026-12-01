@@ -25,6 +25,7 @@ Preconditions:
 - **Stream and reload.** The drive runs `npx tsx scripts/smoke.ts` with cwd `.verify/sandbox` and `ORBIT_QA_ORIGIN` set to the sandbox origin. The script signs up `smoke@orbit.local`, falls back to signing in when that account exists, adds a connection from `ORBIT_BASE_URL` and `ORBIT_API_KEY` (or reuses the one with that base URL), makes `ORBIT_MODEL` or `deepseek-v4.1-flash` the default model, lists the connection's models, posts one chat turn, checks streamed text, reloads `GET /api/chats/:id`, and reads `data/orbit.db`.
 - **Command.** Run `node .agents/skills/verify-orbit/verify.mjs drive chat`.
 - **Proof.** `.verify/evidence/chat/summary.txt` contains the smoke exit code and the redacted smoke log, including `smoke passed` on success.
+- **Key masking in a streamed reply.** After `launch --mock`, run `node .agents/skills/verify-orbit/verify.mjs browse stream-key-mask`. The scenario adds a connection with a generated key that starts with two hex digits, sends `[qa:key-echo]` on it, and the mock answers with `100%` followed by that key percent-encoded. It checks that the stream, the page, the saved chat, `orbit.db` and its WAL hold no form of the key, that the reply reads `Quota used: 100%[redacted] today.` live and after a reload, and that it removes the connection and leaves the default model as it was. The scenario sets the chat's model by adding `modelChoice` to the page's `POST /api/chat` body.
 
 ## Gotchas
 

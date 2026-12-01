@@ -111,7 +111,7 @@ export function replaceFallbackTitle(chatId: string, fallback: string, title: st
 }
 
 /** Masks each run of text or reasoning parts as one text, in place, so a credential split across parts is found too. Returns whether a part changed. */
-export function maskTextRuns(parts: unknown[], redact: Redactor): boolean {
+export function maskTextRuns(parts: unknown[], redact: Redactor, source: unknown[] = parts): boolean {
   let changed = false;
   for (const kind of ["text", "reasoning"] as const) {
     const indexes: number[] = [];
@@ -120,14 +120,18 @@ export function maskTextRuns(parts: unknown[], redact: Redactor): boolean {
       const item = parts[i];
       if (item && typeof item === "object" && (item as { type?: unknown }).type === kind && typeof (item as { text?: unknown }).text === "string") {
         indexes.push(i);
-        texts.push((item as { text: string }).text);
+        const raw = (source[i] as { text?: unknown } | undefined)?.text;
+        texts.push(typeof raw === "string" ? raw : (item as { text: string }).text);
       }
     }
     if (indexes.length < 2) continue;
-    const masked = redact.maskSegments(texts);
+    // The run is masked as written, then each part alone, the order the live stream uses, so a key split across
+    // parts becomes one marker in both.
+    const masked = redact.maskSegments(texts).map((text) => redact.text(text));
     for (let i = 0; i < indexes.length; i++) {
-      if (masked[i] === texts[i]) continue;
-      (parts[indexes[i]] as { text: string }).text = masked[i];
+      const target = parts[indexes[i]] as { text: string };
+      if (target.text === masked[i]) continue;
+      target.text = masked[i];
       changed = true;
     }
   }
@@ -146,7 +150,7 @@ export function redactPartsCrossBoundary(parts: unknown, redact: Redactor): unkn
     }
     return masked;
   });
-  maskTextRuns(copy, redact);
+  maskTextRuns(copy, redact, parts);
   return copy;
 }
 
