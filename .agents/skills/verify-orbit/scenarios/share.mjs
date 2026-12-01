@@ -685,15 +685,15 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     await update.dialog.waitFor({ state: "hidden", ...WAIT });
     step("the Close button asks too and moves focus to Keep editing, and Discard closes with no request and the one-day expiry kept",
       closeAsked && unchanged(), writes.join(" "));
-    const reopened = await openShare(page);
+    const afterDiscard = await openShare(page);
     step("reopening after Discard shows the saved 1 day and its end date",
-      (await expiresOf(reopened.dialog).innerText()).trim() === "1 day" && await reopened.dialog.getByText(/^Ends /).isVisible());
-    await pickExpiry(reopened.dialog, "30 days");
+      (await expiresOf(afterDiscard.dialog).innerText()).trim() === "1 day" && await afterDiscard.dialog.getByText(/^Ends /).isVisible());
+    await pickExpiry(afterDiscard.dialog, "30 days");
     await page.keyboard.press("Escape");
     await unsaved.waitFor(WAIT);
     await page.keyboard.press("Escape");
     step("a second Escape while it asks closes without a request, so the question never traps the owner",
-      await reopened.dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false) && unchanged(), writes.join(" "));
+      await afterDiscard.dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false) && unchanged(), writes.join(" "));
     page.off("request", onWrite);
     await openShare(page);
     await update.dialog.getByRole("combobox", { name: "Expires" }).click();

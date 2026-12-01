@@ -147,7 +147,6 @@ export default async function branches({ page, origin, useProvider, step, shot }
   await page.setViewportSize({ width: 1280, height: 800 });
   const fresh = await (await page.request.post(`${origin}/api/chats`)).json();
   await page.goto(`${origin}/c/${fresh.id}`);
-  const composer = page.getByPlaceholder("Ask anything");
   await composer.fill(`[qa:plain] blank edit ${Date.now()}`);
   await composer.press("Enter");
   await page.locator('[data-message-role="assistant"]').getByText("pong").waitFor({ timeout: 15_000 });
