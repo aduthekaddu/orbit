@@ -24,11 +24,28 @@ jar=$cache/tla2tools.jar
 # tlc2.output.EC.ExitStatus.VIOLATION_SAFETY in this tla2tools.jar: an invariant is violated.
 violation_status=12
 
-if ! sha256sum --check --status <<< "$jar_sha256  $jar" 2>/dev/null; then
+if command -v sha256sum >/dev/null; then
+  checksum=(sha256sum)
+elif command -v shasum >/dev/null; then
+  checksum=(shasum -a 256)
+else
+  echo "TLC requires sha256sum or shasum" >&2
+  exit 1
+fi
+
+verify_jar() {
+  local sum
+  sum=$("${checksum[@]}" < "$1") && [[ ${sum%% *} == "$jar_sha256" ]]
+}
+
+if ! verify_jar "$jar" 2>/dev/null; then
   mkdir -p "$cache"
   curl --fail --silent --show-error --location --retry 3 --output "$jar.part" \
     "https://github.com/tlaplus/tlaplus/releases/download/v$version/tla2tools.jar"
-  sha256sum --check --quiet <<< "$jar_sha256  $jar.part"
+  if ! verify_jar "$jar.part"; then
+    echo "Could not verify the SHA-256 checksum of $jar.part" >&2
+    exit 1
+  fi
   mv "$jar.part" "$jar"
 fi
 

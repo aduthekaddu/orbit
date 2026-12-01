@@ -19,7 +19,9 @@ import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, t
 import { CommandPalette } from "./command-palette";
 import { HeaderSlotContext } from "./header-slot";
 import { ShortcutKbd, useShortcuts } from "./shortcuts";
-import { SIDEBAR_COOKIE } from "./sidebar-cookie";
+import type { Today } from "./chat-groups";
+import { saveSidebarCookie, SIDEBAR_COOKIE, TIME_ZONE_COOKIE } from "./sidebar-cookie";
+import { browserTimeZone } from "./today";
 import { Notices, TimedAlert, UndoToast, useUndoCountdown } from "./undo-toast";
 
 const renamedChat = z.object({ id: z.string(), title: z.string() });
@@ -79,12 +81,15 @@ export function AppShell({
   email,
   role,
   initialCollapsed,
+  today,
   children,
 }: {
   chats: ChatSummary[];
   email: string;
   role: Role;
   initialCollapsed: boolean;
+  /** The reader's day as the server rendered it, or null before the browser has saved its zone. */
+  today: Today | null;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -96,7 +101,6 @@ export function AppShell({
   // Counts the navigations `leave` started, so their commit ends the wait even when the path stays the same.
   const [navigations, setNavigations] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   const [titleEdits, setTitleEdits] = useState<ReadonlyMap<string, TitleEdit>>(() => new Map());
@@ -141,29 +145,15 @@ export function AppShell({
     return () => query.removeEventListener("change", close);
   }, []);
 
-  // The palette opens from a shortcut, so Dialog has no trigger to restore focus to.
-  function setPalette(next: boolean) {
-    if (next) {
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && active !== document.body) paletteReturnFocus.current = active;
-    }
-    setPaletteOpen(next);
+  function setCollapsed(collapsed: boolean) {
+    saveSidebarCookie(SIDEBAR_COOKIE, collapsed ? "collapsed" : "open");
+    setSidebar({ collapsed, animate: true });
   }
 
   useEffect(() => {
-    if (paletteOpen) return;
-    const target = paletteReturnFocus.current;
-    paletteReturnFocus.current = null;
-    if (!target?.isConnected) return;
-    // Radix restores focus to the body on close; run after it.
-    const timer = setTimeout(() => target.focus(), 0);
-    return () => clearTimeout(timer);
-  }, [paletteOpen]);
-
-  function setCollapsed(collapsed: boolean) {
-    document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
-    setSidebar({ collapsed, animate: true });
-  }
+    const timeZone = browserTimeZone();
+    if (timeZone !== today?.timeZone) saveSidebarCookie(TIME_ZONE_COOKIE, timeZone);
+  }, [today]);
 
   function openSidebar() {
     if (window.matchMedia(DESKTOP_QUERY).matches) setCollapsed(false);
@@ -213,7 +203,7 @@ export function AppShell({
   }
 
   useShortcuts({
-    palette: () => setPalette(!paletteOpen),
+    palette: () => setPaletteOpen(!paletteOpen),
     newChat,
     sidebar: toggleSidebar,
   });
@@ -407,10 +397,11 @@ export function AppShell({
 
   const sidebarProps = {
     chats: visibleChats,
+    serverToday: today,
     email,
     role,
     onNewChat: newChat,
-    onSearch: () => setPalette(true),
+    onSearch: () => setPaletteOpen(true),
     onRename: renameChat,
     onDelete: deleteChat,
     beforeSignOut: settleDeletes,
@@ -424,7 +415,7 @@ export function AppShell({
         <a
           href="#content"
           onClick={skipToContent}
-          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-focus focus-visible:ring-ring/50"
         >
           {pathname.startsWith("/c/") ? "Skip to chat" : "Skip to content"}
         </a>
@@ -495,7 +486,7 @@ export function AppShell({
 
         <CommandPalette
           open={paletteOpen}
-          onOpenChange={setPalette}
+          onOpenChange={setPaletteOpen}
           chats={visibleChats}
           role={role}
           hiddenChatIds={removedIds}
