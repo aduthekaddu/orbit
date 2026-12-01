@@ -260,8 +260,8 @@ const insertPending = "INSERT INTO pending_connection (id, base_url, api_key_cip
 const insertAdmin = "INSERT INTO user (id, name, email, role) VALUES ('admin', 'Admin', 'admin@orbit.test', 'admin')";
 
 const refusalCases: { name: string; names: string; seed: (sqlite: Database.Database, baseUrl: string, apiKey: string) => void }[] = [
-  { name: "provider connection and pending provider", names: `"Gateway", ${PENDING_NAME}`, seed: (sqlite, baseUrl, apiKey) => { sqlite.exec(insertAdmin); sqlite.prepare(insertConnection).run(baseUrl, encryptSecret(apiKey)); sqlite.prepare(insertPending).run(baseUrl, encryptSecret(apiKey)); } },
-  { name: "provider connection only", names: '"Gateway"', seed: (sqlite, baseUrl, apiKey) => { sqlite.exec(insertAdmin); sqlite.prepare(insertConnection).run(baseUrl, encryptSecret(apiKey)); } },
+  { name: "provider connection and pending provider", names: `the openai-compatible connection openai, ${PENDING_NAME}`, seed: (sqlite, baseUrl, apiKey) => { sqlite.exec(insertAdmin); sqlite.prepare(insertConnection).run(baseUrl, encryptSecret(apiKey)); sqlite.prepare(insertPending).run(baseUrl, encryptSecret(apiKey)); } },
+  { name: "provider connection only", names: "the openai-compatible connection openai", seed: (sqlite, baseUrl, apiKey) => { sqlite.exec(insertAdmin); sqlite.prepare(insertConnection).run(baseUrl, encryptSecret(apiKey)); } },
   { name: "pending provider only", names: PENDING_NAME, seed: (sqlite, baseUrl, apiKey) => { sqlite.prepare(insertPending).run(baseUrl, encryptSecret(apiKey)); } },
 ];
 
@@ -295,7 +295,7 @@ test("a refused upgrade across several releases creates no secret key file and c
     sqlite.prepare(insertConnection).run(baseUrl, encryptSecret(apiKey));
     sqlite.prepare("INSERT INTO settings (id, tavily_api_key, updated_at) VALUES (1, ?, 1) ON CONFLICT (id) DO UPDATE SET tavily_api_key = excluded.tavily_api_key").run(tavily);
   }, journal.entries.findIndex(({ tag }) => tag.startsWith("0017_")));
-  await assertRefusedUnderOtherKeys(dir, '"Gateway"', [urlKey, apiKey, tavily]);
+  await assertRefusedUnderOtherKeys(dir, "the openai-compatible connection openai", [urlKey, apiKey, tavily]);
 
   const upgraded = await boot(dir, `
     const listed = publicConnections(admin).map(({ id, baseUrl, keyReadable }) => ({ id, baseUrl, keyReadable }));
@@ -331,7 +331,7 @@ test("an upgrade stops when a connection with a base URL has an API key the secr
       .run(encryptSecret("fixture-anthropic-key-0001"));
     sqlite.prepare(insertConnection).run(baseUrl, encryptedUnder(oldKey, apiKey));
   });
-  await assertRefused(dir, installKey, "ORBIT_SECRET_KEY", '"Gateway"', [urlKey, apiKey]);
+  await assertRefused(dir, installKey, "ORBIT_SECRET_KEY", "the openai-compatible connection openai", [urlKey, apiKey]);
 
   const upgraded = await boot(dir, `
     const listed = publicConnections(admin).map(({ id, baseUrl, keyReadable }) => ({ id, baseUrl, keyReadable }));
@@ -427,6 +427,69 @@ for (const [kind, makeToken] of tokenKinds) {
     assert.deepEqual(upgraded.pending, [], "a label still holds the token the pending provider's URL carries");
   });
 }
+
+// A URL with a password keeps its user name out of the text redactor, which needs 12 characters. The label check still has to see it.
+const userinfoUrl = (user: string) => `https://${user}:pw${randomBytes(8).toString("hex")}@${user}.gateway.example/v1`;
+const shortUser = () => `u${randomBytes(3).toString("hex")}`;
+
+test("the upgrade replaces a saved label that holds the short user name of a URL that also has a password", async () => {
+  const user = shortUser();
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const dir = previousInstall("user-label", (sqlite) => {
+    sqlite.exec(insertAdmin);
+    const insert = sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES (?, 'admin', 'openai-compatible', ?, ?, ?, ?)");
+    insert.run("derived", `${user}.gateway.example`, userinfoUrl(user), encryptSecret(apiKey), 1);
+    insert.run("named", "Gateway", `${providerOrigin}/v1`, encryptSecret(apiKey), 2);
+  });
+  const upgraded = await boot(dir, `
+    console.log(JSON.stringify({ labels: connections.listConnections("admin").map(({ id, label }) => [id, label]), onDisk: heldOnDisk(${JSON.stringify(user)}) }));
+  `);
+  assert.deepEqual(upgraded.labels, [["derived", "Provider"], ["named", "Gateway"]]);
+  assert.deepEqual(upgraded.onDisk, [], "the upgraded database files still hold the user name in a label");
+});
+
+test("adopting a pending provider labels it without the short user name of a URL that also has a password", async () => {
+  const user = shortUser();
+  const dir = previousInstall("pending-user-label", (sqlite) => {
+    sqlite.prepare(insertPending).run(userinfoUrl(user), encryptSecret(`fixture-api-key-${randomBytes(8).toString("hex")}`));
+  });
+  const upgraded = await boot(dir, `
+    getDb().$client.exec(${JSON.stringify(insertAdmin)});
+    connections.seedConnection(admin);
+    console.log(JSON.stringify({ labels: connections.listConnections("admin").map(({ label }) => label), onDisk: heldOnDisk(${JSON.stringify(user)}) }));
+  `);
+  assert.deepEqual(upgraded.labels, ["Provider"]);
+  assert.deepEqual(upgraded.onDisk, [], "the adopted connection's label wrote the user name in plain text");
+});
+
+test("seeding the environment provider labels it without the short user name of a URL that also has a password", async () => {
+  const user = shortUser();
+  const dir = previousInstall("env-user-label", () => {});
+  const upgraded = await boot(dir, `
+    getDb().$client.exec(${JSON.stringify(insertAdmin)});
+    connections.seedConnection(admin);
+    console.log(JSON.stringify({ labels: connections.listConnections("admin").map(({ label }) => label), onDisk: heldOnDisk(${JSON.stringify(user)}) }));
+  `, installKey, { ORBIT_BASE_URL: userinfoUrl(user), ORBIT_API_KEY: `fixture-api-key-${randomBytes(8).toString("hex")}` });
+  assert.deepEqual(upgraded.labels, ["Provider"]);
+  assert.deepEqual(upgraded.onDisk, [], "the seeded connection's label wrote the user name in plain text");
+});
+
+test("a refusal names a connection by kind and id, so a label that holds a credential never reaches the error", async () => {
+  const urlKey = `fixture-url-key-${randomBytes(8).toString("hex")}`;
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
+  const user = shortUser();
+  const labels = [`Mine ${apiKey}`, `Via ${urlKey}`, `${user}.gateway.example`];
+  const dir = previousInstall("refusal-labels", (sqlite) => {
+    sqlite.exec(insertAdmin);
+    const insert = sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES (?, 'admin', 'openai-compatible', ?, ?, ?, ?)");
+    insert.run("keyed", labels[0], `${providerOrigin}/v1?api-key=${urlKey}`, encryptSecret(apiKey), 1);
+    insert.run("urled", labels[1], `${providerOrigin}/v2?api-key=${urlKey}`, encryptSecret(apiKey), 2);
+    insert.run("hosted", labels[2], userinfoUrl(user), encryptSecret(apiKey), 3);
+    sqlite.prepare(insertPending).run(`${providerOrigin}/v3`, encryptSecret(apiKey));
+  });
+  const names = `the openai-compatible connection keyed, the openai-compatible connection urled, the openai-compatible connection hosted, ${PENDING_NAME}`;
+  await assertRefusedUnderOtherKeys(dir, names, [urlKey, apiKey, user]);
+});
 
 test("a seeded provider keeps its host as the label when the host holds no credential", async () => {
   const dir = previousInstall("env-host", () => {});
