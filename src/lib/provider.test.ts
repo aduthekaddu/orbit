@@ -110,6 +110,18 @@ for (const status of [400, 422]) {
   });
 }
 
+test("Ollama's 400 for a model without thinking triggers one retry without reasoning_effort", async () => {
+  const { model, bodies, drops } = recordingModel("https://ollama.example/v1", (attempt) =>
+    attempt === 1
+      ? json({ error: { message: "qwen2.5:0.5b does not support thinking", type: "invalid_request_error", param: null, code: null } }, 400)
+      : chatReply(),
+  );
+  const result = await generateText({ model, prompt: "ping", maxRetries: 0, ...effort("low") });
+  assert.equal(result.text, "ok");
+  assert.deepEqual(bodies.map((body) => body.reasoning_effort ?? null), ["low", null]);
+  assert.deepEqual(drops, [2], "the drop is reported once, after the retry succeeded");
+});
+
 test("a retry without reasoning_effort that fails reports no drop, so the SDK's later retry with the effort reads as applied", async () => {
   const { model, bodies, drops } = recordingModel("https://flaky-reasoning.example/v1", (attempt) => {
     if (attempt === 1) return json({ error: { message: "reasoning_effort is not supported" } }, 400);

@@ -19,7 +19,9 @@ import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, t
 import { CommandPalette } from "./command-palette";
 import { HeaderSlotContext } from "./header-slot";
 import { ShortcutKbd, useShortcuts } from "./shortcuts";
-import { SIDEBAR_COOKIE } from "./sidebar-cookie";
+import type { Today } from "./chat-groups";
+import { saveSidebarCookie, SIDEBAR_COOKIE, TIME_ZONE_COOKIE } from "./sidebar-cookie";
+import { browserTimeZone } from "./today";
 import { Notices, TimedAlert, UndoToast, useUndoCountdown } from "./undo-toast";
 
 const renamedChat = z.object({ id: z.string(), title: z.string() });
@@ -79,12 +81,15 @@ export function AppShell({
   email,
   role,
   initialCollapsed,
+  today,
   children,
 }: {
   chats: ChatSummary[];
   email: string;
   role: Role;
   initialCollapsed: boolean;
+  /** The reader's day as the server rendered it, or null before the browser has saved its zone. */
+  today: Today | null;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -153,9 +158,14 @@ export function AppShell({
   }, [paletteOpen]);
 
   function setCollapsed(collapsed: boolean) {
-    document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
+    saveSidebarCookie(SIDEBAR_COOKIE, collapsed ? "collapsed" : "open");
     setSidebar({ collapsed, animate: true });
   }
+
+  useEffect(() => {
+    const timeZone = browserTimeZone();
+    if (timeZone !== today?.timeZone) saveSidebarCookie(TIME_ZONE_COOKIE, timeZone);
+  }, [today]);
 
   function openSidebar() {
     if (window.matchMedia(DESKTOP_QUERY).matches) setCollapsed(false);
@@ -371,6 +381,7 @@ export function AppShell({
 
   const sidebarProps = {
     chats: visibleChats,
+    serverToday: today,
     email,
     role,
     onNewChat: newChat,

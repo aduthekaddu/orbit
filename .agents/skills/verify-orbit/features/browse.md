@@ -7,6 +7,7 @@ Browse drives Chrome through Playwright. Use it to prove a click, a layout, or a
 - **Command.** `node .agents/skills/verify-orbit/verify.mjs browse <scenario>`. The scenario file is `scenarios/<scenario>.mjs`.
 - **Browser.** `/usr/bin/google-chrome` when that file exists, and Playwright's own Chromium otherwise. Without Chrome, run `npx playwright install chromium` once first.
 - **Account.** The command signs up `verify@orbit.local` on an empty sandbox, or signs in that account. Then it puts the session cookie in the browser.
+- **First run.** A scenario that exports `firstRun = true` gets a signed-out browser and leaves the sandbox with no account. Run it on a fresh `launch`, before anything else creates an account.
 - **Output.** Each check prints `PASS <name>` or `FAIL <name>: <detail>`. Screenshots go to `.verify/evidence/<scenario>/<name>.png`, and the step lines go to `summary.txt` in the same folder. Each run deletes that scenario's old evidence first.
 - **Exit code.** 1 when any step fails or the scenario throws. A throw prints `FAIL scenario finished` and saves `error.png`.
 
@@ -135,6 +136,30 @@ New chat opens a draft and sends no request, so it has no failure here. [Thread 
 
 Screenshots: `models-unreadable.png`, `settings-save-held.png`, `settings-save-offline.png`, `github-check-400.png`, `reply-edit-offline.png`.
 
+### settings-status
+
+Holds each `GET /api/connections/<id>/models` and `POST /api/settings/github/check` with `page.route` while it reads the running animations on the status row, then lets it go. It starts the mock MCP server and saves its token and URL, and refuses to start when a GitHub token is already saved. When it ends it removes the token and restores the MCP URL, because later scenarios such as `tools` expect no saved token. In order: the first model list waits, then gets a JSON 502 and shows Failed; **Retry** waits, then loads from the mock provider; a model switch turns off and back on; **Check** with a wrong token waits, then shows the rejection; **Check** with the saved token waits, then shows Connected. It runs at 1280×800 with normal and reduced motion. With normal motion each `Checking` row holds a busy `OrbitMark`, and its satellite is the only motion in the row. With reduced motion the row still holds the mark, and nothing in it runs for 20 ms or more. Each settled row holds one still dot.
+
+Pass lines, per view `desktop` and `desktop reduced` (the busy and satellite lines only without reduced motion, the 20 ms line only with it), for `model list Checking`, `model list Checking after Retry`, `GitHub Checking`, and `GitHub Checking again`:
+
+```
+PASS desktop model list Checking shows the OrbitMark
+PASS desktop model list Checking has a busy OrbitMark
+PASS desktop model list Checking runs only the OrbitMark satellite
+PASS desktop reduced model list Checking runs nothing for 20 ms or more
+PASS desktop model list Failed shows a still dot
+PASS desktop a failed model list shows Retry
+PASS desktop model list count shows a still dot
+PASS desktop a model switch hides and shows mock-genui
+PASS desktop model list count after the switch shows a still dot
+PASS desktop Check is disabled while it checks
+PASS desktop GitHub rejected token shows a still dot
+PASS desktop GitHub Connected shows a still dot
+PASS the scenario leaves no saved GitHub token and the original MCP URL
+```
+
+Screenshots: `<view>-models-checking.png`, `<view>-models-failed.png`, `<view>-models-done.png`, `<view>-github-checking.png`, `<view>-github-failed.png`, `<view>-github-connected.png`, with spaces as dashes.
+
 ### empty-chat
 
 Opens a new chat. Checks the sidebar and palette labels, the placeholder, and the four starters. Clicks **Make a table**. Then it opens the same chat on a 390×844 touch screen and checks the header label.
@@ -193,9 +218,14 @@ Screenshots: `invite-only-1280.png`, `invite-only-390.png`, `open-signup-1280.pn
 
 Clears cookies, opens `/login`, fails one sign-in to check that editing clears the error, then stalls navigation to `/` and checks that **Sign in** stays disabled right after success even if a field is edited while navigation is pending, and re-enables when navigation stalls past the reset timeout. Then clears the intercepts and signs in to open a chat.
 
+First it opens `/login` in a second page with every script held back, types an email and a password, and checks that **Sign in** is disabled. Then it lets the scripts load, presses **Sign in**, and checks that the request carries the typed text and that a refused sign-in leaves the email in the field. This is what a slow connection does: the form is on screen seconds before its scripts run.
+
 Pass lines:
 
 ```
+PASS Sign in is disabled until the page's scripts run
+PASS text typed before the scripts ran is sent
+PASS the typed email stays in the field after a refused sign-in
 PASS editing a field clears a sign-in error
 PASS Sign in stays disabled after success while navigation is pending
 PASS editing a field while navigation is pending keeps Sign in disabled
@@ -204,6 +234,22 @@ PASS real sign-in opens a chat
 ```
 
 Screenshots: `stalled-disabled.png`, `stalled-recovered.png`, `signed-in.png`.
+
+### signup-early
+
+Needs a fresh `launch` with no account. Opens `/login` with every script held back and checks that it lands on **Create account**. Types a name, an email, and a password, and checks that **Create account** is disabled. Then it lets the scripts load, presses **Create account**, and checks that the request carries the typed text, that a refused signup leaves the email in the field, and that the form has no **Sign in** link. The signup request is refused in the browser, so the sandbox still has no account and `drive signup` can run next.
+
+Pass lines:
+
+```
+PASS a first visit to /login opens Create account
+PASS Create account is disabled until the page's scripts run
+PASS text typed before the scripts ran is sent
+PASS the typed email stays in the field after a refused signup
+PASS the first-run form has no Sign in link
+```
+
+Screenshots: `typed-before-scripts.png`, `refused.png`.
 
 ### thread-map
 
@@ -239,6 +285,9 @@ PASS saved chat: no Jump to latest button over an empty thread
 
 Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashes.
 
+### sidebar-hydration
+
+Creates five chats and sets their `updated_at` in the sandbox database to now and 1, 3, 10, and 40 days ago, so the sidebar shows all five recency groups. The 10-day chat is renamed `Hover target <time>`. The browser runs in `Pacific/Kiritimati` while the sandbox server runs in UTC. One plain load lets the browser save the `orbit-time-zone` cookie. Then it opens the newest chat with the `/_next/static/chunks/**` scripts held, so the page shows its server HTML, moves the pointer over the hover target row, releases the scripts, and reads the sidebar ten animation frames after hydration. The pointer does not move again. Last, it clears the cookie and repeats the held load to check the first-visit path. It needs no mock provider.
 ### long-chat-window
 
 Sends 12 turns in a new chat, which mounts every message in that tab. Turn 1 is an HTML artifact and turn 3 is a prompt of 100 lines. Reloads the chat and checks that only the latest messages mount, with the end of the last reply between the top of the thread and the Jump to latest strip, and that an **Earlier messages** button is there. Scrolls the thread to the top and checks that the earlier messages mount, including the 100-line prompt that folds itself, and that the message that was at the top does not move. Reloads again, focuses the button, presses Enter, and checks that earlier messages mount and the first of them takes focus. Reloads again, picks the first prompt in the thread map, and checks that it mounts and takes focus. Opens the chat with `?m=` on an early message, and with `?artifact=` for the block in turn 1, and checks that the message is on screen and the panel opens. Edits a prompt near the end, which opens a shorter branch, and switches back to the longer branch, and checks that each opens with a window.
@@ -246,6 +295,21 @@ Sends 12 turns in a new chat, which mounts every message in that tab. Turn 1 is 
 Pass lines:
 
 ```
+PASS the hover target chat is renamed
+PASS the browser saves its time zone for the server
+PASS before hydration the pointer's row shows hover and its actions button
+PASS the server HTML already holds the recency headings
+PASS hydration keeps the same headings
+PASS hydration leaves the row in place
+PASS hydration keeps the row's element
+PASS after hydration the row still shows hover and its actions button with no pointer move
+PASS the console reports no hydration error
+PASS with no saved zone, the server HTML has no headings
+PASS with no saved zone, the browser adds the headings
+PASS with no saved zone, hydration still keeps the row's element
+```
+
+Screenshots: `held.png`, `hydrated.png`.
 PASS the chat sent in this session shows every message
 PASS a reloaded long chat mounts only its latest messages
 PASS the reply at the end of the chat is on screen above the jump strip
@@ -282,6 +346,22 @@ Screenshot: `too-long.png`.
 ### dialog-open-focus
 
 Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, then records where Escape puts focus. Evidence goes to `.verify/evidence/dialog-open-focus/`.
+### thinking-indicator
+
+Sends `[qa:think-slow]` and reads the running animations while the **Thinking** pill shows, then presses **Stop** and reads the **Thought** pill. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. With normal motion the pill holds a busy `OrbitMark`, and its satellite is the only looping motion in the reply. With reduced motion the pill still holds the mark, and nothing in the reply runs for 20 ms or more. After Stop the pill shows the still lightbulb.
+
+Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (the busy and looping lines only without reduced motion, the 20 ms line only with it):
+
+```
+PASS desktop the Thinking pill shows the OrbitMark
+PASS desktop the OrbitMark in the Thinking pill is busy
+PASS desktop the only looping motion in the reply is the OrbitMark satellite
+PASS desktop reduced nothing in the reply runs for 20 ms or more
+PASS desktop the Thought pill shows the still lightbulb
+```
+
+Screenshots: `<view>-thinking.png` and `<view>-thought.png`, with spaces as dashes.
+
 ### page-icon
 
 The direct route check asks for `/favicon.ico` over HTTP. The browser check opens `/settings` at 1440×900, watches the head, and presses **New chat**. Next commits `/new` and the draft's first frame with no icon link, so Chrome falls back to `/favicon.ico`. The scenario logs where the head had no icon link. Then it decodes `/favicon.ico` in the page and compares it with `icon.svg` at 32px. The pass limit is a mean channel difference under 4 of 255.
@@ -309,6 +389,24 @@ PASS leaving a chat logs no tool pipeline error
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
 
+### motion
+
+Sends `[qa:artifact-form] motion` in one chat and makes a second, inactive chat. Then it opens and closes the Share dialog, the model picker, and the chat actions menu. At 1280×800 with a mouse it also opens and closes the Search dialog, and it hovers the Share button, the Search button, the Tools link, and the inactive chat row. At 390×844 on a touch screen it also opens and closes the sidebar drawer and opens the artifact panel. Each run also repeats the steps with `reducedMotion: "reduce"`.
+
+A probe records each animation and transition that starts during a step. It reads `document.getAnimations()` every frame and listens for `animationstart` and `transitionrun`, so an animation shorter than a frame still counts. The curve comes from the running effect: the transition's own easing, or the keyframes' easing for a CSS animation. A step names the animations it expects, such as the overlay `enter` and the `[data-slot=dialog-content]` `enter`, or a transition on the hovered element. It waits until each one has run and no finite animation has run for 5 frames.
+
+With normal motion, each step passes when every expected animation ran and every recorded one runs on `ease-orbit`, `cubic-bezier(0.2, 0.7, 0.2, 1)`. Only the mark's satellite (`orbit-x`, `orbit-y`, `orbit-z`) and `shimmer` may use another curve. With reduced motion, each expected animation still runs, and nothing runs for 20 ms or more in total.
+
+The phone artifact panel has no close step, because the panel unmounts at once and plays no exit animation. The desktop artifact panel has no open or close animation.
+
+Pass lines look like these:
+
+```
+PASS desktop Share dialog opens: overlay enter + dialog enter seen, all <n> on ease-orbit
+PASS desktop reduced Share dialog opens: overlay enter + dialog enter seen, nothing runs for 20 ms or more
+```
+
+Screenshots: `share-desktop.png`, `share-phone.png`, `share-desktop-reduced.png`, `share-phone-reduced.png`.
 ### tooltip-refocus
 
 Opens an `[qa:artifact-html]` preview and focuses **Reload** in the artifact toolbar. Then it presses Tab, Shift+Tab, Tab, Tab, Shift+Tab, two animation frames apart, so focus returns to a button while its tooltip is still closing. It runs at 1440×900, at 390×844 with touch, and at 1440×900 with reduced motion. It also checks Escape, hover out and back, and a click on **Reload**. The output lists each tooltip's `data-state` after each key, and every `tooltip.open` event with the tooltips mounted when it fired.
