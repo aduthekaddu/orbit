@@ -3,6 +3,7 @@ import type { instanceSettings, userGithub } from "./db/schema";
 import type { InstanceSearchSecrets } from "./instance-settings";
 import { McpCallError } from "./mcp/call-error";
 import { stripTerminalControlsWithMap } from "./sandbox/terminal";
+import { PercentForm } from "./percent-form";
 import type { UserGithubSecrets } from "./user-github";
 
 const INPUT_ERROR = /^(?:AI_InvalidToolInputError: )?Invalid input for tool ([\w-]+): (.*)$/s;
@@ -617,33 +618,13 @@ function scanBase64(
   }
 }
 
-// A key as it reads when any of its characters is percent-encoded, once or twice, in either hex case. It is matched
-// in the text as written, so a "%" just before the key cannot shift where a decoder starts each escape.
-function percentForm(secret: string): RegExp {
-  const hex = (byte: number) => byte.toString(16).padStart(2, "0").replace(/[a-f]/g, (digit) => `[${digit}${digit.toUpperCase()}]`);
-  const chars = Array.from(secret, (ch) => {
-    const escaped = Array.from(Buffer.from(ch, "utf8"), (byte) => `%(?:25)?${hex(byte)}`).join("");
-    const literal = ch === " " ? "[ +]" : ch.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
-    return `(?:${literal}|${escaped})`;
-  });
-  return new RegExp(chars.join(""), "g");
-}
-
 function mayHoldPercentForm(src: string, set: SecretSet): boolean {
   return set.percentForms.length > 0 && (src.includes("%") || (set.hasSpace && src.includes("+")));
 }
 
-// A global search resumes where the last match ended, so the work grows with the text, not with the text times the key.
-// The cost is that a copy of the key which starts inside the previous match and runs past its end is not matched as a
-// whole. That needs a key that begins with its own ending, written twice in a row with an escape in the overlap.
-function percentFormMatches(src: string, form: RegExp, onMatch: (at: number, length: number) => void) {
-  form.lastIndex = 0;
-  for (let found = form.exec(src); found; found = form.exec(src)) onMatch(found.index, found[0].length);
-}
-
 type SecretSet = {
   strings: readonly string[];
-  percentForms: readonly RegExp[];
+  percentForms: readonly PercentForm[];
   bytesForBase64: readonly BytePattern[];
   minB64Payload: number;
   shortExactB64: readonly string[];
@@ -745,7 +726,7 @@ function findMergedSpansFromViews(text: string, views: readonly (IndexedView | n
     }
     if (mayHoldPercentForm(src, set)) {
       for (const form of set.percentForms) {
-        percentFormMatches(src, form, (at, length) => {
+        form.forEachMatch(src, (at, length) => {
           const s = view ? view.starts[at] : at;
           const e = view ? view.ends[at + length - 1] : at + length;
           mark(s, e);
@@ -783,10 +764,7 @@ function hasAnyMatch(text: string, set: SecretSet): boolean {
   for (const view of buildViews(text, set.hasSpace)) {
     const src = view ? view.text : text;
     if (set.strings.some((secret) => src.includes(secret))) return true;
-    if (mayHoldPercentForm(src, set) && set.percentForms.some((form) => {
-      form.lastIndex = 0;
-      return form.test(src);
-    })) return true;
+    if (mayHoldPercentForm(src, set) && set.percentForms.some((form) => form.test(src))) return true;
     scanBase64(src, view, set.bytesForBase64, set.minB64Payload, set.shortExactB64, () => {
       found = true;
     });
@@ -863,7 +841,7 @@ export class Redactor {
       .flatMap((bytes) => [bytes.toString("base64"), bytes.toString("base64url")]);
     this.#everySet = {
       strings: every,
-      percentForms: every.map(percentForm),
+      percentForms: every.map((value) => new PercentForm(value)),
       bytesForBase64: diagB64Bytes.map(bytePattern),
       minB64Payload: diagB64Bytes.length > 0 ? Math.min(...diagB64Bytes.map((b) => minB64CharsForBytes(b.length))) : Infinity,
       shortExactB64,
@@ -871,7 +849,7 @@ export class Redactor {
     };
     this.#longSet = {
       strings: long,
-      percentForms: long.map(percentForm),
+      percentForms: long.map((value) => new PercentForm(value)),
       bytesForBase64: longBytes.map(bytePattern),
       minB64Payload: longBytes.length > 0 ? Math.min(...longBytes.map((b) => minB64CharsForBytes(b.length))) : Infinity,
       shortExactB64: [],

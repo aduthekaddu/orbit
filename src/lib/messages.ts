@@ -233,12 +233,8 @@ type SavedText = { content: string; parts: string };
 function matchesIncomingBody(saved: SavedText | undefined, parts: unknown, redact: Redactor) {
   if (!saved) return false;
   // An open tab can still hold the prompt as typed. Older rows already match verbatim.
-  if ((saved.parts === JSON.stringify(parts) && saved.content === searchTextFromParts(parts)) ||
-    unchanged(saved, messageBody(parts, redact))) return true;
-  // A row an older version masked can differ from what the current redactor makes of the same prompt, for example
-  // when a credential form it missed is now found. Both sides are masked by the current redactor, so the prompt the
-  // tab holds still matches the row it was saved as.
-  return unchanged(messageBody(JSON.parse(saved.parts), redact), messageBody(parts, redact));
+  return (saved.parts === JSON.stringify(parts) && saved.content === searchTextFromParts(parts)) ||
+    unchanged(saved, messageBody(parts, redact));
 }
 
 function savedText(chatId: string, id: string): SavedText | undefined {

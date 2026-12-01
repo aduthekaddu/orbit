@@ -15,7 +15,8 @@ type ClosedSegment<S extends UIMessageChunk, E extends UIMessageChunk> = {
   tail: string;
   providerMetadata?: DeltaProviderMetadata;
   interleaved: UIMessageChunk[];
-  end: E;
+  // Missing for a part that was set aside while still open, which sends its end when the end arrives.
+  end?: E;
   afterEnd: UIMessageChunk[];
 };
 
@@ -94,11 +95,128 @@ export function redactUIMessageStream(
       if (seg.start) controller.enqueue(seg.start);
       emitDelta(controller, channel.kind, seg.id, masked[i], seg.providerMetadata);
       for (const item of seg.interleaved) controller.enqueue(item);
-      controller.enqueue(seg.end);
+      if (seg.end) controller.enqueue(seg.end);
       for (const item of seg.afterEnd) controller.enqueue(item);
     }
     channel.closed = [];
     channel.held = 0;
+  };
+
+  const heldOf = <S extends UIMessageChunk, E extends UIMessageChunk>(channel: DeltaChannel<S, E>): number => {
+    let held = 0;
+    for (const seg of channel.closed) {
+      held += seg.tail.length + (seg.start ? weigh(seg.start) : 0) + (seg.end ? weigh(seg.end) : 0);
+      for (const item of seg.interleaved) held += weigh(item);
+      for (const item of seg.afterEnd) held += weigh(item);
+    }
+    if (channel.active) {
+      held += channel.pendingBuffer.length;
+      for (const item of channel.active.interleaved) held += weigh(item);
+    }
+    return held;
+  };
+
+  // A part's start can go out before its text does. The browser orders parts by their starts, so sending the starts
+  // of the parts that wait lets chunks of the other kind pass them without a key in the held text being sent early.
+  const emitPendingStarts = <S extends UIMessageChunk, E extends UIMessageChunk>(
+    channel: DeltaChannel<S, E>,
+    controller: TransformStreamDefaultController<UIMessageChunk>,
+  ) => {
+    let first = channel.closed.length;
+    while (first > 0 && channel.closed[first - 1].start) first--;
+    for (let i = first; i < channel.closed.length; i++) {
+      const seg = channel.closed[i];
+      controller.enqueue(seg.start!);
+      channel.held -= weigh(seg.start!);
+      seg.start = undefined;
+    }
+  };
+
+  // Sends the parts that end well before the held tail of the text, masked together, and keeps the rest. The tail is
+  // the characters the stream would hold back, so a key that starts in it and ends in a later part is still masked.
+  const releaseSafePrefix = <S extends UIMessageChunk, E extends UIMessageChunk>(
+    channel: DeltaChannel<S, E>,
+    controller: TransformStreamDefaultController<UIMessageChunk>,
+  ): boolean => {
+    const closed = channel.closed;
+    if (channel.active || closed.length < 2) return false;
+    const first = closed[0];
+    const masked = redact.maskSegments(closed.map((seg) => seg.tail), { lookbehind: first.lookbehind, inSpan: first.inSpan });
+    const probe = redact.createStream();
+    probe.push(masked.join(""));
+    const keep = probe.takeTail().tail.length;
+    let from = closed.length - 1;
+    let covered = masked[from].length;
+    while (from > 0 && covered < keep) {
+      from--;
+      covered += masked[from].length;
+    }
+    if (from === 0) return false;
+    const kept = closed.slice(from);
+    channel.closed = closed.slice(0, from);
+    emitClosedSegments(channel, masked.slice(0, from), controller);
+    const lookbehind = ((first.lookbehind ?? "") + masked.slice(0, from).join("")).slice(-128);
+    kept.forEach((seg, i) => {
+      seg.tail = masked[from + i];
+    });
+    if (kept[0].start) controller.enqueue(kept[0].start);
+    kept[0].start = undefined;
+    kept[0].lookbehind = lookbehind;
+    kept[0].inSpan = false;
+    channel.closed = kept;
+    channel.held = heldOf(channel);
+    return true;
+  };
+
+  // Past the cap, one step that makes room without sending the end of a text a key may still continue.
+  const releaseHeld = <S extends UIMessageChunk, E extends UIMessageChunk>(
+    channel: DeltaChannel<S, E>,
+    controller: TransformStreamDefaultController<UIMessageChunk>,
+  ): boolean => {
+    if (channel.closed.length === 0) return false;
+    if (channel.active) {
+      resolveClosedIntoActive(channel, controller);
+      return true;
+    }
+    if (releaseSafePrefix(channel, controller)) return true;
+    const last = channel.closed[channel.closed.length - 1];
+    if (last.afterEnd.length === 0) return false;
+    for (const item of last.afterEnd) controller.enqueue(item);
+    last.afterEnd = [];
+    channel.held = heldOf(channel);
+    return true;
+  };
+
+  const closeActive = <S extends UIMessageChunk, E extends UIMessageChunk>(channel: DeltaChannel<S, E>, end: E | undefined) => {
+    const active = channel.active;
+    if (!active) return;
+    if (channel.closed.length > 0) {
+      channel.closed.push({
+        id: active.id,
+        start: active.start,
+        tail: channel.pendingBuffer,
+        providerMetadata: active.providerMetadata,
+        interleaved: active.interleaved,
+        end,
+        afterEnd: [],
+      });
+    } else {
+      const { lookbehind, tail, inSpan } = active.stream.takeTail();
+      channel.held += tail.length;
+      channel.closed.push({
+        id: active.id,
+        lookbehind,
+        inSpan,
+        tail,
+        providerMetadata: active.providerMetadata,
+        interleaved: active.interleaved,
+        end,
+        afterEnd: [],
+      });
+    }
+    channel.held += (active.start ? weigh(active.start) : 0) + (end ? weigh(end) : 0);
+    channel.active = null;
+    channel.pendingBuffer = "";
   };
 
   const resolveClosedIntoActive = <S extends UIMessageChunk, E extends UIMessageChunk>(
@@ -264,44 +382,25 @@ export function redactUIMessageStream(
   ) => {
     const safe = redactObjectField(chunk, redact);
     if (!channel.active || channel.active.id !== safe.id || hold === 0) {
+      const setAside = channel.closed.findLast((seg) => seg.id === safe.id && !seg.end);
+      if (setAside) {
+        setAside.end = safe;
+        channel.held += weigh(safe);
+        return;
+      }
       flushChannel(channel, controller);
       controller.enqueue(safe);
       return;
     }
-    if (channel.closed.length > 0) {
-      channel.closed.push({
-        id: channel.active.id,
-        start: channel.active.start,
-        tail: channel.pendingBuffer,
-        providerMetadata: channel.active.providerMetadata,
-        interleaved: channel.active.interleaved,
-        end: safe,
-        afterEnd: [],
-      });
-    } else {
-      const { lookbehind, tail, inSpan } = channel.active.stream.takeTail();
-      channel.held += tail.length;
-      channel.closed.push({
-        id: channel.active.id,
-        lookbehind,
-        inSpan,
-        tail,
-        providerMetadata: channel.active.providerMetadata,
-        interleaved: channel.active.interleaved,
-        end: safe,
-        afterEnd: [],
-      });
-    }
-    channel.active = null;
-    channel.pendingBuffer = "";
+    closeActive(channel, safe);
   };
 
   const handle = (chunk: UIMessageChunk, controller: TransformStreamDefaultController<UIMessageChunk>) => {
     // A kind that holds a tail after one part keeps it while the other kind's parts go by. When a part after the first
-    // is also waiting, its start has not been sent, so nothing of the other kind may pass it.
+    // is also waiting, its start has not been sent, so it is sent before a part of the other kind, and its text stays.
     const part = partOf(chunk);
-    if (part && textChannel.closed.length > 1 && !textChannel.active && part.kind !== "text") flushChannel(textChannel, controller);
-    if (part && reasoningChannel.closed.length > 1 && !reasoningChannel.active && part.kind !== "reasoning") flushChannel(reasoningChannel, controller);
+    if (part && part.kind !== "text" && !textChannel.active && textChannel.closed.at(-1)?.start) emitPendingStarts(textChannel, controller);
+    if (part && part.kind !== "reasoning" && !reasoningChannel.active && reasoningChannel.closed.at(-1)?.start) emitPendingStarts(reasoningChannel, controller);
     switch (chunk.type) {
       case "text-start":
         handleStart(textChannel, chunk, controller);
@@ -466,8 +565,10 @@ export function redactUIMessageStream(
   // A part of one kind that arrives while a part of the other kind waits for the text before it ("boundary") waits
   // too, so a start never overtakes a start held before it and the browser gets the parts in the saved order.
   type Block = { kind: "text" | "reasoning"; openId: string; reason: "overlap" | "boundary" };
-  type Waiting = { chunk: UIMessageChunk; size: number };
+  type Waiting = { chunk: UIMessageChunk; size: number; taken: boolean };
   let queue: Waiting[] = [];
+  // The waiting chunks of each part, so the chunks of the part the queue waits on are read when it opens.
+  let waitingOf = new Map<string, Waiting[]>();
   let head = 0;
   let queued = 0;
   let blocked: Block | null = null;
@@ -480,9 +581,15 @@ export function redactUIMessageStream(
   };
 
   const activeOf = (kind: "text" | "reasoning") => (kind === "text" ? textChannel.active : reasoningChannel.active);
-  const flushKind = (kind: "text" | "reasoning", controller: TransformStreamDefaultController<UIMessageChunk>) => {
-    if (kind === "text") flushChannel(textChannel, controller);
-    else flushChannel(reasoningChannel, controller);
+  // Sets the open part aside with its end still to come. Its held tail joins the text that follows, so a key that the
+  // part and a later part share is masked, and the end is sent when it arrives.
+  const suspendKind = (kind: "text" | "reasoning", controller: TransformStreamDefaultController<UIMessageChunk>) => {
+    if (!activeOf(kind)) return;
+    if (hold === 0) {
+      if (kind === "text") flushChannel(textChannel, controller);
+      else flushChannel(reasoningChannel, controller);
+    } else if (kind === "text") closeActive(textChannel, undefined);
+    else closeActive(reasoningChannel, undefined);
   };
 
   const blockFor = (chunk: UIMessageChunk): Block | null => {
@@ -501,48 +608,82 @@ export function redactUIMessageStream(
   };
 
   const enqueueWaiting = (chunk: UIMessageChunk) => {
-    const size = weigh(chunk);
-    queue.push({ chunk, size });
-    queued += size;
+    const entry = { chunk, size: weigh(chunk), taken: false };
+    queue.push(entry);
+    queued += entry.size;
+    const part = partOf(chunk);
+    if (part) {
+      const key = `${part.kind}:${part.id}`;
+      const list = waitingOf.get(key);
+      if (list) list.push(entry);
+      else waitingOf.set(key, [entry]);
+    }
+  };
+
+  const take = (entry: Waiting) => {
+    entry.taken = true;
+    queued -= entry.size;
+  };
+
+  // The part the queue waits on may already have chunks in the queue, behind the start of a later part. They are read
+  // now, in order, so a part that ended while another was open does not hold the parts after it back.
+  const readWaitingOfOpenPart = (controller: TransformStreamDefaultController<UIMessageChunk>) => {
+    while (blocked) {
+      const key = `${blocked.kind}:${blocked.openId}`;
+      const list = waitingOf.get(key);
+      const entry = list?.shift();
+      if (!list || !entry) {
+        if (list) waitingOf.delete(key);
+        return;
+      }
+      if (entry.taken) continue;
+      take(entry);
+      const block = blocked;
+      handle(entry.chunk, controller);
+      if (released(block, entry.chunk)) blocked = null;
+    }
   };
 
   const drain = (controller: TransformStreamDefaultController<UIMessageChunk>) => {
     while (!blocked && head < queue.length) {
       const next = queue[head];
+      if (next.taken) {
+        head++;
+        continue;
+      }
       const block = blockFor(next.chunk);
       if (block) {
         blocked = block;
-        break;
+        readWaitingOfOpenPart(controller);
+        continue;
       }
       head++;
-      queued -= next.size;
+      take(next);
       handle(next.chunk, controller);
       relieve(controller);
     }
     if (head === queue.length) {
       queue = [];
       head = 0;
+      waitingOf = new Map();
     } else if (head > 1024 && head * 2 > queue.length) {
       queue = queue.slice(head);
       head = 0;
     }
   };
 
-  // Past the cap, the held content is released masked with what is known so far: a complete key is always masked,
-  // and a key split across the release point is the one thing this can no longer join.
+  // Past the cap, the content that waits is released, masked together with the text that follows it where that is
+  // known. The tail the stream holds back stays held, so a key that continues after the release point is still masked.
   const relieve = (controller: TransformStreamDefaultController<UIMessageChunk>) => {
     if (relieving) return;
     relieving = true;
     try {
       while (queued + textChannel.held + reasoningChannel.held > maxHeldChars) {
         if (blocked) {
-          flushKind(blocked.kind, controller);
+          suspendKind(blocked.kind, controller);
           blocked = null;
           drain(controller);
-        } else if (textChannel.held > 0 || reasoningChannel.held > 0) {
-          if (textChannel.held > 0) flushChannel(textChannel, controller);
-          if (reasoningChannel.held > 0) flushChannel(reasoningChannel, controller);
-        } else {
+        } else if (!releaseHeld(textChannel, controller) && !releaseHeld(reasoningChannel, controller)) {
           break;
         }
       }
@@ -582,7 +723,7 @@ export function redactUIMessageStream(
       // Each pass ends the open part the queue waits on and reads on, until no chunk waits, so every part and every
       // queued chunk after it reaches the browser once, in order.
       while (blocked) {
-        flushKind(blocked.kind, controller);
+        suspendKind(blocked.kind, controller);
         blocked = null;
         drain(controller);
       }
