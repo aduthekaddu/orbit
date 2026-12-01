@@ -6,7 +6,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { processLookup } from "../../.agents/skills/verify-orbit/process-lookup.mjs";
+import { processLookup, type ProcessLookup } from "../../.agents/skills/verify-orbit/process-lookup.mjs";
 import { eventually as waitUntil } from "./eventually.mjs";
 
 // These tests copy verify.mjs, ci-e2e.sh, the mocks, connect-provider.mjs and src/lib/sandbox/owner.mjs into a scratch checkout and run them.
@@ -168,13 +168,17 @@ function mockPidsUnder(dir: string): number[] {
 }
 
 class Checkout {
-  readonly dir = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-qa-checkout-"));
+  // The OS may spell the temporary directory through a link, as /var does on macOS. A process reports its cwd resolved.
+  readonly dir: string;
   port = 0;
 
   readonly macos: boolean;
+  readonly lookup: ProcessLookup;
 
-  constructor(options: { stubVerify?: boolean; pauseBeforeBind?: boolean; macos?: boolean } = {}) {
+  constructor(options: { stubVerify?: boolean; pauseBeforeBind?: boolean; macos?: boolean; prefix?: string } = {}) {
+    this.dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), options.prefix ?? "orbit-qa-checkout-")));
     this.macos = Boolean(options.macos);
+    this.lookup = processLookup(this.macos ? "ps" : undefined);
     for (const file of [
       ".agents/skills/verify-orbit/verify.mjs",
       "scripts/qa/mock-provider.mjs",
@@ -203,17 +207,25 @@ class Checkout {
     checkouts.push(this);
   }
 
-  async verify(args: string[]): Promise<Result> {
+  async verify(args: string[], env: Record<string, string | undefined> = {}): Promise<Result> {
     this.port ||= await appPort();
-    return this.verifyStarted(args).done;
+    return this.verifyStarted(args, env).done;
   }
 
-  verifyStarted(args: string[]) {
+  verifyStarted(args: string[], env: Record<string, string | undefined> = {}) {
     const host = this.macos ? ["--import", path.join(this.dir, "macos-host.mjs")] : [];
     return run(process.execPath, [...host, path.join(this.dir, ".agents/skills/verify-orbit/verify.mjs"), ...args], {
       cwd: this.dir,
-      env: { ORBIT_VERIFY_PORT: String(this.port), ORBIT_MOCK_BASE_URL: undefined, ...(this.macos ? { ORBIT_PROCESS_LOOKUP: "ps" } : {}) },
+      env: { ORBIT_VERIFY_PORT: String(this.port), ORBIT_MOCK_BASE_URL: undefined, ...(this.macos ? { ORBIT_PROCESS_LOOKUP: "ps" } : {}), ...env },
     });
+  }
+
+  serverRecord(): { pid: number; port: number; startTime?: string; group?: number; listeners?: { pid: number; startTime: string }[] } | null {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(this.dir, ".verify/server.json"), "utf8"));
+    } catch {
+      return null;
+    }
   }
 
   record(): { pid: number; startTime: string; port: number } | null {
@@ -566,12 +578,17 @@ function stillRuns(tracked: TrackedChild) {
   return tracked.child.exitCode === null && tracked.child.signalCode === null;
 }
 
-test("on a macOS host, launch --mock, doctor and cleanup find and stop the server and mock they started", async () => {
-  const checkout = new Checkout({ macos: true });
+async function launchDoctorCleanup(checkout: Checkout) {
   const launched = await checkout.verify(["launch", "--mock"]);
   assert.equal(launched.code, 0, launched.out);
   assert.match(launched.out, /ready origin=/);
   assert.match(launched.out, /mock ready/);
+  const server = checkout.serverRecord();
+  assert.ok(server?.startTime, "server.json records the start time");
+  assert.equal(server.startTime, checkout.lookup.startTime(server.pid), "the recorded start time is the lookup's");
+  assert.equal(server.group, server.pid, "server.json records the process group");
+  assert.ok(server.listeners?.length, "server.json records the listeners that served the port");
+  for (const listener of server.listeners) assert.equal(listener.startTime, checkout.lookup.startTime(listener.pid));
   const doctor = await checkout.verify(["doctor"]);
   assert.equal(doctor.code, 0, doctor.out);
   assert.match(doctor.out, /doctor ok/);
@@ -582,6 +599,36 @@ test("on a macOS host, launch --mock, doctor and cleanup find and stop the serve
   assert.equal(await status(checkout.port, "/api/setup"), "ECONNREFUSED", "cleanup stopped the server");
   assert.equal(await status(mockPort, "/v1/models"), "ECONNREFUSED", "cleanup stopped the mock");
   assert.equal(checkout.record(), null);
+}
+
+test("launch --mock, doctor and cleanup record and use the server's start time, group and listeners", async () => {
+  await launchDoctorCleanup(new Checkout());
+});
+
+test("on a macOS host, launch --mock, doctor and cleanup find and stop the server and mock they started", async () => {
+  await launchDoctorCleanup(new Checkout({ macos: true }));
+});
+
+test("on a macOS host, a checkout path with non-ASCII characters still finds and stops the server", async () => {
+  await launchDoctorCleanup(new Checkout({ macos: true, prefix: "orbit-qa-café-" }));
+});
+
+test("a checkout under a linked temporary directory is named by its resolved path", () => {
+  const real = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-qa-real-"));
+  const link = `${real}-link`;
+  fs.symlinkSync(real, link);
+  const saved = process.env.TMPDIR;
+  process.env.TMPDIR = link;
+  try {
+    const checkout = new Checkout();
+    assert.equal(checkout.dir, fs.realpathSync(checkout.dir), "dir is already resolved");
+    assert.equal(path.dirname(checkout.dir), real);
+  } finally {
+    fs.rmSync(real, { recursive: true, force: true });
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+    fs.unlinkSync(link);
+  }
 });
 
 test("on a macOS host, launch names the process that holds the port and leaves it running", async () => {
@@ -612,14 +659,115 @@ test("on a macOS host, cleanup leaves running a foreign process that stale recor
     fs.writeFileSync(path.join(checkout.dir, ".verify/mock.json"), JSON.stringify({ pid: decoy.child.pid, port: 3299 }));
     const cleaned = await checkout.verify(["cleanup"]);
     assert.equal(cleaned.code, 1, cleaned.out);
-    assert.match(cleaned.out, /pid \d+ is not the mock provider\. Not killing it\./);
-    assert.match(cleaned.out, /pid \d+ is not the sandbox server\. Not killing it\./);
+    assert.match(cleaned.out, /pid \d+ has no start time on record, so it cannot be confirmed as the mock provider\. Not killing it\./);
+    assert.match(cleaned.out, /server\.json has no start time for pid \d+, so it cannot be confirmed as the sandbox server\. Not killing it\./);
     assert.equal(stillRuns(decoy), true, "the foreign process still runs");
   } finally {
     decoy.child.kill("SIGKILL");
     await decoy.done;
   }
 });
+
+const SLEEPER = "setInterval(() => {}, 1000)";
+
+function lookupVariants() {
+  return [false, true].map((macos) => ({ macos, label: macos ? " on a macOS host" : "" }));
+}
+
+for (const { macos, label } of lookupVariants()) {
+  test(`cleanup leaves running a process that holds the recorded pid but not the recorded start time${label}`, async () => {
+    const checkout = new Checkout({ macos });
+    checkout.port = await appPort();
+    const sandbox = path.join(checkout.dir, ".verify/sandbox");
+    fs.mkdirSync(sandbox, { recursive: true });
+    const decoy = run(process.execPath, ["-e", SLEEPER], { cwd: sandbox, detached: true });
+    const pid = decoy.child.pid as number;
+    try {
+      await eventually(() => checkout.lookup.cwd(pid), (cwd) => cwd === sandbox, "the decoy runs in the sandbox");
+      fs.writeFileSync(path.join(checkout.dir, ".verify/server.json"), JSON.stringify({ pid, group: pid, startTime: "an earlier launch", port: checkout.port, sandbox }));
+      const cleaned = await checkout.verify(["cleanup"]);
+      assert.equal(cleaned.code, 1, cleaned.out);
+      assert.match(cleaned.out, /pid \d+ is not the sandbox server\. Not killing it\./);
+      assert.equal(stillRuns(decoy), true, "the process in the sandbox survives");
+      assert.equal(fs.existsSync(sandbox), true, "the sandbox stays");
+    } finally {
+      killPid(pid, true);
+      await decoy.done;
+    }
+  });
+
+  test(`cleanup leaves running a listener that only shares the recorded group number${label}`, async () => {
+    const checkout = new Checkout({ macos });
+    checkout.port = await appPort();
+    const sandbox = path.join(checkout.dir, ".verify/sandbox");
+    fs.mkdirSync(sandbox, { recursive: true });
+    const listen = `require("node:http").createServer((_req, res) => res.end("held")).listen(${checkout.port}, "127.0.0.1")`;
+    // The shell leads a group and exits. Its group number lives on while the listener runs.
+    const leader = run("sh", ["-c", `${JSON.stringify(process.execPath)} -e '${listen}' >/dev/null 2>&1 & echo $!`], { cwd: sandbox, detached: true });
+    const group = leader.child.pid as number;
+    const listener = Number((await leader.done).out.trim());
+    try {
+      await eventually(() => status(checkout.port, "/"), (code) => code === 200, "the listener serves");
+      assert.equal(checkout.lookup.group(listener), group);
+      for (const listeners of [undefined, [{ pid: listener, startTime: "an earlier launch" }]]) {
+        fs.writeFileSync(path.join(checkout.dir, ".verify/server.json"), JSON.stringify({ pid: group, group, startTime: "an earlier launch", listeners, port: checkout.port, sandbox }));
+        const cleaned = await checkout.verify(["cleanup"]);
+        assert.equal(cleaned.code, 1, cleaned.out);
+        assert.match(cleaned.out, /Not killing it/);
+        assert.equal(await status(checkout.port, "/"), 200, "the listener still serves");
+        assert.equal(fs.existsSync(sandbox), true, "the sandbox stays");
+      }
+    } finally {
+      killPid(listener);
+    }
+  });
+
+  test(`cleanup stops the server's listener after its leader exits, and keeps the sandbox when lsof cannot answer${label}`, async () => {
+    const checkout = new Checkout({ macos });
+    const launched = await checkout.verify(["launch"]);
+    assert.equal(launched.code, 0, launched.out);
+    const record = checkout.serverRecord();
+    assert.ok(record);
+    process.kill(record.pid, "SIGKILL");
+    await eventually(() => checkout.lookup.startTime(record.pid), (started) => started === "", "the leader exited");
+    assert.equal(await status(checkout.port, "/api/setup"), 200, "the listener outlives its leader");
+
+    if (macos) {
+      const bin = path.join(checkout.dir, "broken-bin");
+      fs.mkdirSync(bin);
+      fs.writeFileSync(path.join(bin, "lsof"), '#!/bin/sh\necho "lsof: cannot read the process table" >&2\nexit 1\n', { mode: 0o755 });
+      const blind = await checkout.verify(["cleanup"], { PATH: `${bin}:${process.env.PATH}` });
+      assert.equal(blind.code, 1, blind.out);
+      assert.match(blind.out, /lsof/);
+      assert.equal(fs.existsSync(path.join(checkout.dir, ".verify/sandbox")), true, "the sandbox stays");
+      assert.equal(await status(checkout.port, "/api/setup"), 200, "the listener still serves");
+    }
+
+    const cleaned = await checkout.verify(["cleanup"]);
+    assert.equal(cleaned.code, 0, cleaned.out);
+    assert.equal(await status(checkout.port, "/api/setup"), "ECONNREFUSED", "cleanup stopped the listener");
+    assert.equal(fs.existsSync(path.join(checkout.dir, ".verify/sandbox")), false);
+  });
+
+  test(`cleanup does not take a shell job that only mentions the mock script for the mock${label}`, async () => {
+    const checkout = new Checkout({ macos });
+    checkout.port = await appPort();
+    const mockScript = path.join(checkout.dir, "scripts/qa/mock-provider.mjs");
+    const job = run("sh", ["-c", `sleep 60; : # ${mockScript}`], { cwd: checkout.dir, detached: true });
+    const pid = job.child.pid as number;
+    try {
+      await eventually(() => checkout.lookup.startTime(pid), Boolean, "the job runs");
+      fs.mkdirSync(path.join(checkout.dir, ".verify"), { recursive: true });
+      fs.writeFileSync(path.join(checkout.dir, ".verify/mock.json"), JSON.stringify({ pid, port: 3299 }));
+      const cleaned = await checkout.verify(["cleanup"]);
+      assert.match(cleaned.out, /Not killing it/);
+      assert.equal(stillRuns(job), true, "the shell job survives");
+    } finally {
+      killPid(pid, true);
+      await job.done;
+    }
+  });
+}
 
 test("a launch stopped while its mock starts leaves no mock without a record", async () => {
   const checkout = new Checkout();
@@ -646,7 +794,7 @@ for (const macos of [false, true]) {
       const child = await new Promise<number>((resolve) => {
         parent.child.stdout?.once("data", (chunk: Buffer) => resolve(Number(chunk.toString().trim())));
       });
-      const startTime = await eventually(() => host.startTime(child), Boolean, "the child runs");
+      const startTime = await eventually(() => checkout.lookup.startTime(child), Boolean, "the child runs");
       // The parent execs sleep, which never reaps its child, so the killed child stays a zombie.
       process.kill(child, "SIGKILL");
       const exists = () => {
@@ -657,7 +805,7 @@ for (const macos of [false, true]) {
           return false;
         }
       };
-      await eventually(() => host.startTime(child) === "" && exists(), Boolean, "the child is a zombie");
+      await eventually(() => checkout.lookup.startTime(child) === "" && exists(), Boolean, "the child is a zombie");
       fs.mkdirSync(path.join(checkout.dir, ".verify"), { recursive: true });
       fs.writeFileSync(path.join(checkout.dir, ".verify/mock.json"), JSON.stringify({ pid: child, startTime, port: 1 }));
       const started = Date.now();
@@ -741,10 +889,24 @@ test("two ci-e2e.sh runs at once each start a mock Ollama on their own port and 
   }
 });
 
-// macOS ships Bash 3.2 as bash and sh, which has no coproc.
+// macOS ships Bash 3.2 as bash and sh, which has no coproc. sh can be Bash 5 elsewhere, so the test names its own interpreter:
+// dash where there is one, otherwise a stub that runs the script as a Bash that reports version 3.2.
+function oldShell(dir: string): string[] {
+  const dash = ["/bin/dash", "/usr/bin/dash"].find((candidate) => fs.existsSync(candidate));
+  if (dash) return [dash];
+  const stub = path.join(dir, "old-bash");
+  fs.writeFileSync(
+    stub,
+    '#!/bin/sh\nscript=$1\nshift\nsed "s/BASH_VERSINFO/OLD_BASH_VERSINFO/g; s/BASH_VERSION/OLD_BASH_VERSION/g" "$script" | OLD_BASH_VERSINFO=3 OLD_BASH_VERSION=3.2.57 sh -s -- "$@"\n',
+    { mode: 0o755 },
+  );
+  return [stub];
+}
+
 test("ci-e2e.sh stops with a clear message before it starts anything under a shell that is not Bash 4 or later", async () => {
   const checkout = new Checkout({ stubVerify: true });
-  const result = await run("sh", [path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), "browse"], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230" } }).done;
+  const [shell, ...shellArgs] = oldShell(checkout.dir);
+  const result = await run(shell as string, [...shellArgs, path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), "browse"], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230" } }).done;
   assert.equal(result.code, 2, result.out);
   assert.match(result.out, /needs Bash 4 or later/);
   assert.equal(fs.existsSync(path.join(checkout.dir, ".verify")), false, "nothing ran");

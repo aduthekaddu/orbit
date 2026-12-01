@@ -20,6 +20,26 @@ const server = http.createServer((_req, res) => res.end("ok")).listen(0, "127.0.
 
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+function withEnv<T>(changes: Record<string, string>, body: () => T): T {
+  const saved = Object.fromEntries(Object.keys(changes).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, changes);
+  try {
+    return body();
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+function lsofStub(label: string, script: string) {
+  const bin = path.join(dir, `bin-${label}`);
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "lsof"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  return bin;
+}
+
 test("the lookup follows the platform unless ORBIT_PROCESS_LOOKUP names one", () => {
   assert.equal(lookupName("linux", {}), "proc");
   assert.equal(lookupName("darwin", {}), "ps");
@@ -74,5 +94,53 @@ test("each lookup refuses pids that cannot name a process", () => {
       assert.equal(lookup.cwd(pid), null, `${name} cwd of ${pid}`);
       assert.equal(lookup.hasArgument(pid, marker), null, `${name} argument of ${pid}`);
     }
+  }
+});
+
+test("the ps lookup names one process the same way under any time zone", async () => {
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: dir, stdio: "ignore" });
+  const exited = new Promise((resolve) => child.once("close", resolve));
+  try {
+    const pid = child.pid as number;
+    const lookup = processLookup("ps");
+    const started = ["America/Los_Angeles", "Asia/Tokyo", "UTC"].map((TZ) => withEnv({ TZ }, () => lookup.startTime(pid)));
+    assert.notEqual(started[0], "");
+    assert.deepEqual(started, [started[0], started[0], started[0]], "start time by time zone");
+  } finally {
+    child.kill("SIGKILL");
+    await exited;
+  }
+});
+
+test("each lookup names a working directory with non-ASCII characters as the path itself", async () => {
+  const folder = path.join(dir, "café", "orbit");
+  fs.mkdirSync(folder, { recursive: true });
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: folder, stdio: "ignore" });
+  const exited = new Promise((resolve) => child.once("close", resolve));
+  try {
+    const pid = child.pid as number;
+    for (const name of names) {
+      const lookup = processLookup(name);
+      await eventually(() => lookup.cwd(pid), (cwd) => cwd !== null, { timeoutMs: 5_000, what: `${name} cwd of a process in ${folder}` });
+      assert.equal(lookup.cwd(pid), folder, `${name} cwd`);
+      assert.equal(lookup.processes().find((entry) => entry.pid === pid)?.cwd, folder, `${name} processes`);
+    }
+  } finally {
+    child.kill("SIGKILL");
+    await exited;
+  }
+});
+
+test("the ps lookup reports an lsof failure as an error, and no match as an empty answer", () => {
+  const lookup = processLookup("ps");
+  const noMatch = lsofStub("quiet", "exit 1");
+  const withStderr = lsofStub("noisy", 'echo "lsof: cannot read the process table" >&2\nexit 1');
+  const broken = lsofStub("broken", "exit 2");
+  const path0 = process.env.PATH ?? "";
+  assert.deepEqual(withEnv({ PATH: `${noMatch}:${path0}` }, () => lookup.listeners(3299)), []);
+  assert.equal(withEnv({ PATH: `${noMatch}:${path0}` }, () => lookup.cwd(process.pid)), null);
+  for (const folder of [withStderr, broken]) {
+    assert.throws(() => withEnv({ PATH: `${folder}:${path0}` }, () => lookup.listeners(3299)), /lsof/, `listeners under ${folder}`);
+    assert.throws(() => withEnv({ PATH: `${folder}:${path0}` }, () => lookup.cwd(process.pid)), /lsof/, `cwd under ${folder}`);
   }
 });
