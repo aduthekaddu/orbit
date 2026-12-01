@@ -110,6 +110,30 @@ export function replaceFallbackTitle(chatId: string, fallback: string, title: st
   getDb().update(chats).set({ title }).where(and(eq(chats.id, chatId), eq(chats.title, fallback))).run();
 }
 
+/** Masks each run of text or reasoning parts as one text, in place, so a credential split across parts is found too. Returns whether a part changed. */
+export function maskTextRuns(parts: unknown[], redact: Redactor): boolean {
+  let changed = false;
+  for (const kind of ["text", "reasoning"] as const) {
+    const indexes: number[] = [];
+    const texts: string[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const item = parts[i];
+      if (item && typeof item === "object" && (item as { type?: unknown }).type === kind && typeof (item as { text?: unknown }).text === "string") {
+        indexes.push(i);
+        texts.push((item as { text: string }).text);
+      }
+    }
+    if (indexes.length < 2) continue;
+    const masked = redact.maskSegments(texts);
+    for (let i = 0; i < indexes.length; i++) {
+      if (masked[i] === texts[i]) continue;
+      (parts[indexes[i]] as { text: string }).text = masked[i];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** Masks every part, and each run of text or reasoning parts as one text, so a credential split across parts is found too. */
 export function redactPartsCrossBoundary(parts: unknown, redact: Redactor): unknown {
   if (!Array.isArray(parts)) return redact.value(parts);
@@ -122,22 +146,7 @@ export function redactPartsCrossBoundary(parts: unknown, redact: Redactor): unkn
     }
     return masked;
   });
-  for (const kind of ["text", "reasoning"] as const) {
-    const indexes: number[] = [];
-    const texts: string[] = [];
-    for (let i = 0; i < copy.length; i++) {
-      const item = copy[i];
-      if (item && typeof item === "object" && (item as { type?: unknown }).type === kind && typeof (item as { text?: unknown }).text === "string") {
-        indexes.push(i);
-        texts.push((item as { text: string }).text);
-      }
-    }
-    if (indexes.length < 2) continue;
-    const masked = redact.maskSegments(texts);
-    for (let i = 0; i < indexes.length; i++) {
-      (copy[indexes[i]] as { text: string }).text = masked[i];
-    }
-  }
+  maskTextRuns(copy, redact);
   return copy;
 }
 
