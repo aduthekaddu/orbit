@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { getDb } from "../src/lib/db";
+import { maskSavedCredentialsAtStart } from "../src/lib/mask-saved-credentials";
 import { runDream } from "../src/lib/memory/dream";
 import { memoryEnabledViewers } from "../src/lib/memory/schedule";
 import { parseViewer } from "../src/lib/policy";
@@ -22,6 +23,7 @@ function readOptions() {
 
 async function main() {
   const options = readOptions();
+  maskSavedCredentialsAtStart(console.error);
   const date = dateSchema.optional().safeParse(options.date);
   if (!date.success) {
     console.error("Date must be YYYY-MM-DD");
