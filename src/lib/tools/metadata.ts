@@ -115,7 +115,6 @@ export const TESTABLE_TOOL_IDS = ["web_search", "run_code", "github", "memory"] 
 export type TestableToolId = (typeof TESTABLE_TOOL_IDS)[number];
 
 export const TOGGLEABLE_TOOL_IDS = ["web_search", "run_code", "github", "memory"] as const;
-export type ToggleableToolId = (typeof TOGGLEABLE_TOOL_IDS)[number];
 
 export type ToolScope = "instance" | "personal" | "built-in";
 
@@ -135,15 +134,6 @@ const MODEL_TOOL_OWNERS: Record<string, ToolId> = { web_search: "web_search", ru
 export function toolIdFor(modelToolName: string): ToolId | null {
   if (modelToolName.startsWith("github_")) return "github";
   return Object.hasOwn(MODEL_TOOL_OWNERS, modelToolName) ? MODEL_TOOL_OWNERS[modelToolName] : null;
-}
-
-export type ToolOwner = { kind: "built-in"; id: ToolId } | { kind: "mcp" };
-
-/** Who owns a model tool name: a built-in tool, a user's MCP server, or nobody Orbit knows. */
-export function toolOwnerFor(modelToolName: string): ToolOwner | null {
-  if (isMcpToolName(modelToolName)) return { kind: "mcp" };
-  const id = toolIdFor(modelToolName);
-  return id ? { kind: "built-in", id } : null;
 }
 
 export const MCP_DISABLED_PATTERN = /^mcp:[A-Za-z0-9_-]{1,80}$/;

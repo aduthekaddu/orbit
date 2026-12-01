@@ -11,7 +11,8 @@ import { eventually } from "../../../../src/lib/eventually.mjs";
 
 const WAIT = { timeout: 30_000 };
 const DB_PATH = fileURLToPath(new URL("../../../../.verify/sandbox/data/orbit.db", import.meta.url));
-const PHONES = [[390, 844], [360, 740]];
+// 667 by 375 is a short landscape phone, where the Share panel is taller than the sheet (#347).
+const PHONES = [[390, 844], [360, 740], [667, 375]];
 const TITLES = { first: "Share demo renamed", final: "Share demo final" };
 const OWNER_EMAIL = "verify@orbit.local";
 // Owner controls a reader must never see. Content can hold these words, such as the "Open Share demo" card, so names match whole.
@@ -405,16 +406,31 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await sheet.dialog.getByRole("button", { name: "Update link", exact: true }).waitFor(WAIT);
       // The sheet slides up as it opens, so the controls are measured once its bottom edge meets the screen's.
       await settle(() => sheet.dialog.boundingBox(), (box) => box !== null && Math.abs(box.y + box.height - height) <= 1, "the Share sheet to finish opening", 5_000);
-      const onScreen = async (name) => {
-        const box = await sheet.dialog.getByRole("button", { name, exact: true }).boundingBox();
-        return box !== null && box.y >= 0 && box.y + box.height <= height && box.x >= 0 && box.x + box.width <= width;
+      // A control is reachable when it scrolls fully onto the screen and a tap at its center lands on it.
+      const reachable = async (scope, name) => {
+        const button = scope.getByRole("button", { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        return button.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          const inside = box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth;
+          return inside && node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        });
       };
-      const controls = { update: await onScreen("Update link"), copy: await onScreen("Copy link"), stop: await onScreen("Stop sharing") };
-      step(`${width}x${height}: the Share sheet keeps Update, Copy and Stop sharing on screen with no sideways scroll`,
+      const controls = { update: await reachable(sheet.dialog, "Update link"), copy: await reachable(sheet.dialog, "Copy link"), stop: await reachable(sheet.dialog, "Stop sharing") };
+      step(`${width}x${height}: the Share sheet can bring Update, Copy and Stop sharing on screen with no sideways scroll`,
         await fits(ownerPhone) && controls.update && controls.copy && controls.stop, JSON.stringify(controls));
       const previewButton = await sheet.dialog.getByRole("button", { name: SHARE_WIDGET.button, exact: true }).boundingBox();
       step(`${width}x${height}: the preview widget button is at least 44px tall`, previewButton !== null && previewButton.height >= 44, JSON.stringify(previewButton));
       await shot(`sheet-${width}`, ownerPhone);
+      if (controls.stop) {
+        await sheet.dialog.getByRole("button", { name: "Stop sharing", exact: true }).tap();
+        const ask = sheet.dialog.getByRole("group", { name: "Stop sharing" });
+        await ask.waitFor(WAIT);
+        const question = { cancel: await reachable(ask, "Cancel"), stop: await reachable(ask, "Stop sharing") };
+        step(`${width}x${height}: the Stop sharing question can bring Cancel and Stop sharing on screen`, question.cancel && question.stop, JSON.stringify(question));
+        await shot(`sheet-stop-${width}`, ownerPhone);
+        await ask.getByRole("button", { name: "Cancel", exact: true }).tap();
+      }
       await phone.close();
 
       const reader = await readPublic(anon, url, viewport);

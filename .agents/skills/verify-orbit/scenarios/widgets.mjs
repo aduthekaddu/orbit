@@ -15,7 +15,9 @@ const PROMPTS = {
   tones: "[qa:tones] Show the team health view.",
   huge: "[qa:huge] Render the huge table.",
   invalid: "[qa:invalid] Render invalid props.",
+  loop: "[qa:loop] Render parts that loop back.",
   long: "[qa:long] Render long text.",
+  repeat: "[qa:repeat] Render a repeat.",
 };
 const STATUS_WORDS = /Generated UI|\b(Running|Succeeded|Failed|Cancelled)\b/;
 const CALLOUT_TOKENS = { info: "--info", warning: "--warning", success: "--positive" };
@@ -525,7 +527,7 @@ export default async function widgets({ page, origin, step, shot }) {
     return read;
   }
 
-  async function checkInvalid(view, label, detailsShot) {
+  async function checkInvalid(view, label, detailsShot, errorPath = "elements.card.props.title") {
     const root = rootOf(view);
     await root.waitFor({ timeout: 20_000 });
     const read = await root.evaluate(readInvalid, helperSource);
@@ -540,11 +542,25 @@ export default async function widgets({ page, origin, step, shot }) {
         { timeoutMs: 3_000, what: "Details to show the JSON" },
       ).catch(() => null);
       const after = opened ?? (await root.evaluate(readInvalid, helperSource));
-      step(`${label}: opening Details shows the error path and the JSON`, opened !== null && after.text.includes("elements.card.props.title"), `open ${after.open}, pre ${JSON.stringify(after.visiblePre)}`);
+      step(`${label}: opening Details shows the error path and the JSON`, opened !== null && after.text.includes(errorPath), `open ${after.open}, pre ${JSON.stringify(after.visiblePre)}`);
     } else {
       step(`${label}: opening Details shows the error path and the JSON`, false, "no details[data-genui-fallback] summary to open");
     }
     await shotWidget(view, detailsShot);
+  }
+
+  async function checkRepeatRefused(view, label) {
+    const root = rootOf(view);
+    await root.waitFor({ timeout: 20_000 });
+    const read = await root.evaluate(readInvalid, helperSource);
+    step(`${label}: a repeat the model sends is refused with one closed error line that says Could not show this view`, read.count === 1 && read.tag === "details" && read.open === false && /Could not show this view/.test(read.summary ?? ""), `fallback ${read.count}x ${read.tag}${read.open ? "[open]" : ""}, summary ${JSON.stringify(read.summary)}`);
+    await root.locator("details[data-genui-fallback] > summary").click();
+    const opened = await eventually(
+      () => root.evaluate(readInvalid, helperSource),
+      (now) => now.open === true && now.text.includes("elements.card.repeat"),
+      { timeoutMs: 3_000, what: "Details to name the repeat" },
+    ).catch(() => null);
+    step(`${label}: opening Details names the element with the repeat`, opened !== null, `text ${JSON.stringify((opened ?? read).text.slice(0, 160))}`);
   }
 
   async function checkLong(view, label) {
@@ -591,9 +607,19 @@ export default async function widgets({ page, origin, step, shot }) {
     await shot("invalid-1440", desk.page);
     await checkInvalid(desk, "1440", "invalid-details");
 
+    chats.loop = await send(desk, "loop");
+    await checkInvalid(desk, "1440 loop", "loop-details", "elements.inner.children");
+    await open(desk, chats.loop);
+    await checkInvalid(desk, "1440 loop reload", "loop-details-reloaded", "elements.inner.children");
+
     chats.long = await send(desk, "long");
     await checkLong(desk, "1440");
     await shotWidget(desk, "long-1440");
+
+    chats.repeat = await send(desk, "repeat");
+    await checkRepeatRefused(desk, "1440");
+    await open(desk, chats.repeat);
+    await checkRepeatRefused(desk, "1440 reload");
 
     // Step 6: a reload keeps steps 1 to 3.
     await open(desk, chats.all);
