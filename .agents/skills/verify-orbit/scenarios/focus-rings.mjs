@@ -2,11 +2,14 @@ import { randomUUID } from "node:crypto";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Tab through the pages and the open dialogs and read the box-shadow a keyboard user sees on every stop. A focus ring
-// takes its width from --ring-width-focus, so each stop must show a ring that wide, or be on the list of controls that
-// mark focus another way. A page that lost the token, or had it dropped by cn(), shows a stop with a 0px ring.
+// takes its width from --ring-width-focus, so each stop must show a visible ring that wide, or be on the list of
+// controls that mark focus another way. The token must itself be above zero, since a token of 0px makes a missing ring
+// look as wide as the token. A page that lost the token, or had it dropped by cn(), shows a stop with a 0px ring. A ring
+// drawn in a fully transparent color counts as no ring.
 
 const PAGES = ["/settings", "/tools", "/memory", "/files", "/artifacts", "/admin"];
 const MAX_STOPS = 150;
+const THEMES = { light: "Light", dark: "Dark" };
 
 const DIALOG = '[role="dialog"]';
 const D = (role, name) => ({ role, name });
@@ -18,10 +21,10 @@ const REGIONS = {
   artifactPanel: [D("button", /^Rename artifact$/), D("button", /^Close$/), D("tab", /^Preview$/), D("button", /^Download$/), D("iframe", /^Artifact preview$/), ...SIDEBAR],
   share: [D("combobox", /^Expires$/), D("button", /^Create link$/), D("button", /^Close$/)],
   palette: [D("combobox", /^Search$/)],
-  "/settings": [D("radio", /^Dark$/), D("button", /^Add$/), D("button", /^Edit Mock$/), D("combobox", /^Model$/), D("switch", /^Memory$/), D("textbox", /^Token$/), D("button", /^Check$/), ...SIDEBAR],
+  "/settings": (theme) => [D("radio", new RegExp(`^${theme}$`)), D("button", /^Add$/), D("button", /^Edit Mock$/), D("combobox", /^Model$/), D("switch", /^Memory$/), D("textbox", /^Token$/), D("button", /^Check$/), ...SIDEBAR],
   "/tools": [D("button", /^Web search/), D("button", /^Code sandbox/), D("button", /^Memory/), D("button", /^Generated UI/), D("button", /^Add server$/), ...SIDEBAR],
   "/memory": [D("textbox", /^Search$/), D("button", /^Edit$/), D("button", /^Delete$/), ...SIDEBAR],
-  "/files": SIDEBAR,
+  "/files": (name) => [D("searchbox", /^Search files$/), D("link", new RegExp(`^${name}$`)), D("link", new RegExp(`^Download ${name}$`)), D("button", new RegExp(`^Delete ${name}$`)), ...SIDEBAR],
   "/artifacts": [D("searchbox", /^Search artifacts$/), D("radio", /^All$/), D("button", /^Rename artifact$/), D("link", /^Open in chat$/), D("button", /^Download$/), D("iframe", /^Artifact preview$/), ...SIDEBAR],
   "/admin": [D("combobox", /^Hosting mode$/), D("textbox", /^SearXNG URL$/), D("textbox", /^Tavily key$/), D("button", /^Save$/), D("combobox", /^Hour$/), ...SIDEBAR],
   memoryEditor: [D("textbox", /^Memory$/), D("combobox", /^Kind$/), D("button", /^Save$/), D("button", /^Cancel$/)],
@@ -146,12 +149,14 @@ async function walk(page, targets, within) {
   return { stops, missing: [...missing] };
 }
 
-const NOTE = `I keep a focus ring fixture ${randomUUID().slice(0, 8)}`;
+const FIXTURE = randomUUID().slice(0, 8);
+const NOTE = `I keep a focus ring fixture ${FIXTURE}`;
+const FILE_NAME = `focus-ring-${FIXTURE}.txt`;
 
 export default async function focusRings({ page, origin, step, shot }) {
   const check = async (label, targets, within) => {
     const { stops, missing } = await walk(page, targets, within);
-    const bare = stops.filter((stop) => stop.width !== stop.token && !OTHER_MARKS.some((mark) => mark.test(stop)));
+    const bare = stops.filter((stop) => !(stop.token > 0 && stop.width === stop.token) && !OTHER_MARKS.some((mark) => mark.test(stop)));
     step(
       `${label}: Tab reaches ${targets.map((target) => `${target.role} ${target.name.source}`).join(", ")}`,
       missing.length === 0,
@@ -167,20 +172,32 @@ export default async function focusRings({ page, origin, step, shot }) {
     const ring = await page.evaluate(inspectRing, { mode: "invalid", selector });
     step(
       `${label}: an invalid control that is not focused shows a ring as wide as --ring-width-focus`,
-      !ring.missing && !ring.focused && ring.width === ring.token,
+      !ring.missing && !ring.focused && ring.token > 0 && ring.width === ring.token,
       ring.missing ? `no visible ${selector}` : `ring ${ring.width}px, token ${ring.token}px, focused ${ring.focused}`,
     );
   };
-  const prompt = async (text) => {
+  const prompt = async (text, fileName) => {
     const replies = page.locator('[data-message-role="assistant"]');
     const before = await replies.count();
     const composer = page.getByPlaceholder("Ask anything");
     await composer.fill(text);
+    if (fileName) {
+      await composer.evaluate((element, name) => {
+        const data = new DataTransfer();
+        data.items.add(new File(["focus ring fixture"], name, { type: "text/plain" }));
+        element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+      }, fileName);
+      await page.getByText(fileName, { exact: true }).first().waitFor({ timeout: 10_000 });
+      const send = page.getByRole("button", { name: "Send", exact: true });
+      await eventually(() => send.isEnabled(), (enabled) => enabled, { timeoutMs: 10_000, what: "the attached file to finish uploading" });
+    }
     await composer.press("Enter");
     await page.waitForFunction((count) => document.querySelectorAll('[data-message-role="assistant"]').length > count, before, { timeout: 30_000 });
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
   };
 
+  const savedTheme = (await (await page.request.get(`${origin}/api/preferences`)).json()).theme;
+  await page.request.patch(`${origin}/api/preferences`, { data: { theme: "dark" } });
   const { id } = await (await page.request.post(`${origin}/api/chats`)).json();
   try {
     await page.goto(`${origin}/c/${id}`);
@@ -189,6 +206,7 @@ export default async function focusRings({ page, origin, step, shot }) {
     await prompt("[qa:think-now] think");
     await prompt("[qa:artifact-form-now] build a signup form");
     await prompt(`[qa:remember] ${NOTE}`);
+    await prompt("[qa:plain] a file", FILE_NAME);
     await page.reload();
     await page.getByPlaceholder("Ask anything").waitFor({ timeout: 15_000 });
     await check("chat with replies, a code block and an artifact card", REGIONS.chat);
@@ -217,8 +235,17 @@ export default async function focusRings({ page, origin, step, shot }) {
     for (const path of PAGES) {
       await page.goto(`${origin}${path}`);
       await page.waitForLoadState("networkidle").catch(() => {});
-      await check(path, REGIONS[path]);
-      if (path === "/settings") await invalid("/settings select", '[data-slot="select-trigger"]');
+      if (path === "/settings") {
+        for (const [theme, label] of Object.entries(THEMES)) {
+          await page.request.patch(`${origin}/api/preferences`, { data: { theme } });
+          await page.goto(`${origin}${path}`);
+          await page.waitForLoadState("networkidle").catch(() => {});
+          await check(`${path} in ${label}`, REGIONS[path](label));
+          await invalid(`${path} select in ${label}`, '[data-slot="select-trigger"]');
+        }
+      } else {
+        await check(path, path === "/files" ? REGIONS[path](FILE_NAME.replace(".", "\\.")) : REGIONS[path]);
+      }
     }
 
     await page.goto(`${origin}/memory`);
@@ -234,6 +261,9 @@ export default async function focusRings({ page, origin, step, shot }) {
     await shot("connection-dialog");
   } finally {
     await page.request.delete(`${origin}/api/chats/${id}`);
+    await page.request.patch(`${origin}/api/preferences`, { data: { theme: savedTheme } });
+    const { items } = await (await page.request.get(`${origin}/api/files?q=${FIXTURE}`)).json();
+    for (const file of items.filter((entry) => entry.name === FILE_NAME)) await page.request.delete(`${origin}/api/files/${file.id}`);
     const { memories } = await (await page.request.get(`${origin}/api/memories`)).json();
     for (const memory of memories.filter((entry) => entry.text === NOTE)) await page.request.delete(`${origin}/api/memories/${memory.id}`);
   }
