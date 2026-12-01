@@ -85,6 +85,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 - Escape in the composer stops a running reply the same way **Stop** does, so the next message sends instead of failing with "A reply is still running." Enter no longer adds a blank line to the draft while a reply is running, and after **Stop** the cursor returns to the composer.
 - A new instance with no account opens on **Create account** instead of **Sign in**.
 - **Attach files** and every on/off switch show a focus ring again when reached with the keyboard.
+- Escape closes the reply and code editors while focus is on **Save** or **Cancel**, as it does from the text box. (#343)
 - Keyboard focus keeps your place after more actions. Deleting a chat from the keyboard moves focus to **Undo**, and the toast stays while Undo has focus. Save, Cancel, and Escape in the reply and code editors put focus back on **Edit reply** or **Edit code**. **Previous** and **Next** keep focus on the version picker, on the other arrow when you reach the first or last version. (#322)
 - After a reload, the branch picker opens another prompt or reply on the branch written last below it, with its follow-up turns, instead of on its first reply. A branch you pick after the reload still stays picked. (#324)
 - On a slow connection, **Sign in** and **Create account** keep what you typed before the page finished loading. The button is disabled until the form can send, so an early tap no longer reloads the page and empties the fields, and a refused sign-in leaves your email in place.

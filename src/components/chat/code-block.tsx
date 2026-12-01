@@ -133,11 +133,14 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
     if (await edit.save(edit.messageId, next)) edit.setActive(null);
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function onEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
       event.preventDefault();
       edit?.setActive(null);
     }
+  }
+
+  function onTextKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       if (!edit?.saving) void commit();
@@ -145,7 +148,7 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
   }
 
   return (
-    <div className="mb-4 overflow-hidden rounded-b-lg border border-primary/40 bg-surface-sunken">
+    <div onKeyDown={onEditorKeyDown} className="mb-4 overflow-hidden rounded-b-lg border border-primary/40 bg-surface-sunken">
       <textarea
         autoFocus
         spellCheck={false}
@@ -153,7 +156,7 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
         value={draft}
         aria-label={`Edit ${language || "code"} block`}
         onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={onKeyDown}
+        onKeyDown={onTextKeyDown}
         className="block max-h-[60vh] min-h-20 w-full resize-none bg-transparent px-3 py-3 font-mono text-field whitespace-pre outline-none field-sizing-content scrollbar-thin"
       />
       <EditorFooter error={edit?.error} saving={edit?.saving} onCancel={() => edit?.setActive(null)} onSave={() => void commit()} />
