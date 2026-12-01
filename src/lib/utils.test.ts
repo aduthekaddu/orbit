@@ -33,3 +33,14 @@ test("no type token shares a name with a color token", () => {
   // Tailwind resolves text-<name> to the color when both exist, so the size never applies.
   assert.deepEqual([...names("text")].filter((name) => colors.has(name)), []);
 });
+
+test("cn keeps the focus ring width next to the ring color", () => {
+  assert.equal(cn("outline-none focus-visible:ring-focus focus-visible:ring-ring/50"), "outline-none focus-visible:ring-focus focus-visible:ring-ring/50");
+  assert.equal(cn("ring-focus", "ring-ring/50"), "ring-focus ring-ring/50");
+});
+
+test("cn lets a later ring width or ring color replace an earlier one", () => {
+  assert.equal(cn("ring-focus", "ring-2"), "ring-2");
+  assert.equal(cn("ring-2", "ring-focus"), "ring-focus");
+  assert.equal(cn("ring-ring/50", "ring-destructive"), "ring-destructive");
+});
