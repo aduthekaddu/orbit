@@ -14,7 +14,7 @@ import { useDesktop } from "@/components/use-desktop";
 export type ArtifactFrames = "preview" | { token: string };
 
 /** `index` is the artifact's place in `snapshot.artifacts`, which numbers the public frame. */
-export type SharedArtifact = { index: number; title: string; kind: ArtifactKind; code: string };
+export type SharedArtifact = { key: string; index: number; title: string; kind: ArtifactKind; code: string };
 
 /** Runs the reviewed block in the chat's sandboxed srcDoc, the way the public frame route builds it. */
 function LocalFrame({ artifact, onError, onClose }: { artifact: SharedArtifact; onError: (message: string) => void; onClose: () => void }) {
@@ -84,7 +84,7 @@ export function SharedArtifactPanel({ artifact, frames, onClose, returnFocus }: 
         >
           <div className="flex shrink-0 items-center gap-1 border-b p-2">
             <DialogTitle className="min-w-0 flex-1 truncate pl-1 text-sm font-medium leading-normal">{artifact.title}</DialogTitle>
-            <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
+            <Button data-autofocus variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
           </div>
           <Frame key={artifact.index} artifact={artifact} frames={frames} onClose={onClose} />
         </DialogContent>

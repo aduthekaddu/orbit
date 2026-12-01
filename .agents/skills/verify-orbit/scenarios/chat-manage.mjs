@@ -87,6 +87,8 @@ function viewportRun(context, { label, touch, page }) {
     const drawer = page.getByRole("dialog", { name: "Chats" });
     if (!(await drawer.isVisible())) await page.getByRole("button", { name: "Open sidebar" }).click();
     await drawer.waitFor({ timeout: 5_000 });
+    // Rows skip rendering while the drawer slides in from off screen, so their text reads empty until it is open.
+    await drawer.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => null))));
     return drawer;
   }
   async function closeList() {
@@ -95,8 +97,8 @@ function viewportRun(context, { label, touch, page }) {
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "hidden", timeout: 5_000 });
   }
-  const rowLink = (container, id) => container.locator(`a[href="/c/${id}"]`);
-  const rowHrefs = async (container) => container.locator('a[href^="/c/"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  const rowLink = (container, id) => container.locator(`nav a[href="/c/${id}"]`);
+  const rowHrefs = async (container) => container.locator('nav a[href^="/c/"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")));
 
   async function newDraft() {
     const before = page.url();
@@ -182,6 +184,40 @@ function viewportRun(context, { label, touch, page }) {
       `url ${committed}, row shown ${shown}, db ${JSON.stringify(row)}`,
     );
     return id;
+  }
+
+  // Issue #312: the server saves a draft's chat when its first reply starts, so the row must show while it streams.
+  async function rowWhileStreaming() {
+    const id = await newDraft();
+    await send(`[qa:slow] row while streaming ${label}`);
+    const prompt = page.locator("[data-turn-id]").last();
+    await prompt.waitFor({ timeout: 10_000 });
+    await prompt.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
+    const promptTop = async () => Math.round((await prompt.boundingBox())?.y ?? -1);
+    const topAtSend = await promptTop();
+    await lastReply().getByText("word3").waitFor({ timeout: 15_000 });
+    await lastReply().evaluate((node) => { node.dataset.qaFirstNode = "yes"; });
+    const listed = await eventually(async () => (await rowLink(await list(), id).count()) > 0, Boolean, { timeoutMs: 5_000, what: "the new chat in the sidebar while its reply streams" }).catch(() => false);
+    if (label === "1440") await shot("row-while-streaming");
+    // The open drawer hides the page from the accessibility tree, so Stop is read after it closes.
+    await closeList();
+    const streaming = await page.getByRole("button", { name: "Stop", exact: true }).isVisible();
+    const text = await replyText(lastReply()).catch(() => "");
+    const topWithRow = await promptTop();
+    step(
+      `${label}: a new chat's sidebar row links to it while the first reply still streams`,
+      listed && streaming && !wordsIntact(text),
+      `row ${listed}, Stop visible ${streaming}, ${wordCount(text)} words on screen`,
+    );
+    await replyDone("word50", 30_000).catch(() => {});
+    const final = await replyText(lastReply()).catch(() => "");
+    const sameNode = await lastReply().evaluate((node) => node.dataset.qaFirstNode === "yes").catch(() => false);
+    const replies = await page.locator('[data-message-role="assistant"]').count();
+    step(
+      `${label}: the reply keeps streaming into the same message after the row appears`,
+      sameNode && replies === 1 && wordsIntact(final) && topWithRow === topAtSend,
+      `same node ${sameNode}, ${replies} replies, ${wordCount(final)} words, prompt top ${topAtSend}px -> ${topWithRow}px`,
+    );
   }
 
   async function reloadMidStream() {
@@ -346,8 +382,15 @@ function viewportRun(context, { label, touch, page }) {
   }
 
   async function deleteInactiveAndUndo(id, title) {
+    const order = (await rowHrefs(await list())).map((href) => href.slice("/c/".length));
+    const index = order.indexOf(id);
+    const neighbor = order[index + 1] ?? order[index - 1];
     const opened = await menu(id, title);
     await opened.remove.click();
+    if (!touch) {
+      const onNeighbor = await eventually(() => page.evaluate(() => document.activeElement?.getAttribute("href") ?? null), (href) => href === `/c/${neighbor}`, { timeoutMs: 3_000, what: "focus on the next row" }).catch(() => null);
+      step(`${label}: deleting a chat that is not open with the mouse focuses the next row`, onNeighbor === `/c/${neighbor}`, `focus ${await focusAt()}, next row /c/${neighbor}`);
+    }
     const scope = touch ? page.getByRole("dialog", { name: "Chats" }) : page;
     const inside = await visible(toast(scope), 3_000);
     const drawerOpen = touch ? await page.getByRole("dialog", { name: "Chats" }).isVisible() : true;
@@ -355,6 +398,78 @@ function viewportRun(context, { label, touch, page }) {
     const restored = await visible(rowLink(await list(), id), 5_000);
     await closeList();
     step(`${label}: deleting an inactive chat shows Undo ${touch ? "inside the drawer" : "on the page"} and Undo restores it`, inside && drawerOpen && restored, `toast ${inside}, drawer open ${drawerOpen}, restored ${restored}`);
+  }
+
+  // What holds keyboard focus, by its label, or the page body.
+  const focusAt = () => page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element || element === document.body) return "body";
+    return `${element.tagName.toLowerCase()} ${element.getAttribute("aria-label") ?? element.getAttribute("placeholder") ?? element.textContent.trim()}`;
+  });
+  const undoFocused = () => toast().getByRole("button", { name: "Undo" }).evaluate((element) => element === document.activeElement).catch(() => false);
+
+  // Tab from the row link to its Actions button, Enter, Arrow down to Delete, Enter.
+  async function deleteByKeyboard(id) {
+    await rowLink(await list(), id).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    const focusedText = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+    await eventually(focusedText, (text) => text === "Rename", { timeoutMs: 5_000, what: "Rename focused in the row menu" });
+    await page.keyboard.press("ArrowDown");
+    await eventually(focusedText, (text) => text === "Delete", { timeoutMs: 5_000, what: "Delete focused in the row menu" });
+    await page.keyboard.press("Enter");
+  }
+
+  // The menu item goes with its row, so Undo takes focus, and the draft the delete opens leaves it there.
+  async function keyboardDeleteOpen(id) {
+    const deletes = requests("DELETE", id);
+    await deleteByKeyboard(id);
+    const draftUrl = await eventually(() => page.url(), (url) => draftId(url) !== null, { timeoutMs: 5_000, what: "a draft after deleting the open chat" }).catch(() => page.url());
+    await composer.waitFor({ timeout: 10_000 });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const onUndo = await eventually(undoFocused, Boolean, { timeoutMs: 3_000, what: "focus on Undo" }).catch(() => false);
+    const at = await focusAt();
+    await shot(`keyboard-delete-open-${label}`);
+    step(`${label}: deleting the open chat from the keyboard opens a draft and leaves focus on Undo`, draftId(draftUrl) !== null && onUndo, `draft ${draftUrl}, focus ${at}`);
+    await page.keyboard.press("Enter");
+    const back = await eventually(() => page.url(), (url) => chatId(url) === id, { timeoutMs: 5_000, what: "the chat to reopen" }).catch(() => page.url());
+    deletes.stop();
+    step(`${label}: Enter on Undo reopens the chat and sends no DELETE`, chatId(back) === id && deletes.seen.length === 0, `back ${back}, ${deletes.seen.length} DELETE requests`);
+  }
+
+  async function keyboardDeleteInactive(id) {
+    await deleteByKeyboard(id);
+    const onUndo = await eventually(undoFocused, Boolean, { timeoutMs: 3_000, what: "focus on Undo" }).catch(() => false);
+    step(`${label}: deleting a chat that is not open from the keyboard puts focus on Undo`, onUndo, `focus ${await focusAt()}`);
+    await page.keyboard.press("Enter");
+    const link = rowLink(await list(), id);
+    const onRow = await eventually(() => link.evaluate((element) => element === document.activeElement).catch(() => false), Boolean, { timeoutMs: 5_000, what: "focus on the restored row" }).catch(() => false);
+    step(`${label}: Enter on Undo restores the row and focuses it`, onRow, `focus ${await focusAt()}`);
+  }
+
+  // A menu opened with the mouse and pressed with Enter counts as a keyboard delete. New chat from Undo still focuses
+  // the new draft's composer, because only the draft that deleting the open chat opens leaves focus on Undo.
+  async function mixedInputDeletes(id, title, home) {
+    const opened = await menu(id, title);
+    await opened.remove.hover();
+    await page.keyboard.press("Enter");
+    const onUndo = await eventually(undoFocused, Boolean, { timeoutMs: 3_000, what: "focus on Undo" }).catch(() => false);
+    step(`${label}: Enter on Delete in a menu opened with the mouse puts focus on Undo`, onUndo, `focus ${await focusAt()}`);
+    await toast().getByRole("button", { name: "Undo" }).click({ timeout: 3_000 }).catch(() => {});
+    await need(rowLink(await list(), id), `restored row ${id}`, 5_000);
+
+    await deleteByKeyboard(id);
+    await eventually(undoFocused, Boolean, { timeoutMs: 3_000, what: "focus on Undo" }).catch(() => false);
+    const before = page.url();
+    await page.keyboard.press("Control+Shift+O");
+    const draftUrl = await eventually(() => page.url(), (url) => url !== before && draftId(url) !== null, { timeoutMs: 10_000, what: "a draft after New chat" }).catch(() => page.url());
+    await composer.waitFor({ timeout: 10_000 });
+    const typing = await eventually(() => composer.evaluate((element) => element === document.activeElement), Boolean, { timeoutMs: 3_000, what: "focus in the composer" }).catch(() => false);
+    step(`${label}: New chat from Undo after a keyboard delete focuses the new draft's composer`, draftId(draftUrl) !== null && typing, `draft ${draftUrl}, focus ${await focusAt()}`);
+    await toast().getByRole("button", { name: "Undo" }).click({ timeout: 3_000 }).catch(() => {});
+    await need(rowLink(await list(), id), `restored row ${id}`, 5_000);
+    await page.goto(`${origin}/c/${home}`);
+    await composer.waitFor({ timeout: 15_000 });
   }
 
   async function deleteStreamingAndUndo(id, title) {
@@ -586,12 +701,20 @@ function viewportRun(context, { label, touch, page }) {
 
   return async ({ last }) => {
     const first = await drafts();
+    await rowWhileStreaming();
     const reloaded = await reloadMidStream();
     await offlineDraft();
     const renamed = await rename(first);
     await deleteOpenAndUndo(first, renamed);
     await api.name(reloaded, `Other ${label}`);
     await deleteInactiveAndUndo(reloaded, `Other ${label}`);
+    if (!touch) {
+      await page.goto(`${origin}/c/${first}`);
+      await composer.waitFor({ timeout: 15_000 });
+      await keyboardDeleteOpen(first);
+      await keyboardDeleteInactive(reloaded);
+      await mixedInputDeletes(reloaded, `Other ${label}`, first);
+    }
     await deleteStreamingAndUndo(first, renamed);
     await deleteStreamingAndExpire(first, renamed);
     await newDraft();

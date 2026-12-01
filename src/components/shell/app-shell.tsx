@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { NotePencilIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { chatLabel, focusChatRow, type ChatSummary } from "@/components/chat/chat-row-menu";
+import { chatLabel, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "@/components/chat/chat-row-menu";
 import { Sidebar } from "@/components/chat/sidebar";
 import type { Role } from "@/lib/session";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
@@ -19,8 +19,10 @@ import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, t
 import { CommandPalette } from "./command-palette";
 import { HeaderSlotContext } from "./header-slot";
 import { ShortcutKbd, useShortcuts } from "./shortcuts";
-import { SIDEBAR_COOKIE } from "./sidebar-cookie";
-import { Notices, TimedAlert, UndoToast, useUndoCountdown } from "./undo-toast";
+import type { Today } from "./chat-groups";
+import { saveSidebarCookie, SIDEBAR_COOKIE, TIME_ZONE_COOKIE } from "./sidebar-cookie";
+import { browserTimeZone } from "./today";
+import { DraftLeavesUndoFocus, focusUndo, Notices, TimedAlert, UndoToast, useUndoCountdown } from "./undo-toast";
 
 const renamedChat = z.object({ id: z.string(), title: z.string() });
 // DELETE answers 204 with no body.
@@ -79,12 +81,15 @@ export function AppShell({
   email,
   role,
   initialCollapsed,
+  today,
   children,
 }: {
   chats: ChatSummary[];
   email: string;
   role: Role;
   initialCollapsed: boolean;
+  /** The reader's day as the server rendered it, or null before the browser has saved its zone. */
+  today: Today | null;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -92,8 +97,10 @@ export function AppShell({
   // `animate` turns on at the first toggle, so the server-rendered state never slides on load.
   const [sidebar, setSidebar] = useState({ collapsed: initialCollapsed, animate: false });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  // Counts the navigations `leave` started, so their commit ends the wait even when the path stays the same.
+  const [navigations, setNavigations] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   const [titleEdits, setTitleEdits] = useState<ReadonlyMap<string, TitleEdit>>(() => new Map());
@@ -105,6 +112,7 @@ export function AppShell({
   const [deletes, setDeletes] = useState(initialChatDelete);
   // Browser departure can happen in the same event as a delete or Undo, before React renders again.
   const liveDeletes = useRef(initialChatDelete);
+  const draftLeavesUndoFocus = useRef(false);
   const dispatchDelete = useCallback((event: ChatDeleteEvent) => {
     const next = chatDeleteReducer(liveDeletes.current, event);
     liveDeletes.current = next;
@@ -119,9 +127,14 @@ export function AppShell({
   const removedIds: ReadonlySet<string> = new Set([...hidden, ...deletedIds]);
   const visibleChats = chats.flatMap((chat) => (removedIds.has(chat.id) ? [] : [withTitle(chat, titleEdits.get(chat.id))]));
 
-  useEffect(() => {
+  // The commit that shows the next page ends the wait before it paints, so a phone keeps the drawer on screen until
+  // then. `/new` only redirects to a new draft, so a wait for it lasts until the draft arrives. A navigation that
+  // overtakes the wait, such as Undo going back to the deleted chat, ends it too.
+  useLayoutEffect(() => {
+    if (pathname === "/new") return;
     setDrawerOpen(false);
-  }, [pathname]);
+    setLeaving(null);
+  }, [pathname, navigations]);
 
   // CSS hides the drawer on desktop, but an open modal would still block every click.
   useEffect(() => {
@@ -133,29 +146,15 @@ export function AppShell({
     return () => query.removeEventListener("change", close);
   }, []);
 
-  // The palette opens from a shortcut, so Dialog has no trigger to restore focus to.
-  function setPalette(next: boolean) {
-    if (next) {
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && active !== document.body) paletteReturnFocus.current = active;
-    }
-    setPaletteOpen(next);
+  function setCollapsed(collapsed: boolean) {
+    saveSidebarCookie(SIDEBAR_COOKIE, collapsed ? "collapsed" : "open");
+    setSidebar({ collapsed, animate: true });
   }
 
   useEffect(() => {
-    if (paletteOpen) return;
-    const target = paletteReturnFocus.current;
-    paletteReturnFocus.current = null;
-    if (!target?.isConnected) return;
-    // Radix restores focus to the body on close; run after it.
-    const timer = setTimeout(() => target.focus(), 0);
-    return () => clearTimeout(timer);
-  }, [paletteOpen]);
-
-  function setCollapsed(collapsed: boolean) {
-    document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
-    setSidebar({ collapsed, animate: true });
-  }
+    const timeZone = browserTimeZone();
+    if (timeZone !== today?.timeZone) saveSidebarCookie(TIME_ZONE_COOKIE, timeZone);
+  }, [today]);
 
   function openSidebar() {
     if (window.matchMedia(DESKTOP_QUERY).matches) setCollapsed(false);
@@ -167,14 +166,45 @@ export function AppShell({
     else setDrawerOpen((open) => !open);
   }
 
+  const onScreen = (href: string) => new URL(href, window.location.href).pathname === window.location.pathname;
+
+  // `leaving` marks the control whose page is on its way.
+  function leave(href: string) {
+    if (href === leaving) return;
+    setLeaving(href);
+    startTransition(() => {
+      router.push(href);
+      setNavigations((count) => count + 1);
+    });
+  }
+
+  // A link to the page already on screen, such as a chat opened at one message, closes the drawer at once and
+  // navigates as before.
+  function followLink(href: string, event: NavigateEvent) {
+    if (onScreen(href)) {
+      setDrawerOpen(false);
+      return;
+    }
+    event.preventDefault();
+    leave(href);
+  }
+
+  function pick(href: string) {
+    if (onScreen(href)) {
+      setDrawerOpen(false);
+      router.push(href);
+    } else {
+      leave(href);
+    }
+  }
+
   // A draft gets its chats row only when its first message commits, so New chat writes nothing.
   function newChat() {
-    setDrawerOpen(false);
-    router.push("/new");
+    leave("/new");
   }
 
   useShortcuts({
-    palette: () => setPalette(!paletteOpen),
+    palette: () => setPaletteOpen(!paletteOpen),
     newChat,
     sidebar: toggleSidebar,
   });
@@ -319,20 +349,22 @@ export function AppShell({
   }, [commitDeletes, dispatchDelete]);
 
   // A server reply keeps running when the chat closes, so Undo can reopen it mid-stream.
-  function deleteChat(chat: ChatSummary) {
+  function deleteChat(chat: ChatSummary, input: DeleteInput) {
     if (removedIds.has(chat.id) || hiddenChatIds(liveDeletes.current).has(chat.id)) return;
     const wasOpen = pathname === `/c/${chat.id}`;
     dispatchDelete({ type: "delete", chat, wasOpen });
     commitDeletes();
-    if (wasOpen) {
-      setDrawerOpen(false);
-      router.push("/new");
+    if (input === "keyboard") {
+      draftLeavesUndoFocus.current = wasOpen;
+      window.setTimeout(focusUndo, 0);
     }
+    if (wasOpen) leave("/new");
   }
 
   function undoDelete() {
     const pending = liveDeletes.current.pending;
     if (!pending) return;
+    draftLeavesUndoFocus.current = false;
     dispatchDelete({ type: "undo" });
     if (undoReopensChat(pending, window.location.href)) router.push(`/c/${pending.chat.id}`);
     else window.setTimeout(() => focusChatRow(pending.chat.id), 0);
@@ -371,13 +403,16 @@ export function AppShell({
 
   const sidebarProps = {
     chats: visibleChats,
+    serverToday: today,
     email,
     role,
     onNewChat: newChat,
-    onSearch: () => setPalette(true),
+    onSearch: () => setPaletteOpen(true),
     onRename: renameChat,
     onDelete: deleteChat,
     beforeSignOut: settleDeletes,
+    leaving,
+    onNavigate: followLink,
   };
 
   return (
@@ -386,7 +421,7 @@ export function AppShell({
         <a
           href="#content"
           onClick={skipToContent}
-          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-focus focus-visible:ring-ring/50"
         >
           {pathname.startsWith("/c/") ? "Skip to chat" : "Skip to content"}
         </a>
@@ -418,7 +453,7 @@ export function AppShell({
               className="fixed inset-y-0 left-0 z-50 border-r bg-background shadow-float outline-none duration-200 ease-orbit data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
             >
               <DialogTitle className="sr-only">Chats</DialogTitle>
-              <Sidebar {...sidebarProps} onNavigate={() => setDrawerOpen(false)} />
+              <Sidebar {...sidebarProps} />
               {drawerOpen ? notices : null}
             </DialogPrimitive.Content>
           </DialogPortal>
@@ -451,18 +486,17 @@ export function AppShell({
             </Tooltip>
           </header>
           <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-            {children}
+            <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>{children}</DraftLeavesUndoFocus.Provider>
           </main>
         </div>
 
         <CommandPalette
           open={paletteOpen}
-          onOpenChange={setPalette}
+          onOpenChange={setPaletteOpen}
           chats={visibleChats}
           role={role}
           hiddenChatIds={removedIds}
-          onNewChat={newChat}
-          onAction={() => setDrawerOpen(false)}
+          onPick={pick}
         />
 
         {drawerOpen ? null : notices}

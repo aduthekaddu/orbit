@@ -75,6 +75,8 @@ async function listedRows(scope) {
 }
 
 const noOverflow = (target) => target.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const isFocused = (locator) => locator.evaluate((node) => node === document.activeElement);
+const focusedElement = (target) => target.evaluate(() => document.activeElement?.outerHTML.slice(0, 80) ?? "none");
 const settle = (locator) => locator.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
 
 async function shortTargets(locators) {
@@ -378,6 +380,20 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
     await page.keyboard.press("ArrowRight");
     step("Enter opens a focused row and ArrowRight reaches the Diff tab", await UI.tab(library, "Diff").evaluate((node) => node === document.activeElement));
 
+    const firstRow = UI.rows(library).first();
+    const rowCount = await UI.rows(library).count();
+    const firstId = new URL(await firstRow.getAttribute("href"), origin).searchParams.get("id");
+    const { artifact: firstArtifact } = await json(await page.request.get(`${origin}/api/artifacts/${encodeURIComponent(firstId)}`), "the first row's artifact");
+    await firstRow.focus();
+    await page.keyboard.press("Enter");
+    await eventually(async () => query("id") === firstId && await UI.rename(library).isVisible() && await UI.title(library).innerText() === firstArtifact.title, Boolean, { timeoutMs: UI_WAIT, what: "Enter on the first row to open its detail" });
+    await page.keyboard.press("Tab");
+    step(`after Enter on the first of ${rowCount} rows, one Tab reaches Rename artifact`, rowCount >= 2 && await isFocused(UI.rename(library)), `${rowCount} rows, focus on ${await focusedElement(page)}`);
+    await page.keyboard.press("Escape");
+    await eventually(() => page.getByRole("tooltip").count(), (count) => count === 0, { timeoutMs: UI_WAIT, what: "the first Escape to close the Rename artifact tooltip" });
+    await page.keyboard.press("Escape");
+    step("Escape closes the Rename artifact tooltip, then returns focus to the opened row", await eventually(() => isFocused(firstRow), Boolean, { timeoutMs: UI_WAIT, what: "focus back on the opened row" }).then(() => true, () => false), `focus on ${await focusedElement(page)}`);
+
     await page.goto(`${origin}/artifacts?id=${encodeURIComponent(v1.id)}`);
     await (await need(UI.openInChat(library), "Open in chat link")).click();
     await page.waitForURL((url) => url.pathname === `/c/${state.chatId}`, { timeout: 10_000 });
@@ -465,7 +481,7 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
       await UI.version(library, 1).click();
       const late = await eventually(() => details.held.find((entry) => entry.answered), Boolean, { timeoutMs: UI_WAIT, what: "the server to answer the v1 detail" });
       const sidebar = page.locator("aside").filter({ has: page.getByRole("button", { name: "New chat" }) }).first();
-      const link = sidebar.locator(`a[href="/c/${chatId}"]`);
+      const link = sidebar.locator(`nav a[href="/c/${chatId}"]`);
       await link.hover();
       await link.locator("..").getByRole("button", { name: /^Actions for / }).click();
       await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -517,7 +533,7 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
     await editor.waitFor({ state: "hidden" });
     const before = await eventually(() => listArtifacts(`?q=${token}`), (found) => found.items.length === 1, { timeoutMs: UI_WAIT, what: `search ${token} to find the edited artifact` });
     const sidebar = page.locator("aside").filter({ has: page.getByRole("button", { name: "New chat" }) }).first();
-    const link = sidebar.locator(`a[href="/c/${chatId}"]`);
+    const link = sidebar.locator(`nav a[href="/c/${chatId}"]`);
     await link.hover();
     await link.locator("..").getByRole("button", { name: /^Actions for / }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -622,11 +638,70 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
         await UI.back(phoneLibrary).tap();
         await need(UI.row(phoneLibrary, state.lineageId), `list after Back at ${label}`);
         step(`${label}: Back returns to the list`, query("id", phone.url()) === null, phone.url());
+        const rowFocused = () => eventually(() => isFocused(UI.row(phoneLibrary, state.lineageId)), Boolean, { timeoutMs: UI_WAIT, what: `focus on the Tally row at ${label}` }).then(() => true, () => false);
+        step(`${label}: Back puts focus on the opened row`, await rowFocused(), `focus on ${await focusedElement(phone)}`);
         await UI.row(phoneLibrary, state.lineageId).tap();
         await need(UI.back(phoneLibrary), `detail again at ${label}`);
         await phone.goBack();
         await need(UI.row(phoneLibrary, state.lineageId), `list after browser Back at ${label}`);
         step(`${label}: browser Back returns to the list`, query("id", phone.url()) === null && !await UI.back(phoneLibrary).isVisible(), phone.url());
+        await UI.row(phoneLibrary, state.lineageId).tap();
+        await need(UI.back(phoneLibrary), `detail before Escape at ${label}`);
+        await phone.keyboard.press("Escape");
+        const escaped = await eventually(() => query("id", phone.url()), (id) => id === null, { timeoutMs: UI_WAIT, what: `Escape to leave the detail at ${label}` }).then(() => true, () => false);
+        step(`${label}: Escape returns to the list with focus on the opened row`, escaped && await rowFocused(), `${phone.url()} focus on ${await focusedElement(phone)}`);
+
+        // Back on a detail the page pushed must leave that entry, so the next browser Back leaves /artifacts.
+        const leavesToTools = async () => {
+          await phone.goBack();
+          const left = await phone.waitForURL((url) => url.pathname === "/tools", { timeout: UI_WAIT }).then(() => true, () => false);
+          return { left, url: phone.url() };
+        };
+        const fromTools = async () => {
+          await phone.goto(`${origin}/tools`);
+          await phone.goto(`${origin}/artifacts`);
+          await UI.row(phoneLibrary, state.lineageId).tap();
+          await need(UI.back(phoneLibrary), `detail after tapping the row at ${label}`);
+        };
+        await fromTools();
+        await UI.version(phoneLibrary, 1).tap();
+        await eventually(() => UI.version(phoneLibrary, 1).getAttribute("aria-current"), (current) => current === "true", { timeoutMs: UI_WAIT, what: `v1 selected at ${label}` });
+        await phone.reload();
+        await need(UI.back(phoneLibrary), `detail after a reload at ${label}`);
+        await UI.back(phoneLibrary).tap();
+        await need(UI.row(phoneLibrary, state.lineageId), `list after a reload and Back at ${label}`);
+        const afterReload = await leavesToTools();
+        if (width === 390) await shot("reload-back-390", phone);
+        step(`${label}: after a reload and Back, one browser Back leaves /artifacts`, afterReload.left, afterReload.url);
+
+        await fromTools();
+        await phone.goBack();
+        await need(UI.row(phoneLibrary, state.lineageId), `list after browser Back at ${label}`);
+        await phone.goForward();
+        await need(UI.back(phoneLibrary), `detail after browser Forward at ${label}`);
+        await UI.back(phoneLibrary).tap();
+        await need(UI.row(phoneLibrary, state.lineageId), `list after Forward and Back at ${label}`);
+        const afterForward = await leavesToTools();
+        step(`${label}: after browser Forward and Back, one browser Back leaves /artifacts`, afterForward.left, afterForward.url);
+
+        // A chat rename from the sidebar ends with a router refresh, which writes the entry's history state again.
+        await fromTools();
+        await phone.getByRole("button", { name: "Open sidebar" }).tap();
+        const drawer = await need(phone.getByRole("dialog", { name: "Chats" }), `chat drawer at ${label}`);
+        await drawer.locator(`a[href="/c/${state.chatId}"]`).locator("..").getByRole("button", { name: /^Actions for / }).tap();
+        await (await need(phone.getByRole("menuitem", { name: "Rename" }), `Rename menu item at ${label}`)).tap();
+        const refreshed = phone.waitForResponse((response) => response.request().headers().rsc === "1" && new URL(response.url()).pathname === "/artifacts", { timeout: UI_WAIT });
+        await (await need(phone.getByRole("textbox", { name: "Chat title" }), `chat title input at ${label}`)).fill(`Phone ${label}`);
+        await phone.getByRole("textbox", { name: "Chat title" }).press("Enter");
+        await refreshed;
+        await phone.keyboard.press("Escape");
+        await drawer.waitFor({ state: "hidden", timeout: UI_WAIT });
+        await phone.reload();
+        await need(UI.back(phoneLibrary), `detail after a refresh and a reload at ${label}`);
+        await UI.back(phoneLibrary).tap();
+        await need(UI.row(phoneLibrary, state.lineageId), `list after a refresh, a reload and Back at ${label}`);
+        const afterRefresh = await leavesToTools();
+        step(`${label}: after a sidebar rename, a reload and Back, one browser Back leaves /artifacts`, afterRefresh.left, afterRefresh.url);
       } finally {
         await context.close();
       }

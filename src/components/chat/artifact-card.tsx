@@ -1,7 +1,7 @@
 "use client";
 
 import { AtomIcon, BrowserIcon, FileSvgIcon, type Icon } from "@phosphor-icons/react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, Ref } from "react";
 import type { ArtifactKind } from "@/lib/artifacts/detect";
 import { ARTIFACT_KIND_LABEL } from "@/lib/artifacts/title";
 import { OrbitMark } from "@/components/orbit-mark";
@@ -13,13 +13,14 @@ export const KIND_ICON: Record<ArtifactKind, Icon> = { html: BrowserIcon, svg: F
  * An artifact in the thread: its kind, title, and type, with Open, and Edit when the reply can be edited.
  * `version` is its place in a lineage of several versions.
  */
-export function ArtifactCard({ kind, title, version, streaming, onOpen, onEdit }: {
+export function ArtifactCard({ kind, title, version, streaming, onOpen, onEdit, editRef }: {
   kind: ArtifactKind;
   title: string;
   version?: number;
   streaming: boolean;
   onOpen: (event: MouseEvent<HTMLButtonElement>) => void;
   onEdit?: () => void;
+  editRef?: Ref<HTMLButtonElement>;
 }) {
   const KindIcon = KIND_ICON[kind];
   return (
@@ -40,7 +41,7 @@ export function ArtifactCard({ kind, title, version, streaming, onOpen, onEdit }
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {onEdit ? (
-          <Button variant="ghost" size="sm" aria-label="Edit code" onClick={onEdit} className="text-muted-foreground hover:text-foreground pointer-coarse:h-11">
+          <Button ref={editRef} variant="ghost" size="sm" aria-label="Edit code" onClick={onEdit} className="text-muted-foreground hover:text-foreground pointer-coarse:h-11">
             Edit
           </Button>
         ) : null}

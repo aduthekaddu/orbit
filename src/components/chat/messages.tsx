@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ComponentType, type Ref } from "react";
 import { flushSync } from "react-dom";
 import {
   ActionBarPrimitive,
@@ -26,6 +26,7 @@ import { useReplyLink } from "./reply-link";
 import { RunCard } from "@/components/tools/run-card";
 import { useChatHandle } from "./chat-handle";
 import { useEditTarget } from "./chat-id";
+import { useReturnFocus } from "./use-return-focus";
 import { BranchPicker } from "./branch-picker";
 import { COPIED_MS } from "./use-copy";
 import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
@@ -67,13 +68,16 @@ const assistantParts: PartComponents = {
 const userParts: PartComponents = { Text: PlainText };
 
 function CopyAction() {
+  const copied = useAuiState((s) => s.message.isCopied);
   return (
-    <IconAction label="Copy">
-      <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={`group/copy ${iconActionClass}`}>
-        <CopyIcon className="group-data-copied/copy:hidden" />
-        <CheckIcon className="hidden group-data-copied/copy:block" />
-      </ActionBarPrimitive.Copy>
-    </IconAction>
+    <>
+      <IconAction label="Copy">
+        <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={iconActionClass}>
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </ActionBarPrimitive.Copy>
+      </IconAction>
+      <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
+    </>
   );
 }
 
@@ -81,10 +85,10 @@ function CopyAction() {
 const hoverActionsClass =
   "transition-opacity duration-150 ease-orbit pointer-fine:opacity-0 pointer-fine:group-hover/message:opacity-100 focus-within:opacity-100 focus-within:transition-none";
 
-function EditAction({ onClick, label = "Edit reply" }: { onClick: () => void; label?: string }) {
+function EditAction({ onClick, label = "Edit reply", ref }: { onClick: () => void; label?: string; ref?: Ref<HTMLButtonElement> }) {
   return (
     <IconAction label={label}>
-      <button type="button" aria-label={label} onClick={onClick} className={iconActionClass}>
+      <button ref={ref} type="button" aria-label={label} onClick={onClick} className={iconActionClass}>
         <PencilSimpleIcon />
       </button>
     </IconAction>
@@ -117,6 +121,7 @@ function AssistantMessage() {
       .join("\n\n"),
   );
   const [editing, setEditing] = useState(false);
+  const editButton = useReturnFocus<HTMLButtonElement>(editing);
 
   return (
     <MessagePrimitive.Root data-message-role="assistant" data-message-id={messageId} className="group/message relative mx-auto w-full max-w-chat animate-rise">
@@ -143,7 +148,7 @@ function AssistantMessage() {
           {busy ? null : (
             <ActionBarPrimitive.Root hideWhenRunning className={cn("flex gap-0.5", !last && !failed && hoverActionsClass)}>
               {text && <CopyAction />}
-              {text && !failed && <EditAction onClick={() => setEditing(true)} />}
+              {text && !failed && <EditAction ref={editButton} onClick={() => setEditing(true)} />}
               {failed ? (
                 <ActionBarPrimitive.Reload asChild>
                   <Button variant="outline" size="xs">
@@ -278,7 +283,7 @@ function UserText() {
             flushSync(() => setFold(toggledFold(fold)));
             toggle.current?.scrollIntoView({ block: "nearest" });
           }}
-          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
         >
           {folded ? "Show more" : "Show less"}
         </button>
@@ -294,8 +299,11 @@ function UserEditComposer({ busy }: { busy: boolean }) {
   const files = useComposerFiles();
   // Enter submits the form, and Send sends on click without a submit, so both name the edited message. The server lets
   // an edit keep only that message's files.
+  // An edit the composer will not send, such as a blank one, must not name its message. Escape closes the editor
+  // without clearing the target, so the next plain send would carry it and the server would refuse it.
+  const canSend = useAuiState((s) => s.message.composer.canSend);
   const submit = (event: { preventDefault: () => void }) => {
-    if (busy || !files.ready) return event.preventDefault();
+    if (busy || !files.ready || !canSend) return event.preventDefault();
     editTarget(id);
   };
   return (

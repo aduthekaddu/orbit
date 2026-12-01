@@ -5,7 +5,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 ## Baseline preconditions
 
 - The port set by `ORBIT_VERIFY_PORT` on `127.0.0.1` is free, default `3210`. Export another port if the deployment owns `3210`.
-- Parallel runs on one host, each in its own checkout, need only different `ORBIT_VERIFY_PORT` values. The mock provider and the mock Ollama pick free ports. verify-orbit refuses a port inside the range in `/proc/sys/net/ipv4/ip_local_port_range`, where the OS picks those free ports.
+- Parallel runs on one host, each in its own checkout, need only different `ORBIT_VERIFY_PORT` values. The mock provider and the mock Ollama pick free ports. verify-orbit refuses a port inside the range where the OS picks those free ports: `net.ipv4.ip_local_port_range` on Linux, `net.inet.ip.portrange.first` to `.last` on macOS.
 - `npm run build` has produced `.next`.
 - Launch with `node .agents/skills/verify-orbit/verify.mjs launch` so the server cwd is `.verify/sandbox` and `data/orbit.db` is created there.
 - Run `node .agents/skills/verify-orbit/verify.mjs doctor` and require `doctor ok` plus the sandbox cwd.
@@ -41,6 +41,9 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Reading and appearance](./appearance.md) measures reply type, line length, input sizes, and contrast in every theme, and checks that saved appearance paints from the server.
 - [Widgets and tool lines](./widgets.md) checks that `render_ui` draws one surface with formatted numbers, colored callouts, and a capped table, and that finished tool calls shrink to one line.
 - [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, a new message after a refused send, the empty chat, sign out, and the thread map shortcut.
+- [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, sidebar links on a slow phone, failed requests, the empty chat, sign out, and the thread map shortcut.
+- [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, the empty chat, sign out, the thread map shortcut, and focus when each dialog opens.
+- [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, the Settings status rows while they check, the empty chat, sign out, and the thread map shortcut.
 - [Thread polish](./thread-polish.md) checks draft chats, rename and delete with undo, the sidebar footer, the message fold, streaming position, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the dream status.
 
 - [Branching](./branching.md) keeps edited prompts and regenerated answers, switches versions, and restores the last written branch.
@@ -49,6 +52,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Artifacts page](./artifacts-page.md) links artifact versions, renames and diffs them, and checks the private `/artifacts` library on desktop and phones.
 - [Files](./files.md) attaches files by paste, drop, and picker, retries a failed upload, opens the Files panel, and checks the upload size limits through the proxy.
 - [Share links](./share.md) previews a non-head branch with a file, an MCP call, a widget and an artifact, publishes it after a stale 409, reads it signed out and as another account, updates, expires, renews, and revokes it on desktop and phones.
+- [Phone Back](./phone-back.md) checks that browser Back closes each bottom sheet on a phone and stays in the chat, and that other closes leave no extra Back step.
 
 - [Web search](./web-search.md) calls a search tool, reads its results, keeps source links after reload, and shows failed and cancelled runs.
 - [Code sandbox](./sandbox.md) runs Python in real containers, shows code and output, rejects a network escape, and checks the real-provider hash.

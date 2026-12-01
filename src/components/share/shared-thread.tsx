@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Element, ElementContent } from "hast";
 import { PaperclipIcon } from "@phosphor-icons/react";
+import { z } from "zod";
 import { artifactKey } from "@/lib/artifacts/detect";
 import { extractArtifactBlocks } from "@/lib/artifacts/extract";
 import { rehypeCodeBlocks } from "@/lib/markdown-code";
@@ -14,6 +15,7 @@ import { ArtifactCard } from "@/components/chat/artifact-card";
 import { codeHeaderClass, HighlightedCode } from "@/components/chat/highlighted-code";
 import { markdownElements } from "@/components/chat/markdown-elements";
 import { ReadOnlyWidget } from "@/components/genui/render-ui";
+import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { SharedArtifactPanel, type ArtifactFrames, type SharedArtifact } from "./shared-artifact-panel";
 
 const remarkPlugins = [remarkGfm];
@@ -33,7 +35,7 @@ function artifactCards(snapshot: ShareSnapshot): Cards {
     for (const block of extractArtifactBlocks(message.parts)) {
       const key = artifactKey(message.id, block.textOrdinal, block.blockIndex);
       const entry = listed.get(key);
-      if (entry) cards.set(key, { ...entry, kind: block.kind, code: block.code });
+      if (entry) cards.set(key, { key, ...entry, kind: block.kind, code: block.code });
     }
   }
   return cards;
@@ -45,6 +47,8 @@ function textOf(node: ElementContent): string {
 }
 
 type OpenArtifact = (artifact: SharedArtifact, event: MouseEvent<HTMLButtonElement>) => void;
+
+const artifactEntry = z.object({ sharedArtifact: z.string() });
 
 function CodeBlock({ node, cardFor, onOpen }: { node: Element | undefined; cardFor: (index: number) => SharedArtifact | undefined; onOpen: OpenArtifact }) {
   const code = node?.children.find((child): child is Element => child.type === "element" && child.tagName === "code");
@@ -125,14 +129,43 @@ export function SharedThread({ snapshot, artifacts }: { snapshot: ShareSnapshot;
   const [open, setOpen] = useState<SharedArtifact | null>(null);
   // The panel has no trigger of its own, so closing it hands focus back to the Open button that opened it.
   const opener = useRef<HTMLButtonElement | null>(null);
+  const pushed = useRef(false);
   const onOpen = useCallback<OpenArtifact>((artifact, event) => {
     opener.current = event.currentTarget;
+    if (!pushed.current && !window.matchMedia(DESKTOP_QUERY).matches) {
+      window.history.pushState({ sharedArtifact: artifact.key } satisfies z.input<typeof artifactEntry>, "");
+      pushed.current = true;
+    }
     setOpen(artifact);
   }, []);
+  const onClose = useCallback(() => {
+    setOpen(null);
+    if (!pushed.current) return;
+    pushed.current = false;
+    window.history.back();
+  }, []);
+  useEffect(() => {
+    function artifactIn(state: unknown) {
+      const entry = artifactEntry.safeParse(state);
+      return entry.success ? cards.get(entry.data.sharedArtifact) : undefined;
+    }
+    const restored = artifactIn(window.history.state);
+    if (restored) {
+      pushed.current = true;
+      setOpen(restored);
+    }
+    function onPopState(event: PopStateEvent) {
+      const artifact = artifactIn(event.state);
+      pushed.current = artifact !== undefined;
+      setOpen(artifact ?? null);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [cards]);
   return (
     <div className="flex w-full min-w-0 flex-col gap-8">
       {snapshot.messages.map((message) => <MessageView key={message.id} message={message} cards={cards} onOpen={onOpen} />)}
-      <SharedArtifactPanel artifact={open} frames={artifacts} onClose={() => setOpen(null)} returnFocus={() => opener.current?.focus()} />
+      <SharedArtifactPanel artifact={open} frames={artifacts} onClose={onClose} returnFocus={() => opener.current?.focus()} />
     </div>
   );
 }

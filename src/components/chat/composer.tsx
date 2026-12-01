@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useSyncExternalStore, type Ref } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import Link from "next/link";
 import { AuiIf, ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowUpIcon, StopIcon } from "@phosphor-icons/react";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { composerKeyAction } from "@/lib/composer-keys";
 import { cn } from "@/lib/utils";
 import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
+import { DraftLeavesUndoFocus } from "@/components/shell/undo-toast";
 import { ModelChip } from "./model-picker";
 import { useReplyLink } from "./reply-link";
 import { useTakeBack } from "./take-back";
@@ -20,6 +21,12 @@ const noSubscribe = () => () => {};
 
 export function Composer({ ready, needsOwnConnection = false, inputRef }: { ready: boolean; needsOwnConnection?: boolean; inputRef?: Ref<HTMLTextAreaElement> }) {
   const canCompose = useSyncExternalStore(noSubscribe, () => ready, () => false);
+  const leavesUndoFocus = useContext(DraftLeavesUndoFocus);
+  // ComposerPrimitive.Input also gates its focus when a reply starts on autoFocus, so focusing it turns autoFocus back on.
+  const [takesFocus, setTakesFocus] = useState(() => !leavesUndoFocus?.current);
+  useEffect(() => {
+    if (leavesUndoFocus) leavesUndoFocus.current = false;
+  }, [leavesUndoFocus]);
   const reply = useReplyLink();
   const reconnecting = reply.kind === "reconnecting";
   const stopping = reply.kind === "stopping";
@@ -68,7 +75,8 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
         placeholder="Ask anything"
         rows={1}
         disabled={!canCompose}
-        autoFocus={canCompose}
+        autoFocus={canCompose && takesFocus}
+        onFocus={() => setTakesFocus(true)}
         addAttachmentOnPaste={false}
         onPaste={files.onPaste}
         className="block max-h-60 min-h-12 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-field outline-none scrollbar-thin placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:placeholder:text-muted-foreground/50"

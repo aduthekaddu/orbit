@@ -218,7 +218,7 @@ export function MemoryList({
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     rows={3}
-                    className="w-full rounded-md border border-input bg-surface-sunken px-3 py-2 text-field text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
+                    className="w-full rounded-md border border-input bg-surface-sunken px-3 py-2 text-field text-foreground outline-none focus-visible:border-ring focus-visible:ring-focus focus-visible:ring-ring/25"
                   />
                   <select
                     aria-label="Kind"
@@ -294,7 +294,7 @@ export function MemoryList({
             <DialogTitle>Delete this memory?</DialogTitle>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingDelete(null)}>
+            <Button data-autofocus type="button" variant="outline" onClick={() => setPendingDelete(null)}>
               Cancel
             </Button>
             <Button type="button" variant="destructive" disabled={pending} onClick={() => pendingDelete && void remove(pendingDelete.id)}>

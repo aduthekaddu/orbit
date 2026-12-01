@@ -64,7 +64,7 @@ export function FileRow({ file, showChat, onDelete, onNavigate }: { file: Listed
     <li data-file-row={file.id} className="flex items-start gap-3 rounded-lg px-2 py-2">
       <FileTile kind={file.kind} src={file.kind === "image" ? `${fileUrl(file.id)}?preview=1` : null} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Link href={messageHref(file)} onClick={onNavigate} className="min-w-0 rounded-sm text-sm font-medium break-words text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <Link href={messageHref(file)} onClick={onNavigate} className="min-w-0 rounded-sm text-sm font-medium break-words text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-focus focus-visible:ring-ring/50">
           {file.name}
         </Link>
         <span className="flex min-w-0 flex-wrap gap-x-1 text-meta text-muted-foreground">
@@ -177,7 +177,7 @@ export function DeleteFileDialog({ file, onClose, onDeleted }: { file: Pick<List
           </DialogHeader>
           {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
+            <Button data-autofocus variant="ghost" onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
             <Button variant="destructive" disabled={pending} onClick={remove} className="pointer-coarse:h-11">Delete</Button>
           </DialogFooter>
         </DialogContent>

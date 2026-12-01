@@ -22,10 +22,9 @@ import { cn } from "@/lib/utils";
 import { ArtifactDiff } from "./artifact-diff";
 import { ArtifactFrame } from "./artifact-frame";
 import { ArtifactVersions } from "./artifact-versions";
-import { useArtifact } from "./use-artifact";
+import { useArtifact, WIDE_SCREEN } from "./use-artifact";
 import { useArtifactTheme } from "./use-artifact-theme";
 
-const WIDE_SCREEN = "(min-width: 1024px)";
 function subscribeWidth(callback: () => void) {
   const media = window.matchMedia(WIDE_SCREEN);
   media.addEventListener("change", callback);
@@ -37,6 +36,12 @@ function isWideScreen() { return window.matchMedia(WIDE_SCREEN).matches; }
 /** Escape in the title field cancels the rename and leaves the panel, its dialog, and the drawer open. */
 function inRename(event: Event) {
   return event.target instanceof HTMLElement && event.target.closest("[data-artifact-rename]") !== null;
+}
+
+/** The phone dialog takes focus itself on open. Focusing its first button, Rename, would open that tooltip over the tabs. */
+function focusSelf(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
 }
 
 export function ArtifactWorkspace({ children }: { children: ReactNode }) {
@@ -77,11 +82,15 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
     else router.push(`/c/${chatId}?m=${encodeURIComponent(version.messageId)}&artifact=${encodeURIComponent(version.key)}`);
   }
 
-  const stored = artifact ? context?.storedFor(artifact.key) : undefined;
-  const panel = artifact ? (
+  // The phone dialog keeps showing the last artifact while it plays its exit animation.
+  const [lastShown, setLastShown] = useState(artifact);
+  if (artifact && artifact !== lastShown) setLastShown(artifact);
+  const shown = artifact ?? lastShown;
+  const stored = shown ? context?.storedFor(shown.key) : undefined;
+  const panel = shown ? (
     <ArtifactPanel
-      key={stored?.lineageId ?? artifact.key}
-      artifact={artifact}
+      key={stored?.lineageId ?? shown.key}
+      artifact={shown}
       stored={stored}
       onClose={() => close?.()}
       onFix={fix}
@@ -109,8 +118,8 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
         </aside>
       ) : null}
       <Dialog open={Boolean(artifact) && !wide} onOpenChange={(open) => { if (!open) close?.(); }}>
-        {!wide && artifact ? (
-          <DialogContent showCloseButton={false} aria-describedby={undefined} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
+        {!wide && shown ? (
+          <DialogContent showCloseButton={false} aria-describedby={undefined} onOpenAutoFocus={focusSelf} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
             if (!focusAfterClose.current) return;
             event.preventDefault();
             focusAfterClose.current = false;
@@ -342,7 +351,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
               }
             }}
             onBlur={() => endRename(true, false)}
-            className="h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
+            className="h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11"
           />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
