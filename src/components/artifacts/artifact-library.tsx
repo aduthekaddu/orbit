@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { z } from "zod";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import type { Artifact, ArtifactKind } from "@/lib/artifacts/detect";
@@ -145,6 +146,10 @@ function withRename<T extends { lineageId: string; derivedTitle: string; title: 
   return { ...row, userTitle, title: userTitle ?? row.derivedTitle };
 }
 
+function openedRow(root: HTMLElement | null) {
+  return root?.querySelector<HTMLElement>('[data-artifact-row][aria-current="true"]') ?? null;
+}
+
 function BackBar({ onBack }: { onBack: () => void }) {
   return (
     <div className="flex shrink-0 items-center border-b p-2 lg:hidden">
@@ -236,6 +241,8 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   const details = useRef(new Map<string, ArtifactDetail>());
   // Whether the open detail has its own history entry, which Back then leaves instead of replacing.
   const pushed = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  const detailPane = useRef<HTMLElement>(null);
 
   const remember = useCallback((detail: ArtifactDetail) => {
     details.current.set(detail.id, detail);
@@ -287,6 +294,12 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
     });
   }, [latestDetail, remember]);
 
+  // Rendered at once, so under 1024px the list is on screen again before its row takes focus.
+  const showList = useCallback(() => {
+    flushSync(() => setSelection((current) => ({ ...current, explicit: false })));
+    openedRow(root.current)?.focus();
+  }, []);
+
   // Browser Back and Forward move between the list and a detail the page pushed.
   useEffect(() => {
     pushed.current = isPushed(window.history.state);
@@ -294,14 +307,14 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
       pushed.current = isPushed(event.state);
       const id = new URL(window.location.href).searchParams.get("id");
       if (id === null) {
-        setSelection((current) => ({ ...current, explicit: false }));
+        showList();
       } else {
         showDetail(id, true, null);
       }
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [showDetail]);
+  }, [showDetail, showList]);
 
   // A refresh, such as the one after a chat rename, writes the entry's state without the mark. Next writes a state
   // that holds its own fields as given, so the mark goes back without a router update.
@@ -309,13 +322,15 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
     if (pushed.current && !isPushed(window.history.state)) window.history.replaceState({ ...window.history.state, ...pushedState() }, "");
   }, [server]);
 
+  // Focus moves to the detail, so the next Tab reaches its first control instead of the rows below.
   function openRow(item: ArtifactListItem) {
     if (window.matchMedia(WIDE_SCREEN).matches) window.history.replaceState(null, "", urlWithId(item.id));
     else {
       window.history.pushState(pushedState(), "", urlWithId(item.id));
       pushed.current = true;
     }
-    showDetail(item.id, true, item.lineageId);
+    flushSync(() => showDetail(item.id, true, item.lineageId));
+    detailPane.current?.focus();
   }
 
   function selectVersion(version: ArtifactVersionSummary) {
@@ -329,7 +344,14 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
       return;
     }
     window.history.replaceState(null, "", urlWithId(null));
-    setSelection((current) => ({ ...current, explicit: false }));
+    showList();
+  }
+
+  // Radix marks an Escape that already closed one of its layers, such as a tooltip or the Compare with list.
+  function leaveDetail(event: KeyboardEvent) {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (window.matchMedia(WIDE_SCREEN).matches) openedRow(root.current)?.focus();
+    else back();
   }
 
   function renamed(result: RenameResult) {
@@ -348,7 +370,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
 
   const view = selection.explicit ? "detail" : "list";
   return (
-    <div data-view={view} className="flex h-full min-h-0 min-w-0 flex-1">
+    <div ref={root} data-view={view} className="flex h-full min-h-0 min-w-0 flex-1">
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col lg:w-80 lg:flex-none lg:shrink-0 lg:border-r", view === "detail" && "max-lg:hidden")}>
         <div className="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-3">
           <h1 className="px-1 text-xl font-semibold tracking-tight max-md:hidden">Artifacts</h1>
@@ -386,7 +408,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
           />
         </ScrollFade>
       </div>
-      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", view === "list" && "max-lg:hidden")}>
+      <section ref={detailPane} aria-label="Artifact" tabIndex={-1} onKeyDown={leaveDetail} className={cn("flex min-h-0 min-w-0 flex-1 flex-col outline-none", view === "list" && "max-lg:hidden")}>
         <DetailPane
           state={selection.detail}
           renames={renames}
@@ -395,7 +417,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
           onSelectVersion={selectVersion}
           onRenamed={renamed}
         />
-      </div>
+      </section>
     </div>
   );
 }
