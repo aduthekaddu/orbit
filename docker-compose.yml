@@ -41,7 +41,7 @@ services:
 
   # Runs only with --profile public. It reaches Orbit as http://orbit:3210 on the Compose network.
   cloudflared:
-    image: cloudflare/cloudflared@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
+    image: cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
     profiles: [public]
     # A file secret keeps the token out of the container's environment and out of docker compose config.
     command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/cloudflare_tunnel_token"]

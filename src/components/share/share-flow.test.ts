@@ -86,7 +86,7 @@ test("a publish sends the preview it was pressed for, even when the branch chang
   const moved = shareTransition(publishing, { type: "leaf", leaf: { kind: "saved", id: "leaf-2" } });
   assert.deepEqual(moved.pending, publishing.pending);
   const done = shareTransition(moved, { type: "published", share: share("a", { expiry: "1d" }), revision: 2 });
-  assert.deepEqual(done.notice, { kind: "published", created: true, previewHash: "a".repeat(64) });
+  assert.deepEqual(done.notice, { kind: "published", created: true });
   assert.equal(linkStatus(shareTransition(done, { type: "preview-loaded", leafId: "leaf-2", preview: preview("b") }), published), "outdated");
 });
 

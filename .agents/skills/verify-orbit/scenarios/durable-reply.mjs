@@ -30,6 +30,12 @@ async function readChat(page, origin, id) {
   return response.json();
 }
 
+// A first send from a new chat has no chat row until the server commits it.
+async function readChatOnceSaved(page, origin, id) {
+  const response = await page.request.get(`${origin}/api/chats/${id}`);
+  return response.status() === 200 ? response.json() : { messages: [] };
+}
+
 function savedWords(snapshot) {
   return snapshot.messages
     .filter(({ message }) => message.role === "assistant")
@@ -81,6 +87,161 @@ async function dropBeforeHeaders({ page, origin, step, shot }) {
     await shot("before-headers");
   } finally {
     page.off("request", record);
+  }
+}
+
+async function openDraft(page, origin) {
+  await page.goto(`${origin}/new`);
+  await page.getByPlaceholder("Ask anything").waitFor();
+  return new URL(page.url()).pathname.split("/").at(-1);
+}
+
+// The server finishes and saves the reply, and the browser then loses the response headers of its send.
+async function dropBeforeHeadersAfterEnd({ page, origin, step, shot }, { draft }) {
+  const label = draft ? "a first send from a new chat" : "a send in a saved chat";
+  const id = draft ? await openDraft(page, origin) : await openChat(page, origin);
+  const replays = [];
+  const record = (response) => {
+    if (new URL(response.url()).pathname === `/api/chats/${id}/stream`) replays.push(response.status());
+  };
+  const posts = [];
+  const countPost = (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/chat") posts.push(request.url());
+  };
+  // The refresh that follows the lost headers waits here, so a follow-up can be typed while recovery is pending.
+  const refreshes = [];
+  const release = Promise.withResolvers();
+  const isPage = (url) => url.origin === origin && !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/_next/");
+  const hold = async (route) => {
+    if (route.request().headers().rsc !== "1") {
+      await route.continue();
+      return;
+    }
+    refreshes.push(route.request().url());
+    await release.promise;
+    await route.continue();
+  };
+  page.on("response", record);
+  page.on("request", countPost);
+  await page.route(isPage, hold);
+  try {
+    const marker = await page.evaluate(() => {
+      window.__sameDocument = crypto.randomUUID();
+      const send = window.fetch;
+      window.fetch = async (input, init) => {
+        if (input !== "/api/chat" || init?.method !== "POST") return send(input, init);
+        window.fetch = send;
+        const response = await send(input, init);
+        if (!response.ok) return response;
+        await response.text();
+        throw new TypeError("Network failed before response headers");
+      };
+      return window.__sameDocument;
+    });
+    await send(page, "[qa:plain] Answer before I lose the response headers");
+    await page.getByText("Network failed before response headers").waitFor({ timeout: 15_000 });
+    await eventually(() => refreshes.length, (count) => count > 0, { timeoutMs: 15_000, what: "the refresh after the lost headers" });
+    const composer = page.getByPlaceholder("Ask anything");
+    await composer.fill("[qa:plain] Answer after the saved reply");
+    const sendButton = page.getByRole("button", { name: "Send", exact: true });
+    const held = await eventually(() => sendButton.isDisabled(), Boolean, { timeoutMs: 3_000, what: "Send disabled while recovery waits" })
+      .then(() => true, () => false);
+    await composer.press("Enter");
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    step(`a follow-up typed in ${label} while the lost send recovers is held and not sent`,
+      held && posts.length === 1 && await composer.inputValue() !== "",
+      `Send disabled=${held} POST /api/chat count=${posts.length} draft kept=${await composer.inputValue() !== ""}`);
+    release.resolve();
+    const savedReply = await eventually(
+      async () => {
+        const reply = (await readChatOnceSaved(page, origin, id)).messages.find(({ message }) => message.role === "assistant");
+        return reply?.message.id;
+      },
+      Boolean,
+      { timeoutMs: 15_000, what: "the reply saved in the chat" },
+    );
+    const rendered = await page.getByText("pong", { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    const error = await page.getByText("Network failed before response headers").count();
+    const retry = await page.getByRole("button", { name: "Retry", exact: true }).count();
+    const branches = await page.locator("[data-branch-picker]").allInnerTexts();
+    const sameDocument = await page.evaluate(() => window.__sameDocument) === marker;
+    step(`${label} that ended and saved before the lost response headers shows its reply in the open tab without a reload`,
+      rendered && error === 0 && retry === 0 && branches.length === 0 && sameDocument && await replies(page).count() === 1,
+      `pong visible=${rendered} error shown=${error > 0} Retry shown=${retry > 0} branch pickers=${JSON.stringify(branches)} same document=${sameDocument} replies=${await replies(page).count()} stream statuses=${JSON.stringify(replays)}`);
+    if (!draft) await shot("ended-before-headers");
+    await eventually(() => page.getByRole("button", { name: "Send", exact: true }).isEnabled(), Boolean,
+      { timeoutMs: 10_000, what: "Send enabled once the saved reply is shown" });
+    await composer.press("Enter");
+    const followUp = await eventually(
+      async () => (await readChatOnceSaved(page, origin, id)).messages.find(({ message }) => message.role === "user" && message.parts.some((part) => part.text?.includes("after the saved reply"))),
+      Boolean,
+      { timeoutMs: 15_000, what: "the follow-up prompt saved in the chat" },
+    );
+    const answered = await eventually(() => page.getByText("pong", { exact: true }).count(), (count) => count === 2,
+      { timeoutMs: 15_000, what: "a second pong" }).then(() => true, () => false);
+    const pickers = await page.locator("[data-branch-picker]").allInnerTexts();
+    const stillSameDocument = await page.evaluate(() => window.__sameDocument) === marker;
+    step(`the next message after ${label} that lost its headers continues after the saved reply`,
+      followUp.parentId === savedReply && answered && pickers.length === 0 && stillSameDocument && await replies(page).count() === 2,
+      `follow-up parent=${followUp.parentId} saved reply=${savedReply} second pong=${answered} branch pickers=${JSON.stringify(pickers)} same document=${stillSameDocument}`);
+  } finally {
+    release.resolve();
+    page.off("response", record);
+    page.off("request", countPost);
+    await page.unroute(isPage, hold);
+  }
+}
+
+// The page props still lack the first reply when Regenerate is pressed, and its request never reaches the server.
+async function regenerateLostBeforeServer({ page, origin, step }) {
+  const id = await openChat(page, origin);
+  const refreshes = [];
+  let finished = 0;
+  const release = Promise.withResolvers();
+  const isPage = (url) => url.origin === origin && !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/_next/");
+  const hold = async (route) => {
+    if (route.request().headers().rsc !== "1") {
+      await route.continue();
+      return;
+    }
+    refreshes.push(route.request().url());
+    await release.promise;
+    await route.continue();
+  };
+  const count = (request) => {
+    if (request.headers().rsc === "1") finished += 1;
+  };
+  page.on("requestfinished", count);
+  await page.route(isPage, hold);
+  try {
+    await send(page, "[qa:plain] Answer once, then regenerate while the page is stale");
+    await page.getByText("pong", { exact: true }).waitFor({ timeout: 15_000 });
+    await eventually(() => refreshes.length, (n) => n > 0, { timeoutMs: 15_000, what: "the refresh after the reply" });
+    await page.evaluate(() => {
+      const send = window.fetch;
+      window.fetch = async (input, init) => {
+        if (input !== "/api/chat" || init?.method !== "POST") return send(input, init);
+        window.fetch = send;
+        throw new TypeError("Network failed before response headers");
+      };
+    });
+    await replies(page).last().hover();
+    await page.getByRole("button", { name: "Regenerate", exact: true }).click();
+    await page.getByText("Network failed before response headers").waitFor({ timeout: 10_000 });
+    release.resolve();
+    await eventually(() => finished, (n) => n >= refreshes.length, { timeoutMs: 15_000, what: "the held refreshes to finish" });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const error = await page.getByText("Network failed before response headers").count();
+    const retry = await page.getByRole("button", { name: "Retry", exact: true }).count();
+    const pongs = await page.getByText("pong", { exact: true }).count();
+    const saved = (await readChat(page, origin, id)).messages.filter(({ message }) => message.role === "assistant").length;
+    step("a Regenerate that never reached the server keeps Retry and does not bring back the earlier answer",
+      error > 0 && retry > 0 && pongs === 0 && saved === 1,
+      `error shown=${error > 0} Retry shown=${retry > 0} earlier answer visible=${pongs > 0} saved replies=${saved}`);
+  } finally {
+    release.resolve();
+    page.off("requestfinished", count);
+    await page.unroute(isPage, hold);
   }
 }
 
@@ -172,6 +333,9 @@ export default async function durableReply({ page, origin, mockUrl, step, shot }
   try {
     await skewedThinkingClock({ page, origin, step });
     await dropBeforeHeaders({ page, origin, step, shot });
+    await dropBeforeHeadersAfterEnd({ page, origin, step, shot }, { draft: false });
+    await dropBeforeHeadersAfterEnd({ page, origin, step, shot }, { draft: true });
+    await regenerateLostBeforeServer({ page, origin, step });
     await dropDuringText({ page, origin, front, step, shot });
 
     const completedThought = await openChat(page, origin, front.origin);

@@ -194,8 +194,22 @@
     {
       "idx": 27,
       "version": "6",
-      "when": 1795984298004,
-      "tag": "0027_share_revision",
+      "when": 1796073892140,
+      "tag": "0027_encrypt_provider_base_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1796115840654,
+      "tag": "0028_startup_passes",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1796146770486,
+      "tag": "0029_share_revision",
       "breakpoints": true
     }
   ]

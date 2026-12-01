@@ -175,7 +175,7 @@ export function HostingSettings({
           </DialogHeader>
           {submit.state.status === "failed" ? <SaveNotice state={submit.state} /> : null}
           <DialogFooter>
-            <Button variant="outline" className="pointer-coarse:min-h-touch" disabled={submit.pending} onClick={() => changeOpen(false)}>Cancel</Button>
+            <Button data-autofocus variant="outline" className="pointer-coarse:min-h-touch" disabled={submit.pending} onClick={() => changeOpen(false)}>Cancel</Button>
             <Button className="pointer-coarse:min-h-touch" disabled={submit.pending} onClick={confirm}>Switch</Button>
           </DialogFooter>
         </DialogContent>
@@ -386,7 +386,7 @@ function RemoveUser({ id, email, buttonRef, onRemoved }: { id: string; email: st
         </DialogHeader>
         <SaveNotice state={state} />
         <DialogFooter>
-          <Button variant="outline" className="pointer-coarse:min-h-touch" disabled={pending} onClick={() => changeOpen(false)}>Cancel</Button>
+          <Button data-autofocus variant="outline" className="pointer-coarse:min-h-touch" disabled={pending} onClick={() => changeOpen(false)}>Cancel</Button>
           <Button variant="destructive" className="pointer-coarse:min-h-touch" disabled={pending} onClick={remove}>Remove</Button>
         </DialogFooter>
       </DialogContent>

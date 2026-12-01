@@ -8,7 +8,9 @@ import Database from "better-sqlite3";
 import { hashPassword } from "better-auth/crypto";
 import { ownerFromEnv, parseSandboxOwner } from "../../../src/lib/sandbox/owner.mjs";
 import { connectProvider } from "../../../scripts/qa/connect-provider.mjs";
+import { processLookup } from "./process-lookup.mjs";
 
+const lookup = selectLookup();
 const PORT = parsePort(process.env.ORBIT_VERIFY_PORT);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const MOCK_MODEL = "mock-genui";
@@ -37,26 +39,24 @@ function fail(message) {
   process.exit(1);
 }
 
+function selectLookup() {
+  try {
+    return processLookup();
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
+}
+
 function parsePort(value) {
   if (value === undefined || value === "") return 3210;
   const port = /^\d+$/.test(value) ? Number(value) : 0;
   if (port < 1 || port > 65535) fail(`ORBIT_VERIFY_PORT must be a whole number from 1 to 65535. Got "${value}".`);
-  const [low, high] = automaticPortRange();
+  // The mocks bind port 0, and the OS picks those ports from this range. A port outside it is never handed out.
+  const [low, high] = lookup.automaticPortRange() ?? [0, -1];
   if (port >= low && port <= high) {
     fail(`ORBIT_VERIFY_PORT=${port} is inside the range ${low}-${high} that the OS hands to any program asking for a free port, so a mock could take it before Orbit binds it. Pick a port outside that range, such as 3230.`);
   }
   return port;
-}
-
-// The mocks bind port 0, and the OS picks those ports from this range. A port outside it is never handed out.
-function automaticPortRange() {
-  try {
-    const [low, high] = fs.readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/).map(Number);
-    if (Number.isInteger(low) && Number.isInteger(high)) return [low, high];
-  } catch {
-    // No such file outside Linux.
-  }
-  return [0, -1];
 }
 
 function sleep(ms) {
@@ -91,58 +91,39 @@ function alive(pid) {
   }
 }
 
-function procCwd(pid) {
-  try {
-    return fs.readlinkSync(`/proc/${pid}/cwd`);
-  } catch {
-    return "";
-  }
+function cwdOf(pid) {
+  return lookup.cwd(pid) ?? "unknown";
 }
 
-function listenerPids(port = PORT) {
-  const hex = port.toString(16).toUpperCase().padStart(4, "0");
-  const needle = `0100007F:${hex}`;
-  const inodes = new Set();
-  let tcp = "";
-  try {
-    tcp = fs.readFileSync("/proc/net/tcp", "utf8");
-  } catch {
-    return [];
-  }
-  for (const line of tcp.split("\n").slice(1)) {
-    const parts = line.trim().split(/\s+/);
-    if (parts.length < 10 || parts[1]?.toUpperCase() !== needle || parts[3]?.toUpperCase() !== "0A") continue;
-    inodes.add(parts[9]);
-  }
-  if (inodes.size === 0) return [];
-  const pids = [];
-  for (const entry of fs.readdirSync("/proc")) {
-    if (!/^\d+$/.test(entry)) continue;
-    let fds = [];
-    try {
-      fds = fs.readdirSync(`/proc/${entry}/fd`);
-    } catch {
-      continue;
-    }
-    for (const fd of fds) {
-      let target = "";
-      try {
-        target = fs.readlinkSync(`/proc/${entry}/fd/${fd}`);
-      } catch {
-        continue;
-      }
-      const match = /^socket:\[(\d+)\]$/.exec(target);
-      if (match && inodes.has(match[1])) {
-        pids.push(Number(entry));
-        break;
-      }
-    }
-  }
-  return pids;
+// server.json holds the identity of the launch: the server's pid, start time and process group, and once the server is
+// ready, each listener that served the port, by pid and start time. Launch, doctor and cleanup use two rules, and a lookup
+// that cannot tell gives no start time, group or cwd, so the answer is no.
+// The server is ours while the recorded pid runs with the recorded start time and group, and its cwd is the sandbox.
+function ownServer(state) {
+  return Boolean(state?.startTime) && validPid(state.group)
+    && lookup.startTime(state.pid) === state.startTime && lookup.group(state.pid) === state.group && lookup.cwd(state.pid) === sandbox;
 }
 
-function sandboxListening(port = PORT) {
-  return listenerPids(port).some((pid) => procCwd(pid) === sandbox);
+// After the server's leader exits, a process group keeps its number while any member runs, but the number can be reused
+// once all have exited. So a listener is ours only when it is a recorded listener with its recorded start time, in the recorded group, with the sandbox as cwd.
+function ownListeners(state, port = state.port) {
+  const recorded = Array.isArray(state.listeners) ? state.listeners : [];
+  if (!validPid(state.group) || recorded.length === 0) return [];
+  return lookup.listeners(port).filter((pid) => {
+    const known = recorded.find((entry) => entry?.pid === pid);
+    return Boolean(known?.startTime) && lookup.startTime(pid) === known.startTime && lookup.group(pid) === state.group && lookup.cwd(pid) === sandbox;
+  });
+}
+
+function notOurServer(state) {
+  return state.startTime
+    ? `pid ${state.pid} is not the sandbox server. Not killing it.`
+    : `server.json has no start time for pid ${state.pid}, so it cannot be confirmed as the sandbox server. Not killing it.`;
+}
+
+// npm starts Next.js in its process group, so the server serves the port when a listener on it is in that group.
+function serving(serverPid, port = PORT, listeners = lookup.listeners(port)) {
+  return validPid(serverPid) && listeners.some((pid) => lookup.group(pid) === serverPid);
 }
 
 function linkIntoSandbox(name) {
@@ -197,27 +178,20 @@ async function request(urlPath, { method = "GET", json, cookies, redirect = "man
 }
 
 function portInUse(pid) {
-  return `port ${PORT} is in use by pid ${pid} cwd ${procCwd(pid) || "unknown"}. Stop that server before launch.`;
-}
-
-function serverListening(serverPid, listeners = listenerPids()) {
-  return listeners.some((pid) => {
-    const [, , group] = procStat(pid);
-    return Number(group) === serverPid;
-  });
+  return `port ${PORT} is in use by pid ${pid} cwd ${cwdOf(pid)}. Stop that server before launch.`;
 }
 
 async function waitReady(serverPid) {
   const deadline = Date.now() + 45_000;
   let last = "the server has not bound the port";
   while (Date.now() < deadline) {
-    const listeners = listenerPids();
-    if (!startTime(serverPid)) {
+    const listeners = lookup.listeners(PORT);
+    if (!lookup.startTime(serverPid)) {
       const [listener] = listeners;
       throw new Error(listener ? portInUse(listener) : `server pid ${serverPid} exited before it was ready. Log: ${logPath}`);
     }
-    // npm starts Next.js in its process group. Only that group's listener can make this launch ready.
-    if (serverListening(serverPid, listeners)) {
+    // Only the launched server's own listener can make this launch ready.
+    if (serving(serverPid, PORT, listeners)) {
       try {
         const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
         // The sandbox server listens on loopback, so plain http is intended.
@@ -225,7 +199,7 @@ async function waitReady(serverPid) {
         const text = await response.text();
         if (response.ok) {
           const body = JSON.parse(text);
-          if (typeof body.signupOpen === "boolean" && serverListening(serverPid)) return body;
+          if (typeof body.signupOpen === "boolean" && serving(serverPid)) return body;
         }
         last = `status ${response.status}`;
       } catch (error) {
@@ -239,7 +213,7 @@ async function waitReady(serverPid) {
 
 function assertOurServer() {
   const state = readState();
-  if (!state || !alive(state.pid) || procCwd(state.pid) !== sandbox || !sandboxListening()) {
+  if (!ownServer(state) || !serving(state.pid)) {
     fail(`sandbox server is not up on ${ORIGIN}. Run launch, then doctor.`);
   }
 }
@@ -247,7 +221,7 @@ function assertOurServer() {
 // launch --mock passes the mock's Anthropic base URL, so Anthropic connections in the sandbox never reach the real API.
 async function launchServer(anthropicBaseUrl = "") {
   const state = readState();
-  if (state && alive(state.pid) && procCwd(state.pid) === sandbox) {
+  if (ownServer(state)) {
     if (state.port !== PORT) {
       fail(`port mismatch. Running=${state.port} requested=${PORT}. Run node .agents/skills/verify-orbit/verify.mjs cleanup, then launch again with ORBIT_VERIFY_PORT=${PORT}, or set ORBIT_VERIFY_PORT=${state.port} to keep using the running server.`);
     }
@@ -282,7 +256,7 @@ function publicUrlEnv() {
 }
 
 async function startServer(anthropicBaseUrl) {
-  const listeners = listenerPids();
+  const listeners = lookup.listeners(PORT);
   if (listeners.length > 0) {
     fail(portInUse(listeners[0]));
   }
@@ -320,12 +294,18 @@ async function startServer(anthropicBaseUrl) {
   await once(child, "spawn");
   child.unref();
   try {
-    fs.writeFileSync(statePath, JSON.stringify({ pid: child.pid, port: PORT, sandbox, origin: ORIGIN, sandboxEnabled, sandboxOwner, ollamaUrl: process.env.ORBIT_OLLAMA_URL ?? "", publicUrl: publicUrlEnv(), anthropicBaseUrl }, null, 2));
+    // The child leads its own process group, because it is spawned detached.
+    const record = { pid: child.pid, group: child.pid, startTime: lookup.startTime(child.pid), port: PORT, sandbox, origin: ORIGIN, sandboxEnabled, sandboxOwner, ollamaUrl: process.env.ORBIT_OLLAMA_URL ?? "", publicUrl: publicUrlEnv(), anthropicBaseUrl };
+    fs.writeFileSync(statePath, JSON.stringify(record, null, 2));
     const ready = await waitReady(child.pid);
+    const listeners = lookup.listeners(PORT).filter((pid) => lookup.group(pid) === child.pid).map((pid) => ({ pid, startTime: lookup.startTime(pid) })).filter((entry) => entry.startTime);
+    const draft = `${statePath}.${process.pid}.tmp`;
+    fs.writeFileSync(draft, JSON.stringify({ ...record, listeners }, null, 2));
+    fs.renameSync(draft, statePath);
     console.log(`ready origin=${ORIGIN} pid=${child.pid} signupOpen=${ready.signupOpen ? "yes" : "no"}`);
   } catch (error) {
     killGroup(child.pid, "SIGTERM");
-    if (!startTime(child.pid)) fs.rmSync(statePath, { force: true });
+    if (!lookup.startTime(child.pid)) fs.rmSync(statePath, { force: true });
     throw error;
   }
 }
@@ -334,42 +314,17 @@ function validPid(pid) {
   return Number.isInteger(pid) && pid > 0;
 }
 
-function procStat(pid) {
-  if (!validPid(pid)) return [];
-  try {
-    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
-    return stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-  } catch {
-    return [];
-  }
-}
-
-// Field 22 of /proc/<pid>/stat is the start time in clock ticks since boot. A pid with its start time names one process.
-// A zombie (state Z) keeps its stat file but runs nothing, so it has no start time here.
-function startTime(pid) {
-  const fields = procStat(pid);
-  return fields[0] === "Z" || fields[0] === "X" ? "" : (fields[19] ?? "");
-}
-
-function procCmdline(pid) {
-  if (!validPid(pid)) return null;
-  try {
-    return fs.readFileSync(`/proc/${pid}/cmdline`, "utf8");
-  } catch (error) {
-    if (error?.code === "ENOENT" || error?.code === "ESRCH") return null;
-    return "";
-  }
-}
-
 // Previous verify.mjs versions wrote { pid, port } without startTime. Verify the live process is this checkout's mock
 // before stopping it, and bind its current start time so wait and SIGKILL cannot hit a recycled pid.
 function legacyMock(state) {
   if (!state || state.startTime || !validPid(state.pid)) return { status: "none" };
-  const started = startTime(state.pid);
+  const started = lookup.startTime(state.pid);
   if (!started) return { status: "none" };
-  const cmdline = procCmdline(state.pid);
-  if (cmdline === null || startTime(state.pid) !== started) return { status: "none" };
-  if (!cmdline.split("\0").includes(mockScript)) return { status: "foreign", pid: state.pid };
+  // Only a lookup that keeps arguments apart can tell the mock from a command line that mentions its script.
+  if (!lookup.hasArgument) return { status: "unconfirmed", pid: state.pid };
+  const isMock = lookup.hasArgument(state.pid, mockScript);
+  if (isMock === null || lookup.startTime(state.pid) !== started) return { status: "none" };
+  if (!isMock) return { status: "foreign", pid: state.pid };
   return { status: "running", mock: { pid: state.pid, startTime: started, port: state.port } };
 }
 
@@ -390,7 +345,7 @@ async function stopRunningMock(mock) {
 
 // mock.json is published once, with pid, start time and port together. It names our mock only while that process runs.
 function isRunning(mock) {
-  return Boolean(mock?.startTime) && startTime(mock.pid) === mock.startTime;
+  return Boolean(mock?.startTime) && lookup.startTime(mock.pid) === mock.startTime;
 }
 
 function runningMock() {
@@ -498,7 +453,7 @@ async function spawnMock() {
     // The mock's later stdout lines go nowhere. Its requests are in .verify/mock-requests.jsonl.
     child.stdout.destroy();
     child.unref();
-    const mock = { pid: child.pid, startTime: startTime(child.pid), port: Number(match[1]) };
+    const mock = { pid: child.pid, startTime: lookup.startTime(child.pid), port: Number(match[1]) };
     if (!mock.startTime) throw new Error("mock provider exited right after printing its port");
     // Write to a sibling draft, then rename into place so readers only ever see a complete record.
     fs.writeFileSync(draft, JSON.stringify(mock, null, 2));
@@ -568,6 +523,8 @@ async function stopMock() {
           // A leftover previous-format record can name a recycled pid. Do not kill that process.
           // Drop the record so cleanup can still stop the server and sandbox.
           console.log(`pid ${legacy.pid} is not the mock provider. Not killing it. Dropping the leftover mock record.`);
+        } else if (legacy.status === "unconfirmed") {
+          console.log(`pid ${legacy.pid} has no start time on record, so it cannot be confirmed as the mock provider. Not killing it. Dropping the leftover mock record.`);
         } else if (legacy.status === "running") {
           await stopRunningMock(legacy.mock);
         }
@@ -583,12 +540,9 @@ async function stopMock() {
 function doctor() {
   const state = readState();
   if (!state) fail("no server.json. Run launch first.");
-  if (!alive(state.pid)) fail(`pid ${state.pid} is not running.`);
-  if (procCwd(state.pid) !== sandbox) fail(`pid ${state.pid} cwd is not the sandbox.`);
-  const listeners = listenerPids();
-  if (!listeners.some((pid) => procCwd(pid) === sandbox)) {
-    fail(`nothing from the sandbox is listening on ${ORIGIN}.`);
-  }
+  if (!lookup.startTime(state.pid)) fail(`pid ${state.pid} is not running.`);
+  if (!ownServer(state)) fail(notOurServer(state));
+  if (!serving(state.pid)) fail(`nothing from the sandbox is listening on ${ORIGIN}.`);
   // The sandbox server listens on loopback, so plain http is intended.
   return fetch(`${ORIGIN}/api/setup`).then(async (response) => { // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
     const text = await response.text();
@@ -606,7 +560,7 @@ function doctor() {
 }
 
 async function waitForStopped(pid, port, timeoutMs) {
-  const stopped = () => !alive(pid) && listenerPids(port).length === 0;
+  const stopped = () => !alive(pid) && lookup.listeners(port).length === 0;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (stopped()) return true;
@@ -619,32 +573,47 @@ async function waitForStopped(pid, port, timeoutMs) {
 async function stopServer() {
   const state = readState();
   if (!state) {
-    const orphans = listenerPids().filter((pid) => procCwd(pid) === sandbox);
+    const orphans = lookup.listeners(PORT).filter((pid) => lookup.cwd(pid) === sandbox);
     if (orphans.length > 0) fail(`server.json is missing or unreadable, but pid ${orphans.join(", ")} still serves the sandbox. Stop it, then run cleanup again.`);
     return;
   }
-  if (alive(state.pid) && procCwd(state.pid) !== sandbox) {
-    fail(`pid ${state.pid} is not the sandbox server. Not killing it.`);
+  if (!ownServer(state) && alive(state.pid)) {
+    fail(notOurServer(state));
   }
-  if (alive(state.pid) || sandboxListening(state.port)) {
-    killGroup(state.pid, "SIGTERM");
+  const signalable = () => ownServer(state) || ownListeners(state).length > 0;
+  if (signalable()) {
+    killGroup(state.group, "SIGTERM");
+  } else {
+    const held = lookup.listeners(state.port);
+    if (held.length > 0) {
+      fail(`port ${state.port} is held by pid ${held.map((pid) => `${pid} cwd ${cwdOf(pid)}`).join(", ")}. Nothing on record shows this checkout's launch started it. Not killing it.`);
+    }
   }
   let stopped = await waitForStopped(state.pid, state.port, 5_000);
-  if (!stopped) {
-    killGroup(state.pid, "SIGKILL");
+  if (!stopped && signalable()) {
+    killGroup(state.group, "SIGKILL");
     stopped = await waitForStopped(state.pid, state.port, 5_000);
   }
   if (!stopped) {
-    const listeners = listenerPids(state.port).map((pid) => `${pid} cwd ${procCwd(pid) || "unknown"}`);
+    const listeners = lookup.listeners(state.port).map((pid) => `${pid} cwd ${cwdOf(pid)}`);
     fail(
       `server did not stop. pid ${state.pid} alive=${alive(state.pid) ? "yes" : "no"} listeners ${listeners.join(", ") || "none"}. Sandbox left in place.`,
     );
   }
 }
 
+// A lookup that fails leaves the answer unknown, so cleanup stops there and keeps the sandbox.
+function stopUnknown(error) {
+  fail(`${error instanceof Error ? error.message : String(error)}. Sandbox left in place.`);
+}
+
 async function cleanup() {
-  await stopMock();
-  await stopServer();
+  try {
+    await stopMock();
+    await stopServer();
+  } catch (error) {
+    stopUnknown(error);
+  }
   fs.rmSync(sandbox, { recursive: true, force: true });
   fs.rmSync(statePath, { force: true });
   fs.rmSync(logPath, { force: true });
@@ -688,9 +657,20 @@ async function signInAccount(credentials, cookies = new Map()) {
   return cookies;
 }
 
-async function seedMember() {
+// The saved base URL is encrypted, so the admin's own list names the connection to the running mock.
+async function adminMockConnectionId(mockBaseUrl) {
+  const listed = await request("/api/connections", { cookies: await signInVerify() });
+  if (listed.status !== 200) throw new Error(`GET /api/connections returned ${listed.status}.`);
+  const wanted = mockBaseUrl.replace(/\/+$/, "");
+  const mock = JSON.parse(listed.text).find((item) => item.kind === "openai-compatible" && item.label === "Mock" && item.baseUrl.replace(/\/+$/, "") === wanted);
+  if (!mock) throw new Error("The mock connection is missing. Run launch --mock first.");
+  return mock.id;
+}
+
+async function seedMember({ id = crypto.randomUUID(), email = MEMBER_EMAIL, password = MEMBER_PASSWORD, mockBaseUrl } = {}) {
   assertOurServer();
-  const password = await hashPassword(MEMBER_PASSWORD);
+  const passwordHash = await hashPassword(password);
+  const mockConnectionId = mockBaseUrl ? await adminMockConnectionId(mockBaseUrl) : null;
   assertOurServer();
   const sandboxPath = fs.realpathSync(sandbox);
   const dbPath = fs.realpathSync(path.join(sandbox, "data", "orbit.db"));
@@ -699,23 +679,32 @@ async function seedMember() {
   try {
     database.pragma("foreign_keys = ON");
     database.transaction(() => {
-      const admin = database.prepare("SELECT role FROM user WHERE email = ?").get(VERIFY_EMAIL);
+      const admin = database.prepare("SELECT id, role FROM user WHERE email = ?").get(VERIFY_EMAIL);
       if (admin?.role !== "admin") throw new Error("The verify admin is missing. Run launch --mock first.");
-      const member = database.prepare("SELECT role FROM user WHERE email = ?").get(MEMBER_EMAIL);
+      const member = database.prepare("SELECT role FROM user WHERE email = ?").get(email);
       if (member) {
         if (member.role !== "member") throw new Error("The verify member has the wrong role.");
         return;
       }
-      const id = crypto.randomUUID();
       database.prepare("INSERT INTO user (id, email, name, email_verified, role) VALUES (?, ?, 'Member', 1, 'member')")
-        .run(id, MEMBER_EMAIL);
+        .run(id, email);
       database.prepare("INSERT INTO account (id, account_id, provider_id, user_id, password) VALUES (?, ?, 'credential', ?, ?)")
-        .run(crypto.randomUUID(), id, id, password);
+        .run(crypto.randomUUID(), id, id, passwordHash);
+      if (mockConnectionId) {
+        // Give the fixture its own connection to the running mock, even in Personal mode.
+        const copied = database.prepare(`
+          INSERT INTO provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at)
+          SELECT ?, ?, kind, label, base_url_ciphertext, api_key_ciphertext, ?
+          FROM provider_connections
+          WHERE user_id = ? AND id = ?
+        `).run(crypto.randomUUID(), id, Date.now(), admin.id, mockConnectionId);
+        if (copied.changes !== 1) throw new Error("The mock connection is missing. Run launch --mock first.");
+      }
     }).immediate();
   } finally {
     database.close();
   }
-  return { email: MEMBER_EMAIL, password: MEMBER_PASSWORD };
+  return { email, password };
 }
 
 async function driveSignup() {
@@ -725,12 +714,26 @@ async function driveSignup() {
   const beforeSetup = await request("/api/setup");
   const openBefore = beforeSetup.status === 200 && JSON.parse(beforeSetup.text).signupOpen === true;
   lines.push(`setup before signup open ${openBefore ? "yes" : "no"}`);
+  // Nobody can sign in to an instance with no account, so its sign-in page sends the visitor to signup.
+  const firstVisit = await request("/login");
+  lines.push(`login before signup status ${firstVisit.status} location ${firstVisit.location ?? "none"}`);
+  if (firstVisit.status !== 307 || firstVisit.location !== "/signup") {
+    writeEvidence("signup", lines);
+    fail("/login on an instance with no account did not redirect to /signup");
+  }
   const page = await request("/signup");
   lines.push(`signup page status ${page.status}`);
   lines.push(`signup page has Create account ${page.text.includes("Create account") ? "yes" : "no"}`);
   if (page.status !== 200 || !page.text.includes("Create account")) {
     writeEvidence("signup", lines);
     fail("signup page is not usable");
+  }
+  // Before the first account, /login only leads back to this form, so the form offers no Sign in link.
+  const loopsBack = page.text.includes('href="/login"');
+  lines.push(`signup page links to /login before the first account ${loopsBack ? "yes" : "no"}`);
+  if (loopsBack) {
+    writeEvidence("signup", lines);
+    fail("the first-run signup form links to /login, which redirects back to it");
   }
   const created = await request("/api/auth/sign-up/email", {
     method: "POST",
@@ -838,16 +841,28 @@ async function driveSettings() {
   const adminSettings = await track("/api/admin/settings");
   const removed = await track(`/api/connections/${id}`, { method: "DELETE" });
   const afterDelete = body(await track("/api/connections"));
+  const urlCredential = `verify-url-credential-${crypto.randomUUID()}`;
+  const credentialSaved = await track("/api/connections", {
+    method: "POST",
+    json: { kind: "openai-compatible", label: "Drive URL credential", baseUrl: `${baseUrl}?api-key=${urlCredential}`, apiKey: FAKE_KEY },
+  });
+  const credentialId = body(credentialSaved).id ?? "none";
+  const credentialShown = body(await track("/api/connections")).find?.((item) => item.id === credentialId)?.baseUrl ?? "none";
+  const credentialModels = await track(`/api/connections/${credentialId}/models`);
+  const dataDir = path.join(sandbox, "data");
+  const dbHas = (secret) => ["orbit.db", "orbit.db-wal"].some((name) => {
+    const file = path.join(dataDir, name);
+    return fs.existsSync(file) && fs.readFileSync(file).includes(secret);
+  });
+  const credentialStillSaved = body(await track("/api/connections")).some?.((item) => item.id === credentialId) ?? false;
+  const dbHasKey = dbHas(FAKE_KEY);
+  const dbHasUrlCredential = dbHas(urlCredential);
+  const credentialRemoved = await send(`/api/connections/${credentialId}`, { method: "DELETE" });
   const defaultsAfterDelete = body(await track("/api/preferences/model"));
   if (before.connectionId && before.model && before.effort) {
     await send("/api/preferences/model", { method: "PUT", json: before });
   }
-  const dataDir = path.join(sandbox, "data");
-  const dbHasKey = ["orbit.db", "orbit.db-wal"].some((name) => {
-    const file = path.join(dataDir, name);
-    return fs.existsSync(file) && fs.readFileSync(file).includes(FAKE_KEY);
-  });
-  const responseHasKey = responses.some((text) => text.includes(FAKE_KEY) || /"(?:apiKey|githubToken|tavilyApiKey)"\s*:/.test(text));
+  const responseHasKey = responses.some((text) => text.includes(FAKE_KEY) || text.includes(urlCredential) || /"(?:apiKey|githubToken|tavilyApiKey)"\s*:/.test(text));
   const settingsFields = Object.keys(body(settings)).sort().join(",");
   const adminFields = Object.keys(body(adminSettings)).sort().join(",");
   const pageHasSections = ["Connections", "Default model"].every((label) => page.text.includes(label));
@@ -867,6 +882,10 @@ async function driveSettings() {
     `admin settings status ${adminSettings.status} fields ${adminFields}`,
     `delete status ${removed.status} listed after ${Array.isArray(afterDelete) && afterDelete.some((item) => item.id === id) ? "yes" : "no"}`,
     `defaults after delete connection ${defaultsAfterDelete.connectionId ?? "none"}`,
+    `URL credential save status ${credentialSaved.status} shown ${credentialShown.replace(urlCredential, "<credential>")}`,
+    `URL credential models status ${credentialModels.status} delete status ${credentialRemoved.status}`,
+    `database checked while the URL credential connection is saved ${credentialStillSaved ? "yes" : "no"}`,
+    `database file has the URL credential ${dbHasUrlCredential ? "yes" : "no"}`,
     `any response has the key or an apiKey field ${responseHasKey ? "yes" : "no"}`,
     `database file has the key ${dbHasKey ? "yes" : "no"}`,
   ];
@@ -886,6 +905,10 @@ async function driveSettings() {
     [defaultsAfterDelete.connectionId !== id, "the defaults still name the deleted connection"],
     [!responseHasKey, "a response leaked the key"],
     [!dbHasKey, "the database file holds the key in plain text"],
+    [credentialSaved.status === 201 && credentialShown === `${baseUrl}?api-key=[redacted]`, "a base URL with a credential was not saved and shown masked"],
+    [credentialModels.status === 200 && credentialRemoved.status === 200, "the connection with a URL credential did not list its models"],
+    [credentialStillSaved, "the database was checked after the connection with a URL credential was gone"],
+    [!dbHasUrlCredential, "the database file holds the URL credential in plain text"],
     [page.status === 200 && pageHasSections, "the settings page has no Connections or Default model section"],
   ];
   const failed = checks.find(([ok]) => !ok);
@@ -975,7 +998,9 @@ async function browse(scenario) {
   const { sandboxOwner } = readState();
   if (!sandboxOwner) fail("server.json has no sandboxOwner. Run cleanup, then launch again.");
   process.env.ORBIT_SANDBOX_OWNER = sandboxOwner;
-  const cookies = await signInVerify();
+  const { default: run, firstRun } = await import(scenarioPath);
+  // A first-run scenario needs the instance to still have no account, so the harness signs nobody in.
+  const cookies = firstRun ? new Map() : await signInVerify();
   const { chromium } = await import("playwright");
   const browser = await chromium.launch({ executablePath: chromePath() });
   async function sessionContext(session) {
@@ -985,8 +1010,8 @@ async function browse(scenario) {
     );
     return context;
   }
-  const context = await sessionContext(cookies);
-  const page = await context.newPage();
+  let page;
+  let paginationMemberId;
   const evidence = path.join(evidenceRoot, scenario);
   fs.rmSync(evidence, { recursive: true, force: true });
   fs.mkdirSync(evidence, { recursive: true });
@@ -1005,10 +1030,19 @@ async function browse(scenario) {
     console.log(`shot ${path.relative(repoRoot, file)}`);
   };
   try {
-    const run = (await import(scenarioPath)).default;
+    let scenarioCookies = cookies;
+    if (scenario === "list-pagination") {
+      const id = crypto.randomUUID();
+      const baseUrl = mockUrl();
+      const credentials = await seedMember({ id, email: `pagination-${id}@orbit.local`, password: crypto.randomUUID(), mockBaseUrl: baseUrl });
+      paginationMemberId = id;
+      scenarioCookies = await signInAccount(credentials);
+      await connectProvider(signedSend(scenarioCookies), mockProvider(baseUrl));
+    }
+    page = await (await sessionContext(scenarioCookies)).newPage();
     // With no baseUrl, useProvider connects the mock and makes it the default model.
     const useProvider = (provider = {}) =>
-      connectProvider(signedSend(cookies), provider.baseUrl ? provider : { ...mockProvider(mockUrl()), ...provider });
+      connectProvider(signedSend(scenarioCookies), provider.baseUrl ? provider : { ...mockProvider(mockUrl()), ...provider });
     const signInMember = async () => sessionContext(await signInAccount(await seedMember()));
     const context = { page, origin: ORIGIN, step, shot, useProvider, seedMember, signInMember };
     // Only a scenario that reads mockUrl needs the mock, so the check runs on that read.
@@ -1016,9 +1050,20 @@ async function browse(scenario) {
     await run(context);
   } catch (error) {
     step("scenario finished", false, redact(error instanceof Error ? error.message.split("\n")[0] : String(error)));
-    await shot("error").catch(() => {});
+    if (page) await shot("error").catch(() => {});
   } finally {
-    await browser.close();
+    try {
+      await browser.close();
+    } finally {
+      if (paginationMemberId) {
+        try {
+          const removed = await request(`/api/admin/users/${paginationMemberId}`, { method: "DELETE", cookies });
+          step("pagination fixture account removed", removed.status === 200, `HTTP ${removed.status}`);
+        } catch {
+          step("pagination fixture account removed", false, "request failed");
+        }
+      }
+    }
   }
   writeEvidence(scenario, lines);
   if (failed > 0) fail(`browse ${scenario} failed ${failed} step(s)`);
@@ -1309,7 +1354,7 @@ if (command === "launch") {
   }
   if (mock) await connectMock(mock);
 } else if (command === "doctor") {
-  await doctor();
+  await Promise.resolve().then(doctor).catch((error) => fail(error instanceof Error ? error.message : String(error)));
 } else if (command === "seed-member") {
   const member = await seedMember();
   console.log(`member ready email=${member.email}`);

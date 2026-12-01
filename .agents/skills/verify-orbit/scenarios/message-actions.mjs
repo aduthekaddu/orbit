@@ -65,6 +65,34 @@ const has = (stops, message, label) => stops.some((stop) => stop.message === mes
 const describeStops = (stops) => stops.map(({ message, label, opacity }) => `${message}:${label}@${opacity}`).join(" ") || "none";
 const describeRest = (rest) => rest.map((actions, index) => `${index}=[${actions.map(({ label, opacity }) => `${label}@${opacity}`).join(",")}]`).join(" ");
 
+// What a screen reader can hear after a copy: the message's button names and every live region's text.
+function copyFeedback(message) {
+  return message.evaluate((node) => ({
+    names: [...node.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent.trim()),
+    live: [...document.querySelectorAll('[aria-live], [role="status"], [role="alert"]')].map((region) => region.textContent.trim()).filter(Boolean),
+  }));
+}
+
+const saysCopied = ({ names, live }) => names.includes("Copied") || live.includes("Copied");
+
+// Presses the reply's Copy, then checks the clipboard, the spoken "Copied", and that it goes away.
+async function checkCopy(page, origin, reply, press, step, where) {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await press(reply.getByRole("button", { name: "Copy", exact: true }));
+  const clipboard = await eventually(() => page.evaluate(() => navigator.clipboard.readText()), (text) => text !== "", {
+    timeoutMs: 3_000,
+    what: `${where} Copy to write the clipboard`,
+  }).catch(() => page.evaluate(() => navigator.clipboard.readText()));
+  step(`${where} Copy puts the reply on the clipboard`, clipboard === "pong", `clipboard ${JSON.stringify(clipboard)}`);
+  const spoken = await eventually(() => copyFeedback(reply), saysCopied, { timeoutMs: 1_000, intervalMs: 50, what: `${where} Copy to say Copied` })
+    .catch(() => copyFeedback(reply));
+  step(`${where} Copy tells a screen reader it copied`, saysCopied(spoken), JSON.stringify(spoken));
+  const after = await eventually(() => copyFeedback(reply), (feedback) => !saysCopied(feedback), { timeoutMs: 3_000, intervalMs: 50, what: `${where} Copied to clear` })
+    .catch(() => copyFeedback(reply));
+  step(`${where} the Copied confirmation clears and the button is Copy again`, !saysCopied(after) && after.names.includes("Copy"), JSON.stringify(after));
+}
+
 async function sendAndWait(page, prompt, done) {
   const composer = page.getByRole("textbox").first();
   await composer.fill(prompt);
@@ -114,6 +142,12 @@ export default async function messageActions({ page, origin, step, shot }) {
   ).then(() => true, () => false);
   step("hover shows the first prompt's actions", hovered);
 
+  await checkCopy(page, origin, replies.nth(1), async (copy) => {
+    await copy.focus();
+    await page.keyboard.press("Enter");
+  }, step, "keyboard:");
+  await shot("reply-copied");
+
   const failedChat = (await (await page.request.post(`${origin}/api/chats`)).json()).id;
   await page.goto(`${origin}/c/${failedChat}`);
   const firstReply = replies.first();
@@ -133,6 +167,76 @@ export default async function messageActions({ page, origin, step, shot }) {
   const earlierFailedStops = await tabStops(page);
   step("Tab reaches visible Regenerate on the earlier failed reply", earlierFailedStops.some(({ message, label, opacity }) => message === 1 && label === "Regenerate" && opacity === 1), describeStops(earlierFailedStops));
 
+  // Save, Escape and Cancel close an editor and take its text box away. Focus goes back to the button that opened it.
+  const editorChat = (await (await page.request.post(`${origin}/api/chats`)).json()).id;
+  await page.goto(`${origin}/c/${editorChat}`);
+  const codeReply = replies.nth(0);
+  await sendAndWait(page, "[qa:wide-code] editors", codeReply.getByRole("button", { name: "Edit code", exact: true }));
+  const focusAt = () => page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element || element === document.body) return "body";
+    return element.getAttribute("aria-label") ?? element.textContent.trim();
+  });
+  async function closesTo(opener, close, what) {
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await eventually(() => page.evaluate(() => document.activeElement?.tagName), (tag) => tag === "TEXTAREA", { timeoutMs: 3_000, what: `the editor's text box before ${what}` });
+    await close();
+    const back = await eventually(() => opener.evaluate((element) => element === document.activeElement).catch(() => false), Boolean, { timeoutMs: 3_000, what: `focus back on the opener after ${what}` }).catch(() => false);
+    return { back, at: await focusAt() };
+  }
+  const editReply = codeReply.getByRole("button", { name: "Edit reply", exact: true });
+  const editCode = codeReply.getByRole("button", { name: "Edit code", exact: true });
+  const replyText = () => codeReply.innerText();
+
+  let closed = await closesTo(editReply, () => page.keyboard.press("Escape"), "Escape in the reply editor");
+  step("Escape in the reply editor returns focus to Edit reply", closed.back, `focus ${closed.at}`);
+  closed = await closesTo(editReply, async () => {
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+  }, "Cancel in the reply editor");
+  step("Cancel in the reply editor returns focus to Edit reply", closed.back, `focus ${closed.at}`);
+  closed = await closesTo(editReply, async () => {
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" Saved from the keyboard.");
+    await page.keyboard.press("Control+Enter");
+    await eventually(replyText, (text) => text.includes("Saved from the keyboard."), { timeoutMs: 10_000, what: "the saved reply text" });
+  }, "saving the reply");
+  step("Ctrl+Enter in the reply editor saves and returns focus to Edit reply", closed.back, `focus ${closed.at}`);
+  await shot("reply-saved-focus");
+
+  closed = await closesTo(editCode, () => page.keyboard.press("Escape"), "Escape in the code editor");
+  step("Escape in the code editor returns focus to Edit code", closed.back, `focus ${closed.at}`);
+  closed = await closesTo(editCode, async () => {
+    await page.keyboard.type("# saved from the keyboard\n");
+    await page.keyboard.press("Control+Enter");
+    await eventually(replyText, (text) => text.includes("# saved from the keyboard"), { timeoutMs: 10_000, what: "the saved code" });
+  }, "saving the code");
+  step("Ctrl+Enter in the code editor saves and returns focus to Edit code", closed.back, `focus ${closed.at}`);
+  await shot("code-saved-focus");
+
+  const artifactReply = replies.nth(1);
+  await sendAndWait(page, "[qa:artifact-version] editors", artifactReply.locator("[data-artifact-card]").getByRole("button", { name: "Edit code", exact: true }));
+  closed = await closesTo(artifactReply.locator("[data-artifact-card]").getByRole("button", { name: "Edit code", exact: true }), () => page.keyboard.press("Escape"), "Escape in an artifact's code editor");
+  step("Escape in an artifact's code editor returns focus to the card's Edit code", closed.back, `focus ${closed.at}`);
+
+  const editArtifact = artifactReply.locator("[data-artifact-card]").getByRole("button", { name: "Edit code", exact: true });
+  const editorOpen = () => page.locator("textarea[aria-label^='Edit']").count();
+  for (const [opener, editor] of [[editReply, "reply editor"], [editCode, "code editor"], [editArtifact, "artifact's code editor"]]) {
+    for (const [tabs, button] of [[1, "Cancel"], [2, "Save"]]) {
+      const before = await replyText();
+      let pressedOn = "";
+      closed = await closesTo(opener, async () => {
+        for (let tab = 0; tab < tabs; tab++) await page.keyboard.press("Tab");
+        pressedOn = await focusAt();
+        await page.keyboard.press("Escape");
+      }, `Escape on ${button} in the ${editor}`);
+      const open = await editorOpen();
+      step(`Escape on ${button} in the ${editor} closes it and returns focus to its opener`, pressedOn === button && closed.back && open === 0 && (await replyText()) === before, `pressed on ${pressedOn}, focus ${closed.at}, open editors ${open}`);
+      if (open) await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    }
+  }
+
   const touch = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   try {
     await touch.addCookies(await page.context().cookies());
@@ -144,6 +248,7 @@ export default async function messageActions({ page, origin, step, shot }) {
     const shown = touchRest.length === 4 && touchRest.every((actions) => actions.length > 0 && actions.every(({ opacity }) => opacity === 1));
     step("touch shows every message's actions at rest", shown, `${media} ${describeRest(touchRest)}`);
     await shot("touch", phone);
+    await checkCopy(phone, origin, phone.locator('[data-message-role="assistant"]').nth(1), (copy) => copy.tap(), step, "touch:");
   } finally {
     await touch.close();
   }

@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test, { after, before, beforeEach } from "node:test";
+import test, { after, before, beforeEach, mock } from "node:test";
 import { pathToFileURL } from "node:url";
 import type { Spec } from "@json-render/core";
 import { eq } from "drizzle-orm";
@@ -17,6 +17,7 @@ import { getDb, type OrbitDb } from "@/lib/db";
 import { artifacts, chats, messages, shares, user } from "@/lib/db/schema";
 import { fileRefPart } from "@/lib/files/limits";
 import { claimPromptFiles, uploadFile } from "@/lib/files/store";
+import { catalog } from "@/lib/genui/catalog";
 import { calloutShowsNote, parseRenderSpec } from "@/lib/genui/spec";
 import { parseViewer } from "@/lib/policy";
 import { sharePreviewSchema } from "@/lib/share/contract";
@@ -636,6 +637,21 @@ test("a Button that hides itself when pressed does not publish the note it would
   } });
   assert.equal(widget, null);
   assert.equal(json.includes("fixture-private-"), false);
+});
+
+test("a widget share leaves out a repeat or an oversized widget before parsing its elements", async () => {
+  const parse = mock.method(catalog, "zodSchema");
+  try {
+    const repeating = { root: "card", elements: { card: { type: "Card", props: { title: "Notes" }, children: ["item"], repeat: { statePath: "/items" } }, item: callout("Row") } };
+    assert.equal((await projectedWidget(repeating)).widget, null, "a repeat");
+    const elements = Object.fromEntries(Array.from({ length: 2001 }, (_, index) => [`t${index}`, callout(`Text ${index}`)]));
+    assert.equal((await projectedWidget({ root: "t0", elements })).widget, null, "more than 2,000 elements");
+    const stray = { root: "card", elements: { card: { type: "Card", props: { title: "T" }, children: ["row"] }, row: callout("Row"), unused: null } };
+    assert.equal((await projectedWidget(stray)).widget, null, "an element that is not an object");
+    assert.equal(parse.mock.callCount(), 0, "the catalog schema ran on a widget share refuses");
+  } finally {
+    parse.mock.restore();
+  }
 });
 
 test("a widget share refuses specs too large to check cheaply", async () => {

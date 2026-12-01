@@ -129,6 +129,37 @@ test("a changed chat says so once the new preview loads", () => {
   assert.equal(named(markup, "Create link")[0]?.ariaDisabled, false);
 });
 
+test("a stale Renew never says an expired link shows the new preview, even when the stored copy matches it", () => {
+  const share = link("a", { expiry: "1d", expiresAt: new Date(published - day).toISOString() });
+  const changed = ready(share, preview("b"), [{ type: "publish" }, { type: "publish-changed" }]);
+  const markup = paint(shareTransition(changed, { type: "preview-loaded", leafId: "leaf-1", preview: preview("a") }));
+  assert.equal(status(markup), "expired");
+  assert.match(markup, />The chat changed\. Check the new preview, then try again\.</);
+  assert.doesNotMatch(markup, /already shows the new preview/);
+  assert.equal(named(markup, "Renew link")[0]?.ariaDisabled, false);
+});
+
+test("a stale Update whose reload matches the live link says the link already shows it", () => {
+  const changed = ready(link("a"), preview("b"), [{ type: "publish" }, { type: "publish-changed" }]);
+  const markup = paint(shareTransition(changed, { type: "preview-loaded", leafId: "leaf-1", preview: preview("a") }));
+  assert.equal(status(markup), "current");
+  assert.match(markup, />The chat changed\. The link already shows the new preview\.</);
+});
+
+test("a success line stops describing the link once the link expires", () => {
+  const share = link("a", { expiry: "1d", expiresAt: new Date(published + day).toISOString() });
+  const updated = shareTransition(ready(link("b"), preview("a"), [{ type: "publish" }]), { type: "published", share, revision: 1 });
+  assert.match(paint(updated, published), /role="status"[^>]*>Link updated\. It now shows the preview\.</);
+  const created = shareTransition(ready(null, preview("a"), [{ type: "publish" }]), { type: "published", share, revision: 1 });
+  assert.match(paint(created, published), /role="status"[^>]*>Link created\. Copy it to share\.</);
+  for (const [name, state] of [["updated", updated], ["created", created]] as const) {
+    const markup = paint(state, published + day);
+    assert.equal(status(markup), "expired", name);
+    assert.match(markup, /The link stopped working on Jan 3, 2026\./, name);
+    assert.doesNotMatch(markup, /Link updated|Link created|now shows the preview|Copy it to share/, name);
+  }
+});
+
 test("publishing reports the result, and a failure keeps the press available", () => {
   const created = shareTransition(ready(null, preview(), [{ type: "publish" }]), { type: "published", share: link("a"), revision: 2 });
   assert.match(paint(created), /role="status"[^>]*>Link created\. Copy it to share\.</);
