@@ -71,7 +71,7 @@ test("admin removal refuses admin and missing ids, then drains a member before c
       caps: { images: false, pdf: false, tools: true, reasoning: false, contextTokens: 1000, efforts: null },
     };
     for (const viewer of [admin.viewer, member.viewer]) {
-      sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES (?, ?, 'openai-compatible', 'Fixture', 'https://provider.orbit.test', '', 1)")
+      sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) VALUES (?, ?, 'openai-compatible', 'Fixture', 'https://provider.orbit.test', '', 1)")
         .run(`${viewer.role}-provider`, viewer.id);
       rememberModelCaps(`${viewer.role}-provider`, [model]);
     }
