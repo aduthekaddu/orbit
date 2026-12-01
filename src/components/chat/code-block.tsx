@@ -13,6 +13,7 @@ import { useCodeEdit } from "./code-edit-context";
 import { EditorFooter } from "./editor-footer";
 import { codeHeaderClass, HighlightedCode } from "./highlighted-code";
 import { useCopy } from "./use-copy";
+import { useReturnFocus } from "./use-return-focus";
 
 const headerButton = "flex h-6 pointer-coarse:h-11 items-center rounded-md px-2 text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50";
 
@@ -49,6 +50,7 @@ function useCodeBlock(language: string | undefined, code: string, node: BlockNod
 export function CodeHeader({ language, code, node }: CodeHeaderProps) {
   const { copied, failed, copy } = useCopy();
   const { edit, artifacts, start, active, index, artifact, wrapped } = useCodeBlock(language, code, node);
+  const editButton = useReturnFocus<HTMLButtonElement>(active);
   const register = artifacts?.register;
   const messageId = edit?.messageId;
   const key = artifact?.key;
@@ -72,6 +74,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
         streaming={Boolean(edit?.streaming)}
         onOpen={() => artifacts.open(key)}
         onEdit={edit?.enabled ? () => edit.setActive(start) : undefined}
+        editRef={editButton}
       />
     );
   }
@@ -98,7 +101,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
             </button>
           ) : null}
           {edit?.enabled ? (
-            <button type="button" onClick={() => edit.setActive(start)} aria-label="Edit code" className={headerButton}>
+            <button ref={editButton} type="button" onClick={() => edit.setActive(start)} aria-label="Edit code" className={headerButton}>
               Edit
             </button>
           ) : null}

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Composer } from "./composer";
+import { BranchFocus } from "./branch-picker";
 import { MessageList, useMessageWindow } from "./message-window";
 import { ThreadMap } from "./thread-map";
 
@@ -95,7 +96,9 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
                 {view === "loading" ? (
                   <MessagesSkeleton />
                 ) : (
-                  <MessageList messageWindow={messageWindow} />
+                  <BranchFocus>
+                    <MessageList messageWindow={messageWindow} />
+                  </BranchFocus>
                 )}
               </div>
               {/* Below the fade everything is opaque, and the strip holds its height while messages load and while the

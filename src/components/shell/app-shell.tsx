@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { chatLabel, focusChatRow, type ChatSummary, type NavigateEvent } from "@/components/chat/chat-row-menu";
+import { chatLabel, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "@/components/chat/chat-row-menu";
 import { Sidebar } from "@/components/chat/sidebar";
 import type { Role } from "@/lib/session";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
@@ -22,7 +22,7 @@ import { ShortcutKbd, useShortcuts } from "./shortcuts";
 import type { Today } from "./chat-groups";
 import { saveSidebarCookie, SIDEBAR_COOKIE, TIME_ZONE_COOKIE } from "./sidebar-cookie";
 import { browserTimeZone } from "./today";
-import { Notices, TimedAlert, UndoToast, useUndoCountdown } from "./undo-toast";
+import { DraftLeavesUndoFocus, focusUndo, Notices, TimedAlert, UndoToast, useUndoCountdown } from "./undo-toast";
 
 const renamedChat = z.object({ id: z.string(), title: z.string() });
 // DELETE answers 204 with no body.
@@ -112,6 +112,7 @@ export function AppShell({
   const [deletes, setDeletes] = useState(initialChatDelete);
   // Browser departure can happen in the same event as a delete or Undo, before React renders again.
   const liveDeletes = useRef(initialChatDelete);
+  const draftLeavesUndoFocus = useRef(false);
   const dispatchDelete = useCallback((event: ChatDeleteEvent) => {
     const next = chatDeleteReducer(liveDeletes.current, event);
     liveDeletes.current = next;
@@ -348,17 +349,22 @@ export function AppShell({
   }, [commitDeletes, dispatchDelete]);
 
   // A server reply keeps running when the chat closes, so Undo can reopen it mid-stream.
-  function deleteChat(chat: ChatSummary) {
+  function deleteChat(chat: ChatSummary, input: DeleteInput) {
     if (removedIds.has(chat.id) || hiddenChatIds(liveDeletes.current).has(chat.id)) return;
     const wasOpen = pathname === `/c/${chat.id}`;
     dispatchDelete({ type: "delete", chat, wasOpen });
     commitDeletes();
+    if (input === "keyboard") {
+      draftLeavesUndoFocus.current = wasOpen;
+      window.setTimeout(focusUndo, 0);
+    }
     if (wasOpen) leave("/new");
   }
 
   function undoDelete() {
     const pending = liveDeletes.current.pending;
     if (!pending) return;
+    draftLeavesUndoFocus.current = false;
     dispatchDelete({ type: "undo" });
     if (undoReopensChat(pending, window.location.href)) router.push(`/c/${pending.chat.id}`);
     else window.setTimeout(() => focusChatRow(pending.chat.id), 0);
@@ -480,7 +486,7 @@ export function AppShell({
             </Tooltip>
           </header>
           <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-            {children}
+            <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>{children}</DraftLeavesUndoFocus.Provider>
           </main>
         </div>
 

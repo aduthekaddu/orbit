@@ -21,6 +21,8 @@ const TITLE_MAX = 120;
 
 type ChatAction = "rename" | "delete";
 
+export type DeleteInput = "keyboard" | "pointer";
+
 // The dropdown and the sheet list the same actions.
 const CHAT_ACTIONS = [
   { action: "rename", label: "Rename", Icon: PencilSimpleIcon, className: "" },
@@ -64,16 +66,17 @@ export type NavigateEvent = Parameters<NonNullable<LinkProps["onNavigate"]>>[0];
  * once more on the chat. Rename waits until the entry is gone. Delete must queue in the click, so a page hidden right
  * after it still sends it. Deleting the open chat opens a draft, and going back would cancel that, so its entry stays.
  */
-function SheetActions({ label, active, onChoose, choose, run }: {
+function SheetActions({ label, active, onChoose, choose, run, noteInput }: {
   label: string;
   active: boolean;
   onChoose: (action: ChatAction) => void;
   choose: (action: ChatAction) => void;
   run: (action: ChatAction) => void;
+  noteInput: React.HTMLAttributes<HTMLElement>;
 }) {
   const { closeThen, closeNow } = useSheetClose();
   return (
-    <div role="menu" aria-label={label} className="flex flex-col p-2">
+    <div role="menu" aria-label={label} {...noteInput} className="flex flex-col p-2">
       {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
         <button
           key={action}
@@ -114,7 +117,7 @@ export const ChatRow = memo(function ChatRow({
   pending?: boolean;
   onNavigate?: (href: string, event: NavigateEvent) => void;
   onRename: (chat: ChatSummary, title: string) => void;
-  onDelete: (chat: ChatSummary, active: boolean) => void;
+  onDelete: (chat: ChatSummary, active: boolean, input: DeleteInput) => void;
 }) {
   const coarse = useCoarsePointer();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -125,6 +128,16 @@ export const ChatRow = memo(function ChatRow({
   const link = useRef<HTMLAnchorElement>(null);
   // The action picked in the menu, read when the menu returns focus.
   const chosen = useRef<ChatAction | null>(null);
+  const chosenBy = useRef<DeleteInput>("pointer");
+  // Capture, because a menu item runs its action from its own key handler, before the key bubbles to the menu.
+  const noteInput = {
+    onKeyDownCapture: () => {
+      chosenBy.current = "keyboard";
+    },
+    onPointerDownCapture: () => {
+      chosenBy.current = "pointer";
+    },
+  };
   // Enter, Escape and blur all end a rename; only the first one counts.
   const ended = useRef(false);
   const refocusLink = useRef(false);
@@ -155,11 +168,12 @@ export const ChatRow = memo(function ChatRow({
       ended.current = false;
       setRenaming(true);
     } else {
-      onDelete(chat, active);
+      onDelete(chat, active, chosenBy.current);
     }
   }
 
   function setMenu(open: boolean) {
+    if (open) chosenBy.current = "pointer";
     setMenuOpen(open);
     if (!open && chosen.current === null) setReturning(true);
   }
@@ -237,13 +251,13 @@ export const ChatRow = memo(function ChatRow({
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent onCloseAutoFocus={closeAutoFocus}>
             <SheetTitle className="truncate px-5 pt-4 pb-1 text-muted-foreground">{label}</SheetTitle>
-            <SheetActions label={label} active={active} onChoose={(action) => { chosen.current = action; }} choose={choose} run={run} />
+            <SheetActions label={label} active={active} onChoose={(action) => { chosen.current = action; }} choose={choose} run={run} noteInput={noteInput} />
           </SheetContent>
         </Sheet>
       ) : (
         <DropdownMenu open={menuOpen} onOpenChange={setMenu}>
           <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-          <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus}>
+          <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus} {...noteInput}>
             {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
               <DropdownMenuItem key={action} onSelect={() => choose(action)} className={className}>
                 <Icon weight="light" className="size-4" />

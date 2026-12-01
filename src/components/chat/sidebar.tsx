@@ -16,7 +16,7 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
 import { subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd } from "@/components/shell/shortcuts";
-import { ChatRow, focusChatRow, type ChatSummary, type NavigateEvent } from "./chat-row-menu";
+import { ChatRow, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "./chat-row-menu";
 
 // Hydration reuses the server's day, so the first browser render matches the server HTML.
 function useToday(serverToday: Today | null) {
@@ -48,7 +48,7 @@ export function Sidebar({
   onNewChat: () => void;
   onSearch: () => void;
   onRename: (chat: ChatSummary, title: string) => void;
-  onDelete: (chat: ChatSummary) => void;
+  onDelete: (chat: ChatSummary, input: DeleteInput) => void;
   /** Runs before Sign out ends the session. */
   beforeSignOut: () => Promise<boolean>;
   onCollapse?: () => void;
@@ -66,13 +66,12 @@ export function Sidebar({
   const homeHref = draftId === null ? "/" : homePath(chats, draftId);
   const groups = today === null ? [{ label: null, chats }] : groupChatsByRecency(chats, today);
 
-  function remove(chat: ChatSummary, active: boolean) {
+  function remove(chat: ChatSummary, active: boolean, input: DeleteInput) {
     const order = groups.flatMap((group) => group.chats);
     const index = order.findIndex((item) => item.id === chat.id);
     const neighbor = order[index + 1] ?? order[index - 1];
-    onDelete(chat);
-    // Deleting the open chat opens a draft, whose composer takes focus. Otherwise the row's place does.
-    if (!active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
+    onDelete(chat, input);
+    if (input === "pointer" && !active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
   }
 
   // Every row gets these same functions, so a memoized row skips the render when only another row changed. They call
@@ -84,7 +83,7 @@ export function Sidebar({
   const [rowHandlers] = useState(() => ({
     navigate: (href: string, event: NavigateEvent) => latest.current.onNavigate(href, event),
     rename: (chat: ChatSummary, title: string) => latest.current.onRename(chat, title),
-    remove: (chat: ChatSummary, active: boolean) => latest.current.remove(chat, active),
+    remove: (chat: ChatSummary, active: boolean, input: DeleteInput) => latest.current.remove(chat, active, input),
   }));
 
   return (

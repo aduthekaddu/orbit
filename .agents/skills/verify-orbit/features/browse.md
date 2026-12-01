@@ -434,6 +434,13 @@ PASS leaving a chat logs no tool pipeline error
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
 
 <<<<<<< HEAD
+### message-actions
+
+Checks the action buttons under messages at 1280×800 with a mouse resting away from the thread. Earlier messages hide their actions at rest, and Tab reaches each one fully visible. A failed reply keeps **Retry** visible. A touch screen shows every action at rest. Then it sends `[qa:wide-code]` and `[qa:artifact-version]` and checks that Escape, Cancel, and Ctrl+Enter in the reply editor return focus to **Edit reply**, that Escape and Ctrl+Enter in the code editor return focus to **Edit code**, and that Escape in an artifact's code editor returns focus to the card's **Edit code**.
+
+Screenshots: `rest.png`, `first-prompt-copy-focused.png`, `failed.png`, `reply-saved-focus.png`, `code-saved-focus.png`, `touch.png`.
+=======
+<<<<<<< HEAD
 ### sidebar-navigation
 
 Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It first adds 300 older chats to the account, so the sidebar is as long as a long-used account's, and removes them at the end. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion and once on a desktop. Each navigation prints a `measure` line with its times.
@@ -497,6 +504,7 @@ PASS reduced-motion Copy tooltip stays open after closing tooltips finish
 ```
 
 Screenshots: `desktop-reload-returned.png`, `phone-reload-returned.png`, `reduced-motion-reload-returned.png`. Each crops the toolbar right after Tab, Shift+Tab back to **Reload**.
+>>>>>>> origin/main
 >>>>>>> origin/main
 
 ## Gotchas

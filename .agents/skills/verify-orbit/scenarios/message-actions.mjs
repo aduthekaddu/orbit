@@ -167,6 +167,59 @@ export default async function messageActions({ page, origin, step, shot }) {
   const earlierFailedStops = await tabStops(page);
   step("Tab reaches visible Regenerate on the earlier failed reply", earlierFailedStops.some(({ message, label, opacity }) => message === 1 && label === "Regenerate" && opacity === 1), describeStops(earlierFailedStops));
 
+  // Save, Escape and Cancel close an editor and take its text box away. Focus goes back to the button that opened it.
+  const editorChat = (await (await page.request.post(`${origin}/api/chats`)).json()).id;
+  await page.goto(`${origin}/c/${editorChat}`);
+  const codeReply = replies.nth(0);
+  await sendAndWait(page, "[qa:wide-code] editors", codeReply.getByRole("button", { name: "Edit code", exact: true }));
+  const focusAt = () => page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element || element === document.body) return "body";
+    return element.getAttribute("aria-label") ?? element.textContent.trim();
+  });
+  async function closesTo(opener, close, what) {
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await eventually(() => page.evaluate(() => document.activeElement?.tagName), (tag) => tag === "TEXTAREA", { timeoutMs: 3_000, what: `the editor's text box before ${what}` });
+    await close();
+    const back = await eventually(() => opener.evaluate((element) => element === document.activeElement).catch(() => false), Boolean, { timeoutMs: 3_000, what: `focus back on the opener after ${what}` }).catch(() => false);
+    return { back, at: await focusAt() };
+  }
+  const editReply = codeReply.getByRole("button", { name: "Edit reply", exact: true });
+  const editCode = codeReply.getByRole("button", { name: "Edit code", exact: true });
+  const replyText = () => codeReply.innerText();
+
+  let closed = await closesTo(editReply, () => page.keyboard.press("Escape"), "Escape in the reply editor");
+  step("Escape in the reply editor returns focus to Edit reply", closed.back, `focus ${closed.at}`);
+  closed = await closesTo(editReply, async () => {
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+  }, "Cancel in the reply editor");
+  step("Cancel in the reply editor returns focus to Edit reply", closed.back, `focus ${closed.at}`);
+  closed = await closesTo(editReply, async () => {
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" Saved from the keyboard.");
+    await page.keyboard.press("Control+Enter");
+    await eventually(replyText, (text) => text.includes("Saved from the keyboard."), { timeoutMs: 10_000, what: "the saved reply text" });
+  }, "saving the reply");
+  step("Ctrl+Enter in the reply editor saves and returns focus to Edit reply", closed.back, `focus ${closed.at}`);
+  await shot("reply-saved-focus");
+
+  closed = await closesTo(editCode, () => page.keyboard.press("Escape"), "Escape in the code editor");
+  step("Escape in the code editor returns focus to Edit code", closed.back, `focus ${closed.at}`);
+  closed = await closesTo(editCode, async () => {
+    await page.keyboard.type("# saved from the keyboard\n");
+    await page.keyboard.press("Control+Enter");
+    await eventually(replyText, (text) => text.includes("# saved from the keyboard"), { timeoutMs: 10_000, what: "the saved code" });
+  }, "saving the code");
+  step("Ctrl+Enter in the code editor saves and returns focus to Edit code", closed.back, `focus ${closed.at}`);
+  await shot("code-saved-focus");
+
+  const artifactReply = replies.nth(1);
+  await sendAndWait(page, "[qa:artifact-version] editors", artifactReply.locator("[data-artifact-card]").getByRole("button", { name: "Edit code", exact: true }));
+  closed = await closesTo(artifactReply.locator("[data-artifact-card]").getByRole("button", { name: "Edit code", exact: true }), () => page.keyboard.press("Escape"), "Escape in an artifact's code editor");
+  step("Escape in an artifact's code editor returns focus to the card's Edit code", closed.back, `focus ${closed.at}`);
+
   const touch = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   try {
     await touch.addCookies(await page.context().cookies());

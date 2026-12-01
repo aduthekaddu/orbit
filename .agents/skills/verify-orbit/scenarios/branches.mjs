@@ -1,5 +1,21 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
+// What holds keyboard focus: a control in a prompt or a reply, named by its label, or the page body.
+const focusAt = (page) => page.evaluate(() => {
+  const element = document.activeElement;
+  if (!element || element === document.body) return "body";
+  const place = element.closest("[data-turn-id]") ? "prompt" : element.closest('[data-message-role="assistant"]') ? "reply" : "page";
+  return `${place} ${element.getAttribute("aria-label") ?? element.textContent.trim()}`;
+});
+
+// A switch shows another message in the picker's place. Focus stays in its picker, on the other arrow once the
+// pressed one is disabled.
+async function pressArrow(page, picker, arrow, expected) {
+  await picker.getByRole("button", { name: arrow, exact: true }).focus();
+  await page.keyboard.press("Enter");
+  return eventually(() => focusAt(page), (at) => at === expected, { timeoutMs: 3_000, what: `focus on ${expected}` }).catch(() => focusAt(page));
+}
+
 export default async function branches({ page, origin, useProvider, step, shot }) {
   const requests = [];
   const calls = [];
@@ -74,6 +90,11 @@ export default async function branches({ page, origin, useProvider, step, shot }
     await press(replyPicker, "Previous");
     step("Previous opens first reply", await replyPicker.getByText("1 / 2", { exact: true }).isVisible() && (await view()).replyIds[0] === originalReplyId);
     await shot("previous");
+    const onPrevious = await pressArrow(page, picker, "Next", "reply Previous");
+    step("Enter on the reply's Next shows 2 / 2 and moves focus to Previous", onPrevious === "reply Previous" && await picker.getByText("2 / 2", { exact: true }).isVisible(), `focus ${onPrevious}`);
+    await shot("keyboard-next");
+    const onNext = await pressArrow(page, picker, "Previous", "reply Next");
+    step("Enter on the reply's Previous shows 1 / 2 and moves focus to Next", onNext === "reply Next" && await picker.getByText("1 / 2", { exact: true }).isVisible(), `focus ${onNext}`);
   }
   await regenerate.first().click();
   await settle(id, 4);
@@ -87,6 +108,10 @@ export default async function branches({ page, origin, useProvider, step, shot }
   await shot("edited");
   const edited = editRequests[0]?.messages;
   step("edit sends one request with a new user id and no parent", editRequests.length === 1 && edited.length === 1 && edited[0].role === "user" && edited[0].id !== originalPromptId, JSON.stringify(edited?.map(({ id, role }) => ({ id, role }))));
+  const onPromptNext = await pressArrow(page, promptPicker, "Previous", "prompt Next");
+  step("Enter on the prompt's Previous shows 1 / 2 and moves focus to Next", onPromptNext === "prompt Next" && await promptPicker.getByText("1 / 2", { exact: true }).isVisible(), `focus ${onPromptNext}`);
+  const onPromptPrevious = await pressArrow(page, promptPicker, "Next", "prompt Previous");
+  step("Enter on the prompt's Next shows 2 / 2 and moves focus to Previous", onPromptPrevious === "prompt Previous" && await promptPicker.getByText("2 / 2", { exact: true }).isVisible(), `focus ${onPromptPrevious}`);
   step("edit shows user picker", await promptPicker.getByText("2 / 2", { exact: true }).isVisible());
   const beforeReload = await quiet(async () => { await press(promptPicker, "Previous"); return view(); });
   step("Previous before reload shows the third reply and the follow-up", followupShown(beforeReload.result) && beforeReload.result.pickers[1] === "3 / 3" && beforeReload.result.replyIds[0] === newestReplyId, JSON.stringify(beforeReload.result));
