@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- A reply starts sooner when GitHub tools and Memory are both on. The GitHub tool list and the memory search now load at the same time, so the wait is the longer of the two instead of their sum. With each delayed 300 ms the model request left after about 650 ms before and about 350 ms now. (#315)
 - The CI dependency gate fails when OSV-Scanner returns a missing or invalid JSON report. (#282)
 - The local TLC model check verifies its downloaded JAR with BSD and GNU checksum tools. (#288)
 - Sandbox CI uses Docker's `cgroupfs` driver to avoid losing memory-kill reports. The setup guide explains the setting for dedicated sandbox hosts. (#242)

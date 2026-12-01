@@ -66,21 +66,31 @@ export function fuseRanks(textIds: readonly string[], vectorIds: readonly string
     .map(({ id, score, via }) => ({ id, score, via }));
 }
 
-export async function recall(userId: UserId, query: string, k: number): Promise<Recall[]> {
+export type PendingRecall = () => Recall[];
+
+// The embedding query is the slow part, so it starts here. The returned function reads the current rows and marks them used, so a
+// caller can finish after other setup and still skip a memory deleted in the meantime.
+export async function startRecall(userId: UserId, query: string, k: number): Promise<PendingRecall> {
   const trimmed = query.trim();
-  if (!trimmed || k < 1 || memoryCount(userId) === 0) return [];
-  const textIds = textMatchIds(userId, trimmed, TEXT_LIMIT);
-  let vectorIds: string[] = [];
-  const embedded = await embedQuery(trimmed);
-  if (embedded.ok && embedded.vectors[0]) vectorIds = vectorMatchIds(userId, embedded.vectors[0], VECTOR_LIMIT);
-  const fused = fuseRanks(textIds, vectorIds, k);
-  const usedAt = new Date();
-  const hits: Recall[] = [];
-  for (const row of fused) {
-    const memory = getMemory(userId, row.id);
-    if (!memory) continue;
-    hits.push({ memory, score: row.score, via: row.via });
-  }
-  markUsed(userId, hits.map((hit) => hit.memory.id), usedAt);
-  return hits.map((hit) => ({ ...hit, memory: { ...hit.memory, lastUsedAt: usedAt } }));
+  if (!trimmed || k < 1) return () => [];
+  const embedded = memoryCount(userId) === 0 ? null : await embedQuery(trimmed);
+  return () => {
+    if (!embedded || memoryCount(userId) === 0) return [];
+    const textIds = textMatchIds(userId, trimmed, TEXT_LIMIT);
+    const vectorIds = embedded.ok && embedded.vectors[0] ? vectorMatchIds(userId, embedded.vectors[0], VECTOR_LIMIT) : [];
+    const fused = fuseRanks(textIds, vectorIds, k);
+    const usedAt = new Date();
+    const hits: Recall[] = [];
+    for (const row of fused) {
+      const memory = getMemory(userId, row.id);
+      if (!memory) continue;
+      hits.push({ memory, score: row.score, via: row.via });
+    }
+    markUsed(userId, hits.map((hit) => hit.memory.id), usedAt);
+    return hits.map((hit) => ({ ...hit, memory: { ...hit.memory, lastUsedAt: usedAt } }));
+  };
+}
+
+export async function recall(userId: UserId, query: string, k: number): Promise<Recall[]> {
+  return (await startRecall(userId, query, k))();
 }
