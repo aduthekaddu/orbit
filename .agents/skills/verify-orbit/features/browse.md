@@ -73,6 +73,29 @@ A stop with no ring fails with its tag, name, outline and classes. A control tha
 
 Screenshots: `chat.png`, `connection-dialog.png`.
 
+### early-stop
+
+Sends `[qa:slow] stop at once <time>` and clicks **Stop** before the first word. Checks **Stopped** and **Regenerate** on the empty reply, the saved reply in `GET /api/chats/<id>`, and both again after a reload. Then **Regenerate** streams words, and a second **Regenerate** stopped before its first word keeps **Stopped** after a reload.
+
+Pass lines:
+
+```
+PASS Stop lands before the first word
+PASS Stopped shows after an early Stop
+PASS Regenerate shows after an early Stop
+PASS the stopped reply is saved
+PASS one reply after reload
+PASS Stopped survives reload
+PASS Regenerate shows after reload
+PASS Regenerate after an early Stop streams a reply
+PASS an early-stopped Regenerate shows Stopped
+PASS an early-stopped Regenerate keeps Stopped after reload
+```
+
+The mock streams its first word 200 ms after the request. If **Stop lands before the first word** fails, the run did not test an early Stop. The last check expects the branch picker to read `3 / 3` after the reload. It does not check the live count, which is one reply short before a reload (#366).
+
+Screenshots: `after-stop.png`, `after-reload.png`, `regenerate-stopped.png`, `regenerate-reloaded.png`.
+
 ### palette
 
 Presses Ctrl+K in a chat, types `Settings`, and presses Enter. Then it opens the palette again and presses Escape. Then it sends `[qa:plain] quokkanest` and searches messages with `/api/search` aborted, answering HTTP 500, and held for 3 seconds.
