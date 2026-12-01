@@ -9,6 +9,11 @@ export function artifactKey(messageId: string, textOrdinal: number, blockIndex: 
   return `${messageId}.${textOrdinal}.${blockIndex}`;
 }
 
+/** The message a block key was made from, or null when the text is not a block key. */
+export function artifactMessageId(key: string): string | null {
+  return /^([\s\S]+)\.\d+\.\d+$/.exec(key)?.[1] ?? null;
+}
+
 const KIND_BY_LANGUAGE: Readonly<Record<ArtifactLanguage, ArtifactKind>> = {
   html: "html", svg: "svg", jsx: "react", tsx: "react",
 };

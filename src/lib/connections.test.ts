@@ -17,6 +17,7 @@ import { getPreferences, savePreferences } from "./preferences";
 import { getInstance, saveInstance, toPublicInstance } from "./instance-settings";
 import { requestRedactor } from "./request-redactor";
 import { parseViewer } from "./policy";
+import { BASE_URL_AAD, encryptSecret } from "./secrets";
 
 const admin = parseViewer({ id: "u-connections-one", role: "admin" });
 const ONE = admin.id;
@@ -193,12 +194,12 @@ test("a provider that cannot list models is not saved", async () => {
   assert.equal((await list()).length, before);
 });
 
-test("the database file holds no key bytes", () => {
+test("the database file holds no key bytes, including the password in a saved base URL", () => {
   for (const name of ["orbit.db", "orbit.db-wal"]) {
     const file = path.join(dataDirectory(), name);
     if (!fs.existsSync(file)) continue;
     const bytes = fs.readFileSync(file);
-    for (const key of [OPENAI_KEY, ANTHROPIC_KEY]) assert.equal(bytes.includes(Buffer.from(key)), false, `${name} holds ${key}`);
+    for (const key of [OPENAI_KEY, ANTHROPIC_KEY, URL_SECRET]) assert.equal(bytes.includes(Buffer.from(key)), false, `${name} holds ${key}`);
   }
 });
 
@@ -224,7 +225,7 @@ test("a Community member can rename an unavailable provider without checking DNS
   assert.ok(saveInstance(admin.id, { hostingMode: "community" }).ok);
   const id = seedTestConnection(TWO, { baseUrl, apiKey: "fixture-provider-key", model: "fixture-model" });
   const db = getDb().$client;
-  const savedCredentials = db.prepare("select base_url, api_key_ciphertext from provider_connections where id = ?");
+  const savedCredentials = db.prepare("select base_url_ciphertext, api_key_ciphertext from provider_connections where id = ?");
   const before = savedCredentials.get(id);
   const lookup = t.mock.method(dns, "lookup", async () => { throw new Error("Fixture DNS unavailable"); });
   syncBuiltinESMExports();
@@ -298,11 +299,12 @@ test("a label that holds the API key is refused on create and edit, so no plain 
 test("an unreadable key's error does not name the connection", async () => {
   const LABEL = "Label that is not in the error";
   getDb()
-    .$client.prepare("insert into provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) values ('conn-unreadable', ?, 'anthropic', ?, null, 'v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA', 0)")
+    .$client.prepare("insert into provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) values ('conn-unreadable', ?, 'anthropic', ?, null, 'v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA', 0)")
     .run(ONE, LABEL);
   try {
     const listed = await modelsOf("conn-unreadable");
     assert.equal(listed.status, 400, listed.text);
+    assert.equal(listed.json().error, "Re-enter the API key for this connection in Settings.");
     assert.equal(listed.text.includes(LABEL), false, listed.text);
     const readable = Object.fromEntries((await list()).map((connection) => [connection.id, (connection as Connection & { keyReadable?: boolean }).keyReadable]));
     assert.deepEqual(readable, { [openaiId]: true, [anthropicId]: true, "conn-unreadable": false }, "the list marks the key that cannot be read");
@@ -311,11 +313,50 @@ test("an unreadable key's error does not name the connection", async () => {
   }
 });
 
+test("each unreadable connection names the fields to re-enter, and re-entering them repairs it", async () => {
+  const LOST = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA";
+  const baseUrl = `${providerBase}/v1`;
+  const insert = getDb().$client.prepare("insert into provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) values (?, ?, 'openai-compatible', ?, ?, ?, 0)");
+  insert.run("conn-key-lost", ONE, "Key lost", encryptSecret(baseUrl, BASE_URL_AAD), LOST);
+  insert.run("conn-url-lost", ONE, "URL lost", LOST, encryptSecret(OPENAI_KEY));
+  insert.run("conn-both-lost", ONE, "Both lost", LOST, LOST);
+  const shown = async (id: string) => {
+    const connection = (await list()).find((item) => item.id === id) as Connection & { keyReadable: boolean };
+    return { baseUrl: connection.baseUrl, keyReadable: connection.keyReadable };
+  };
+  const KEY_ONLY = "Re-enter the API key for this connection in Settings.";
+  const URL_AND_KEY = "Re-enter the base URL and API key for this connection in Settings.";
+  try {
+    for (const [id, error] of [["conn-key-lost", KEY_ONLY], ["conn-url-lost", URL_AND_KEY], ["conn-both-lost", URL_AND_KEY]]) {
+      const listed = await modelsOf(id);
+      assert.deepEqual([listed.status, listed.json().error], [400, error], `${id} names the wrong fields`);
+    }
+    assert.deepEqual(await shown("conn-key-lost"), { baseUrl, keyReadable: false });
+
+    assert.equal((await patch("conn-key-lost", { apiKey: OPENAI_KEY })).status, 200, "re-entering the API key did not repair the connection");
+    assert.equal((await modelsOf("conn-key-lost")).status, 200);
+
+    for (const id of ["conn-url-lost", "conn-both-lost"]) {
+      assert.deepEqual(await shown(id), { baseUrl: "", keyReadable: false });
+      const keyOnly = await patch(id, { apiKey: OPENAI_KEY });
+      assert.deepEqual([keyOnly.status, keyOnly.json().error], [400, "Enter a base URL."], `${id} accepted a key with no base URL`);
+      const urlOnly = await patch(id, { baseUrl });
+      assert.deepEqual([urlOnly.status, urlOnly.json().error], [400, "Base URL changed. Enter the API key for the new provider."], `${id} accepted a base URL with no key`);
+      const both = await patch(id, { baseUrl, apiKey: OPENAI_KEY });
+      assert.equal(both.status, 200, `re-entering the base URL and API key did not repair ${id}: ${both.text}`);
+      assert.deepEqual(await shown(id), { baseUrl, keyReadable: true });
+      assert.equal((await modelsOf(id)).status, 200);
+    }
+  } finally {
+    getDb().$client.prepare("delete from provider_connections where id in ('conn-key-lost', 'conn-url-lost', 'conn-both-lost')").run();
+  }
+});
+
 test("saved URL credentials remain in the redaction set when the connection key is unreadable", () => {
   const value = "fixture-url-value-17";
   const db = getDb().$client;
-  db.prepare("insert into provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) values ('conn-url-unreadable', ?, 'openai-compatible', 'Fixture', ?, 'unreadable', 0)")
-    .run(ONE, `https://provider.invalid/v1?token=${value}`);
+  db.prepare("insert into provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) values ('conn-url-unreadable', ?, 'openai-compatible', 'Fixture', ?, 'unreadable', 0)")
+    .run(ONE, encryptSecret(`https://provider.invalid/v1?token=${value}`, BASE_URL_AAD));
   try {
     assert.equal(requestRedactor(admin).text(value), "[redacted]");
     const settings = toPublicInstance(admin.id, { ...getInstance(), searxngUrl: `https://search.invalid/${value}` });

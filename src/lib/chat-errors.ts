@@ -3,6 +3,7 @@ import type { instanceSettings, userGithub } from "./db/schema";
 import type { InstanceSearchSecrets } from "./instance-settings";
 import { McpCallError } from "./mcp/call-error";
 import { stripTerminalControlsWithMap } from "./sandbox/terminal";
+import { PercentForm } from "./percent-form";
 import type { UserGithubSecrets } from "./user-github";
 
 const INPUT_ERROR = /^(?:AI_InvalidToolInputError: )?Invalid input for tool ([\w-]+): (.*)$/s;
@@ -102,7 +103,12 @@ function collectParamSecrets(raw: string, found: string[]) {
   }
 }
 
-function urlSecrets(rawUrl: string | undefined): string[] {
+/**
+ * The exact credential values a URL carries: userinfo, and the values of credential-named query and fragment parameters.
+ * A user name next to a password is a login name, so the text redactor skips it below 12 characters. `userinfo: "all"`
+ * keeps it, for a caller that compares whole values with text it stores.
+ */
+export function urlSecrets(rawUrl: string | undefined, { userinfo = "token" }: { userinfo?: "token" | "all" } = {}): string[] {
   if (!rawUrl) return [];
   let url: URL;
   try {
@@ -116,7 +122,7 @@ function urlSecrets(rawUrl: string | undefined): string[] {
     const decoded = safeDecodeComponent(url.password);
     if (decoded !== url.password) found.push(decoded);
   }
-  if (url.username && (!url.password || url.username.length >= MIN_CREDENTIAL_LENGTH)) {
+  if (url.username && (!url.password || userinfo === "all" || url.username.length >= MIN_CREDENTIAL_LENGTH)) {
     found.push(url.username);
     const decoded = safeDecodeComponent(url.username);
     if (decoded !== url.username) found.push(decoded);
@@ -617,8 +623,13 @@ function scanBase64(
   }
 }
 
+function mayHoldPercentForm(src: string, set: SecretSet): boolean {
+  return set.percentForms.length > 0 && (src.includes("%") || (set.hasSpace && src.includes("+")));
+}
+
 type SecretSet = {
   strings: readonly string[];
+  percentForms: readonly PercentForm[];
   bytesForBase64: readonly BytePattern[];
   minB64Payload: number;
   shortExactB64: readonly string[];
@@ -718,6 +729,15 @@ function findMergedSpansFromViews(text: string, views: readonly (IndexedView | n
         mark(s, e);
       }
     }
+    if (mayHoldPercentForm(src, set)) {
+      for (const form of set.percentForms) {
+        form.forEachMatch(src, (at, length) => {
+          const s = view ? view.starts[at] : at;
+          const e = view ? view.ends[at + length - 1] : at + length;
+          mark(s, e);
+        });
+      }
+    }
     scanBase64(src, view, set.bytesForBase64, set.minB64Payload, set.shortExactB64, mark);
   }
   if (!reach) return [];
@@ -749,6 +769,7 @@ function hasAnyMatch(text: string, set: SecretSet): boolean {
   for (const view of buildViews(text, set.hasSpace)) {
     const src = view ? view.text : text;
     if (set.strings.some((secret) => src.includes(secret))) return true;
+    if (mayHoldPercentForm(src, set) && set.percentForms.some((form) => form.test(src))) return true;
     scanBase64(src, view, set.bytesForBase64, set.minB64Payload, set.shortExactB64, () => {
       found = true;
     });
@@ -825,6 +846,7 @@ export class Redactor {
       .flatMap((bytes) => [bytes.toString("base64"), bytes.toString("base64url")]);
     this.#everySet = {
       strings: every,
+      percentForms: every.map((value) => new PercentForm(value)),
       bytesForBase64: diagB64Bytes.map(bytePattern),
       minB64Payload: diagB64Bytes.length > 0 ? Math.min(...diagB64Bytes.map((b) => minB64CharsForBytes(b.length))) : Infinity,
       shortExactB64,
@@ -832,6 +854,7 @@ export class Redactor {
     };
     this.#longSet = {
       strings: long,
+      percentForms: long.map((value) => new PercentForm(value)),
       bytesForBase64: longBytes.map(bytePattern),
       minB64Payload: longBytes.length > 0 ? Math.min(...longBytes.map((b) => minB64CharsForBytes(b.length))) : Infinity,
       shortExactB64: [],

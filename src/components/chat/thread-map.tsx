@@ -27,7 +27,12 @@ export function promptsPlace(railShown: boolean, headerShown: boolean): PromptsP
 
 const displayed = (element: Element | null) => element !== null && element.getClientRects().length > 0;
 
-export function ThreadMap({ viewport, stripSlot }: { viewport: RefObject<HTMLElement | null>; stripSlot: HTMLElement | null }) {
+export function ThreadMap({ viewport, stripSlot, reveal }: {
+  viewport: RefObject<HTMLElement | null>;
+  stripSlot: HTMLElement | null;
+  /** Mounts a prompt that sits above the messages the thread has mounted. */
+  reveal: (messageId: string) => void;
+}) {
   // A string, so this component does not render again on each streamed token: the effects below would otherwise
   // rebuild their observers and measure every prompt per token.
   const key = useAuiState((state) => turnsKey(state.thread.messages));
@@ -72,9 +77,12 @@ export function ThreadMap({ viewport, stripSlot }: { viewport: RefObject<HTMLEle
       // One query for every prompt. A query per prompt walks the whole thread once for each of them.
       const prompts = new Map<string, HTMLElement>();
       for (const element of root.querySelectorAll<HTMLElement>("[data-turn-id]")) prompts.set(element.dataset.turnId ?? "", element);
-      const tops = turns.map((turn) => {
+      // Prompts above the first mounted one are above everything on screen.
+      const firstMounted = turns.findIndex((turn) => prompts.has(turn.id));
+      const tops = turns.map((turn, index) => {
         const element = prompts.get(turn.id);
-        return element ? element.getBoundingClientRect().top - rootTop + root.scrollTop : Number.POSITIVE_INFINITY;
+        if (element) return element.getBoundingClientRect().top - rootTop + root.scrollTop;
+        return index < firstMounted ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
       });
       const viewTop = root.scrollTop;
       const viewBottom = viewTop + root.clientHeight;
@@ -120,7 +128,12 @@ export function ThreadMap({ viewport, stripSlot }: { viewport: RefObject<HTMLEle
   function jump(index: number) {
     const turn = turns[Math.max(0, Math.min(turns.length - 1, index))];
     if (!turn) return;
-    const target = viewport.current?.querySelector<HTMLElement>(`[data-turn-id="${CSS.escape(turn.id)}"]`);
+    const find = () => viewport.current?.querySelector<HTMLElement>(`[data-turn-id="${CSS.escape(turn.id)}"]`);
+    let target = find();
+    if (!target) {
+      reveal(turn.id);
+      target = find();
+    }
     if (!target) return;
     setOpen(false);
     target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
@@ -173,7 +186,7 @@ export function ThreadMap({ viewport, stripSlot }: { viewport: RefObject<HTMLEle
             if (!fromRail && event.currentTarget.matches(":focus-visible")) setOpen(true);
           }}
           onClick={(event) => setOpen(event.detail === 0 || !open)}
-          className="absolute -top-4 right-0 h-4 w-5 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="absolute -top-4 right-0 h-4 w-5 rounded-md outline-none focus-visible:ring-focus focus-visible:ring-ring/50"
         />
         <ol
           ref={rail}

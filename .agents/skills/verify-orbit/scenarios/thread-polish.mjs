@@ -400,10 +400,16 @@ async function checkArtifact(page, { label, origin, chatId, step, shot }) {
   await page.getByPlaceholder("Ask anything").waitFor({ timeout: 15_000 });
 }
 
-async function checkWrap(page, { label, step, shot }) {
+async function checkWrap(page, { label, touch, step, shot }) {
   await sendPrompt(page, "[qa:wide-code] show the script");
   await replyDone(page, "Line 15 is the wide one.");
   const reply = lastReply(page);
+  if (touch) {
+    // The code box clips overflow, so the expander's own box must be 44px, not just its ::after hit area.
+    const expander = await need(reply.getByRole("button", { name: "16 more lines", exact: true }), "16 more lines under the Python block", 5_000);
+    const box = await expander.boundingBox();
+    step(`${label}: 16 more lines is at least 44px tall`, box !== null && box.height >= 44, JSON.stringify(box));
+  }
   const sizes = () =>
     reply.locator("pre").first().evaluate((pre) => {
       let scroller = pre;
