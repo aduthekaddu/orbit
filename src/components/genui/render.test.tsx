@@ -178,3 +178,57 @@ test("an invalid spec is one line with a closed Details disclosure", () => {
   assert.match(html, /Could not show this view/);
   assert.match(html, />Details</);
 });
+
+function summaryCard(extra: Record<string, unknown>) {
+  return {
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "Weekly summary" }, children: ["total", "rows"] },
+      total: { type: "Metric", props: { label: "Total", value: 42 }, children: [] },
+      rows: { type: "Card", props: { title: "Per day" }, children: ["day"], ...extra },
+      day: { type: "Text", props: { content: "Row text" }, children: [] },
+    },
+  };
+}
+
+function drawn(spec: unknown) {
+  return renderPart({ args: spec as never, result: { ok: true, spec }, status: { type: "complete" } });
+}
+
+test("a stored card whose repeat names a missing list draws its title and metric with no rows", () => {
+  const html = drawn(summaryCard({ repeat: { statePath: "/items" } }));
+  assert.doesNotMatch(html, /data-genui-fallback/);
+  assert.match(html, /Weekly summary/);
+  assert.match(html, />Total</);
+  assert.match(html, />42</);
+  assert.match(html, /Per day/);
+  assert.doesNotMatch(html, /Row text/);
+  const rowsOnly = summaryCard({});
+  rowsOnly.elements.rows.children = [];
+  assert.equal(html, drawn(rowsOnly));
+});
+
+test("a stored card with a repeat over the note draws with no rows instead of failing", () => {
+  const html = drawn(summaryCard({ repeat: { statePath: "/note" } }));
+  assert.doesNotMatch(html, /data-genui-fallback/);
+  assert.match(html, /Weekly summary/);
+  assert.match(html, />42</);
+  assert.doesNotMatch(html, /Row text/);
+});
+
+test("a stored card of 2,000 sibling metrics draws all of them", () => {
+  const metrics = Object.fromEntries(Array.from({ length: 2000 }, (_, index) => [`m${index}`, { type: "Metric", props: { label: `Metric ${index}`, value: index }, children: [] }]));
+  const html = drawn({ root: "card", elements: { card: { type: "Card", props: { title: "Inventory" }, children: Object.keys(metrics) }, ...metrics } });
+  assert.doesNotMatch(html, /data-genui-fallback/);
+  assert.equal((html.match(/>Metric \d+</g) ?? []).length, 2000);
+});
+
+test("a stored card whose repeat has a child leading back to the card draws as it did", () => {
+  const html = drawn(summaryCard({ repeat: { statePath: "/items" }, children: ["day", "card"] }));
+  assert.doesNotMatch(html, /data-genui-fallback/);
+  assert.match(html, /Weekly summary/);
+  assert.match(html, />42</);
+  const rowsOnly = summaryCard({});
+  rowsOnly.elements.rows.children = [];
+  assert.equal(html, drawn(rowsOnly));
+});

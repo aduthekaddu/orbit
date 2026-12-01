@@ -6,7 +6,7 @@ import { extractArtifactBlocks } from "../artifacts/extract";
 import { listChatArtifacts } from "../artifacts/store";
 import { pathTo } from "../chat-tree";
 import { RENDER_UI_TOOL, catalog } from "../genui/catalog";
-import { NOTE_PATH, calloutShowsNote, parseRenderSpec } from "../genui/spec";
+import { NOTE_PATH, admissionIssue, calloutShowsNote, parseRenderSpec } from "../genui/spec";
 import { getChatForUser, messageRepository } from "../messages";
 import type { UserId } from "../policy";
 import { isMcpToolName, titleFor, toolIdFor } from "../tools/metadata";
@@ -29,15 +29,8 @@ const storedPart = z.object({
   approval: z.object({ approved: z.boolean().optional() }).optional().catch(undefined),
 });
 const widgetOutput = z.object({ ok: z.literal(true), spec: z.unknown() });
-/** Checking a spec costs more than linear time in its size (#300), so a widget larger than any drawn one is refused first. */
-const MAX_SPEC_ELEMENTS = 2000;
 /** Each distinct Button note is one more walk over the widget. */
 const MAX_NOTES = 50;
-/** A repeat needs state a share never has, and checking one can take exponential time (#300), so it is refused before parsing. */
-const checkable = z.object({
-  elements: z.record(z.string(), z.looseObject({ repeat: z.never().optional() }))
-    .refine((elements) => Object.keys(elements).length <= MAX_SPEC_ELEMENTS),
-});
 
 type WidgetElement = Spec["elements"][string];
 type PublicSpec = Extract<SharePart, { type: "widget" }>["spec"];
@@ -102,7 +95,7 @@ function shownWhen(notes: string[]): PublicRule {
  */
 function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
-  if (!result.success || !checkable.safeParse(result.data.spec).success) return null;
+  if (!result.success || admissionIssue(result.data.spec)) return null;
   const parsed = parseRenderSpec(result.data.spec);
   if (!parsed.ok) return null;
   const { spec } = parsed;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assistantHasVisiblePart, calloutShowsNote, parseRenderSpec, settleInterruptedParts } from "./spec";
+import { admissionIssue, assistantHasVisiblePart, calloutShowsNote, parseRenderSpec, settleInterruptedParts } from "./spec";
 
 function table(columns: string[], rows: Array<Array<string | number>>) {
   return {
@@ -211,4 +211,94 @@ test("the button shows its own note when no callout reads /note", () => {
   assert.equal(calloutShowsNote(noteView({})), false);
   assert.equal(calloutShowsNote(noteView({ statePath: null })), false);
   assert.equal(calloutShowsNote(noteView({ statePath: "/other" })), false);
+});
+
+function layeredRepeats(layers: number) {
+  const elements: Record<string, unknown> = { root: { type: "Card", props: { title: "Root" }, children: ["a0", "b0"] }, leaf: { type: "Text", props: { content: "x" }, children: [] } };
+  for (let layer = 0; layer < layers; layer++) {
+    const children = layer + 1 < layers ? [`a${layer + 1}`, `b${layer + 1}`] : ["leaf"];
+    elements[`a${layer}`] = { type: "Card", props: { title: `A${layer}` }, children, repeat: { statePath: layer === 0 ? "/items" : { $item: "a" } } };
+    elements[`b${layer}`] = { type: "Card", props: { title: `B${layer}` }, children, repeat: { statePath: layer === 0 ? "/other" : { $item: "b" } } };
+  }
+  return { root: "root", elements };
+}
+
+test("layers of repeats that share children are checked in time that grows with their size (#300)", () => {
+  const started = performance.now();
+  const outcome = parseRenderSpec(layeredRepeats(20));
+  assert.ok(performance.now() - started < 2000, `took ${Math.round(performance.now() - started)} ms`);
+  assert.equal(outcome.ok, true);
+});
+
+test("a repeat over the note passes, since the view holds no list to repeat over", () => {
+  const outcome = parseRenderSpec({
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "Notes" }, children: ["item"], repeat: { statePath: "/note" } },
+      item: { type: "Text", props: { content: "x" }, children: [] },
+    },
+  });
+  assert.equal(outcome.ok, true);
+});
+
+test("a repeat with no child still fails the check", () => {
+  const outcome = parseRenderSpec({ root: "card", elements: { card: { type: "Card", props: { title: "Notes" }, children: [], repeat: { statePath: "/items" } } } });
+  assert.equal(outcome.ok, false);
+  if (!outcome.ok) assert.match(outcome.error, /repeat/);
+});
+
+function siblingMetrics(count: number) {
+  const metrics = Object.fromEntries(Array.from({ length: count }, (_, index) => [`m${index}`, { type: "Metric", props: { label: `Metric ${index}`, value: index }, children: [] }]));
+  return { root: "card", elements: { card: { type: "Card", props: { title: "Inventory" }, children: Object.keys(metrics) }, ...metrics } };
+}
+
+test("a stored view of 2,001 elements still passes", () => {
+  assert.equal(parseRenderSpec(siblingMetrics(2000)).ok, true);
+});
+
+test("a view a model sends is admitted with at most 2,000 elements and no repeat", () => {
+  assert.equal(admissionIssue(siblingMetrics(1999)), null);
+  assert.match(admissionIssue(siblingMetrics(2000)) ?? "", /2001 elements.*2000/);
+  const repeating = { root: "card", elements: { card: { type: "Card", props: { title: "T" }, children: ["item"], repeat: { statePath: "/items" } }, item: { type: "Text", props: { content: "x" }, children: [] } } };
+  assert.match(admissionIssue(repeating) ?? "", /elements\.card\.repeat/);
+  assert.equal(admissionIssue({ ...repeating, elements: { ...repeating.elements, card: { ...repeating.elements.card, repeat: undefined } } }), null);
+});
+
+test("admission reads only the shape of a view, so a malformed one is left to the full check", () => {
+  for (const input of [null, "text", 3, [], {}, { elements: [] }]) {
+    assert.equal(admissionIssue(input), null, JSON.stringify(input));
+  }
+});
+
+test("admission refuses an element that is not an object, used or not", () => {
+  const card = { type: "Card", props: { title: "T" }, children: [] };
+  for (const stray of [null, "text", 3, []]) {
+    assert.match(admissionIssue({ root: "card", elements: { card, stray } }) ?? "", /elements\.stray/, JSON.stringify(stray));
+  }
+});
+
+test("a repeat's children are not in the drawn view, since the view holds no rows to repeat them over", () => {
+  const outcome = parseRenderSpec({
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "Summary" }, children: ["rows"] },
+      rows: { type: "Card", props: { title: "Rows" }, children: ["day", "card"], repeat: { statePath: "/items" } },
+      day: { type: "Text", props: { content: "Row text" }, children: [] },
+    },
+  });
+  assert.equal(outcome.ok, true);
+  if (outcome.ok) assert.deepEqual(outcome.spec.elements.rows.children, []);
+});
+
+function cardChain(length: number) {
+  return {
+    root: "c0",
+    elements: Object.fromEntries(Array.from({ length }, (_, index) => [`c${index}`, { type: "Card", props: { title: `Step ${index}` }, children: index + 1 < length ? [`c${index + 1}`] : [] }])),
+  };
+}
+
+test("a long chain of cards is checked without stalling", () => {
+  const started = performance.now();
+  assert.equal(parseRenderSpec(cardChain(2000)).ok, true);
+  assert.ok(performance.now() - started < 2000, `took ${Math.round(performance.now() - started)} ms`);
 });
