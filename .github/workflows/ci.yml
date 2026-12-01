@@ -46,9 +46,7 @@ jobs:
       - name: Check the TLA+ models
         if: matrix.node == '24'
         run: scripts/ci/tlc.sh
-      - name: Pull the pinned sandbox images
-        run: |
-          grep -oE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' src/lib/sandbox/images.ts | sort -u | xargs -n1 docker pull
+      - uses: ./.github/actions/setup-sandbox-docker
       - name: Test
         run: scripts/ci/test-with-ollama.sh
       - name: Check that no sandbox container remains
@@ -73,10 +71,8 @@ jobs:
       - uses: ./.github/actions/setup-orbit
         with:
           build: "true"
-      - name: Pull the pinned sandbox images
+      - uses: ./.github/actions/setup-sandbox-docker
         if: matrix.suite == 'sandbox'
-        run: |
-          grep -oE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' src/lib/sandbox/images.ts | sort -u | xargs -n1 docker pull
       - name: Run the suite
         env:
           SUITE: ${{ matrix.suite }}

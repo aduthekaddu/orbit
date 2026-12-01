@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Composer } from "./composer";
-import { messageByRole } from "./messages";
 import { BranchFocus } from "./branch-picker";
+import { MessageList, useMessageWindow } from "./message-window";
 import { ThreadMap } from "./thread-map";
 
 const STARTERS = [
@@ -51,6 +51,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
   const [scrollToBottomOnLoad] = useState(hasHistory && !focusMessageId);
   const viewport = useRef<HTMLDivElement>(null);
   const [clamp] = useState(anchorClamp);
+  const messageWindow = useMessageWindow(viewport, focusMessageId);
   // The thread map puts its Prompts button here when the rail does not fit and the header is hidden.
   const [promptsSlot, setPromptsSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -96,12 +97,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
                   <MessagesSkeleton />
                 ) : (
                   <BranchFocus>
-                    <ThreadPrimitive.Messages>
-                      {({ message }) => {
-                        const Message = messageByRole[message.role];
-                        return <Message />;
-                      }}
-                    </ThreadPrimitive.Messages>
+                    <MessageList messageWindow={messageWindow} />
                   </BranchFocus>
                 )}
               </div>
@@ -114,7 +110,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
                     {view === "messages" && (
                       <ThreadPrimitive.ScrollToBottom
                         data-scroll-to-bottom
-                        className="flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-meta text-muted-foreground shadow-card transition-opacity duration-200 ease-orbit outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-0"
+                        className="flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-meta text-muted-foreground shadow-card transition-opacity duration-200 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-0"
                       >
                         <ArrowDownIcon weight="regular" className="size-3.5" />
                         Jump to latest
@@ -130,7 +126,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
             </>
           )}
         </ThreadPrimitive.Viewport>
-        {view === "messages" ? <ThreadMap viewport={viewport} stripSlot={promptsSlot} /> : null}
+        {view === "messages" ? <ThreadMap viewport={viewport} stripSlot={promptsSlot} reveal={messageWindow.reveal} /> : null}
         {actions}
       </ThreadPrimitive.Root>
     </TooltipProvider>

@@ -65,6 +65,34 @@ const has = (stops, message, label) => stops.some((stop) => stop.message === mes
 const describeStops = (stops) => stops.map(({ message, label, opacity }) => `${message}:${label}@${opacity}`).join(" ") || "none";
 const describeRest = (rest) => rest.map((actions, index) => `${index}=[${actions.map(({ label, opacity }) => `${label}@${opacity}`).join(",")}]`).join(" ");
 
+// What a screen reader can hear after a copy: the message's button names and every live region's text.
+function copyFeedback(message) {
+  return message.evaluate((node) => ({
+    names: [...node.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent.trim()),
+    live: [...document.querySelectorAll('[aria-live], [role="status"], [role="alert"]')].map((region) => region.textContent.trim()).filter(Boolean),
+  }));
+}
+
+const saysCopied = ({ names, live }) => names.includes("Copied") || live.includes("Copied");
+
+// Presses the reply's Copy, then checks the clipboard, the spoken "Copied", and that it goes away.
+async function checkCopy(page, origin, reply, press, step, where) {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await press(reply.getByRole("button", { name: "Copy", exact: true }));
+  const clipboard = await eventually(() => page.evaluate(() => navigator.clipboard.readText()), (text) => text !== "", {
+    timeoutMs: 3_000,
+    what: `${where} Copy to write the clipboard`,
+  }).catch(() => page.evaluate(() => navigator.clipboard.readText()));
+  step(`${where} Copy puts the reply on the clipboard`, clipboard === "pong", `clipboard ${JSON.stringify(clipboard)}`);
+  const spoken = await eventually(() => copyFeedback(reply), saysCopied, { timeoutMs: 1_000, intervalMs: 50, what: `${where} Copy to say Copied` })
+    .catch(() => copyFeedback(reply));
+  step(`${where} Copy tells a screen reader it copied`, saysCopied(spoken), JSON.stringify(spoken));
+  const after = await eventually(() => copyFeedback(reply), (feedback) => !saysCopied(feedback), { timeoutMs: 3_000, intervalMs: 50, what: `${where} Copied to clear` })
+    .catch(() => copyFeedback(reply));
+  step(`${where} the Copied confirmation clears and the button is Copy again`, !saysCopied(after) && after.names.includes("Copy"), JSON.stringify(after));
+}
+
 async function sendAndWait(page, prompt, done) {
   const composer = page.getByRole("textbox").first();
   await composer.fill(prompt);
@@ -113,6 +141,12 @@ export default async function messageActions({ page, origin, step, shot }) {
     { timeoutMs: 1_000, intervalMs: 50, what: "hover to show the first prompt's actions" },
   ).then(() => true, () => false);
   step("hover shows the first prompt's actions", hovered);
+
+  await checkCopy(page, origin, replies.nth(1), async (copy) => {
+    await copy.focus();
+    await page.keyboard.press("Enter");
+  }, step, "keyboard:");
+  await shot("reply-copied");
 
   const failedChat = (await (await page.request.post(`${origin}/api/chats`)).json()).id;
   await page.goto(`${origin}/c/${failedChat}`);
@@ -197,6 +231,7 @@ export default async function messageActions({ page, origin, step, shot }) {
     const shown = touchRest.length === 4 && touchRest.every((actions) => actions.length > 0 && actions.every(({ opacity }) => opacity === 1));
     step("touch shows every message's actions at rest", shown, `${media} ${describeRest(touchRest)}`);
     await shot("touch", phone);
+    await checkCopy(phone, origin, phone.locator('[data-message-role="assistant"]').nth(1), (copy) => copy.tap(), step, "touch:");
   } finally {
     await touch.close();
   }

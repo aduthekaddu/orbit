@@ -304,6 +304,7 @@ function ButtonView({ label, note }: { label: string; action: "note"; note: stri
         type="button"
         size="sm"
         variant="secondary"
+        className="pointer-coarse:min-h-touch"
         onClick={() => {
           setShown(note);
           // Callouts may watch the note path, so the click also updates the shared value.

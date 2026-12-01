@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useReducer, useState, useSyncExternalStore } from "react";
+import { useReducer } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { DownloadSimpleIcon, TrashIcon } from "@phosphor-icons/react";
@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from "@/components/ui/skeleton";
 import { chatLabel } from "@/components/chat/chat-row-menu";
 import { cn } from "@/lib/utils";
+import { formatDay, useInBrowser } from "@/components/browser-date";
+import { useCursorList, type CursorList } from "@/components/use-cursor-list";
 import { FileTile } from "./file-tile";
 
 const listedFile = z.object({
@@ -31,12 +33,6 @@ const listedFile = z.object({
 
 const fileListBody = z.object({ items: z.array(listedFile), nextCursor: z.string().nullable() }) satisfies z.ZodType<FileList>;
 
-/** A list on screen. Only `done` can say there is nothing, so a pending or failed load never reads as empty. */
-export type FileListState =
-  | { status: "loading"; previous: ListedFile[] }
-  | { status: "failed" }
-  | { status: "done"; items: ListedFile[]; nextCursor: string | null; more: "idle" | "loading" | "failed" };
-
 function listUrl(query: { q?: string; chat?: string }, cursor?: string) {
   const params = new URLSearchParams();
   const q = query.q?.trim();
@@ -47,64 +43,12 @@ function listUrl(query: { q?: string; chat?: string }, cursor?: string) {
   return search ? `/api/files?${search}` : "/api/files";
 }
 
-export function firstFilePage(page: FileList): FileListState {
-  return { status: "done", items: page.items, nextCursor: page.nextCursor, more: "idle" };
+function fileKey(file: ListedFile) {
+  return file.id;
 }
 
-/** One owner-scoped file list with Show more. A newer load drops any answer still on its way. */
-export function useFileList(initial: FileListState) {
-  const [list, setList] = useState<FileListState>(initial);
-  const latest = useLatestRequest();
-
-  const startLoad = useCallback((keepPrevious = true) => {
-    const signal = latest();
-    setList((current) => ({
-      status: "loading",
-      previous: !keepPrevious || current.status === "failed" ? [] : current.status === "done" ? current.items : current.previous,
-    }));
-    return signal;
-  }, [latest]);
-
-  const load = useCallback((query: { q?: string; chat?: string }, signal = startLoad()) => {
-    if (signal.aborted) return;
-    void requestJson(listUrl(query), { signal }, {
-      parse: fileListBody,
-      onOk: (page) => setList(firstFilePage(page)),
-      onFailed: () => setList({ status: "failed" }),
-    });
-  }, [startLoad]);
-
-  const showMore = useCallback((query: { q?: string; chat?: string }) => {
-    if (list.status !== "done" || list.nextCursor === null) return;
-    const signal = latest();
-    const cursor = list.nextCursor;
-    setList({ ...list, more: "loading" });
-    void requestJson(listUrl(query, cursor), { signal }, {
-      parse: fileListBody,
-      onOk: (page) => setList((current) => {
-        if (current.status !== "done") return current;
-        const seen = new Set(current.items.map((item) => item.id));
-        return { status: "done", items: [...current.items, ...page.items.filter((item) => !seen.has(item.id))], nextCursor: page.nextCursor, more: "idle" };
-      }),
-      onFailed: () => setList((current) => (current.status === "done" ? { ...current, more: "failed" } : current)),
-    });
-  }, [latest, list]);
-
-  const drop = useCallback((id: string) => setList((current) => {
-    if (current.status === "done") return { ...current, items: current.items.filter((item) => item.id !== id) };
-    if (current.status === "loading") return { ...current, previous: current.previous.filter((item) => item.id !== id) };
-    return current;
-  }), []);
-
-  return { list, setList, startLoad, load, showMore, drop };
-}
-
-const noSubscribe = () => () => {};
-
-function formatDay(value: string) {
-  const date = new Date(value);
-  const thisYear = date.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: thisYear ? undefined : "numeric" }).format(date);
+export function useFileList(initial?: FileList) {
+  return useCursorList({ initial, url: listUrl, parse: fileListBody, keyOf: fileKey });
 }
 
 export function messageHref(file: Pick<ListedFile, "chatId" | "messageId">) {
@@ -115,13 +59,12 @@ const rowAction = "text-muted-foreground hover:text-foreground pointer-coarse:si
 
 /** A sent file: its name links to the message that first sent it. Download and Delete never hide behind hover. */
 export function FileRow({ file, showChat, onDelete, onNavigate }: { file: ListedFile; showChat: boolean; onDelete: (file: ListedFile) => void; onNavigate?: () => void }) {
-  // The server's time zone is not the reader's, so dates are formatted only in the browser.
-  const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const inBrowser = useInBrowser();
   return (
     <li data-file-row={file.id} className="flex items-start gap-3 rounded-lg px-2 py-2">
       <FileTile kind={file.kind} src={file.kind === "image" ? `${fileUrl(file.id)}?preview=1` : null} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Link href={messageHref(file)} onClick={onNavigate} className="min-w-0 rounded-sm text-sm font-medium break-words text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <Link href={messageHref(file)} onClick={onNavigate} className="min-w-0 rounded-sm text-sm font-medium break-words text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-focus focus-visible:ring-ring/50">
           {file.name}
         </Link>
         <span className="flex min-w-0 flex-wrap gap-x-1 text-meta text-muted-foreground">
@@ -143,7 +86,7 @@ export function FileRow({ file, showChat, onDelete, onNavigate }: { file: Listed
 }
 
 export function FileListView({ list, emptyText, filtered, showChat, onRetry, onShowMore, onDelete, onNavigate }: {
-  list: FileListState;
+  list: CursorList<ListedFile>;
   emptyText: string;
   filtered: boolean;
   showChat: boolean;
@@ -160,8 +103,8 @@ export function FileListView({ list, emptyText, filtered, showChat, onRetry, onS
       </div>
     );
   }
-  const items = list.status === "done" ? list.items : list.previous;
-  if (list.status === "loading" && items.length === 0) {
+  const items = list.status === "done" || list.status === "revalidating" ? list.data.items : [];
+  if (list.status !== "done" && items.length === 0) {
     return (
       <div aria-busy="true" className="flex flex-col gap-1 px-2 py-2">
         <span role="status" className="sr-only">Loading files</span>
@@ -182,17 +125,17 @@ export function FileListView({ list, emptyText, filtered, showChat, onRetry, onS
   }
   return (
     <>
-      <ul aria-busy={list.status === "loading"} className={cn("flex flex-col gap-px transition-opacity duration-150 ease-orbit", list.status === "loading" && "opacity-60")}>
+      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px transition-opacity duration-150 ease-orbit", list.status === "revalidating" && "opacity-60")}>
         {items.map((file) => <FileRow key={file.id} file={file} showChat={showChat} onDelete={onDelete} onNavigate={onNavigate} />)}
       </ul>
-      {list.status === "done" && list.more === "failed" ? (
+      {list.status === "done" && list.data.more === "failed" ? (
         <div role="alert" className="flex items-center gap-3 px-2 py-2 text-sm text-destructive">
           <span className="min-w-0 flex-1">Could not load files</span>
           <Button variant="outline" size="sm" onClick={onShowMore} className="pointer-coarse:h-11">Retry</Button>
         </div>
-      ) : list.status === "done" && list.nextCursor !== null ? (
+      ) : list.status === "done" && list.data.nextCursor !== null ? (
         <div className="py-2">
-          <Button variant="ghost" size="sm" disabled={list.more === "loading"} onClick={onShowMore} className="w-full text-muted-foreground pointer-coarse:h-11">Show more</Button>
+          <Button variant="ghost" size="sm" disabled={list.data.more === "loading"} onClick={onShowMore} className="w-full text-muted-foreground pointer-coarse:h-11">Show more</Button>
         </div>
       ) : null}
     </>
@@ -234,7 +177,7 @@ export function DeleteFileDialog({ file, onClose, onDeleted }: { file: Pick<List
           </DialogHeader>
           {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
+            <Button data-autofocus variant="ghost" onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
             <Button variant="destructive" disabled={pending} onClick={remove} className="pointer-coarse:h-11">Delete</Button>
           </DialogFooter>
         </DialogContent>
