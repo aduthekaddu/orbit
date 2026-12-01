@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { earlierStart, openingStart, WINDOW_MESSAGES, WINDOW_STEP } from "./message-window";
+import { branchChanged, earlierStart, focusIndex, messageKey, openingStart, readMessageKey, WINDOW_MESSAGES, WINDOW_STEP } from "./message-window";
 
 const roles = (turns: number) => Array.from({ length: turns * 2 }, (_, index) => (index % 2 === 0 ? "user" : "assistant"));
 
@@ -46,4 +46,35 @@ test("scrolling up mounts one more step of messages and stops at the first messa
   assert.equal(list[next], "user");
   assert.equal(earlierStart(list, 4), 0);
   assert.equal(earlierStart(list, 0), 0);
+});
+
+test("message ids come back as they went in, whatever characters they hold", () => {
+  const messages = [
+    { id: "two\nlines", role: "user" },
+    { id: 'quote" and, comma', role: "assistant" },
+    { id: "plain", role: "system" },
+  ] as const;
+  const { ids, roles } = readMessageKey(messageKey(messages));
+  assert.deepEqual(ids, ["two\nlines", 'quote" and, comma', "plain"]);
+  assert.deepEqual(roles, ["user", "assistant", "system"]);
+  assert.deepEqual(readMessageKey(messageKey([])), { ids: [], roles: [] });
+});
+
+test("a chat opens on the earliest message it was asked to show", () => {
+  const ids = ["a", "b", "c", "d"];
+  assert.equal(focusIndex(ids, ["c", "b"]), 1);
+  assert.equal(focusIndex(ids, [null, "d"]), 3);
+  assert.equal(focusIndex(ids, ["missing", undefined, null]), -1);
+  assert.equal(focusIndex(ids, []), -1);
+});
+
+test("a chat keeps its window as it grows at the end and as a reply takes its saved id, and resets on another branch", () => {
+  assert.equal(branchChanged([], ["u1"]), false);
+  assert.equal(branchChanged(["u1", "a1"], ["u1", "a1"]), false);
+  assert.equal(branchChanged(["u1", "a1"], ["u1", "a1", "u2"]), false);
+  assert.equal(branchChanged(["u1", "a1", "u2", "streamed"], ["u1", "a1", "u2", "saved"]), false);
+  assert.equal(branchChanged(["u1", "a1"], ["u1b", "a1b"]), true);
+  assert.equal(branchChanged(["u1", "a1b"], ["u1", "a1", "u2", "a2"]), true);
+  assert.equal(branchChanged(["u1", "a1"], ["u1b", "a1b", "u2", "a2"]), true);
+  assert.equal(branchChanged(["u1", "a1", "u2", "a2"], ["u1", "a1"]), true);
 });
