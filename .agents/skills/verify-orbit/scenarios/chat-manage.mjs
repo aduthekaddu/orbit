@@ -87,6 +87,8 @@ function viewportRun(context, { label, touch, page }) {
     const drawer = page.getByRole("dialog", { name: "Chats" });
     if (!(await drawer.isVisible())) await page.getByRole("button", { name: "Open sidebar" }).click();
     await drawer.waitFor({ timeout: 5_000 });
+    // Rows skip rendering while the drawer slides in from off screen, so their text reads empty until it is open.
+    await drawer.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => null))));
     return drawer;
   }
   async function closeList() {

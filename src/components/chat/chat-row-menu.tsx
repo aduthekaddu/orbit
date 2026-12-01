@@ -189,6 +189,10 @@ export const ChatRow = memo(function ChatRow({
       data-chat-row={chat.id}
       className={cn(
         "group/row relative flex items-center rounded-md transition-colors",
+        // A dialog that closes over the phone drawer restyles every row under it. Rows off screen skip that, so the
+        // wait after a palette pick or a delete shows as quickly with hundreds of chats as with a few. The sizes are
+        // the link's padding plus its line, and the clip margin keeps the focus ring.
+        "[content-visibility:auto] [contain-intrinsic-block-size:auto_--spacing(8)] pointer-coarse:[contain-intrinsic-block-size:auto_--spacing(11)] [overflow-clip-margin:var(--ring-width-focus)]",
         active
           ? "bg-accent text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-sun"
           : cn("text-muted-foreground hover:bg-accent hover:text-foreground", (menuOpen || pending) && "bg-accent text-foreground", pending && "transition-none"),

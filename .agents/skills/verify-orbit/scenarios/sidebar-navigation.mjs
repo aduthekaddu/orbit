@@ -73,19 +73,22 @@ function seedOlderChats(owner) {
   };
 }
 
-// Starts a per-frame record at the next pointerdown. `link` is the tapped link inside `scope`. It shows the wait
-// while it has `aria-busy` and a fill it did not have before the tap. The page has arrived
-// once the URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an `arrive.selector` match, or, with
-// `arrive.closed`, once the drawer is off screen.
-function arm(page, { scope, link, arrive }) {
-  return page.evaluate(({ scope, link, arrive }) => {
+// Starts a per-frame record at the next pointerdown or keydown. `link` is the tapped link inside `scope`. It shows the wait
+// while it has `aria-busy` and a fill it did not have before the tap, or, with `cue: "mark"`, while an orbit mark in
+// `scope` is busy. The page has arrived once the URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an
+// `arrive.selector` match, or, with `arrive.closed`, once the drawer is off screen. With `arrive.draft` the URL is a
+// new draft's instead, whose id is not known before the tap.
+function arm(page, { scope, link, arrive, cue = "link" }) {
+  return page.evaluate(({ scope, link, arrive, cue }) => {
     const probe = { t0: null, frames: [], shifts: [], maxAnimationMs: 0, from: location.pathname + location.search, arrivedAt: null };
+    const fromPath = location.pathname;
     window.__probe = probe;
     const start = () => {
       probe.t0 ??= performance.now();
     };
     document.addEventListener("pointerdown", start, { capture: true, once: true });
     document.addEventListener("touchstart", start, { capture: true, once: true });
+    document.addEventListener("keydown", start, { capture: true, once: true });
     const shifts = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) if (probe.t0 !== null) probe.shifts.push({ t: entry.startTime - probe.t0, value: entry.value });
     });
@@ -95,8 +98,9 @@ function arm(page, { scope, link, arrive }) {
       const box = node.getBoundingClientRect();
       return box.width > 0 && box.height > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight;
     };
+    const atDraft = () => /^\/c\/[0-9a-f-]{36}$/.test(location.pathname) && location.search === "?new" && location.pathname !== fromPath;
     const arrived = () => {
-      if (location.pathname !== arrive.path) return false;
+      if (arrive.draft ? !atDraft() : location.pathname !== arrive.path) return false;
       if (arrive.closed) return !onScreen(document.querySelector('[role="dialog"]'));
       const main = document.querySelector("main");
       if (!main) return false;
@@ -115,11 +119,12 @@ function arm(page, { scope, link, arrive }) {
       if (probe.t0 !== null) {
         const t = performance.now() - probe.t0;
         const tapped = document.querySelector(scope)?.querySelector(link);
+        const mark = document.querySelector(scope)?.querySelector('[class*="animate-orbit-x"]');
         const frame = {
           t: Math.round(t),
           dt: last === null ? 0 : t - last,
           drawer: onScreen(document.querySelector('[role="dialog"]')),
-          busy: tapped?.getAttribute("aria-busy") === "true" && fills(tapped) !== idleFill && onScreen(tapped),
+          busy: cue === "mark" ? onScreen(mark) : tapped?.getAttribute("aria-busy") === "true" && fills(tapped) !== idleFill && onScreen(tapped),
           moved: location.pathname + location.search !== probe.from,
           arrived: arrived(),
         };
@@ -135,7 +140,7 @@ function arm(page, { scope, link, arrive }) {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }, { scope, link, arrive });
+  }, { scope, link, arrive, cue });
 }
 
 // Frames keep recording this long after arrival, so the drawer's exit animation and late layout-shift reports count.
@@ -193,28 +198,89 @@ async function drawerTap(page, { linkSelector, arrive, label, step, shot, redire
     await page.waitForFunction(() => window.__probe?.frames.some((frame) => frame.busy || (!frame.drawer && !frame.moved)), null, { timeout: 5_000 }).catch(() => {});
     await shot();
   }
-  const result = await settle(page);
+  return check(await settle(page), { label, step, redirects });
+}
+
+function check(result, { label, step, redirects = false, removesRow = false }) {
   console.log(`measure ${label}: ${describe(result)}`);
   step(`${label}: a cue shows within ${CUE_MS} ms of the tap`, result.cueMs !== null && result.cueMs <= CUE_MS, describe(result));
   if (!redirects) step(`${label}: the cue stays until the page arrives`, result.dropMs === 0, describe(result));
   step(`${label}: the old page never shows alone`, result.staleMs === 0, describe(result));
-  step(`${label}: nothing shifts`, result.shift === 0, describe(result));
+  if (!removesRow) step(`${label}: nothing shifts`, result.shift === 0, describe(result));
   return result;
+}
+
+const settled = (locator) => locator.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
+
+// Issue 334. The palette opens over the drawer from its Search button. A pick closes the palette, and the drawer under
+// it shows the wait on `linkSelector`.
+async function paletteTap(page, { item, linkSelector, arrive, label, step }) {
+  const drawer = await openDrawer(page);
+  await drawer.getByRole("button", { name: /^Search/ }).tap();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.waitFor({ timeout: 15_000 });
+  await settled(palette);
+  await arm(page, { scope: '[role="dialog"]', link: linkSelector, arrive });
+  await palette.locator(item).tap();
+  return check(await settle(page), { label, step });
+}
+
+// Issue 334. Delete in the open chat's row menu opens a draft. The row leaves at once, so the drawer's orbit mark is
+// the cue, and the rows under it move up.
+async function deleteOpenChat(page, { chat, label, step }) {
+  const drawer = await openDrawer(page);
+  await drawer.locator(footerLink(chat.path)).locator("..").getByRole("button", { name: /^Actions for / }).tap();
+  const remove = page.getByRole("menuitem", { name: "Delete" });
+  await remove.waitFor({ timeout: 15_000 });
+  await settled(page.locator('[data-slot="sheet-content"]'));
+  await arm(page, { scope: '[role="dialog"]', link: 'a[href="/"]', arrive: draftArrival, cue: "mark" });
+  await remove.tap();
+  return check(await settle(page), { label, step, removesRow: true });
+}
+
+// Undo inside the drawer while the draft is still on its way. The chat comes back and the wait ends.
+async function undoWhileWaiting(page, { chat, label, step }) {
+  const drawer = await openDrawer(page);
+  await drawer.locator(footerLink(chat.path)).locator("..").getByRole("button", { name: /^Actions for / }).tap();
+  const remove = page.getByRole("menuitem", { name: "Delete" });
+  await remove.waitFor({ timeout: 15_000 });
+  await settled(page.locator('[data-slot="sheet-content"]'));
+  await remove.tap();
+  const undone = await drawer.getByRole("status").filter({ hasText: "Chat deleted" }).getByRole("button", { name: "Undo" }).tap({ timeout: 2_000 }).then(() => true, () => false);
+  const read = () => page.evaluate((path) => ({
+    at: location.pathname + location.search,
+    busy: document.querySelector('[role="dialog"] [aria-busy="true"], aside [aria-busy="true"]') !== null,
+    drawer: document.querySelector('[role="dialog"]') !== null,
+    composer: document.querySelector("main textarea[data-chat-composer]") !== null,
+  }), chat.path);
+  const end = await eventually(read, (state) => !state.busy && state.composer && !state.drawer, { timeoutMs: ARRIVAL_TIMEOUT_MS, what: "the wait to end after Undo" }).catch(read);
+  step(`${label}: Undo while the draft is on its way ends the wait`, undone && !end.busy && !end.drawer, `Undo tapped ${undone}, ${JSON.stringify(end)}`);
+  step(`${label}: Undo while the draft is on its way stays on the chat`, end.at === chat.path, JSON.stringify(end));
 }
 
 const footerLink = (path) => `a[href="${path}"]`;
 // The thread's messages render just after the chat page mounts, so the route and its composer mark the arrival.
 const chatArrival = (chat) => ({ path: chat.path, selector: "textarea[data-chat-composer]" });
 const backTo = (chat) => ({ linkSelector: footerLink(chat.path), arrive: chatArrival(chat) });
+const draftArrival = { draft: true, selector: "textarea[data-chat-composer]" };
 
-async function phoneRun({ page, origin, step, shot }, { a, b }) {
+async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
   const phone = await page.context().browser().newContext(PHONE);
   await phone.addCookies(await page.context().cookies());
   const target = await phone.newPage();
   const errors = [];
   target.on("pageerror", (error) => errors.push(error.message));
   target.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() !== "error") return;
+    const where = message.location().url ? new URL(message.location().url).pathname : "";
+    // A navigation through /new drops the icon link, so Chrome asks for /favicon.ico. https://github.com/aduthekaddu/orbit/issues/384
+    if (where === "/favicon.ico") return;
+    errors.push(`${message.text()} ${where}`.trim());
+  });
+  // A failed load's console text names no URL, so its location and the failing responses are kept beside it.
+  const failed = [];
+  target.on("response", (response) => {
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}${response.request().headers().rsc ? " rsc" : ""}`);
   });
   const navigations = [];
   const inFlight = new Set();
@@ -301,14 +367,27 @@ async function phoneRun({ page, origin, step, shot }, { a, b }) {
       step("phone tap outside a waiting drawer closes it before the page arrives", dismissedResult.closedEarly && !(await dismissed.isVisible()), describe(dismissedResult));
       await idle("the dismissed drawer's navigation to finish");
 
+
       await target.emulateMedia({ reducedMotion: "reduce" });
       const reduced = await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone reduced motion Settings", step });
       step(`phone reduced motion runs no animation of ${REDUCED_MOTION_MAX_MS} ms or more`, reduced.maxAnimationMs < REDUCED_MOTION_MAX_MS, `longest running animation ${reduced.maxAnimationMs}ms`);
       await target.emulateMedia({ reducedMotion: null });
+
+      await drawerTap(target, { linkSelector: 'button[aria-label="New chat"]', arrive: draftArrival, label: "phone New chat", step });
+      await idle("the New chat navigation to finish");
+      await paletteTap(target, { item: '[cmdk-item][data-value="Settings"]', linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone palette Settings", step });
+      await idle("the palette Settings navigation to finish");
+      await paletteTap(target, { item: `[cmdk-item][data-value="${b.path.split("/").pop()}"]`, linkSelector: footerLink(b.path), arrive: chatArrival(b), label: "phone palette chat", step });
+      await idle("the palette chat navigation to finish");
+      await drawerTap(target, { ...backTo(doomed), label: "phone chat row to the chat to delete", step });
+      await undoWhileWaiting(target, { chat: doomed, label: "phone delete the open chat", step });
+      await idle("the Undo navigations to finish");
+      await deleteOpenChat(target, { chat: doomed, label: "phone delete the open chat", step });
+      await idle("the delete's navigation to finish");
     } finally {
       await fast();
     }
-    step("phone run logs no errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+    step("phone run logs no errors", errors.length === 0, `${errors.slice(0, 3).join(" | ")} | responses: ${failed.slice(0, 5).join(", ")}`);
   } finally {
     await phone.close();
   }
@@ -320,13 +399,29 @@ async function desktopRun({ page, origin, step }, { a }) {
   await page.getByText(a.marker).waitFor({ timeout: 15_000 });
   const fast = await slow(page);
   try {
+    const desktopCheck = (result, label, input) => {
+      console.log(`measure ${label}: ${describe(result)}`);
+      step(`${label}: a cue shows within ${CUE_MS} ms of the ${input}`, result.cueMs !== null && result.cueMs <= CUE_MS, describe(result));
+      step(`${label}: the cue stays until the page arrives`, result.dropMs === 0, describe(result));
+      step(`${label}: nothing shifts`, result.shift === 0, describe(result));
+    };
     await arm(page, { scope: "aside", link: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" } });
     await page.locator("aside").locator(footerLink("/settings")).click();
-    const result = await settle(page);
-    console.log(`measure desktop Settings: ${describe(result)}`);
-    step(`desktop Settings: a cue shows within ${CUE_MS} ms of the click`, result.cueMs !== null && result.cueMs <= CUE_MS, describe(result));
-    step("desktop Settings: the cue stays until the page arrives", result.dropMs === 0, describe(result));
-    step("desktop Settings: nothing shifts", result.shift === 0, describe(result));
+    desktopCheck(await settle(page), "desktop Settings", "click");
+
+    await arm(page, { scope: "aside", link: 'button[aria-label="New chat"]', arrive: draftArrival });
+    await page.locator("aside").getByRole("button", { name: "New chat" }).click();
+    desktopCheck(await settle(page), "desktop New chat", "click");
+
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.waitFor({ timeout: 15_000 });
+    await settled(palette);
+    await palette.getByPlaceholder("Search").fill("Files");
+    await arm(page, { scope: "aside", link: footerLink("/files"), arrive: { path: "/files", heading: "Files" } });
+    await page.keyboard.press("Enter");
+    desktopCheck(await settle(page), "desktop palette Files", "key press");
+    step("desktop palette Files: the palette closes", !(await palette.isVisible()), "palette still open");
   } finally {
     await fast();
   }
@@ -337,10 +432,12 @@ export default async function sidebarNavigation(context) {
   await context.useProvider();
   const stamp = Date.now().toString(36);
   const a = await seedChat(page, origin, `drawer-older-${stamp}`);
+  // Deleted on the phone, so it is older than `b`, the chat the home link opens.
+  const doomed = await seedChat(page, origin, `drawer-deleted-${stamp}`);
   const b = await seedChat(page, origin, `drawer-newer-${stamp}`);
   const removeOlderChats = seedOlderChats(a);
   try {
-    await phoneRun(context, { a, b });
+    await phoneRun(context, { a, b, doomed });
     await desktopRun(context, { a });
   } finally {
     removeOlderChats();
