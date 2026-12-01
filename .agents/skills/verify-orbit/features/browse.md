@@ -56,6 +56,22 @@ The reload check is a substring match. The server can save a few words that stre
 
 Screenshots: `before-stop.png`, `after-reload.png`, `after-escape.png`.
 
+### focus-rings
+
+Sends five instant mock replies (plain text, a wide code block, reasoning, an artifact and a memory note with a unique text), then presses Tab through the chat, the open artifact panel, the Share dialog, the command palette, each app page, the memory editor and a connection dialog. In each region it names the controls Tab must reach, by role and name, and keeps pressing Tab, up to 150 times, until it has reached them all. A control not reached in time fails the region, so a loop or an artifact frame that holds focus cannot end the walk early. At each stop it waits for the ring's box-shadow transition and reads the computed ring. A ring counts when its layer has an alpha above zero, and its width is compared with `--ring-width-focus` resolved to pixels. On `/settings` and in the connection dialog it also marks a blurred `Select` and `Input` as invalid and reads the ring they show. The scenario deletes its chat and its memory note when it ends, also after a failure.
+
+Pass lines:
+
+```
+PASS chat with replies, a code block and an artifact card: every focus stop shows a ring as wide as --ring-width-focus
+PASS /settings: every focus stop shows a ring as wide as --ring-width-focus
+PASS /settings select: an invalid control that is not focused shows a ring as wide as --ring-width-focus
+```
+
+A stop with no ring fails with its tag, name, outline and classes. A control that keeps the browser's own outline, the composer, and an artifact iframe do not count.
+
+Screenshots: `chat.png`, `connection-dialog.png`.
+
 ### palette
 
 Presses Ctrl+K in a chat, types `Settings`, and presses Enter. Then it opens the palette again and presses Escape. Then it sends `[qa:plain] quokkanest` and searches messages with `/api/search` aborted, answering HTTP 500, and held for 3 seconds.
@@ -223,6 +239,31 @@ PASS saved chat: no Jump to latest button over an empty thread
 
 Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashes.
 
+### long-chat-window
+
+Sends 12 turns in a new chat, which mounts every message in that tab. Turn 1 is an HTML artifact and turn 3 is a prompt of 100 lines. Reloads the chat and checks that only the latest messages mount, with the end of the last reply between the top of the thread and the Jump to latest strip, and that an **Earlier messages** button is there. Scrolls the thread to the top and checks that the earlier messages mount, including the 100-line prompt that folds itself, and that the message that was at the top does not move. Reloads again, focuses the button, presses Enter, and checks that earlier messages mount and the first of them takes focus. Reloads again, picks the first prompt in the thread map, and checks that it mounts and takes focus. Opens the chat with `?m=` on an early message, and with `?artifact=` for the block in turn 1, and checks that the message is on screen and the panel opens. Edits a prompt near the end, which opens a shorter branch, and switches back to the longer branch, and checks that each opens with a window.
+
+Pass lines:
+
+```
+PASS the chat sent in this session shows every message
+PASS a reloaded long chat mounts only its latest messages
+PASS the reply at the end of the chat is on screen above the jump strip
+PASS a reloaded long chat offers its earlier messages as a button
+PASS scrolling up reaches the first prompt
+PASS messages mounted above the reader do not move what is on screen
+PASS the button is gone once every message is mounted
+PASS the button mounts earlier messages and moves focus to the first of them
+PASS picking the first prompt in the map mounts it and moves focus to it
+PASS the map jump mounted the earlier messages
+PASS a search hit in an old message is mounted and on screen
+PASS an artifact link to an old reply opens its panel
+PASS an edited prompt opens its branch with a window, not every message
+PASS switching to the longer sibling branch mounts only its latest messages
+```
+
+Screenshots: `opened.png`, `search-hit.png` and `artifact-link.png`.
+
 ### long-message
 
 Posts 80,000 letters to `/api/chat`, then sends a 60,000 character message from the composer, then a short one.
@@ -238,9 +279,40 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### chat-visits
+
+Seeds a 20-turn `[qa:markdown]` chat through `/api/chat` with the mock provider, then moves between it and **Settings** with the sidebar links, the way a user does in one tab. In each visit it waits until all earlier replies show and sends one message, which the mock answers with a `render_ui` tool call, so the chat's runtime streams a tool call. It then goes to **Settings** and waits until the chat has left the page. After 3 warm-up visits it forces garbage collection through Chrome DevTools Protocol (`HeapProfiler.collectGarbage`) and reads `Runtime.getHeapUsage`. It does that again after 12 more visits, and prints the two heap sizes and the growth per visit. It also counts open stream pipes, through a wrapper around `ReadableStream.prototype.pipeTo` that it adds before the page loads, while the chat is open and after the user leaves it.
+
+When a chat's runtime stays in memory after the user leaves the chat, each visit leaves one more pipe open and 12 visits add 48.4 MB in Chromium, measured in 3 runs (#308). Without that leak, each visit opens one pipe and leaving ends it, and 12 visits added 1.9 to 2.4 MB in 3 runs. The heap check allows 12 MB of growth.
+
+Pass lines:
+
+```
+PASS a chat that streams a tool call opens a stream pipe, and leaving the chat ends it
+PASS heap after garbage collection stays flat across chat visits
+PASS leaving a chat logs no tool pipeline error
+```
+
 ### chat-manage and thread-polish
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
+
+### tooltip-refocus
+
+Opens an `[qa:artifact-html]` preview and focuses **Reload** in the artifact toolbar. Then it presses Tab, Shift+Tab, Tab, Tab, Shift+Tab, two animation frames apart, so focus returns to a button while its tooltip is still closing. It runs at 1440×900, at 390×844 with touch, and at 1440×900 with reduced motion. It also checks Escape, hover out and back, and a click on **Reload**. The output lists each tooltip's `data-state` after each key, and every `tooltip.open` event with the tooltips mounted when it fired.
+
+Pass lines include:
+
+```
+PASS desktop Reload tooltip is still closing when focus returns
+PASS desktop Reload tooltip opens after focus Reload, Tab, Shift+Tab while it was closing
+PASS desktop Copy tooltip opens after focus Reload, Tab, Shift+Tab, Tab while it was closing
+PASS hover: Reload tooltip reopens when the pointer returns while it was closing
+PASS phone Reload tooltip opens after focus Reload, Tab, Shift+Tab while it was closing
+PASS reduced-motion Copy tooltip stays open after closing tooltips finish
+```
+
+Screenshots: `desktop-reload-returned.png`, `phone-reload-returned.png`, `reduced-motion-reload-returned.png`. Each crops the toolbar right after Tab, Shift+Tab back to **Reload**.
 
 ## Gotchas
 

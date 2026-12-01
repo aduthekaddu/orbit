@@ -105,6 +105,7 @@ const FORM = "<!doctype html>\n<title>Signup form</title>\n<form><input name=\"e
 function renderArtifact(value: CodeEditContextValue, language = "html", code = FORM, saved: Record<string, StoredChatArtifact> = {}) {
   const components = { Pre: "pre", Code: "code" } as never;
   const artifacts = {
+    selectedKey: null,
     artifact: undefined,
     register: () => () => {},
     open: () => {},

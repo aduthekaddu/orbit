@@ -125,6 +125,12 @@ function shownDetail(state: DetailState | null) {
   return null;
 }
 
+/** The state of a history entry that `openRow` pushed. A reload, Back and Forward keep it with the entry. */
+const pushedEntry = z.object({ artifactPushed: z.literal(true) });
+const isPushed = (state: unknown) => pushedEntry.safeParse(state).success;
+// Next copies its own fields into the state it is given, so each write gets a new object.
+const pushedState = () => ({ artifactPushed: true }) satisfies z.input<typeof pushedEntry>;
+
 function urlWithId(id: string | null) {
   const url = new URL(window.location.href);
   if (id === null) url.searchParams.delete("id");
@@ -283,10 +289,11 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
 
   // Browser Back and Forward move between the list and a detail the page pushed.
   useEffect(() => {
-    function onPopState() {
+    pushed.current = isPushed(window.history.state);
+    function onPopState(event: PopStateEvent) {
+      pushed.current = isPushed(event.state);
       const id = new URL(window.location.href).searchParams.get("id");
       if (id === null) {
-        pushed.current = false;
         setSelection((current) => ({ ...current, explicit: false }));
       } else {
         showDetail(id, true, null);
@@ -296,17 +303,23 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
     return () => window.removeEventListener("popstate", onPopState);
   }, [showDetail]);
 
+  // A refresh, such as the one after a chat rename, writes the entry's state without the mark. Next writes a state
+  // that holds its own fields as given, so the mark goes back without a router update.
+  useEffect(() => {
+    if (pushed.current && !isPushed(window.history.state)) window.history.replaceState({ ...window.history.state, ...pushedState() }, "");
+  }, [server]);
+
   function openRow(item: ArtifactListItem) {
     if (window.matchMedia(WIDE_SCREEN).matches) window.history.replaceState(null, "", urlWithId(item.id));
     else {
-      window.history.pushState(null, "", urlWithId(item.id));
+      window.history.pushState(pushedState(), "", urlWithId(item.id));
       pushed.current = true;
     }
     showDetail(item.id, true, item.lineageId);
   }
 
   function selectVersion(version: ArtifactVersionSummary) {
-    window.history.replaceState(null, "", urlWithId(version.id));
+    window.history.replaceState(pushed.current ? pushedState() : null, "", urlWithId(version.id));
     showDetail(version.id, true, shownDetail(selection.detail)?.lineageId ?? null);
   }
 

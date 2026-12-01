@@ -12,6 +12,13 @@
 # scenario runs in CI without an edit.
 # Scenarios that need a real provider (`*-real`) are skipped. Every scenario runs even when an
 # earlier one fails, and the script exits 1 if any failed.
+
+# start_mock_ollama uses coproc, which needs Bash 4 or later. macOS ships Bash 3.2 as bash and sh.
+# This check is plain POSIX sh, so it runs under any of them before the script starts anything.
+if [ "${BASH_VERSINFO:-0}" -lt 4 ]; then
+  echo "scripts/qa/ci-e2e.sh needs Bash 4 or later. This shell is ${BASH_VERSION:-not Bash}. On macOS, install a newer Bash, for example with brew install bash, and put it first on PATH." >&2
+  exit 2
+fi
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 
