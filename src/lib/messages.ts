@@ -129,11 +129,13 @@ export function redactPartsCrossBoundary(parts: unknown, redact: Redactor): unkn
       const item = copy[i];
       if (item && typeof item === "object" && (item as { type?: unknown }).type === kind && typeof (item as { text?: unknown }).text === "string") {
         indexes.push(i);
-        texts.push((item as { text: string }).text);
+        texts.push((parts[i] as { text: string }).text);
       }
     }
     if (indexes.length < 2) continue;
-    const masked = redact.maskSegments(texts);
+    // The run is masked as written, then each part alone, the order the live stream uses, so a key split across
+    // parts becomes one marker in both.
+    const masked = redact.maskSegments(texts).map((text) => redact.text(text));
     for (let i = 0; i < indexes.length; i++) {
       (copy[indexes[i]] as { text: string }).text = masked[i];
     }
@@ -231,8 +233,12 @@ type SavedText = { content: string; parts: string };
 function matchesIncomingBody(saved: SavedText | undefined, parts: unknown, redact: Redactor) {
   if (!saved) return false;
   // An open tab can still hold the prompt as typed. Older rows already match verbatim.
-  return (saved.parts === JSON.stringify(parts) && saved.content === searchTextFromParts(parts)) ||
-    unchanged(saved, messageBody(parts, redact));
+  if ((saved.parts === JSON.stringify(parts) && saved.content === searchTextFromParts(parts)) ||
+    unchanged(saved, messageBody(parts, redact))) return true;
+  // A row an older version masked can differ from what the current redactor makes of the same prompt, for example
+  // when a credential form it missed is now found. Both sides are masked by the current redactor, so the prompt the
+  // tab holds still matches the row it was saved as.
+  return unchanged(messageBody(JSON.parse(saved.parts), redact), messageBody(parts, redact));
 }
 
 function savedText(chatId: string, id: string): SavedText | undefined {

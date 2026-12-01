@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- A stored key no longer reaches a streamed reply or a saved message when it is percent-encoded right after a literal `%`, as in `100%` followed by the key, or when a reply splits it across text parts, even with a reasoning part between them. A reply whose text parts arrive interleaved keeps keys masked, keeps tool calls after the text before them, and shows the same `[redacted]` markers live and after a reload. A key split across a tool call, source or step boundary is still shown whole while the reply streams, and is masked once it is saved. An open tab can still resend a prompt that an older version masked differently. (#253)
 - The CI dependency gate fails when OSV-Scanner returns a missing or invalid JSON report. (#282)
 - The local TLC model check verifies its downloaded JAR with BSD and GNU checksum tools. (#288)
 - Sandbox CI uses Docker's `cgroupfs` driver to avoid losing memory-kill reports. The setup guide explains the setting for dedicated sandbox hosts. (#242)

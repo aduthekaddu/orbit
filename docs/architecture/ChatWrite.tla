@@ -74,7 +74,9 @@ ShowReplyEdit(t) ==
 \* code: src/lib/messages.ts matchesIncomingBody
 \* code: src/lib/chat-tree.ts isPath
 \* POST /api/chat with a new prompt after the tab's copies of P and R. A copy of P that differs
-\* from its row is stale (409) if masking it still differs. Both forms of P share a version here.
+\* from its row is stale (409) if the current redactor, masking both the row and the copy, still leaves them
+\* different. A row an older version masked differently is masked again, so it matches. Both forms of P share a
+\* version here.
 \* The copy of R is not written. The new prompt's turn is not modeled.
 Send(t) ==
   /\ \A tab \in Tabs : turn[tab] = 0
