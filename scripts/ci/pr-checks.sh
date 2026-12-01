@@ -57,8 +57,9 @@ if [ "${DRAFT:-false}" != "true" ]; then
     else if (substr($0, 1, 1) == fence) fence = ""
     next
   }'
-  found=$(awk -v required="$required_list" "$fence_rules"'
-    BEGIN { count = split(required, list, "\n"); for (i = 1; i <= count; i++) is_required[list[i]] = 1 }
+  # macOS awk rejects literal newlines in -v values. ENVIRON preserves the heading list.
+  found=$(ORBIT_PR_REQUIRED_HEADINGS="$required_list" awk "$fence_rules"'
+    BEGIN { count = split(ENVIRON["ORBIT_PR_REQUIRED_HEADINGS"], list, "\n"); for (i = 1; i <= count; i++) is_required[list[i]] = 1 }
     fence { next }
     is_required[$0] { print }' <<< "$stripped")
   if [ "$found" != "$required_list" ]; then

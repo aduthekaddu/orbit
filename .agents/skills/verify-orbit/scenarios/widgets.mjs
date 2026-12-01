@@ -15,6 +15,7 @@ const PROMPTS = {
   tones: "[qa:tones] Show the team health view.",
   huge: "[qa:huge] Render the huge table.",
   invalid: "[qa:invalid] Render invalid props.",
+  loop: "[qa:loop] Render parts that loop back.",
   long: "[qa:long] Render long text.",
   repeat: "[qa:repeat] Render a repeat.",
 };
@@ -521,7 +522,7 @@ export default async function widgets({ page, origin, step, shot }) {
     return read;
   }
 
-  async function checkInvalid(view, label, detailsShot) {
+  async function checkInvalid(view, label, detailsShot, errorPath = "elements.card.props.title") {
     const root = rootOf(view);
     await root.waitFor({ timeout: 20_000 });
     const read = await root.evaluate(readInvalid, helperSource);
@@ -536,7 +537,7 @@ export default async function widgets({ page, origin, step, shot }) {
         { timeoutMs: 3_000, what: "Details to show the JSON" },
       ).catch(() => null);
       const after = opened ?? (await root.evaluate(readInvalid, helperSource));
-      step(`${label}: opening Details shows the error path and the JSON`, opened !== null && after.text.includes("elements.card.props.title"), `open ${after.open}, pre ${JSON.stringify(after.visiblePre)}`);
+      step(`${label}: opening Details shows the error path and the JSON`, opened !== null && after.text.includes(errorPath), `open ${after.open}, pre ${JSON.stringify(after.visiblePre)}`);
     } else {
       step(`${label}: opening Details shows the error path and the JSON`, false, "no details[data-genui-fallback] summary to open");
     }
@@ -600,6 +601,11 @@ export default async function widgets({ page, origin, step, shot }) {
     await measureSmall(desk);
     await shot("invalid-1440", desk.page);
     await checkInvalid(desk, "1440", "invalid-details");
+
+    chats.loop = await send(desk, "loop");
+    await checkInvalid(desk, "1440 loop", "loop-details", "elements.inner.children");
+    await open(desk, chats.loop);
+    await checkInvalid(desk, "1440 loop reload", "loop-details-reloaded", "elements.inner.children");
 
     chats.long = await send(desk, "long");
     await checkLong(desk, "1440");

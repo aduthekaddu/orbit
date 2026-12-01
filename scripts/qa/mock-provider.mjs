@@ -263,6 +263,16 @@ function danglingChildSpec() {
   };
 }
 
+function loopingChildrenSpec() {
+  return {
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "Loop" }, children: ["inner"] },
+      inner: { type: "Card", props: { title: "Inner" }, children: ["card"] },
+    },
+  };
+}
+
 function textSpec() {
   return {
     root: "card",
@@ -302,6 +312,8 @@ function specFor(scenario) {
       return unknownTypeSpec();
     case "dangling":
       return danglingChildSpec();
+    case "loop":
+      return loopingChildrenSpec();
     case "text":
       return textSpec();
     case "repeat":

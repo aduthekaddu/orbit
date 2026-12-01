@@ -104,6 +104,32 @@ function tightenProps(spec: Spec): { ok: true; spec: Spec } | { ok: false; error
   return { ok: true, spec: { ...spec, elements } };
 }
 
+/**
+ * The first element whose children lead back to one of its own ancestors, as a line for the error, or null. A child
+ * two parents share is not a loop, so the walk keeps the path from the root, not every key it has seen. Whatever
+ * checks a spec after this one may walk its children without looking for a loop.
+ */
+function childrenLoop(spec: Spec): string | null {
+  const path: string[] = [];
+  const open = new Set<string>();
+  const done = new Set<string>();
+  const walk = (key: string): string | null => {
+    if (done.has(key)) return null;
+    if (open.has(key)) return `elements.${path[path.length - 1]}.children: ${key} is an ancestor of its own child (${[...path.slice(path.indexOf(key)), key].join(" > ")})`;
+    path.push(key);
+    open.add(key);
+    for (const child of spec.elements[key].children ?? []) {
+      const loop = walk(child);
+      if (loop) return loop;
+    }
+    path.pop();
+    open.delete(key);
+    done.add(key);
+    return null;
+  };
+  return walk(spec.root);
+}
+
 export function parseRenderSpec(input: unknown): RenderOutcome {
   try {
     const parsed = catalog.zodSchema().safeParse(input);
@@ -116,6 +142,8 @@ export function parseRenderSpec(input: unknown): RenderOutcome {
     if (!tree.valid) {
       return { ok: false, error: formatSpecIssues(tree.issues), raw: input };
     }
+    const loop = childrenLoop(tightened.spec);
+    if (loop) return { ok: false, error: loop, raw: input };
     return { ok: true, spec: tightened.spec };
   } catch (error) {
     const message = error instanceof Error ? error.message : "The spec could not be checked";

@@ -18,6 +18,7 @@ On macOS, run these inside the Linux Playwright image, because verify-orbit read
 - `[qa:tones]` shows each callout's left rule in `--info`, `--warning`, or `--positive`. A rise shows an up arrow in the positive color. A drop of 8% with `changeTone: "positive"` is positive. `2026` has no comma.
 - `[qa:huge]` opens at 12 rows, under 900px tall at 390 wide, with a fade on the right edge. Number cells align right. **Show all 220 rows** shows 220 rows, and **Show fewer** returns to 12.
 - `[qa:invalid]` shows one line, "Could not show this view", and no JSON until **Details** opens.
+- `[qa:loop]`, a view whose parts loop back to one another, shows the same one line, "Could not show this view", live and after a reload, and the tab stays responsive.
 - `[qa:long]` leaves no page-level sideways scroll at 360 wide.
 - `[qa:repeat]`, a view the model sends with a `repeat`, shows the same one line, "Could not show this view", live and after a reload, and **Details** names `elements.card.repeat`. A saved view with a `repeat` still draws, with no rows, and the unit tests cover it.
 - After a reload, the `[qa:all]`, `[qa:tones]`, and `[qa:huge]` checks still hold.
