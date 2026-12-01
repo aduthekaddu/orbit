@@ -108,8 +108,6 @@ export type McpCreatedResponse = { id: string; server: McpServerView };
 export type McpServerResponse = { server: McpServerView };
 /** `POST .../[id]/approve`, 409 when the list changed since review: the fresh list and its diff. */
 export type McpApprovalConflict = McpCandidateView & { error: string };
-/** Every refusal and failure. A failed test or approval holds one of MCP_ERROR_TEXT. */
-export type McpErrorResponse = { error: string };
 
 export type McpCallStatus = "waiting" | "allowed" | "dispatching" | "succeeded" | "failed" | "denied" | "expired" | "not-sent" | "unknown";
 export type McpExpiredReason = "permission-changed" | "turned-off" | "disconnected" | "catalog-changed" | "connection-changed" | "policy" | "skipped" | "sign-in";

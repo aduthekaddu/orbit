@@ -12,11 +12,11 @@ import { mcpRetry, reconcileForModel } from "@/lib/mcp/history";
 import { mcpNetworkFor } from "@/lib/mcp/policy";
 import { APPROVAL_WAITING, mcpApprovalSecret, savedReplyResponse } from "@/lib/mcp/recovery";
 import { embedPending } from "@/lib/memory/embed";
-import { attachMemoryNotes, quotedMemoryNotes, recall } from "@/lib/memory/recall";
+import { attachMemoryNotes, quotedMemoryNotes, startRecall } from "@/lib/memory/recall";
 import { toolInstructionFor, toolInstructionsFor, toolsForTurn } from "@/lib/tools";
 import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
-import { connectionApiKey, mayManageConnections, pickableConnection } from "@/lib/connections";
+import { connectionApiKey, mayManageConnections, pickableConnection, REENTER } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
 import { beginTurn, chatExists, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, referencedFiles, setChatDisabledTools, storedAssistantParts, storedMessageIds, storedUserFileParts, textFromParts, touchChat } from "@/lib/messages";
 import { chatChoice, NOTHING_PINNED, resolveChoice, sameChoice, setChatChoice, type ReplyRecord } from "@/lib/model-choice";
@@ -71,7 +71,6 @@ const bodySchema = r.object({
 const UNRESOLVED = {
   "no-connection": "Add a provider connection in Settings.",
   "no-model": "Choose a default model in Settings.",
-  "key-unreadable": "Re-enter the API key for this connection in Settings.",
 } as const;
 
 const TEXT_TOO_LONG = "text-too-long";
@@ -178,6 +177,7 @@ export async function POST(request: Request) {
       const shared = !mayManageConnections(session.user);
       const error = shared && resolved.reason === "key-unreadable" ? "The shared provider is unavailable."
         : shared && resolved.reason === "no-connection" ? "No provider connection is available."
+        : resolved.reason === "key-unreadable" ? REENTER[resolved.reenter]
         : UNRESOLVED[resolved.reason];
       return Response.json({ error }, { status: 400 });
     }
@@ -371,6 +371,10 @@ export async function POST(request: Request) {
     const regenerationId = parsed.data.trigger === "regenerate-message"
       ? parsed.data.regenerationId ?? crypto.randomUUID()
       : originalCalls?.[0]?.regenerationId ?? undefined;
+    // The memory query to Ollama and GitHub setup read nothing from each other, so their waits overlap. The query starts first.
+    // Memory rows are read and marked used only after setup and the abort check, so a memory deleted or a Stop during setup counts.
+    const recalling = memoryActive ? startRecall(userId, textFromParts(lastUser?.parts), 3) : Promise.resolve(() => []);
+    recalling.catch(() => {});
     const loaded = await toolsForTurn({ instance, user: { id: userId, memory, github } }, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
       disabled: disabledTools,
       mcp: {
@@ -391,13 +395,13 @@ export async function POST(request: Request) {
       }
     };
     const tools = loaded.tools;
-    const recalled = memoryActive ? await recall(userId, textFromParts(lastUser?.parts), 3) : [];
-    const notes = quotedMemoryNotes(recalled.map((hit) => hit.memory));
+    const recall = await recalling;
     const instructions = [toolInstructionFor("render_ui"), ARTIFACT_INSTRUCTIONS, files ? FILE_INSTRUCTIONS : null, ...toolInstructionsFor(tools).filter((line) => line !== RENDER_UI_SYSTEM)]
       .filter((part) => part !== null)
       .join("\n\n");
     const modelMessages = await convertToModelMessages(stripOrbitTiming(files?.messages ?? uiMessages), { tools });
     signal.throwIfAborted();
+    const notes = quotedMemoryNotes(recall().map((hit) => hit.memory));
     const result = streamText({
       model: languageModelFor({ connection, apiKey, model: choice.model, chatId: chat.id, fetch, onDropped: () => { dropped = true; } }),
       instructions,

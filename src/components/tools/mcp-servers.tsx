@@ -158,7 +158,7 @@ export function AddServer({ onSaved, onCancel }: { onSaved: (server: McpServerVi
             {MCP_AUTH_KINDS.map((kind) => (
               <label
                 key={kind}
-                className="relative flex h-8 flex-auto cursor-pointer items-center justify-center rounded-full px-2.5 text-sm whitespace-nowrap font-medium text-muted-foreground transition-colors duration-150 ease-orbit hover:text-foreground has-checked:bg-surface-raised has-checked:text-foreground has-checked:shadow-card has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 pointer-coarse:h-11"
+                className="relative flex h-8 flex-auto cursor-pointer items-center justify-center rounded-full px-2.5 text-sm whitespace-nowrap font-medium text-muted-foreground transition-colors duration-150 ease-orbit hover:text-foreground has-checked:bg-surface-raised has-checked:text-foreground has-checked:shadow-card has-focus-visible:ring-focus has-focus-visible:ring-ring/50 pointer-coarse:h-11"
               >
                 <input
                   type="radio" name="authKind" value={kind} checked={authKind === kind} className="sr-only"
