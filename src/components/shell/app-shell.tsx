@@ -98,7 +98,6 @@ export function AppShell({
   const [sidebar, setSidebar] = useState({ collapsed: initialCollapsed, animate: false });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   const [titleEdits, setTitleEdits] = useState<ReadonlyMap<string, TitleEdit>>(() => new Map());
@@ -138,25 +137,6 @@ export function AppShell({
     return () => query.removeEventListener("change", close);
   }, []);
 
-  // The palette opens from a shortcut, so Dialog has no trigger to restore focus to.
-  function setPalette(next: boolean) {
-    if (next) {
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && active !== document.body) paletteReturnFocus.current = active;
-    }
-    setPaletteOpen(next);
-  }
-
-  useEffect(() => {
-    if (paletteOpen) return;
-    const target = paletteReturnFocus.current;
-    paletteReturnFocus.current = null;
-    if (!target?.isConnected) return;
-    // Radix restores focus to the body on close; run after it.
-    const timer = setTimeout(() => target.focus(), 0);
-    return () => clearTimeout(timer);
-  }, [paletteOpen]);
-
   function setCollapsed(collapsed: boolean) {
     saveSidebarCookie(SIDEBAR_COOKIE, collapsed ? "collapsed" : "open");
     setSidebar({ collapsed, animate: true });
@@ -184,7 +164,7 @@ export function AppShell({
   }
 
   useShortcuts({
-    palette: () => setPalette(!paletteOpen),
+    palette: () => setPaletteOpen(!paletteOpen),
     newChat,
     sidebar: toggleSidebar,
   });
@@ -385,7 +365,7 @@ export function AppShell({
     email,
     role,
     onNewChat: newChat,
-    onSearch: () => setPalette(true),
+    onSearch: () => setPaletteOpen(true),
     onRename: renameChat,
     onDelete: deleteChat,
     beforeSignOut: settleDeletes,
@@ -468,7 +448,7 @@ export function AppShell({
 
         <CommandPalette
           open={paletteOpen}
-          onOpenChange={setPalette}
+          onOpenChange={setPaletteOpen}
           chats={visibleChats}
           role={role}
           hiddenChatIds={removedIds}

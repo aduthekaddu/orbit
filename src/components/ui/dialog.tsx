@@ -52,19 +52,35 @@ function focusContentOnOpen(onOpenAutoFocus?: (event: Event) => void) {
   };
 }
 
+/**
+ * Radix gives focus back to a `DialogTrigger` on close, and leaves it on the body for a dialog opened another way. So
+ * close gives focus back to the element that had it when the dialog opened, unless the caller's handler prevented it.
+ * Radix focuses the trigger after this handler runs, so a dialog with a trigger still ends on its trigger.
+ */
 function DialogContent({
   className,
   children,
   showCloseButton = true,
   onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) {
+  const opener = React.useRef<Element | null>(null);
+  const focusOnOpen = focusContentOnOpen(onOpenAutoFocus);
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        onOpenAutoFocus={focusContentOnOpen(onOpenAutoFocus)}
+        onOpenAutoFocus={(event) => {
+          opener.current = document.activeElement;
+          focusOnOpen(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented || (document.activeElement && document.activeElement !== document.body)) return;
+          if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+        }}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-1 max-w-[calc(100%-var(--spacing)*8)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-card p-6 shadow-float duration-200 ease-orbit outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className,

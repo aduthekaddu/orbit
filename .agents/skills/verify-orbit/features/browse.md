@@ -345,6 +345,7 @@ Screenshot: `too-long.png`.
 
 ### dialog-open-focus
 
+Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, and that Escape gives focus back to the button that opened the dialog. Each dialog with no `DialogTrigger` also closes from its **Cancel** or **Close** button, and the next Tab must go where it goes from that button when no dialog opens. Deleting a memory from its confirm checks that focus is not left on the removed row. Evidence goes to `.verify/evidence/dialog-open-focus/`.
 Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, then records where Escape puts focus. Evidence goes to `.verify/evidence/dialog-open-focus/`.
 ### thinking-indicator
 
