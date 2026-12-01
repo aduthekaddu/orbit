@@ -127,7 +127,7 @@ export const providerConnections = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     label: text("label").notNull(),
-    baseUrl: text("base_url"),
+    baseUrlCiphertext: text("base_url_ciphertext"),
     apiKeyCiphertext: text("api_key_ciphertext").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -135,7 +135,7 @@ export const providerConnections = sqliteTable(
     index("provider_connections_user_id_idx").on(table.userId),
     check(
       "provider_connections_base_url",
-      sql`(${table.kind} = 'openai-compatible' AND ${table.baseUrl} IS NOT NULL) OR (${table.kind} = 'anthropic' AND ${table.baseUrl} IS NULL)`,
+      sql`(${table.kind} = 'openai-compatible' AND ${table.baseUrlCiphertext} IS NOT NULL) OR (${table.kind} = 'anthropic' AND ${table.baseUrlCiphertext} IS NULL)`,
     ),
   ],
 );
@@ -159,7 +159,7 @@ export const pendingConnection = sqliteTable(
   "pending_connection",
   {
     id: integer("id").primaryKey(),
-    baseUrl: text("base_url").notNull(),
+    baseUrlCiphertext: text("base_url_ciphertext").notNull(),
     apiKeyCiphertext: text("api_key_ciphertext").notNull(),
     model: text("model"),
     effort: text("effort").notNull(),

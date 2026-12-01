@@ -103,7 +103,12 @@ function collectParamSecrets(raw: string, found: string[]) {
   }
 }
 
-function urlSecrets(rawUrl: string | undefined): string[] {
+/**
+ * The exact credential values a URL carries: userinfo, and the values of credential-named query and fragment parameters.
+ * A user name next to a password is a login name, so the text redactor skips it below 12 characters. `userinfo: "all"`
+ * keeps it, for a caller that compares whole values with text it stores.
+ */
+export function urlSecrets(rawUrl: string | undefined, { userinfo = "token" }: { userinfo?: "token" | "all" } = {}): string[] {
   if (!rawUrl) return [];
   let url: URL;
   try {
@@ -117,7 +122,7 @@ function urlSecrets(rawUrl: string | undefined): string[] {
     const decoded = safeDecodeComponent(url.password);
     if (decoded !== url.password) found.push(decoded);
   }
-  if (url.username && (!url.password || url.username.length >= MIN_CREDENTIAL_LENGTH)) {
+  if (url.username && (!url.password || userinfo === "all" || url.username.length >= MIN_CREDENTIAL_LENGTH)) {
     found.push(url.username);
     const decoded = safeDecodeComponent(url.username);
     if (decoded !== url.username) found.push(decoded);
