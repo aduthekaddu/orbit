@@ -3,11 +3,11 @@
 import { useCallback, useMemo, useState } from "react";
 import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
 import { useAui, useAuiState } from "@assistant-ui/react";
-import { useAISDKChat } from "@assistant-ui/react-ai-sdk";
 import { textPartIndex } from "@/lib/chat-parts";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import { rehypeCodeBlocks } from "@/lib/markdown-code";
+import { useChatHandle } from "./chat-handle";
 import { CodeEditContext } from "./code-edit-context";
 import { CodeHeader, SyntaxHighlighter } from "./code-block";
 import { markdownElements } from "./markdown-elements";
@@ -20,7 +20,7 @@ const rehypePlugins = [rehypeCodeBlocks];
 
 export function MarkdownText({ className, editable = false }: { className?: string; editable?: boolean }) {
   const aui = useAui();
-  const chat = useAISDKChat();
+  const chat = useChatHandle();
   const partText = useAuiState((s) => (s.part.type === "text" ? s.part.text : ""));
   const textOrdinal = useAuiState((s) => {
     const query = aui.part.query;
@@ -28,8 +28,6 @@ export function MarkdownText({ className, editable = false }: { className?: stri
     return s.message.parts.slice(0, query.index).filter((part) => part.type === "text").length;
   });
   const messageId = useAuiState((s) => s.message.id);
-  const sourceMessage = chat?.messages.find((message) => message.id === messageId);
-  const sourceIndex = sourceMessage && textOrdinal !== undefined ? textPartIndex(sourceMessage.parts, textOrdinal) : undefined;
   const running = useAuiState((s) => s.message.status?.type === "running");
   const [active, setActive] = useState<number | null>(null);
   const [wrapped, setWrapped] = useState<ReadonlySet<number>>(() => new Set());
@@ -46,11 +44,14 @@ export function MarkdownText({ className, editable = false }: { className?: stri
       streaming: running,
       text: partText, textOrdinal, active, setActive, messageId, saving, error, wrapped, toggleWrap,
       save: (id: string, text: string) => {
+        // Read at save time. Reading the live chat while rendering would render every reply again on each token.
+        const sourceMessage = chat()?.messages.find((message) => message.id === messageId);
+        const sourceIndex = sourceMessage && textOrdinal !== undefined ? textPartIndex(sourceMessage.parts, textOrdinal) : undefined;
         if (sourceIndex === undefined) return Promise.resolve(false);
         return save(id, text, sourceIndex);
       },
     }),
-    [editable, messageId, running, partText, textOrdinal, active, save, saving, error, sourceIndex, wrapped, toggleWrap],
+    [editable, messageId, running, partText, textOrdinal, active, save, saving, error, chat, wrapped, toggleWrap],
   );
 
   return (

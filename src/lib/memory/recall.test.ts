@@ -204,3 +204,14 @@ test("closer vectors in another account cannot crowd out this account's recall",
   assert.deepEqual(hits.map(({ memory, via }) => [memory.id, via]), [[note.id, "vector"]]);
   assert.ok(privateNotes.every((memory) => store.getMemory(viewer.id, memory.id)?.lastUsedAt === null));
 });
+
+test("a memory saved after a turn starts, by a user who had none, is still recalled", async () => {
+  const { recall, store } = modules();
+  const newcomer = parseViewer({ id: "memory-newcomer", role: "member" });
+  getDb().insert(user).values({ ...newcomer, name: "Memory newcomer", email: "memory-newcomer@orbit.test" }).run();
+  assert.equal(store.memoryCount(newcomer.id), 0);
+  const pending = await recall.startRecall(newcomer.id, "zebranewcomer", 3);
+  const saved = store.saveMemory(newcomer.id, { text: "The zebranewcomer token is stored", kind: "fact", source: "tool" });
+  const hits = pending();
+  assert.equal(hits[0]?.memory.id, saved.id);
+});
