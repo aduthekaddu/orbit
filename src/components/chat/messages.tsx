@@ -67,13 +67,16 @@ const assistantParts: PartComponents = {
 const userParts: PartComponents = { Text: PlainText };
 
 function CopyAction() {
+  const copied = useAuiState((s) => s.message.isCopied);
   return (
-    <IconAction label="Copy">
-      <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={`group/copy ${iconActionClass}`}>
-        <CopyIcon className="group-data-copied/copy:hidden" />
-        <CheckIcon className="hidden group-data-copied/copy:block" />
-      </ActionBarPrimitive.Copy>
-    </IconAction>
+    <>
+      <IconAction label="Copy">
+        <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={iconActionClass}>
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </ActionBarPrimitive.Copy>
+      </IconAction>
+      <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
+    </>
   );
 }
 
