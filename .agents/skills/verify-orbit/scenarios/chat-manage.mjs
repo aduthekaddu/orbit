@@ -95,8 +95,8 @@ function viewportRun(context, { label, touch, page }) {
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "hidden", timeout: 5_000 });
   }
-  const rowLink = (container, id) => container.locator(`a[href="/c/${id}"]`);
-  const rowHrefs = async (container) => container.locator('a[href^="/c/"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  const rowLink = (container, id) => container.locator(`nav a[href="/c/${id}"]`);
+  const rowHrefs = async (container) => container.locator('nav a[href^="/c/"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")));
 
   async function newDraft() {
     const before = page.url();

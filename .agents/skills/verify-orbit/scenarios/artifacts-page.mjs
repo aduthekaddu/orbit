@@ -465,7 +465,7 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
       await UI.version(library, 1).click();
       const late = await eventually(() => details.held.find((entry) => entry.answered), Boolean, { timeoutMs: UI_WAIT, what: "the server to answer the v1 detail" });
       const sidebar = page.locator("aside").filter({ has: page.getByRole("button", { name: "New chat" }) }).first();
-      const link = sidebar.locator(`a[href="/c/${chatId}"]`);
+      const link = sidebar.locator(`nav a[href="/c/${chatId}"]`);
       await link.hover();
       await link.locator("..").getByRole("button", { name: /^Actions for / }).click();
       await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -517,7 +517,7 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
     await editor.waitFor({ state: "hidden" });
     const before = await eventually(() => listArtifacts(`?q=${token}`), (found) => found.items.length === 1, { timeoutMs: UI_WAIT, what: `search ${token} to find the edited artifact` });
     const sidebar = page.locator("aside").filter({ has: page.getByRole("button", { name: "New chat" }) }).first();
-    const link = sidebar.locator(`a[href="/c/${chatId}"]`);
+    const link = sidebar.locator(`nav a[href="/c/${chatId}"]`);
     await link.hover();
     await link.locator("..").getByRole("button", { name: /^Actions for / }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();

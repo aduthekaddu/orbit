@@ -366,6 +366,25 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+<<<<<<< HEAD
+### home-link
+
+Issue #333. Loads `/` as a document, then clicks the `orbit` link in the sidebar at 400 ms latency: from an older chat, from the newest chat, and from a page whose sidebar lists a newer chat. Then it deletes every chat and clicks the link from a draft, which must open a new draft. It records every frame from the click until the target chat shows its composer, and prints a `settled` line with the time and a `requests` line with the RSC requests the click sent.
+
+Pass lines include:
+
+```
+PASS from an older chat: lands on the target
+PASS from an older chat: the URL never reads /
+PASS from an older chat: the main area is never empty
+PASS to a newer chat the sidebar lists: lands on the target
+PASS with no chats: lands on the target
+PASS opening a draft adds no chat row
+PASS signed out, / redirects to /login
+```
+
+Screenshots: `from-older.png`, `empty-workspace.png`.
+=======
 ### dialog-open-focus
 
 Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, and that Escape gives focus back to the button that opened the dialog. Each dialog with no `DialogTrigger` also closes from its **Cancel** or **Close** button, and the next Tab must go where it goes from that button when no dialog opens. Deleting a memory from its confirm checks that focus is not left on the removed row. Evidence goes to `.verify/evidence/dialog-open-focus/`.
@@ -408,6 +427,7 @@ PASS a chat that streams a tool call opens a stream pipe, and leaving the chat e
 PASS heap after garbage collection stays flat across chat visits
 PASS leaving a chat logs no tool pipeline error
 ```
+>>>>>>> origin/main
 
 ### chat-manage and thread-polish
 
