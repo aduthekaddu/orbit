@@ -343,10 +343,12 @@ test("seeding the environment provider labels it without a credential from its b
 
 test("a seeded provider keeps its host as the label when the host holds no credential", async () => {
   const dir = previousInstall("env-host", () => {});
+  const urlKey = `fixture-url-key-${randomBytes(8).toString("hex")}`;
+  const apiKey = `fixture-api-key-${randomBytes(8).toString("hex")}`;
   const upgraded = await boot(dir, `
     getDb().$client.exec(${JSON.stringify(insertAdmin)});
     connections.seedConnection(admin);
     console.log(JSON.stringify(connections.listConnections("admin").map(({ label }) => label)));
-  `, installKey, { ORBIT_BASE_URL: "https://gateway.example/v1?api-key=fixture-url-key-0123456789", ORBIT_API_KEY: "fixture-api-key-0123456789" });
+  `, installKey, { ORBIT_BASE_URL: `https://gateway.example/v1?api-key=${urlKey}`, ORBIT_API_KEY: apiKey });
   assert.deepEqual(upgraded, ["gateway.example"]);
 });
