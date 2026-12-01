@@ -1,9 +1,11 @@
 import { parseViewer } from "./policy";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generateText } from "ai";
+import { generateText, streamText } from "ai";
+import { Redactor } from "./chat-errors";
 import type { ProviderConnection } from "./connections";
 import { effortCallOptions } from "./effort";
+import { listModels } from "./model-list";
 import { languageModelFor, OPENCODE_GO_BASE_URL, orbitModel, outboundSessionHeader } from "./provider";
 
 function json(body: unknown, status = 200) {
@@ -22,6 +24,50 @@ test("the OpenCode session header goes only to OpenCode", async () => {
   assert.equal(await outboundSessionHeader(OPENCODE_GO_BASE_URL, "chat-1"), "chat-1");
   assert.equal(await outboundSessionHeader("https://example.com/v1", "chat-1"), null);
 });
+
+for (const [path, prefix, query] of [
+  ["/v1", "/v1", ""],
+  ["/gateway/v1///", "/gateway/v1", ""],
+  ["/v1", "/v1", "?version=preview"],
+  ["/gateway/v1///", "/gateway/v1", "?version=fixture%2Bpreview&option=one&option=two/"],
+]) {
+  const connection: ProviderConnection = {
+    id: "conn-url", userId: parseViewer({ id: "u", role: "admin" }).id,
+    kind: "openai-compatible", label: "Fixture", baseUrl: `https://provider.example${path}${query}`, createdAt: new Date(),
+  };
+  test(`OpenAI model listing appends to ${path}${query ? " with a query" : ""}`, async () => {
+    const requests: { pathname: string; search: string }[] = [];
+    const listed = await listModels(connection, "fixture-key", new Redactor(null), {
+      cache: false,
+      fetch: async (input) => {
+        const { pathname, search } = new URL(String(input));
+        requests.push({ pathname, search });
+        return json({ data: [{ id: "fixture-model" }] });
+      },
+    });
+    assert.deepEqual(listed?.map((model) => model.id), ["fixture-model"]);
+    assert.deepEqual(requests, [{ pathname: `${prefix}/models`, search: query }]);
+  });
+
+  test(`OpenAI chat appends to ${path}${query ? " with a query" : ""}`, async () => {
+    const requests: { method: string | undefined; pathname: string; search: string }[] = [];
+    const model = languageModelFor({
+      connection,
+      apiKey: "fixture-key",
+      model: "fixture-model",
+      chatId: "chat-1",
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        requests.push({ method: init?.method, pathname: url.pathname, search: url.search });
+        return new Response('data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    assert.equal(await streamText({ model, prompt: "ping", maxRetries: 0 }).text, "ok");
+    assert.deepEqual(requests, [{ method: "POST", pathname: `${prefix}/chat/completions`, search: query }]);
+  });
+}
 
 function recordingModel(baseUrl: string, respond: (attempt: number) => Response) {
   const bodies: Record<string, unknown>[] = [];

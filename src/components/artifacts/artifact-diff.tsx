@@ -67,7 +67,7 @@ function DiffHunks({ hunks }: { hunks: DiffHunk[] }) {
           if (hunk.kind === "changes") return lines;
           if (opened.has(index)) {
             return (
-              <div key={`open:${index}`} ref={index === lastOpened ? openedLines : undefined} tabIndex={-1} className="outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
+              <div key={`open:${index}`} ref={index === lastOpened ? openedLines : undefined} tabIndex={-1} className="outline-none focus-visible:ring-focus focus-visible:ring-ring/50 focus-visible:ring-inset">
                 {lines}
               </div>
             );
@@ -82,7 +82,7 @@ function DiffHunks({ hunks }: { hunks: DiffHunk[] }) {
                 setOpened((current) => new Set(current).add(index));
                 setLastOpened(index);
               }}
-              className="my-1 flex h-7 w-full cursor-pointer items-center gap-2 border-y bg-card px-3 font-sans text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset pointer-coarse:h-11"
+              className="my-1 flex h-7 w-full cursor-pointer items-center gap-2 border-y bg-card px-3 font-sans text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 focus-visible:ring-inset pointer-coarse:h-11"
             >
               <CaretUpDownIcon weight="regular" className="size-3.5" />
               <span><span className="num">{count}</span> unchanged {count === 1 ? "line" : "lines"}</span>
