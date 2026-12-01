@@ -1,4 +1,4 @@
-import { startOfDay } from "./chat-groups";
+import { todayIn, type Today } from "./chat-groups";
 
 export function msUntilNextMidnight(now: number) {
   const midnight = new Date(now);
@@ -6,12 +6,17 @@ export function msUntilNextMidnight(now: number) {
   return midnight.getTime() - now;
 }
 
-export function todaySnapshot() {
-  return startOfDay(new Date());
+export function browserTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-export function serverTodaySnapshot() {
-  return null;
+let snapshot: Today | null = null;
+
+// useSyncExternalStore needs the same object back until the zone or the day changes.
+export function todaySnapshot(): Today {
+  const next = todayIn(browserTimeZone(), Date.now());
+  if (snapshot?.timeZone !== next.timeZone || snapshot.day !== next.day) snapshot = next;
+  return snapshot;
 }
 
 export function subscribeToday(onChange: () => void) {

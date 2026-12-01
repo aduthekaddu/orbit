@@ -12,7 +12,6 @@ import {
   type MessagePrimitive as MessagePrimitiveTypes,
   type TextMessagePartComponent,
 } from "@assistant-ui/react";
-import { useAISDKChat } from "@assistant-ui/react-ai-sdk";
 import { ArrowClockwiseIcon, CheckIcon, CopyIcon, PencilSimpleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { OrbitMark } from "@/components/orbit-mark";
@@ -25,6 +24,7 @@ import { ReplyEnd } from "./reply-end";
 import { ReplyLabel } from "./reply-label";
 import { useReplyLink } from "./reply-link";
 import { RunCard } from "@/components/tools/run-card";
+import { useChatHandle } from "./chat-handle";
 import { useEditTarget } from "./chat-id";
 import { useReturnFocus } from "./use-return-focus";
 import { BranchPicker } from "./branch-picker";
@@ -68,13 +68,16 @@ const assistantParts: PartComponents = {
 const userParts: PartComponents = { Text: PlainText };
 
 function CopyAction() {
+  const copied = useAuiState((s) => s.message.isCopied);
   return (
-    <IconAction label="Copy">
-      <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={`group/copy ${iconActionClass}`}>
-        <CopyIcon className="group-data-copied/copy:hidden" />
-        <CheckIcon className="hidden group-data-copied/copy:block" />
-      </ActionBarPrimitive.Copy>
-    </IconAction>
+    <>
+      <IconAction label="Copy">
+        <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={iconActionClass}>
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </ActionBarPrimitive.Copy>
+      </IconAction>
+      <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
+    </>
   );
 }
 
@@ -172,7 +175,7 @@ function AssistantMessage() {
 
 function UserMessage() {
   const reply = useReplyLink();
-  const chat = useAISDKChat();
+  const chat = useChatHandle();
   const running = useAuiState((s) => s.thread.isRunning);
   const busy = running || reply.kind === "reconnecting" || reply.kind === "stopping";
   const id = useAuiState((s) => s.message.id);
@@ -214,7 +217,7 @@ function UserMessage() {
       </div>
       {(reconnecting || lost) && <ReplyStatus kind={reconnecting ? "reconnecting" : "lost"} />}
       {lost && (
-        <Button variant="outline" size="xs" onClick={() => void chat?.regenerate({ messageId: id })}>
+        <Button variant="outline" size="xs" onClick={() => void chat()?.regenerate({ messageId: id })}>
           <ArrowClockwiseIcon weight="regular" />
           Retry
         </Button>
@@ -280,7 +283,7 @@ function UserText() {
             flushSync(() => setFold(toggledFold(fold)));
             toggle.current?.scrollIntoView({ block: "nearest" });
           }}
-          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
         >
           {folded ? "Show more" : "Show less"}
         </button>
@@ -296,8 +299,11 @@ function UserEditComposer({ busy }: { busy: boolean }) {
   const files = useComposerFiles();
   // Enter submits the form, and Send sends on click without a submit, so both name the edited message. The server lets
   // an edit keep only that message's files.
+  // An edit the composer will not send, such as a blank one, must not name its message. Escape closes the editor
+  // without clearing the target, so the next plain send would carry it and the server would refuse it.
+  const canSend = useAuiState((s) => s.message.composer.canSend);
   const submit = (event: { preventDefault: () => void }) => {
-    if (busy || !files.ready) return event.preventDefault();
+    if (busy || !files.ready || !canSend) return event.preventDefault();
     editTarget(id);
   };
   return (

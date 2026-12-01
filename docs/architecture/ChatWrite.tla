@@ -27,7 +27,7 @@ VARIABLES
   saving     \* saving[t]: 0, or the text tab t's reply edit saved, which its thread does not show yet
 vars == <<prompt, answer, newest, answered, seen, turn, base, guard, saving>>
 
-\* answer = 0 at the start: P was sent, and its reply failed or stopped before any visible part,
+\* answer = 0 at the start: P was sent, and its reply failed before any visible part,
 \* so finishChatReply saved no R. The next regenerate is a Retry.
 Init ==
   /\ prompt = 1 /\ answer \in {0, 1} /\ newest = 1 /\ answered = {}

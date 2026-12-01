@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import type { ReasoningMessagePartComponent } from "@assistant-ui/react";
 import { CaretRightIcon, LightbulbIcon } from "@phosphor-icons/react";
+import { OrbitMark } from "@/components/orbit-mark";
 import { cn } from "@/lib/utils";
 import { readOrbitTiming, thinkingLabel, thoughtLabel } from "@/lib/thought-time";
 import { MarkdownText } from "./markdown-text";
@@ -30,7 +31,11 @@ export const Reasoning: ReasoningMessagePartComponent = ({ status, providerMetad
   return (
     <Collapsible.Root className="group/reasoning my-3 first:mt-0">
       <Collapsible.Trigger className={cn(disclosureTrigger, "w-fit group-data-[state=open]/reasoning:text-foreground")}>
-        <LightbulbIcon weight="regular" className={cn("size-3.5", running && "motion-safe:animate-pulse text-sun")} />
+        {running ? (
+          <OrbitMark busy tone="mono" className="size-3.5 shrink-0" />
+        ) : (
+          <LightbulbIcon weight="regular" className="size-3.5" />
+        )}
         <span>
           {running ? "Thinking" : duration ? "Thought for" : "Thought"}
           {duration && <> <span className="num">{duration}</span></>}

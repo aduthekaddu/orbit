@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { currentTurnIndex, shortcutTarget, turnLabel, visibleTurns } from "./thread-map";
+import { currentTurnIndex, samePosition, shortcutTarget, turnLabel, turnsFromKey, turnsKey, visibleTurns } from "./thread-map";
 
 const shortcut = (keys: Partial<Parameters<typeof shortcutTarget>[0]>) => ({
   altKey: true,
@@ -59,4 +59,32 @@ test("shift, meta, ctrl, and plain arrows stay with the page", () => {
 
 test("alt arrow stays with the field while an input method is composing", () => {
   assert.equal(shortcutTarget(shortcut({ isComposing: true }), 1, 3), null);
+});
+
+const prompt = (id: string, text: string) => ({ id, role: "user" as const, content: [{ type: "text" as const, text }] });
+const reply = (id: string, text: string) => ({ id, role: "assistant" as const, content: [{ type: "text" as const, text }] });
+
+test("the prompt list stays the same value while a reply streams", () => {
+  const before = turnsKey([prompt("u1", "First question"), reply("a1", "Par")]);
+  const after = turnsKey([prompt("u1", "First question"), reply("a1", "Partial answer that keeps growing")]);
+  assert.equal(after, before);
+  assert.deepEqual(turnsFromKey(after), [{ id: "u1", text: "First question" }]);
+});
+
+test("a new or edited prompt changes the prompt list", () => {
+  const one = turnsKey([prompt("u1", "First question")]);
+  assert.notEqual(turnsKey([prompt("u1", "First question"), prompt("u2", "Second")]), one);
+  assert.notEqual(turnsKey([prompt("u1", "Edited question")]), one);
+  assert.deepEqual(turnsFromKey(turnsKey([prompt("u1", "line one\nline two"), prompt("u2", "")])), [
+    { id: "u1", text: "line one" },
+    { id: "u2", text: "" },
+  ]);
+});
+
+test("a measurement that shows the same turns keeps the map position", () => {
+  const position = { current: 1, visible: [false, true, true] };
+  assert.equal(samePosition(position, { current: 1, visible: [false, true, true] }), true);
+  assert.equal(samePosition(position, { current: 2, visible: [false, true, true] }), false);
+  assert.equal(samePosition(position, { current: 1, visible: [false, true, false] }), false);
+  assert.equal(samePosition(position, { current: 1, visible: [false, true] }), false);
 });
