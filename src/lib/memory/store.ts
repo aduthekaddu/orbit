@@ -91,6 +91,11 @@ export function cleanMemoryText(text: string): string {
   return trimmed;
 }
 
+/** The key that makes two memories of one user the same memory. */
+export function memoryTextNorm(text: string): string {
+  return text.toLowerCase();
+}
+
 export function memoryCount(userId: UserId): number {
   return (getDb().$client.prepare("SELECT count(*) AS n FROM memories WHERE user_id = ?").get(userId) as { n: number }).n;
 }
@@ -230,7 +235,7 @@ export function saveMemory(userId: UserId, input: MemoryWrite & {
 }): MemoryView {
   const text = cleanMemoryText(input.text);
   const kind = asKind(input.kind);
-  const textNorm = text.toLowerCase();
+  const textNorm = memoryTextNorm(text);
   const db = getDb();
   const sameText = and(eq(memories.userId, userId), eq(memories.textNorm, textNorm));
   const existing = db.select({ id: memories.id }).from(memories).where(sameText).get();
@@ -270,7 +275,7 @@ export function saveMemory(userId: UserId, input: MemoryWrite & {
 export function updateMemory(userId: UserId, id: string, input: MemoryWrite): MemoryView | null {
   const text = cleanMemoryText(input.text);
   const kind = asKind(input.kind);
-  const textNorm = text.toLowerCase();
+  const textNorm = memoryTextNorm(text);
   const db = getDb();
   return db.$client.transaction(() => {
     const current = db.$client.prepare("SELECT rowid AS rowid, text FROM memories WHERE user_id = ? AND id = ?")

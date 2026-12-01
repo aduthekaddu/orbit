@@ -5,7 +5,7 @@ import { getDb } from "./db";
 import { providerConnections, user } from "./db/schema";
 import type { Effort } from "./effort";
 import { parseViewer, type UserId } from "./policy";
-import { encryptSecret } from "./secrets";
+import { BASE_URL_AAD, encryptSecret } from "./secrets";
 
 /**
  * For tests: gives the user one OpenAI-compatible connection with this key and makes it the default, without listing
@@ -13,7 +13,7 @@ import { encryptSecret } from "./secrets";
  */
 export function seedTestConnection(userId: UserId, input: { baseUrl?: string; apiKey: string; model: string; effort?: Effort }) {
   const db = getDb();
-  const values = { baseUrl: input.baseUrl ?? "http://127.0.0.1:9/v1", apiKeyCiphertext: encryptSecret(input.apiKey) };
+  const values = { baseUrlCiphertext: encryptSecret(input.baseUrl ?? "http://127.0.0.1:9/v1", BASE_URL_AAD), apiKeyCiphertext: encryptSecret(input.apiKey) };
   const existing = db.select({ id: providerConnections.id }).from(providerConnections).where(eq(providerConnections.userId, userId)).get();
   const id = existing?.id ?? randomUUID();
   if (existing) db.update(providerConnections).set(values).where(eq(providerConnections.id, id)).run();

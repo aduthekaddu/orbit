@@ -61,7 +61,6 @@ const bearerBlobSchema = z.object({ bearer: z.string().min(1) });
 export type OAuthClient = z.infer<typeof clientSchema>;
 export type OAuthGrant = z.infer<typeof grantSchema>;
 export type OAuthTokens = z.infer<typeof tokensSchema>;
-export type OAuthPending = z.infer<typeof pendingSchema>;
 export type OAuthBlob = z.infer<typeof oauthBlobSchema>;
 export type McpAuthBlob = z.infer<typeof bearerBlobSchema> | OAuthBlob;
 
