@@ -419,6 +419,8 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const controls = { update: await reachable(sheet.dialog, "Update link"), copy: await reachable(sheet.dialog, "Copy link"), stop: await reachable(sheet.dialog, "Stop sharing") };
       step(`${width}x${height}: the Share sheet can bring Update, Copy and Stop sharing on screen with no sideways scroll`,
         await fits(ownerPhone) && controls.update && controls.copy && controls.stop, JSON.stringify(controls));
+      const previewButton = await sheet.dialog.getByRole("button", { name: SHARE_WIDGET.button, exact: true }).boundingBox();
+      step(`${width}x${height}: the preview widget button is at least 44px tall`, previewButton !== null && previewButton.height >= 44, JSON.stringify(previewButton));
       await shot(`sheet-${width}`, ownerPhone);
       if (controls.stop) {
         await sheet.dialog.getByRole("button", { name: "Stop sharing", exact: true }).tap();
@@ -434,6 +436,12 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const reader = await readPublic(anon, url, viewport);
       await reader.reader.getByRole("heading", { level: 1, name: TITLES.first }).waitFor(WAIT);
       step(`${width}x${height}: the public page has no sideways scroll`, await fits(reader.reader));
+      // The reader above resizes a mouse context, so a touch reader measures the coarse-pointer size.
+      const touchReader = await newContext({ viewport, isMobile: true, hasTouch: true });
+      const touchPage = await readPublic(touchReader, url);
+      const publicButton = await touchPage.reader.getByRole("button", { name: SHARE_WIDGET.button, exact: true }).boundingBox();
+      step(`${width}x${height}: the public widget button is at least 44px tall on touch`, publicButton !== null && publicButton.height >= 44, JSON.stringify(publicButton));
+      await touchReader.close();
       await shot(`public-${width}`, reader.reader, { fullPage: true });
       await clickWhenHydrated(reader.reader.getByRole("button", { name: `Open ${SHARE_ARTIFACT_TITLE}`, exact: true }), "the phone artifact card to hydrate");
       const panel = reader.reader.getByRole("dialog", { name: SHARE_ARTIFACT_TITLE });
