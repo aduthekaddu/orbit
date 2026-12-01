@@ -56,21 +56,18 @@ const ACTION_LABEL: Record<Exclude<PublishAction, null>, { idle: string; busy: s
   renew: { idle: "Renew link", busy: "Renewing link" },
 };
 
-function noticeText(state: ShareFlow): { text: string; alert: boolean } | null {
+function noticeText(state: ShareFlow, status: LinkStatus): { text: string; alert: boolean } | null {
   const { notice, candidate } = state;
   if (notice?.kind === "failed") {
     const fallback = notice.action === "stop" ? "Could not stop sharing" : "Could not publish the link";
     return { text: notice.error ?? fallback, alert: true };
   }
   if (candidate.status === "ready" && candidate.changed) {
-    const current = state.link.status === "ready" && state.link.share?.snapshotHash === candidate.preview.previewHash;
-    return { text: current ? "The chat changed. The link already shows the new preview." : "The chat changed. Check the new preview, then try again.", alert: false };
+    return { text: status === "current" ? "The chat changed. The link already shows the new preview." : "The chat changed. Check the new preview, then try again.", alert: false };
   }
-  if (notice?.kind === "published") {
+  if (notice?.kind === "published" && status !== "expired") {
     if (notice.created) return { text: "Link created. Copy it to share.", alert: false };
-    // The branch on screen can change while the update runs, and the link then shows the copy that was sent.
-    const showsPreview = candidate.status === "ready" && candidate.preview.previewHash === notice.previewHash;
-    return { text: showsPreview ? "Link updated. It now shows the preview." : "Link updated.", alert: false };
+    return { text: status === "current" ? "Link updated. It now shows the preview." : "Link updated.", alert: false };
   }
   if (notice?.kind === "stopped") return { text: "Sharing stopped. The old link no longer works.", alert: false };
   return null;
@@ -163,7 +160,7 @@ function LinkPanel({ state, dispatch, now, className }: { state: ShareFlow; disp
   const confirming = pending?.kind === "confirm-stop" || pending?.kind === "stop";
   const canPublish = candidate.status === "ready" && pending === null;
   const left = candidate.status === "ready" ? leftOutText(candidate.preview.leftOut) : null;
-  const notice = noticeText(state);
+  const notice = noticeText(state, status);
   const [kept, setKept] = useState(0);
 
   useHandOff(panel, copyRef, state.notice?.kind === "published" ? state.notice : null);
