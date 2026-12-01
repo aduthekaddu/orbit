@@ -72,11 +72,13 @@ test("a chat whose choice cannot resolve still shows a chip that opens the picke
 function SavedThread({ messages, files = {} }: { messages: UIMessage[]; files?: ChatFileMap }) {
   const runtime = useAISDKRuntime(useChat({ messages }));
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
-      <ChatFilesProvider store={createChatFilesStore(files)}>
-        <Thread ready needsOwnConnection={false} hasHistory />
-      </ChatFilesProvider>
-    </AssistantRuntimeProvider>
+    <AppRouterContext.Provider value={router}>
+      <AssistantRuntimeProvider runtime={runtime}>
+        <ChatFilesProvider store={createChatFilesStore(files)}>
+          <Thread ready needsOwnConnection={false} hasHistory />
+        </ChatFilesProvider>
+      </AssistantRuntimeProvider>
+    </AppRouterContext.Provider>
   );
 }
 

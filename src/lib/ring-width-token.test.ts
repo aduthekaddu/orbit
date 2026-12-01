@@ -15,7 +15,6 @@ const FIX = "use `ring-focus`, the width of --ring-width-focus in src/app/global
 // A focus ring that is not the focus width on purpose. Add an entry only with the reason.
 const OWN_WIDTH: { file: string; token: string; reason: string }[] = [
   { file: "src/components/ui/scroll-fade.tsx", token: "focus-visible:ring-2", reason: "A scroller marks focus with a thin inset ring, so the focus width would cover its content." },
-  { file: "src/components/ui/slider.tsx", token: "focus-visible:ring-4", reason: "The thumb grows a 4px halo at 30% opacity on hover and on focus. It is not a focus ring around a box." },
 ];
 
 function sourceFiles() {
