@@ -6,6 +6,11 @@ const communityEmail = "member-community@orbit.local";
 const password = "orbit-accounts-fixture";
 const desktop = { width: 1280, height: 800 };
 
+// React sets its props on a node when it hydrates it. A key press before that does nothing.
+function isHydrated(node) {
+  return Object.keys(node).some((key) => key.startsWith("__reactProps"));
+}
+
 function heading(page, name) {
   return page.getByRole("heading", { name, exact: true });
 }
@@ -106,6 +111,7 @@ export default async function accounts({ page, origin, step, shot, mockUrl, seed
   async function createInvite(target = page, name = "Create invite") {
     const response = apiResponse(target, "/api/admin/invites", "POST");
     const create = target.getByRole("button", { name: "Create invite", exact: true });
+    await eventually(() => create.evaluate(isHydrated), Boolean, { timeoutMs: 15_000, what: "the Create invite button to hydrate" });
     await create.focus();
     await target.keyboard.press("Enter");
     assert.equal((await response).status(), 201, "create an invite");

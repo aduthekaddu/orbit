@@ -16,11 +16,11 @@ import * as schema from "@/lib/db/schema";
 import type { Effort } from "@/lib/effort";
 import * as messages from "@/lib/messages";
 import { seedTestConnection } from "@/lib/connection-fixture";
-import { deleteConnection, getConnection, getModelDefaults } from "@/lib/connections";
+import { deleteConnection, getConnection, getModelDefaults, readableConnection } from "@/lib/connections";
 import { chatChoice, setChatChoice, type ModelChoice } from "@/lib/model-choice";
 import { cachedCaps, listModels } from "@/lib/model-list";
 import { discardReplyRun, findReplyRun, releaseReplyRun, replyResponse, reserveReplyRun, stopReplyRun } from "@/lib/reply-runs";
-import { encryptSecret } from "@/lib/secrets";
+import { BASE_URL_AAD, encryptSecret } from "@/lib/secrets";
 import { getInstance, saveInstance } from "@/lib/instance-settings";
 import { getGithub, saveGithub } from "@/lib/user-github";
 import { parseViewer } from "@/lib/policy";
@@ -459,7 +459,7 @@ test("a send that waits for a stopping reply does not call a connection deleted 
   const OTHER_KEY = "made-up-provider-key-0003";
   getDb()
     .insert(schema.providerConnections)
-    .values({ id: "conn-deleted-while-queued", userId: USER_ID, kind: "openai-compatible", label: "Other", baseUrl: providerBase, apiKeyCiphertext: encryptSecret(OTHER_KEY), createdAt: new Date() })
+    .values({ id: "conn-deleted-while-queued", userId: USER_ID, kind: "openai-compatible", label: "Other", baseUrlCiphertext: encryptSecret(providerBase, BASE_URL_AAD), apiKeyCiphertext: encryptSecret(OTHER_KEY), createdAt: new Date() })
     .run();
   const slot = await holdStoppingReply(chatId, t);
   const sent = route.POST(new Request("http://127.0.0.1/api/chat", {
@@ -549,7 +549,7 @@ test("a queued send masks with the provider and settings values captured after i
   assert.ok(saveGithub(viewer.id, { githubToken: null }).ok);
   db.insert(schema.providerConnections).values({
     id: connectionId, userId: USER_ID, kind: "openai-compatible", label: "Snapshot",
-    baseUrl: "https://provider.invalid/v1", apiKeyCiphertext: encryptSecret("fixture-provider-value-before"), createdAt: new Date(),
+    baseUrlCiphertext: encryptSecret("https://provider.invalid/v1", BASE_URL_AAD), apiKeyCiphertext: encryptSecret("fixture-provider-value-before"), createdAt: new Date(),
   }).run();
 
   const observed: boolean[] = [];
@@ -669,7 +669,7 @@ test("Haiku accepts both chat and title requests with a cold capability cache", 
 test("a cached legacy Claude can use listed effort without unsupported adaptive thinking", async () => {
   const connection = getConnection(USER_ID, ANTHROPIC_ID);
   assert.ok(connection);
-  await listModels(connection, PROVIDER_KEY, new Redactor(null));
+  await listModels(readableConnection(connection), PROVIDER_KEY, new Redactor(null));
   const model = "claude-opus-4-5";
   assert.ok(cachedCaps(ANTHROPIC_ID, model));
   const since = anthropicBodies.length;
@@ -755,7 +755,7 @@ for (const [kind, terminal] of [["stopped", "abort"], ["failed", "error"]]) {
 test("an SDK warning marks effort adjusted before a stopped step can finish", { timeout: 10_000 }, async (t) => {
   const connection = getConnection(USER_ID, ANTHROPIC_ID);
   assert.ok(connection);
-  await listModels(connection, PROVIDER_KEY, new Redactor(null));
+  await listModels(readableConnection(connection), PROVIDER_KEY, new Redactor(null));
   const chatId = "c-adjusted-warning";
   const model = "claude-opus-5-5-stale-caps";
   const response = await openAnthropic(chatId, [], "[stopped-fallback] hello", model, "none");
@@ -1131,7 +1131,7 @@ async function listedChoices() {
   for (const id of [connectionId, ANTHROPIC_ID]) {
     const connection = getConnection(USER_ID, id);
     assert.ok(connection);
-    const listed = await listModels(connection, PROVIDER_KEY, new Redactor(null));
+    const listed = await listModels(readableConnection(connection), PROVIDER_KEY, new Redactor(null));
     assert.ok(listed?.length, "the local provider model list is reachable");
   }
   return {
