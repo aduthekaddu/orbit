@@ -343,6 +343,9 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### dialog-open-focus
+
+Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, then records where Escape puts focus. Evidence goes to `.verify/evidence/dialog-open-focus/`.
 ### thinking-indicator
 
 Sends `[qa:think-slow]` and reads the running animations while the **Thinking** pill shows, then presses **Stop** and reads the **Thought** pill. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. With normal motion the pill holds a busy `OrbitMark`, and its satellite is the only looping motion in the reply. With reduced motion the pill still holds the mark, and nothing in the reply runs for 20 ms or more. After Stop the pill shows the still lightbulb.

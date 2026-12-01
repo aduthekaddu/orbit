@@ -52,7 +52,7 @@ export function SentFileChip({ view }: { view: SentFileView }) {
             </div>
             <div className="flex justify-end gap-2">
               <DialogClose asChild>
-                <Button variant="ghost" size="sm" className="pointer-coarse:h-11">Close</Button>
+                <Button data-autofocus variant="ghost" size="sm" className="pointer-coarse:h-11">Close</Button>
               </DialogClose>
               <a href={fileUrl(sent.id)} download={sent.name} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:h-11")}>
                 <DownloadSimpleIcon weight="regular" />

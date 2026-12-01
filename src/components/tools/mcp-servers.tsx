@@ -142,7 +142,7 @@ export function AddServer({ onSaved, onCancel }: { onSaved: (server: McpServerVi
       <form onSubmit={submit} className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-label`} className="text-meta text-muted-foreground">Label</Label>
-          <Input id={`${ids}-label`} name="label" required value={label} maxLength={MCP_LIMITS.label} autoComplete="off" onChange={(event) => { edit(); setLabel(event.target.value); }} />
+          <Input data-autofocus id={`${ids}-label`} name="label" required value={label} maxLength={MCP_LIMITS.label} autoComplete="off" onChange={(event) => { edit(); setLabel(event.target.value); }} />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-url`} className="text-meta text-muted-foreground">URL</Label>
@@ -210,7 +210,7 @@ function Disconnect({ server, onCancel, onDone }: { server: McpServerView; onCan
       </DialogHeader>
       {state.status === "failed" ? <FormError error={state.error} /> : null}
       <DialogFooter>
-        <Button variant="ghost" onClick={onCancel} disabled={pending}>Cancel</Button>
+        <Button data-autofocus variant="ghost" onClick={onCancel} disabled={pending}>Cancel</Button>
         <Button variant="destructive" aria-disabled={pending || undefined} aria-busy={pending || undefined} className="aria-disabled:opacity-50" onClick={remove}>
           Disconnect
         </Button>

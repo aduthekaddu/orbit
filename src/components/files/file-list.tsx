@@ -177,7 +177,7 @@ export function DeleteFileDialog({ file, onClose, onDeleted }: { file: Pick<List
           </DialogHeader>
           {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
+            <Button data-autofocus variant="ghost" onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
             <Button variant="destructive" disabled={pending} onClick={remove} className="pointer-coarse:h-11">Delete</Button>
           </DialogFooter>
         </DialogContent>

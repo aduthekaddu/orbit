@@ -3,7 +3,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { cn } from "@/lib/utils";
-import { DialogOverlay, DialogPortal } from "./dialog";
+import { DialogOverlay, DialogPortal, focusContentOnOpen } from "./dialog";
 import { useBackLayer } from "./use-back-layer";
 
 const SheetLayer = React.createContext<ReturnType<typeof useBackLayer> | null>(null);
@@ -48,13 +48,7 @@ function SheetContent({ className, children, onOpenAutoFocus, ...props }: Omit<R
         data-slot="sheet-content"
         aria-describedby={undefined}
         onClickCapture={followLink}
-        onOpenAutoFocus={(event) => {
-          onOpenAutoFocus?.(event);
-          if (event.defaultPrevented) return;
-          // Focusing the first field would open the phone keyboard over the sheet.
-          event.preventDefault();
-          (event.currentTarget as HTMLElement).focus();
-        }}
+        onOpenAutoFocus={focusContentOnOpen(onOpenAutoFocus)}
         className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-sheet-height flex-col rounded-t-2xl border-t bg-popover pb-[env(safe-area-inset-bottom)] text-popover-foreground shadow-float outline-none duration-200 ease-orbit data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom",
           className,
