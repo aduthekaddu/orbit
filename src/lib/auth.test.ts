@@ -6,7 +6,7 @@ import test, { after } from "node:test";
 import { getAuth } from "./auth";
 import { LOCAL_AUTH_URL } from "./auth-origins";
 import { getDb } from "./db";
-import { encryptSecret } from "./secrets";
+import { BASE_URL_AAD, encryptSecret } from "./secrets";
 
 const origin = new URL(LOCAL_AUTH_URL).origin;
 const providerKey = randomUUID();
@@ -57,8 +57,8 @@ test("parallel first signups leave one admin and subsequent public signup is clo
   assert.equal(sqlite.prepare("SELECT role FROM user WHERE id = ?").pluck().get(member.viewer.id), "member");
   assert.deepEqual(resolveChoice(member.viewer, NOTHING_PINNED), { ok: false, reason: "no-connection" });
 
-  sqlite.prepare("INSERT INTO pending_connection (id, base_url, api_key_ciphertext, model, effort, created_at) VALUES (1, ?, ?, 'pending-model', 'low', 1)")
-    .run(new URL("/v1", origin).href, encryptSecret(randomUUID()));
+  sqlite.prepare("INSERT INTO pending_connection (id, base_url_ciphertext, api_key_ciphertext, model, effort, created_at) VALUES (1, ?, ?, 'pending-model', 'low', 1)")
+    .run(encryptSecret(new URL("/v1", origin).href, BASE_URL_AAD), encryptSecret(randomUUID()));
   assert.deepEqual(resolveChoice(member.viewer, NOTHING_PINNED), { ok: false, reason: "no-connection" });
   assert.equal(sqlite.prepare("SELECT count(*) FROM pending_connection").pluck().get(), 1);
   assert.equal(sqlite.prepare("SELECT count(*) FROM provider_connections WHERE user_id = ?").pluck().get(member.viewer.id), 0);

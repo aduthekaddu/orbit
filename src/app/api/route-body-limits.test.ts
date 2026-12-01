@@ -8,6 +8,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import test, { after, before } from "node:test";
 import { Redactor } from "@/lib/chat-errors";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import * as chatStore from "@/lib/messages";
@@ -53,6 +54,7 @@ const hooks = registerHooks({
 let chatRoute: typeof import("./chat/route");
 let connectionsRoute: typeof import("./connections/route");
 let connectionRoute: typeof import("./connections/[id]/route");
+let replyEditRoute: typeof import("./chats/[id]/messages/[messageId]/route");
 let connectionId = "";
 let closeDb: () => void;
 let dbPath = "";
@@ -100,6 +102,7 @@ before(async () => {
   chatRoute = await import("./chat/route");
   connectionsRoute = await import("./connections/route");
   connectionRoute = await import("./connections/[id]/route");
+  replyEditRoute = await import("./chats/[id]/messages/[messageId]/route");
 });
 
 after(async () => {
@@ -336,6 +339,51 @@ test("a request body over the size cap is refused before it is parsed", async ()
   assert.equal(response.status, 413);
   assert.deepEqual(await response.json(), { error: "This chat is too large." });
   assert.equal(chatStore.storedMessageCount("c-huge"), 0);
+});
+
+function storedReplyText(messageId: string) {
+  const row = getDb().select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
+  return (JSON.parse(row?.parts ?? "[]") as { text?: string }[]).map((part) => part.text ?? "").join("");
+}
+
+function editReply(chatId: string, messageId: string, body: BodyInit, init: object = {}) {
+  return replyEditRoute.PATCH(
+    new Request(`http://127.0.0.1/api/chats/${chatId}/messages/${messageId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body, ...init }),
+    { params: Promise.resolve({ id: chatId, messageId }) },
+  );
+}
+
+test("a reply edit body over the size cap is refused with 413 and leaves the reply alone", async () => {
+  seedChat("c-edit-huge", [{ id: "r-u1", role: "user", text: "hi" }, { id: "r-a1", role: "assistant", text: "original" }]);
+  const response = await editReply("c-edit-huge", "r-a1", JSON.stringify({ text: "new", pad: "a".repeat(LIMITS.assistantText * 7) }));
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), { error: "Request body is too large." });
+  assert.equal(storedReplyText("r-a1"), "original");
+});
+
+test("a reply edit body is not read past the size cap", async () => {
+  seedChat("c-edit-stream", [{ id: "s-u1", role: "user", text: "hi" }, { id: "s-a1", role: "assistant", text: "original" }]);
+  const chunk = new TextEncoder().encode("a".repeat(65_536));
+  const total = LIMITS.assistantText * 40;
+  let sent = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent >= total) return controller.close();
+      sent += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  }, { highWaterMark: 0 });
+  const response = await editReply("c-edit-stream", "s-a1", stream, { duplex: "half" });
+  assert.equal(response.status, 413);
+  assert.ok(sent <= LIMITS.assistantText * 6 + 1024 + chunk.byteLength, `the route pulled ${sent} of ${total} bytes before it refused`);
+});
+
+test("a reply edit of the longest allowed text is accepted", async () => {
+  seedChat("c-edit-max", [{ id: "m-u1", role: "user", text: "hi" }, { id: "m-a1", role: "assistant", text: "original" }]);
+  const escaped = "\u0001".repeat(LIMITS.assistantText);
+  const response = await editReply("c-edit-max", "m-a1", JSON.stringify({ text: escaped }));
+  assert.equal(response.status, 200);
+  assert.equal(storedReplyText("m-a1"), escaped);
 });
 
 test("an 80,000 letter API key is refused by a new connection before any provider request", async () => {
