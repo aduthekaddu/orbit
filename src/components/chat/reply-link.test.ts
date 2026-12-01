@@ -55,7 +55,7 @@ function fixture(
     assert.equal(options.body.replyId, "a1");
     link.reconnectResponse(resumeStatus);
   });
-  const disconnect = link.connect({ resumeStream, setMessages, clearError, stop });
+  const disconnect = link.connect({ resumeStream, setMessages, clearError, stop, liveReplyIds: () => new Set() });
   t.after(disconnect);
   return { link, stored, window, document, navigator, fetch, setMessages, resumeStream, stop, refresh, disconnect };
 }
@@ -220,7 +220,7 @@ test("mount cleanup cancels its local request and keeps the checkpoint for the n
   const { link, stored, disconnect } = fixture(t);
   const first = Promise.withResolvers<void>();
   const stop = t.mock.fn(async () => first.resolve());
-  const callbacks = { setMessages() {}, clearError() {}, stop };
+  const callbacks = { setMessages() {}, clearError() {}, stop, liveReplyIds: () => new Set<string>() };
   const cleanup = link.connect({ ...callbacks, resumeStream: () => first.promise });
   link.mount("a1", noSaved, true);
   cleanup();
@@ -281,17 +281,19 @@ function sdkFixture(t: TestContext, reconnect: (signal?: AbortSignal | null) => 
   const finish = t.mock.fn(link.finish);
   const chat = new Chat({ transport, onFinish: finish });
   const resumeStream = t.mock.fn(chat.resumeStream);
+  const live = new Set<string>();
   const disconnect = link.connect({
     resumeStream,
     setMessages: (messages) => { chat.messages = typeof messages === "function" ? messages(chat.messages) : messages; },
     clearError: chat.clearError,
     stop: chat.stop,
+    liveReplyIds: () => new Set(live),
   });
   t.after(async () => {
     disconnect();
     await chat.stop();
   });
-  return { ...browserState, chat, link, request, resumeStream, finish, refresh };
+  return { ...browserState, chat, link, request, resumeStream, finish, refresh, live };
 }
 
 type Link = ReturnType<typeof createReplyLink>;
@@ -422,10 +424,10 @@ test("the mounted chat shows a reply saved after its POST loses headers", async 
 });
 
 test("a Regenerate that loses its headers keeps Retry until a new reply is saved", async (t) => {
-  const { chat, link, finish } = sdkFixture(t, () => new Response(null, { status: 204 }), lostHeaders);
+  const { chat, link, finish, live } = sdkFixture(t, () => new Response(null, { status: 204 }), lostHeaders);
   const held = pageOf([[prompt, null], [reply, "u1"]], "a1");
   chat.messages = [message("u1", "user", "question"), message("a1", "assistant", "finished")];
-  show(link, chat, held);
+  live.add("a1");
   await chat.regenerate({ messageId: "a1" });
   assert.equal(finish.mock.calls[0]?.arguments[0].isDisconnect, true);
   assert.equal(chat.status, "error");
@@ -442,16 +444,71 @@ test("a Regenerate that loses its headers keeps Retry until a new reply is saved
   assert.deepEqual(ids(chat), ["u1", "a3"]);
 });
 
-test("two new replies for one prompt leave the failure in place", async (t) => {
-  const { chat, link } = sdkFixture(t, () => new Response(null, { status: 204 }), lostHeaders);
+test("a reply streamed in this tab counts as held even when the page props have not caught up", async (t) => {
+  const { chat, link, live } = sdkFixture(t, () => new Response(null, { status: 204 }), lostHeaders);
   chat.messages = [message("u1", "user", "question"), message("a1", "assistant", "finished")];
-  show(link, chat, pageOf([[prompt, null], [reply, "u1"]], "a1"));
+  live.add("a1");
+  await chat.regenerate({ messageId: "a1" });
+  assert.equal(chat.status, "error");
+
+  const stale = pageOf([[prompt, null], [reply, "u1"]], "a1");
+  show(link, chat, stale, true);
+  show(link, chat, stale);
+  assert.equal(chat.status, "error", "the old answer is not a reply to the Regenerate, so Retry stays");
+  assert.deepEqual(ids(chat), ["u1"]);
+});
+
+test("two new replies for one prompt leave the failure in place", async (t) => {
+  const { chat, link, live } = sdkFixture(t, () => new Response(null, { status: 204 }), lostHeaders);
+  chat.messages = [message("u1", "user", "question"), message("a1", "assistant", "finished")];
+  live.add("a1");
   await chat.regenerate({ messageId: "a1" });
   const twice = pageOf([[prompt, null], [reply, "u1"], [message("a2", "assistant"), "u1"], [message("a3", "assistant"), "u1"]], "a3");
   show(link, chat, twice, true);
   show(link, chat, twice);
   assert.equal(chat.status, "error");
   assert.deepEqual(ids(chat), ["u1"]);
+});
+
+test("a second refresh that adds another reply does not undo a recovery the first one decided", async (t) => {
+  const { chat, link } = sdkFixture(t, () => new Response(null, { status: 204 }), lostHeaders);
+  await chat.sendMessage({ ...prompt, parts: [...prompt.parts] });
+  show(link, chat, pageOf([[prompt, null], [reply, "u1"]], "a1"), true);
+  assert.equal(chat.status, "ready", "one new reply was found, so the failure clears");
+
+  const later = pageOf([[prompt, null], [reply, "u1"], [message("a2", "assistant"), "u1"]], "a2");
+  show(link, chat, later);
+  assert.deepEqual(chat.messages, [prompt, reply], "the reply the first refresh found is shown, not nothing");
+  assert.equal(chat.status, "ready");
+});
+
+test("a send whose recovery is pending holds the composer until the first refresh is read", async (t) => {
+  const { chat, link } = sdkFixture(t, () => new Response(null, { status: 204 }), lostHeaders);
+  assert.equal(link.getSnapshot().recovering, false);
+  const before = pageOf([], null);
+  show(link, chat, before);
+  await chat.sendMessage({ ...prompt, parts: [...prompt.parts] });
+  assert.equal(link.getSnapshot().recovering, true, "the refresh has not arrived");
+  link.view({ page: before, tail: "u1", failureShown: true, ready: true });
+  assert.equal(link.getSnapshot().recovering, true, "the failure appearing is not the refresh");
+
+  link.view({ page: pageOf([[prompt, null], [reply, "u1"]], "a1"), tail: "u1", failureShown: false, ready: false });
+  assert.equal(link.getSnapshot().recovering, true, "a page the thread is not ready for does not count");
+
+  const saved = pageOf([[prompt, null], [reply, "u1"]], "a1");
+  show(link, chat, saved, true);
+  assert.equal(link.getSnapshot().recovering, true, "the reply is decided but not shown yet");
+  show(link, chat, saved);
+  assert.equal(link.getSnapshot().recovering, false);
+  assert.deepEqual(chat.messages, [prompt, reply]);
+});
+
+test("a refresh that finds nothing frees the composer and keeps Retry", async (t) => {
+  const { chat, link } = sdkFixture(t, () => new Response(null, { status: 204 }), lostHeaders);
+  await chat.sendMessage({ ...prompt, parts: [...prompt.parts] });
+  show(link, chat, pageOf([[prompt, null]], "u1"), true);
+  assert.equal(link.getSnapshot().recovering, false);
+  assert.equal(chat.status, "error");
 });
 
 test("the recovered reply is the one this send saved, whatever another tab did after it", async (t) => {
