@@ -4,6 +4,9 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Deleting a chat or removing an account uses indexes to find related memories and attachments, reducing the time SQLite holds the write lock. (#314)
+
+- **Share** in a saved chat's toolbar shows the branch you are viewing as readers will see it, next to a panel that says whether the chat is shared, what is left out (files, reasoning, and tool details), and when the link expires. Nothing is published until you press **Create link**. Anyone with the link can then read a frozen copy without an account, try its widgets, and open its artifacts in a sandbox. When you view a different branch, the dialog says the link still shows the older version and offers **Update link**, which replaces the copy at the same link. A link can expire after 1, 7, or 30 days, **Renew link** brings an expired link back, and **Stop sharing** in the chat or in **Settings** under **Shared links** ends it for everyone. Settings shows a link as expired the moment it ends.
 - A delayed Share update or **Stop sharing** request can no longer undo a newer change to the link. If the link changes while you are reviewing it, Orbit refreshes it and asks you to confirm again. (#301)
 - Share writes for another account's chat return 404, even when the request has no Share revision. (#301)
 

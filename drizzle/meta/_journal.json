@@ -211,6 +211,13 @@
       "when": 1796146770486,
       "tag": "0029_share_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796146811022,
+      "tag": "0030_cascade_foreign_key_indexes",
+      "breakpoints": true
     }
   ]
 }
