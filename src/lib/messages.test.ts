@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { before, after } from "node:test";
-import { Redactor } from "./chat-errors";
+import { eq } from "drizzle-orm";
+import { REDACTED, Redactor } from "./chat-errors";
 import { getDb, type OrbitDb } from "./db";
 import * as schema from "./db/schema";
 import {
@@ -417,4 +418,23 @@ test("rename applies its display redactor to the normalized title", (t) => {
   const renamed = renameChat(chat.id, "u1", " Trip  plans ", display);
   assert.deepEqual(text.mock.calls.map((call) => call.arguments[0]), [" Trip  plans ", "Trip plans"]);
   assert.equal(renamed?.title, "Display title");
+});
+
+test("an open tab can resend a prompt that an older version masked differently than the current one does", () => {
+  const key = "4d+made/up=provider-key";
+  const keyed = new Redactor({ apiKey: key });
+  const chat = "c-old-masking";
+  mods.db.insert(mods.schema.chats).values({ id: chat, userId: "u1", title: "Old", createdAt: new Date(), updatedAt: new Date() }).run();
+  const typed = `use ${key} and 100%${encodeURIComponent(key)} please`;
+  // The older masker found the key as written and missed the percent-encoded copy after the literal %.
+  const savedByOlderVersion = `use ${REDACTED} and 100%${encodeURIComponent(key)} please`;
+  mods.db.insert(mods.schema.messages).values({
+    id: "old-prompt", chatId: chat, role: "user", content: savedByOlderVersion,
+    parts: JSON.stringify([{ type: "text", text: savedByOlderVersion }]), position: 0, createdAt: new Date(),
+  }).run();
+  mods.db.update(mods.schema.chats).set({ headId: "old-prompt" }).where(eq(mods.schema.chats.id, chat)).run();
+
+  assert.equal(mods.persistIncoming(chat, [message("old-prompt", "user", typed)], keyed), "ok");
+  assert.equal(mods.persistIncoming(chat, [message("old-prompt", "user", savedByOlderVersion)], keyed), "ok");
+  assert.equal(mods.persistIncoming(chat, [message("old-prompt", "user", "a different prompt")], keyed), "stale");
 });
