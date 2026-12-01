@@ -78,7 +78,7 @@ const MIN_LABEL_CREDENTIAL = 4;
 // Labels are stored in plain text, so a label that repeats a credential of any given connection becomes the default.
 function labelWithoutCredentials(label: string, connections: ConnectionSecrets[]) {
   const lower = label.toLowerCase();
-  const exact = connections.flatMap(({ apiKey, baseUrl }) => [apiKey, ...urlSecrets(baseUrl)]);
+  const exact = connections.flatMap(({ apiKey, baseUrl }) => [apiKey, ...urlSecrets(baseUrl, { userinfo: "all" })]);
   const holdsExact = exact.some((value) => value.length >= MIN_LABEL_CREDENTIAL && lower.includes(value.toLowerCase()));
   return holdsExact || new Redactor(null, ...connections).text(label) !== label ? DEFAULT_LABEL : label;
 }
@@ -90,19 +90,18 @@ export function hostLabel(baseUrl: string | null, apiKey: string) {
 
 // Migration 0027 encrypts the base URLs under this server's key. Under another key, a connection would sit under two.
 const PLAIN_URL_TABLES = [
-  { table: "provider_connections", label: "label" },
-  { table: "pending_connection", label: "NULL" },
+  { table: "provider_connections", name: "'the openai-compatible connection ' || id" },
+  { table: "pending_connection", name: "'the provider saved before sign-up'" },
 ];
-const PENDING_NAME = "the provider saved before sign-up";
 const SHOWN_NAMES = 5;
 
-type PlainUrlRow = { label: string | null; baseUrl: string; apiKeyCiphertext: string };
+type PlainUrlRow = { name: string; apiKeyCiphertext: string };
 
 function plainUrlRows(sqlite: Database.Database): PlainUrlRow[] | null {
   const pending = PLAIN_URL_TABLES.filter(({ table }) => (sqlite.pragma(`table_info(${table})`) as { name: string }[]).some(({ name }) => name === "base_url"));
   if (pending.length === 0) return null;
-  return pending.flatMap(({ table, label }) =>
-    sqlite.prepare(`SELECT ${label} AS label, base_url AS baseUrl, api_key_ciphertext AS apiKeyCiphertext FROM ${table} WHERE base_url IS NOT NULL`).all() as PlainUrlRow[]);
+  return pending.flatMap(({ table, name }) =>
+    sqlite.prepare(`SELECT ${name} AS name, api_key_ciphertext AS apiKeyCiphertext FROM ${table} WHERE base_url IS NOT NULL`).all() as PlainUrlRow[]);
 }
 
 /**
@@ -116,8 +115,7 @@ export function requireProviderKeysOpen(sqlite: Database.Database) {
   const rows = plainUrlRows(sqlite) ?? [];
   const unreadable = rows.filter(({ apiKeyCiphertext }) => apiKeyCiphertext && opened(apiKeyCiphertext) === null);
   if (unreadable.length === 0) return;
-  const known = rows.map(({ baseUrl, apiKeyCiphertext }) => ({ apiKey: apiKeyCiphertext ? opened(apiKeyCiphertext) ?? "" : "", baseUrl }));
-  const names = unreadable.map(({ label }) => (label === null ? PENDING_NAME : `"${labelWithoutCredentials(label, known)}"`));
+  const names = unreadable.map(({ name }) => name);
   const more = names.length - SHOWN_NAMES;
   throw new SecretKeyMismatch(secretKeySource(), more > 0 ? `${names.slice(0, SHOWN_NAMES).join(", ")} and ${more} more` : names.join(", "));
 }
