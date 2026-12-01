@@ -279,6 +279,9 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### page-icon
+
+The direct route check asks for `/favicon.ico` over HTTP. The browser check opens `/settings` at 1440×900, watches the head, and presses **New chat**. Next commits `/new` and the draft's first frame with no icon link, so Chrome falls back to `/favicon.ico`. The scenario logs where the head had no icon link. Then it decodes `/favicon.ico` in the page and compares it with `icon.svg` at 32px. The pass limit is a mean channel difference under 4 of 255.
 ### chat-visits
 
 Seeds a 20-turn `[qa:markdown]` chat through `/api/chat` with the mock provider, then moves between it and **Settings** with the sidebar links, the way a user does in one tab. In each visit it waits until all earlier replies show and sends one message, which the mock answers with a `render_ui` tool call, so the chat's runtime streams a tool call. It then goes to **Settings** and waits until the chat has left the page. After 3 warm-up visits it forces garbage collection through Chrome DevTools Protocol (`HeapProfiler.collectGarbage`) and reads `Runtime.getHeapUsage`. It does that again after 12 more visits, and prints the two heap sizes and the growth per visit. It also counts open stream pipes, through a wrapper around `ReadableStream.prototype.pipeTo` that it adds before the page loads, while the chat is open and after the user leaves it.
@@ -288,6 +291,12 @@ When a chat's runtime stays in memory after the user leaves the chat, each visit
 Pass lines:
 
 ```
+PASS direct GET /favicon.ico answers 200
+PASS direct GET /favicon.ico is an icon
+PASS the draft's head has an icon link
+PASS New chat logs no console errors
+PASS /favicon.ico decodes as an image in Chrome
+PASS /favicon.ico shows the same picture as icon.svg
 PASS a chat that streams a tool call opens a stream pipe, and leaving the chat ends it
 PASS heap after garbage collection stays flat across chat visits
 PASS leaving a chat logs no tool pipeline error
