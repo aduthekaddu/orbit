@@ -99,8 +99,8 @@ function withDb<T>(install: Install, read: (db: Database.Database) => T): T {
   }
 }
 
-function decrypt(install: Install, stored: string) {
-  return JSON.parse(boot(install, {}, `const { decryptSecret } = await import(process.argv[3]); console.log(JSON.stringify(decryptSecret(${JSON.stringify(stored)})));`).split("\n").at(-1)!);
+function decrypt(install: Install, stored: string, aad?: string) {
+  return JSON.parse(boot(install, {}, `const { decryptSecret } = await import(process.argv[3]); console.log(JSON.stringify(decryptSecret(${JSON.stringify(stored)}, ${JSON.stringify(aad)})));`).split("\n").at(-1)!);
 }
 
 function columns(db: Database.Database, table: string) {
@@ -275,7 +275,7 @@ test("an install nobody signed up to keeps its provider in pending_connection un
   assert.equal(adopted.connections.length, 1);
   const [connection] = adopted.connections;
   assert.equal(connection.user_id, "u-first");
-  assert.equal(connection.base_url, "http://127.0.0.1:9/v1");
+  assert.equal(decrypt(install, String(connection.base_url_ciphertext), "provider_connections.base_url"), "http://127.0.0.1:9/v1");
   assert.equal(decrypt(install, String(connection.api_key_ciphertext)), key);
   assert.equal(adopted.pending, 0);
   assert.deepEqual(adopted.preferences, { default_connection_id: connection.id, default_model: "mock-genui", default_effort: "medium" });
@@ -323,7 +323,7 @@ test("signing up gives the first account the provider from the environment, as i
   assert.equal(seeded.connections.length, 1);
   const [connection] = seeded.connections;
   assert.equal(connection.email, "first@orbit.local");
-  assert.equal(connection.base_url, "http://127.0.0.1:9/v1");
+  assert.equal(decrypt(install, String(connection.base_url_ciphertext), "provider_connections.base_url"), "http://127.0.0.1:9/v1");
   assert.equal(decrypt(install, String(connection.api_key_ciphertext)), key);
   assert.deepEqual(seeded.preferences, [{ default_connection_id: connection.id, default_model: "env-model", default_effort: "medium" }]);
   assert.deepEqual(holdsKey(install, key), [], "the plain key is in the database files");

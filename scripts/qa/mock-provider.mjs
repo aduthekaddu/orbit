@@ -263,12 +263,32 @@ function danglingChildSpec() {
   };
 }
 
+function loopingChildrenSpec() {
+  return {
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "Loop" }, children: ["inner"] },
+      inner: { type: "Card", props: { title: "Inner" }, children: ["card"] },
+    },
+  };
+}
+
 function textSpec() {
   return {
     root: "card",
     elements: {
       card: { type: "Card", props: { title: "Text only" }, children: ["text"] },
       text: { type: "Text", props: { content: "A short note." }, children: [] },
+    },
+  };
+}
+
+function repeatSpec() {
+  return {
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "Repeat" }, children: ["item"], repeat: { statePath: "/note" } },
+      item: { type: "Text", props: { content: "Row" }, children: [] },
     },
   };
 }
@@ -292,8 +312,12 @@ function specFor(scenario) {
       return unknownTypeSpec();
     case "dangling":
       return danglingChildSpec();
+    case "loop":
+      return loopingChildrenSpec();
     case "text":
       return textSpec();
+    case "repeat":
+      return repeatSpec();
     default:
       return null;
   }
@@ -644,17 +668,23 @@ function jsonTitle(res) {
 }
 
 function dreamCandidates(prompt) {
+  let messages = [];
+  try {
+    const parsed = JSON.parse(prompt);
+    if (Array.isArray(parsed?.messages)) messages = parsed.messages;
+  } catch {
+    return [];
+  }
   const candidates = [];
-  for (const line of prompt.split("\n")) {
-    const match = /^msg (\S+) (user|assistant): (.*)$/.exec(line);
-    if (!match) continue;
-    if (match[2] !== "user" && !match[3].includes("[qa:dream-cite]")) continue;
-    const text = match[3].replace(/\[qa:dream(?:-fail|-cite)?\]\s*/g, "").trim();
+  for (const message of messages) {
+    if (typeof message?.id !== "string" || typeof message.text !== "string") continue;
+    if (message.role !== "user" && !message.text.includes("[qa:dream-cite]")) continue;
+    const text = message.text.replace(/\[qa:dream(?:-fail|-cite)?\]\s*/g, "").trim();
     if (!text) continue;
     candidates.push({
       kind: /prefer|dark mode/i.test(text) ? "preference" : "fact",
       text,
-      sourceMessageId: match[1],
+      sourceMessageId: message.id,
     });
     if (candidates.length >= 10) break;
   }

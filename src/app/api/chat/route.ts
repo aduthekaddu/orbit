@@ -16,7 +16,7 @@ import { attachMemoryNotes, quotedMemoryNotes, recall } from "@/lib/memory/recal
 import { toolInstructionFor, toolInstructionsFor, toolsForTurn } from "@/lib/tools";
 import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
-import { connectionApiKey, mayManageConnections, pickableConnection } from "@/lib/connections";
+import { connectionApiKey, mayManageConnections, pickableConnection, REENTER } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
 import { beginTurn, chatExists, finishChatReply, getChatForUser, parseDisabledTools, redactChatTitle, referencedFiles, setChatDisabledTools, storedAssistantParts, storedMessageIds, storedUserFileParts, textFromParts, touchChat } from "@/lib/messages";
 import { chatChoice, NOTHING_PINNED, resolveChoice, sameChoice, setChatChoice, type ReplyRecord } from "@/lib/model-choice";
@@ -71,7 +71,6 @@ const bodySchema = r.object({
 const UNRESOLVED = {
   "no-connection": "Add a provider connection in Settings.",
   "no-model": "Choose a default model in Settings.",
-  "key-unreadable": "Re-enter the API key for this connection in Settings.",
 } as const;
 
 const TEXT_TOO_LONG = "text-too-long";
@@ -178,6 +177,7 @@ export async function POST(request: Request) {
       const shared = !mayManageConnections(session.user);
       const error = shared && resolved.reason === "key-unreadable" ? "The shared provider is unavailable."
         : shared && resolved.reason === "no-connection" ? "No provider connection is available."
+        : resolved.reason === "key-unreadable" ? REENTER[resolved.reenter]
         : UNRESOLVED[resolved.reason];
       return Response.json({ error }, { status: 400 });
     }

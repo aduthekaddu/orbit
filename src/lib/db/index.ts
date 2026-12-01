@@ -9,6 +9,7 @@ import { readEnv } from "../env";
 import { parseEnvDreamHour } from "../memory/dream-hour";
 import { dataDirectory } from "../paths";
 import { stripTerminalControls } from "../sandbox/terminal";
+import { requireProviderKeysOpen, savedLabelCheck, urlHostLabel } from "../connections";
 import { encryptSecret, TAVILY_AAD } from "../secrets";
 import { withMigrationLock } from "./migration-lock";
 import * as schema from "./schema";
@@ -33,15 +34,6 @@ function seedInstanceSettings(db: ReturnType<typeof drizzle<typeof schema>>) {
   }).onConflictDoNothing().run();
 }
 
-/** The label of a provider moved out of settings. It never throws, so a saved URL that does not parse cannot block the upgrade. */
-export function urlHostLabel(raw: unknown): string {
-  try {
-    return (typeof raw === "string" && new URL(raw).host) || "Provider";
-  } catch {
-    return "Provider";
-  }
-}
-
 /** The SQL functions the migrations call. They must exist on the connection before migrate runs. */
 export function registerMigrationFunctions(sqlite: Database.Database) {
   // Migration 0004 calls this to clean saved code output the way new saves do.
@@ -50,12 +42,19 @@ export function registerMigrationFunctions(sqlite: Database.Database) {
   sqlite.function("orbit_encrypt_secret", (text) => (typeof text === "string" ? encryptSecret(text) : null));
   sqlite.function("orbit_url_host", { deterministic: true }, urlHostLabel);
   sqlite.function("orbit_encrypt_field", (text, aad) => typeof text === "string" && typeof aad === "string" ? encryptSecret(text, aad) : null);
+  // Migration 0027 notes every connection's credentials, then replaces each saved label that repeats one, before it encrypts the base URLs.
+  const labels = savedLabelCheck();
+  sqlite.function("orbit_note_credentials", (baseUrl, apiKeyCiphertext) => {
+    labels.note(baseUrl, apiKeyCiphertext);
+    return 0;
+  });
+  sqlite.function("orbit_saved_label", (label) => (typeof label === "string" ? labels.label(label) : label));
   sqlite.function("orbit_env_dream_hour", parseEnvDreamHour);
 }
 
 const SCRUB_PENDING = 1;
 
-// Migrations 0015 and 0018 set SCRUB_PENDING in the same transaction that removes plaintext credential columns.
+// Migrations 0015, 0018 and 0027 set SCRUB_PENDING in the same transaction that removes or encrypts plaintext credentials.
 // SQLite leaves the old bytes in free space and the WAL, so every open scrubs until a checkpoint copies the whole WAL
 // back, which also covers a crash between the migration and the scrub, and a reader that kept the checkpoint busy.
 function scrubDroppedSecrets(sqlite: Database.Database) {
@@ -66,6 +65,8 @@ function scrubDroppedSecrets(sqlite: Database.Database) {
 }
 
 export function migrateAndScrub(db: ReturnType<typeof drizzle<typeof schema>>, sqlite: Database.Database, migrationsFolder: string) {
+  // Migrations before 0027 can create a secret key file, so the check runs before the first of them.
+  requireProviderKeysOpen(sqlite);
   migrate(db, { migrationsFolder });
   scrubDroppedSecrets(sqlite);
 }
