@@ -115,6 +115,20 @@ test("a prefix of the last token matches", () => {
   assert.ok(hits.some((hit) => hit.messageId === "m-zebra"));
 });
 
+test("matching messages sort newest first, breaking timestamp ties by message ID", () => {
+  db.insert(schema.messages).values([
+    { id: "order-old", chatId: "c1", role: "user", content: "sortfern", parts: "[]", position: 0, createdAt: new Date(1000) },
+    { id: "order-new-b", chatId: "c1", role: "assistant", content: "sortfern in a newer message", parts: "[]", position: 1, createdAt: new Date(2000) },
+    { id: "order-new-a", chatId: "c1", role: "user", content: "sortfern in a newer message", parts: "[]", position: 2, createdAt: new Date(2000) },
+  ]).run();
+
+  assert.deepEqual(search.searchMessages("u1", "sortfern").map((hit) => hit.messageId), [
+    "order-new-a",
+    "order-new-b",
+    "order-old",
+  ]);
+});
+
 test("hostile search text returns no error", (t) => {
   const diagnostic = t.mock.method(console, "error", () => {});
   for (const query of ['"', "*", "-", "NEAR", "("]) {
