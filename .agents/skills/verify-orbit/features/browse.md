@@ -297,6 +297,23 @@ PASS leaving a chat logs no tool pipeline error
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
 
+### tooltip-refocus
+
+Opens an `[qa:artifact-html]` preview and focuses **Reload** in the artifact toolbar. Then it presses Tab, Shift+Tab, Tab, Tab, Shift+Tab, two animation frames apart, so focus returns to a button while its tooltip is still closing. It runs at 1440×900, at 390×844 with touch, and at 1440×900 with reduced motion. It also checks Escape, hover out and back, and a click on **Reload**. The output lists each tooltip's `data-state` after each key, and every `tooltip.open` event with the tooltips mounted when it fired.
+
+Pass lines include:
+
+```
+PASS desktop Reload tooltip is still closing when focus returns
+PASS desktop Reload tooltip opens after focus Reload, Tab, Shift+Tab while it was closing
+PASS desktop Copy tooltip opens after focus Reload, Tab, Shift+Tab, Tab while it was closing
+PASS hover: Reload tooltip reopens when the pointer returns while it was closing
+PASS phone Reload tooltip opens after focus Reload, Tab, Shift+Tab while it was closing
+PASS reduced-motion Copy tooltip stays open after closing tooltips finish
+```
+
+Screenshots: `desktop-reload-returned.png`, `phone-reload-returned.png`, `reduced-motion-reload-returned.png`. Each crops the toolbar right after Tab, Shift+Tab back to **Reload**.
+
 ## Gotchas
 
 - The mock counts `fail-first` failures for each prompt text. `retry-stop` adds the time to the prompt, so a second run fails three times again.
