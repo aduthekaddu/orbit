@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { memo, useEffect, useRef, useState } from "react";
+import Link, { type LinkProps } from "next/link";
 import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
@@ -57,6 +57,8 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
   );
 }
 
+export type NavigateEvent = Parameters<NonNullable<LinkProps["onNavigate"]>>[0];
+
 /**
  * The phone menu. Rename and Delete each unmount the sheet, and its history entry must go with it, or Back would stop
  * once more on the chat. Rename waits until the entry is gone. Delete must queue in the click, so a page hidden right
@@ -96,18 +98,23 @@ function SheetActions({ label, active, onChoose, choose, run }: {
   );
 }
 
-export function ChatRow({
+// Memoized, so a tap that marks one row pending re-renders that row and not the whole list. The handlers take the
+// chat, so the sidebar can pass the same functions to every row.
+export const ChatRow = memo(function ChatRow({
   chat,
   active,
+  pending = false,
   onNavigate,
   onRename,
   onDelete,
 }: {
   chat: ChatSummary;
   active: boolean;
-  onNavigate?: () => void;
-  onRename: (title: string) => void;
-  onDelete: () => void;
+  /** The chat is on its way after a tap on this row. */
+  pending?: boolean;
+  onNavigate?: (href: string, event: NavigateEvent) => void;
+  onRename: (chat: ChatSummary, title: string) => void;
+  onDelete: (chat: ChatSummary, active: boolean) => void;
 }) {
   const coarse = useCoarsePointer();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -148,7 +155,7 @@ export function ChatRow({
       ended.current = false;
       setRenaming(true);
     } else {
-      onDelete();
+      onDelete(chat, active);
     }
   }
 
@@ -170,7 +177,7 @@ export function ChatRow({
     if (ended.current) return;
     ended.current = true;
     const title = commit ? renameTitle(chat.title, input.current?.value ?? "") : null;
-    if (title !== null) onRename(title);
+    if (title !== null) onRename(chat, title);
     refocusLink.current = refocus;
     setRenaming(false);
   }
@@ -184,7 +191,7 @@ export function ChatRow({
         "group/row relative flex items-center rounded-md transition-colors",
         active
           ? "bg-accent text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-sun"
-          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", menuOpen && "bg-accent text-foreground"),
+          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", (menuOpen || pending) && "bg-accent text-foreground", pending && "transition-none"),
       )}
     >
       {renaming ? (
@@ -212,9 +219,10 @@ export function ChatRow({
         <Link
           ref={link}
           href={href}
-          onClick={onNavigate}
+          onNavigate={onNavigate && ((event) => onNavigate(href, event))}
           data-chat-link={chat.id}
           aria-current={active ? "page" : undefined}
+          aria-busy={pending || undefined}
           className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:py-3"
         >
           {label}
@@ -243,4 +251,4 @@ export function ChatRow({
       )}
     </div>
   );
-}
+});

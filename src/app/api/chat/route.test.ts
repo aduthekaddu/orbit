@@ -29,8 +29,6 @@ import { parseViewer } from "@/lib/policy";
 import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
 import { deleteMemory, getMemory, saveMemory } from "@/lib/memory/store";
-import { eventually } from "@/lib/eventually.mjs";
-import { clearGithubToolCache } from "@/lib/tools/github";
 import { REMEMBER_INSTRUCTIONS } from "@/lib/memory/recall";
 
 const PROVIDER_KEY = "made-up-provider-key-0001";

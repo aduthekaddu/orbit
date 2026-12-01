@@ -32,6 +32,8 @@ function paint(serverToday: { timeZone: string; day: number } | null) {
             onRename={() => {}}
             onDelete={() => {}}
             beforeSignOut={async () => true}
+            leaving={null}
+            onNavigate={() => {}}
           />
         </TooltipProvider>
       </PathnameContext.Provider>

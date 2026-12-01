@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
@@ -16,7 +16,7 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
 import { subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd } from "@/components/shell/shortcuts";
-import { ChatRow, focusChatRow, type ChatSummary } from "./chat-row-menu";
+import { ChatRow, focusChatRow, type ChatSummary, type NavigateEvent } from "./chat-row-menu";
 
 // Hydration reuses the server's day, so the first browser render matches the server HTML.
 function useToday(serverToday: Today | null) {
@@ -37,6 +37,7 @@ export function Sidebar({
   onDelete,
   beforeSignOut,
   onCollapse,
+  leaving,
   onNavigate,
 }: {
   chats: ChatSummary[];
@@ -51,8 +52,10 @@ export function Sidebar({
   /** Runs before Sign out ends the session. */
   beforeSignOut: () => Promise<boolean>;
   onCollapse?: () => void;
-  /** Called when a link is followed, including the current page's, which changes no route. */
-  onNavigate?: () => void;
+  /** The link whose page is on its way. Its row looks pressed until that page arrives. */
+  leaving: string | null;
+  /** Called when a link is followed, including the current page's. `event.preventDefault()` takes the navigation over. */
+  onNavigate: (href: string, event: NavigateEvent) => void;
 }) {
   const pathname = usePathname();
   const today = useToday(serverToday);
@@ -72,11 +75,28 @@ export function Sidebar({
     if (!active && neighbor) window.setTimeout(() => focusChatRow(neighbor.id), 0);
   }
 
+  // Every row gets these same functions, so a memoized row skips the render when only another row changed. They call
+  // the latest props, which a row reads only from its events.
+  const latest = useRef({ onNavigate, onRename, remove });
+  useLayoutEffect(() => {
+    latest.current = { onNavigate, onRename, remove };
+  });
+  const [rowHandlers] = useState(() => ({
+    navigate: (href: string, event: NavigateEvent) => latest.current.onNavigate(href, event),
+    rename: (chat: ChatSummary, title: string) => latest.current.onRename(chat, title),
+    remove: (chat: ChatSummary, active: boolean) => latest.current.remove(chat, active),
+  }));
+
   return (
     <div className="flex h-full w-64 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-14">
-        <Link href={homeHref} onClick={onNavigate} className="mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-focus focus-visible:ring-ring/50">
-          <OrbitMark className="size-5" />
+        <Link
+          href={homeHref}
+          onNavigate={(event) => onNavigate(homeHref, event)}
+          aria-busy={leaving === homeHref || undefined}
+          className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-focus focus-visible:ring-ring/50", leaving === homeHref && "bg-accent")}
+        >
+          <OrbitMark className="size-5" busy={leaving !== null} />
           <span className="text-sm font-medium tracking-tight">orbit</span>
         </Link>
         {onCollapse && (
@@ -123,15 +143,17 @@ export function Sidebar({
             </h2>
           ),
           ...group.chats.map((chat) => {
-            const active = pathname === `/c/${chat.id}`;
+            const href = `/c/${chat.id}`;
+            const active = pathname === href;
             return (
               <ChatRow
                 key={chat.id}
                 chat={chat}
                 active={active}
-                onNavigate={onNavigate}
-                onRename={(title) => onRename(chat, title)}
-                onDelete={() => remove(chat, active)}
+                pending={leaving === href}
+                onNavigate={rowHandlers.navigate}
+                onRename={rowHandlers.rename}
+                onDelete={rowHandlers.remove}
               />
             );
           }),
@@ -152,9 +174,15 @@ export function Sidebar({
           <Link
             key={href}
             href={href}
-            onClick={onNavigate}
+            onNavigate={(event) => onNavigate(href, event)}
             aria-current={pathname === href ? "page" : undefined}
-            className={cn(footerLinkClass, pathname === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+            aria-busy={leaving === href || undefined}
+            className={cn(
+              footerLinkClass,
+              pathname === href || leaving === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              // A press shows at once. A fade would keep the old fill on screen for the first frames after the tap.
+              leaving === href && "transition-none",
+            )}
           >
             <Icon weight="light" className="size-[18px] shrink-0" />
             {label}

@@ -1,0 +1,348 @@
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
+import { eventually } from "../../../../src/lib/eventually.mjs";
+
+// Issue 320: a tap on a sidebar link must show at once that its page is on its way, on the slow phone profile
+// from that issue, and keep showing it until the page arrives.
+
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const SLOW_NETWORK = { offline: false, latency: 400, downloadThroughput: (400 * 1024) / 8, uploadThroughput: (200 * 1024) / 8 };
+const CPU_SLOWDOWN = 4;
+const CUE_MS = 100;
+// No network round trip fits in this, so a drawer that closes this fast did not wait for the server.
+const NO_ROUND_TRIP_MS = SLOW_NETWORK.latency;
+const REDUCED_MOTION_MAX_MS = 20;
+const ARRIVAL_TIMEOUT_MS = 30_000;
+// A tap re-renders the sidebar, so a cost per chat row shows up only with a long list. The CI account already holds
+// many chats when this runs, so a short list here would pass locally and fail there.
+const OLDER_CHATS = 300;
+const DB_PATH = fileURLToPath(new URL("../../../../.verify/sandbox/data/orbit.db", import.meta.url));
+const DESTINATIONS = [
+  { name: "Settings", path: "/settings" },
+  { name: "Tools", path: "/tools" },
+  { name: "Artifacts", path: "/artifacts" },
+  { name: "Files", path: "/files" },
+  { name: "Memory", path: "/memory" },
+  { name: "Admin", path: "/admin" },
+];
+
+async function slow(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", SLOW_NETWORK);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
+  return async () => {
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await cdp.detach();
+  };
+}
+
+async function seedChat(page, origin, marker) {
+  await page.goto(`${origin}/new`);
+  const composer = page.getByPlaceholder("Ask anything");
+  await composer.waitFor({ timeout: 15_000 });
+  await composer.fill(`[qa:plain] ${marker}`);
+  await composer.press("Enter");
+  await page.locator('[data-message-role="assistant"]').getByText("pong", { exact: true }).waitFor({ timeout: 30_000 });
+  await page.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  return { path: new URL(page.url()).pathname, marker };
+}
+
+// Older than the seeded chats, so the newest chat and the home link's redirect stay the same. Returns the cleanup.
+function seedOlderChats(owner) {
+  const db = new Database(DB_PATH, { fileMustExist: true, timeout: 5_000 });
+  const ids = Array.from({ length: OLDER_CHATS }, () => `sidebar-older-${randomUUID()}`);
+  try {
+    const userId = db.prepare("SELECT user_id FROM chats WHERE id = ?").get(owner.path.split("/").pop()).user_id;
+    const insert = db.prepare("INSERT INTO chats (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)");
+    const start = Date.now() - 400 * 86_400_000;
+    db.transaction(() => ids.forEach((id, index) => insert.run(id, userId, `Older chat ${index + 1}`, start + index * 3_600_000, start + index * 3_600_000)))();
+  } finally {
+    db.close();
+  }
+  return () => {
+    const cleanup = new Database(DB_PATH, { fileMustExist: true, timeout: 5_000 });
+    try {
+      const remove = cleanup.prepare("DELETE FROM chats WHERE id = ?");
+      cleanup.transaction(() => ids.forEach((id) => remove.run(id)))();
+    } finally {
+      cleanup.close();
+    }
+  };
+}
+
+// Starts a per-frame record at the next pointerdown. `link` is the tapped link inside `scope`. It shows the wait
+// while it has `aria-busy` and a fill it did not have before the tap. The page has arrived
+// once the URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an `arrive.selector` match, or, with
+// `arrive.closed`, once the drawer is off screen.
+function arm(page, { scope, link, arrive }) {
+  return page.evaluate(({ scope, link, arrive }) => {
+    const probe = { t0: null, frames: [], shifts: [], maxAnimationMs: 0, from: location.pathname + location.search, arrivedAt: null };
+    window.__probe = probe;
+    const start = () => {
+      probe.t0 ??= performance.now();
+    };
+    document.addEventListener("pointerdown", start, { capture: true, once: true });
+    document.addEventListener("touchstart", start, { capture: true, once: true });
+    const shifts = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) if (probe.t0 !== null) probe.shifts.push({ t: entry.startTime - probe.t0, value: entry.value });
+    });
+    shifts.observe({ type: "layout-shift" });
+    const onScreen = (node) => {
+      if (!node) return false;
+      const box = node.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight;
+    };
+    const arrived = () => {
+      if (location.pathname !== arrive.path) return false;
+      if (arrive.closed) return !onScreen(document.querySelector('[role="dialog"]'));
+      const main = document.querySelector("main");
+      if (!main) return false;
+      if (arrive.heading) return [...main.querySelectorAll("h1")].some((h1) => h1.textContent.trim() === arrive.heading);
+      return main.querySelector(arrive.selector) !== null;
+    };
+    // A chat row draws its fill on the row around the link, so the link's parent counts too.
+    const fills = (node) => (node ? [node, node.parentElement].map((part) => getComputedStyle(part).backgroundColor).join() : "");
+    const idleFill = fills(document.querySelector(scope)?.querySelector(link));
+    let last = null;
+    const tick = () => {
+      if (window.__probe !== probe) {
+        shifts.disconnect();
+        return;
+      }
+      if (probe.t0 !== null) {
+        const t = performance.now() - probe.t0;
+        const tapped = document.querySelector(scope)?.querySelector(link);
+        const frame = {
+          t: Math.round(t),
+          dt: last === null ? 0 : t - last,
+          drawer: onScreen(document.querySelector('[role="dialog"]')),
+          busy: tapped?.getAttribute("aria-busy") === "true" && fills(tapped) !== idleFill && onScreen(tapped),
+          moved: location.pathname + location.search !== probe.from,
+          arrived: arrived(),
+        };
+        last = t;
+        if (probe.frames.length < 2000) probe.frames.push(frame);
+        for (const animation of document.getAnimations()) {
+          if (animation.playState !== "running") continue;
+          const duration = animation.effect?.getComputedTiming().duration;
+          if (typeof duration === "number") probe.maxAnimationMs = Math.max(probe.maxAnimationMs, duration);
+        }
+        if (frame.arrived && probe.arrivedAt === null) probe.arrivedAt = frame.t;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, { scope, link, arrive });
+}
+
+// Frames keep recording this long after arrival, so the drawer's exit animation and late layout-shift reports count.
+const AFTER_ARRIVAL_MS = 250;
+
+async function settle(page) {
+  await page.waitForFunction(
+    (after) => Boolean(window.__probe) && window.__probe.arrivedAt !== null && window.__probe.frames.some((frame) => frame.t > window.__probe.arrivedAt + after),
+    AFTER_ARRIVAL_MS,
+    { timeout: ARRIVAL_TIMEOUT_MS },
+  );
+  return page.evaluate(() => {
+    const probe = window.__probe;
+    window.__probe = null;
+    const before = probe.frames.filter((frame) => frame.t <= probe.arrivedAt);
+    const closedEarly = before.some((frame) => !frame.drawer && !frame.arrived);
+    const cue = before.find((frame) => frame.busy || frame.arrived);
+    const sum = (frames) => Math.round(frames.reduce((total, frame) => total + frame.dt, 0));
+    const lastFrame = probe.frames.find((frame) => frame.t > probe.arrivedAt);
+    const replaced = lastFrame ? lastFrame.t : probe.arrivedAt;
+    const score = (shifts) => Math.round(shifts.reduce((total, entry) => total + entry.value, 0) * 10_000) / 10_000;
+    return {
+      cueMs: cue ? cue.t : null,
+      arrivedMs: probe.arrivedAt,
+      // After the first cue, frames where nothing showed the wait.
+      dropMs: sum(before.filter((frame) => cue && frame.t > cue.t && !frame.busy && !frame.arrived)),
+      // Frames that showed the old page alone: drawer gone, URL unchanged.
+      staleMs: sum(before.filter((frame) => !frame.drawer && !frame.moved && !frame.arrived)),
+      // Up to the frame after the page replaced the cue. Later shifts belong to the arrived page.
+      shift: score(probe.shifts.filter((entry) => entry.t <= replaced)),
+      laterShift: score(probe.shifts.filter((entry) => entry.t > replaced)),
+      maxAnimationMs: Math.round(probe.maxAnimationMs * 100) / 100,
+      closedEarly,
+    };
+  });
+}
+
+function describe(result) {
+  return `cue ${result.cueMs ?? "none"}ms, arrived ${result.arrivedMs}ms, drop ${result.dropMs}ms, stale ${result.staleMs}ms, shift ${result.shift}, later shift ${result.laterShift}`;
+}
+
+async function openDrawer(page) {
+  await page.getByRole("button", { name: "Open sidebar" }).tap();
+  const drawer = page.getByRole("dialog", { name: "Chats" });
+  await drawer.waitFor({ timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.getAnimations().length === 0, null, { timeout: 15_000 });
+  return drawer;
+}
+
+async function drawerTap(page, { linkSelector, arrive, label, step, shot, redirects = false }) {
+  const drawer = await openDrawer(page);
+  await arm(page, { scope: '[role="dialog"]', link: linkSelector, arrive });
+  await drawer.locator(linkSelector).tap();
+  if (shot) {
+    await page.waitForFunction(() => window.__probe?.frames.some((frame) => frame.busy || (!frame.drawer && !frame.moved)), null, { timeout: 5_000 }).catch(() => {});
+    await shot();
+  }
+  const result = await settle(page);
+  console.log(`measure ${label}: ${describe(result)}`);
+  step(`${label}: a cue shows within ${CUE_MS} ms of the tap`, result.cueMs !== null && result.cueMs <= CUE_MS, describe(result));
+  if (!redirects) step(`${label}: the cue stays until the page arrives`, result.dropMs === 0, describe(result));
+  step(`${label}: the old page never shows alone`, result.staleMs === 0, describe(result));
+  step(`${label}: nothing shifts`, result.shift === 0, describe(result));
+  return result;
+}
+
+const footerLink = (path) => `a[href="${path}"]`;
+// The thread's messages render just after the chat page mounts, so the route and its composer mark the arrival.
+const chatArrival = (chat) => ({ path: chat.path, selector: "textarea[data-chat-composer]" });
+const backTo = (chat) => ({ linkSelector: footerLink(chat.path), arrive: chatArrival(chat) });
+
+async function phoneRun({ page, origin, step, shot }, { a, b }) {
+  const phone = await page.context().browser().newContext(PHONE);
+  await phone.addCookies(await page.context().cookies());
+  const target = await phone.newPage();
+  const errors = [];
+  target.on("pageerror", (error) => errors.push(error.message));
+  target.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  const navigations = [];
+  const inFlight = new Set();
+  target.on("request", (request) => {
+    const headers = request.headers();
+    if (headers.rsc !== "1" || headers["next-router-prefetch"] || headers["next-router-segment-prefetch"]) return;
+    navigations.push(new URL(request.url()).pathname);
+    inFlight.add(request);
+  });
+  for (const done of ["requestfinished", "requestfailed"]) target.on(done, (request) => inFlight.delete(request));
+  const idle = (what) => eventually(() => inFlight.size, (size) => size === 0, { timeoutMs: ARRIVAL_TIMEOUT_MS, what });
+  try {
+    // A file's message link opens a chat at one message with `?m=`.
+    await target.goto(`${origin}${a.path}?m=missing`);
+    await target.getByText(a.marker).waitFor({ timeout: 15_000 });
+    const fast = await slow(target);
+    try {
+      const sameChat = await openDrawer(target);
+      await arm(target, { scope: '[role="dialog"]', link: footerLink(a.path), arrive: { path: a.path, closed: true } });
+      await sameChat.locator(footerLink(a.path)).tap();
+      const sameChatClosed = await settle(target);
+      step("phone row of the chat on screen at one message closes the drawer at once", sameChatClosed.arrivedMs < NO_ROUND_TRIP_MS, `closed after ${sameChatClosed.arrivedMs}ms`);
+      await idle("the open chat's link navigation to finish");
+
+      for (const [index, { name, path }] of DESTINATIONS.entries()) {
+        await drawerTap(target, {
+          linkSelector: footerLink(path),
+          arrive: { path, heading: name },
+          label: `phone ${name}`,
+          step,
+          shot: index === 0 ? () => shot("phone-settings-waiting", target) : null,
+        });
+        if (index === 0) await shot("phone-settings-arrived", target);
+        await drawerTap(target, { ...backTo(a), label: `phone chat row from ${name}`, step });
+      }
+
+      // `/` redirects on the server, so Next commits an empty page at `/` before it follows the redirect. The wait
+      // shows until that first commit. https://github.com/aduthekaddu/orbit/issues/333 tracks the empty page after it.
+      await drawerTap(target, { linkSelector: 'a[href="/"]', arrive: chatArrival(b), label: "phone home link", step, redirects: true });
+      const homeAgain = await openDrawer(target);
+      await homeAgain.locator('a[href="/"]').tap();
+      const sawRoot = await target.waitForFunction(() => location.pathname === "/", null, { timeout: ARRIVAL_TIMEOUT_MS, polling: "raf" }).then(() => true, () => false);
+      await target.waitForFunction((path) => location.pathname === path && document.querySelector("textarea[data-chat-composer]") !== null, b.path, { timeout: ARRIVAL_TIMEOUT_MS }).catch(() => {});
+      await homeAgain.waitFor({ state: "detached", timeout: ARRIVAL_TIMEOUT_MS }).catch(() => {});
+      await idle("the home link navigation to finish");
+      step("phone home link on the newest chat closes the drawer there", sawRoot && !(await homeAgain.isVisible()) && new URL(target.url()).pathname === b.path, `saw / ${sawRoot}, at ${new URL(target.url()).pathname}`);
+
+      await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone Settings again", step });
+      const current = await openDrawer(target);
+      await arm(target, { scope: '[role="dialog"]', link: footerLink("/settings"), arrive: { path: "/settings", closed: true } });
+      await current.locator(footerLink("/settings")).tap();
+      const closed = await settle(target);
+      step("phone link to the open page closes the drawer at once", closed.arrivedMs < NO_ROUND_TRIP_MS, `closed after ${closed.arrivedMs}ms`);
+      await idle("the open page's link navigation to finish");
+
+      const twice = await openDrawer(target);
+      navigations.length = 0;
+      await arm(target, { scope: '[role="dialog"]', link: footerLink(a.path), arrive: chatArrival(a) });
+      await twice.locator(footerLink(a.path)).tap();
+      const secondTap = await twice.locator(footerLink(a.path)).tap({ timeout: 2_000 }).then(() => true, () => false);
+      const twiceResult = await settle(target);
+      await idle("the double tap navigations to finish");
+      const toChat = navigations.filter((path) => path === a.path).length;
+      step("phone second tap on a waiting row sends no second navigation", secondTap && toChat === 1, `second tap landed ${secondTap}, ${toChat} navigation requests to the chat, ${describe(twiceResult)}`);
+
+      const switching = await openDrawer(target);
+      await arm(target, { scope: '[role="dialog"]', link: footerLink("/files"), arrive: { path: "/files", heading: "Files" } });
+      await switching.locator(footerLink("/tools")).tap();
+      const switchedTap = await switching.locator(footerLink("/files")).tap({ timeout: 2_000 }).then(() => true, () => false);
+      if (switchedTap) {
+        const switched = await settle(target);
+        step("phone tap on another row while waiting opens that page", new URL(target.url()).pathname === "/files", `at ${new URL(target.url()).pathname}`);
+        step("phone tap on another row while waiting keeps the wait on screen", switched.staleMs === 0, describe(switched));
+      } else {
+        step("phone tap on another row while waiting opens that page", false, "Files was not on screen for a second tap");
+      }
+      await idle("the switched navigations to finish");
+
+      const dismissed = await openDrawer(target);
+      await arm(target, { scope: '[role="dialog"]', link: footerLink(a.path), arrive: chatArrival(a) });
+      await dismissed.locator(footerLink(a.path)).tap();
+      await target.touchscreen.tap(PHONE.viewport.width - 20, PHONE.viewport.height / 2);
+      const dismissedResult = await settle(target);
+      step("phone tap outside a waiting drawer closes it before the page arrives", dismissedResult.closedEarly && !(await dismissed.isVisible()), describe(dismissedResult));
+      await idle("the dismissed drawer's navigation to finish");
+
+      await target.emulateMedia({ reducedMotion: "reduce" });
+      const reduced = await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone reduced motion Settings", step });
+      step(`phone reduced motion runs no animation of ${REDUCED_MOTION_MAX_MS} ms or more`, reduced.maxAnimationMs < REDUCED_MOTION_MAX_MS, `longest running animation ${reduced.maxAnimationMs}ms`);
+      await target.emulateMedia({ reducedMotion: null });
+    } finally {
+      await fast();
+    }
+    step("phone run logs no errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+  } finally {
+    await phone.close();
+  }
+}
+
+async function desktopRun({ page, origin, step }, { a }) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(origin + a.path);
+  await page.getByText(a.marker).waitFor({ timeout: 15_000 });
+  const fast = await slow(page);
+  try {
+    await arm(page, { scope: "aside", link: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" } });
+    await page.locator("aside").locator(footerLink("/settings")).click();
+    const result = await settle(page);
+    console.log(`measure desktop Settings: ${describe(result)}`);
+    step(`desktop Settings: a cue shows within ${CUE_MS} ms of the click`, result.cueMs !== null && result.cueMs <= CUE_MS, describe(result));
+    step("desktop Settings: the cue stays until the page arrives", result.dropMs === 0, describe(result));
+    step("desktop Settings: nothing shifts", result.shift === 0, describe(result));
+  } finally {
+    await fast();
+  }
+}
+
+export default async function sidebarNavigation(context) {
+  const { page, origin } = context;
+  await context.useProvider();
+  const stamp = Date.now().toString(36);
+  const a = await seedChat(page, origin, `drawer-older-${stamp}`);
+  const b = await seedChat(page, origin, `drawer-newer-${stamp}`);
+  const removeOlderChats = seedOlderChats(a);
+  try {
+    await phoneRun(context, { a, b });
+    await desktopRun(context, { a });
+  } finally {
+    removeOlderChats();
+  }
+}
