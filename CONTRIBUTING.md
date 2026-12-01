@@ -60,6 +60,12 @@ An `overrides` entry in `package.json` is a temporary workaround, and JSON canno
 
 - `@esbuild-kit/core-utils` pins `esbuild` to 0.25.12. drizzle-kit 0.31.11 reaches that deprecated package through `@esbuild-kit/esm-loader`. That chain asks for esbuild `~0.18.20`, which carries GHSA-67mh-4wv8-2f99 (#71, #80). Remove the entry when a drizzle-kit upgrade stops installing `@esbuild-kit/`, which `npm ls @esbuild-kit/core-utils` printing `(empty)` shows. Tracked in #237.
 
+## Dependency patches
+
+A file in `patches/` is a temporary workaround. `npm ci` applies each one through `patch-package --error-on-fail` in the `postinstall` script, so an install, the Docker build included, fails when a patch no longer applies. `patch-package` is a runtime dependency, so `npm ci --omit=dev` applies the patches too. Every patch is listed here with why it exists, when to remove it, and the open issue that tracks its removal. To change a patch, edit the files under `node_modules/`, run `npx patch-package <package>`, and run the check its entry names.
+
+- `@assistant-ui/core` opens the tool-invocation stream of a thread runtime only for its first live tool call, and closes it when the runtime is disposed for good. Without it, every visit to a chat keeps that chat's runtime and messages in the tab's memory (#308). `browse chat-visits` checks the close, and `src/components/chat/chat-runtime.test.tsx` checks that a render React throws away opens no stream. Remove the patch when a release of `@assistant-ui/core` does both itself, which those two checks passing without the patch show. Tracked in #400.
+
 ## Work on a planned slice
 
 Planned features are built as slices. Each one has a plan in [`docs/slices/`](docs/slices/README.md) with its scope, files, and proof. Every slice follows the same three steps: reproduce the gap and write failing tests, make the tests pass, then prove the change with verify-orbit and post the output.
