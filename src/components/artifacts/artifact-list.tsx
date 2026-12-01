@@ -41,7 +41,7 @@ function ArtifactRow({ item, selected, inBrowser, onOpen }: { item: ArtifactList
           onOpen(item);
         }}
         className={cn(
-          "relative flex min-h-touch items-center gap-3 rounded-md px-2.5 py-2 outline-none transition-colors duration-150 ease-orbit focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          "relative flex min-h-touch items-center gap-3 rounded-md px-2.5 py-2 outline-none transition-colors duration-150 ease-orbit focus-visible:ring-focus focus-visible:ring-ring/50",
           selected
             ? "bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-sun"
             : "text-muted-foreground hover:bg-accent hover:text-foreground",

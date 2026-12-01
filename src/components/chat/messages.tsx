@@ -67,13 +67,16 @@ const assistantParts: PartComponents = {
 const userParts: PartComponents = { Text: PlainText };
 
 function CopyAction() {
+  const copied = useAuiState((s) => s.message.isCopied);
   return (
-    <IconAction label="Copy">
-      <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={`group/copy ${iconActionClass}`}>
-        <CopyIcon className="group-data-copied/copy:hidden" />
-        <CheckIcon className="hidden group-data-copied/copy:block" />
-      </ActionBarPrimitive.Copy>
-    </IconAction>
+    <>
+      <IconAction label="Copy">
+        <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={iconActionClass}>
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </ActionBarPrimitive.Copy>
+      </IconAction>
+      <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
+    </>
   );
 }
 
@@ -278,7 +281,7 @@ function UserText() {
             flushSync(() => setFold(toggledFold(fold)));
             toggle.current?.scrollIntoView({ block: "nearest" });
           }}
-          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
         >
           {folded ? "Show more" : "Show less"}
         </button>
