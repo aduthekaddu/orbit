@@ -127,7 +127,7 @@ export function ChatPanel({
     // the chat seconds before the headers arrive, so any send counts. A refresh after a failed send changes nothing.
     if (draft.current && sentDraft.current) router.refresh();
   }, [router]);
-  const { state } = useSyncExternalStore(link.subscribe, link.getSnapshot, link.getServerSnapshot);
+  const { state, recovering } = useSyncExternalStore(link.subscribe, link.getSnapshot, link.getServerSnapshot);
   const rows = useMemo(() => initialHistory.messages.map(({ parentId, message }) => ({ id: message.id, parentId })), [initialHistory]);
   const savedIds = useMemo(() => new Set(rows.map((message) => message.id)), [rows]);
   const headId = focusedHead(rows, initialHistory.headId, focusMessageId);
@@ -179,7 +179,8 @@ export function ChatPanel({
     adapters: { history, attachments: uploads },
     toCreateMessage: orbitCreateMessage,
     transport,
-    isSendDisabled: state.kind === "reconnecting" || state.kind === "stopping",
+    // A message sent while a lost send still recovers would save as a sibling of the reply the server saved.
+    isSendDisabled: state.kind === "reconnecting" || state.kind === "stopping" || recovering,
     // An MCP card gives the runtime its answer only after the server recorded it. Once every request in the reply's
     // last step has one, the reply continues through POST /api/chat, which reads the decisions from its own rows.
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,

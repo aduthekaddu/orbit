@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { useAuiState } from "@assistant-ui/react";
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useAui, useAuiState } from "@assistant-ui/react";
 import { useAISDKChat } from "@assistant-ui/react-ai-sdk";
 import type { UseChatHelpers } from "@ai-sdk/react";
 import type { ChatOnFinishCallback, UIMessage } from "ai";
@@ -19,13 +19,19 @@ type IdleOrActive = ActiveReply | { kind: "attached"; replyId: null } | { kind: 
 type ReplyLinkState = IdleOrActive
   | { kind: "stopping"; reply: IdleOrActive; request: "sending" | "confirmed" };
 
-type Snapshot = { state: ReplyLinkState; stopError: string; clockOffsetMs: number };
+// `recovering` is true while a send that lost its headers may still turn out to have a saved reply the thread lacks.
+type Snapshot = { state: ReplyLinkState; stopError: string; clockOffsetMs: number; recovering: boolean };
 type ResumeAttempt = { signal: AbortSignal; controller: AbortController; target: Reconnecting; status?: number };
 type RefreshedChat = { history: ReturnType<typeof toRepository>; headId: string | null; liveReplyId: string | null };
-// What the tab knew about a send before it started: the prompt, and the replies it already held for that prompt.
+// What the tab knew about a send before it started: the prompt, and every reply its live thread held at that moment.
 type SendEvidence = { promptId: string; held: ReadonlySet<string> };
-// Recovery of a send whose response headers never arrived. `initial` waits for the first mount.
-type Recovery = { kind: "initial" | "idle" } | { kind: "awaiting-refresh"; evidence: SendEvidence };
+// Recovery of a send whose response headers never arrived. `initial` waits for the first mount. `awaiting-refresh`
+// waits for a page that shows what the server saved. `showing` has decided on exactly one saved reply and waits for the
+// thread to drop its failure before it shows that reply. The decision and its path never change after that.
+type Recovery =
+  | { kind: "initial" | "idle" }
+  | { kind: "awaiting-refresh"; evidence: SendEvidence; staleHistory: RefreshedChat["history"] | null; refreshed: boolean }
+  | { kind: "showing"; promptId: string; path: UIMessage[] };
 type RecoveryEvent =
   | { kind: "send" }
   | { kind: "lost-send"; promptId: string }
@@ -58,7 +64,10 @@ function lostSendOutcome({ promptId, held }: SendEvidence, { history, headId, li
   return { kind: "none" };
 }
 
-type Chat = Pick<UseChatHelpers<UIMessage>, "resumeStream" | "clearError" | "setMessages" | "stop">;
+type Chat = Pick<UseChatHelpers<UIMessage>, "resumeStream" | "clearError" | "setMessages" | "stop"> & {
+  // The ids of every assistant message the tab's own thread holds, on every branch.
+  liveReplyIds: () => ReadonlySet<string>;
+};
 type Finish = Pick<Parameters<ChatOnFinishCallback<UIMessage>>[0], "isDisconnect" | "isAbort" | "messages">;
 
 const stoppedReply = z.object({ ok: z.literal(true), stopped: z.boolean() });
@@ -95,19 +104,27 @@ function writeCheckpoint(key: string, replyId: string | null) {
 export function createReplyLink(chatId: string, refresh: () => void, now = Date.now) {
   const key = `orbit-stream:${chatId}`;
   const api = `/api/chats/${encodeURIComponent(chatId)}`;
-  const initial = { state: { kind: "attached", replyId: null }, stopError: "", clockOffsetMs: 0 } satisfies Snapshot;
+  const initial = { state: { kind: "attached", replyId: null }, stopError: "", clockOffsetMs: 0, recovering: false } satisfies Snapshot;
   let snapshot: Snapshot = initial;
   const listeners = new Set<() => void>();
   let connection: { chat: Chat; controller: AbortController } | null = null;
   let attempt: ResumeAttempt | null = null;
   let recovery: Recovery = { kind: "initial" };
-  let latestPage: RefreshedChat | null = null;
-  let pageAtSend: RefreshedChat | null = null;
+  let heldAtSend: ReadonlySet<string> = new Set();
+  let viewedHistory: RefreshedChat["history"] | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
 
   function update(state: ReplyLinkState, stopError = activeReply(state) ? snapshot.stopError : "") {
     snapshot = { ...snapshot, state, stopError };
+    for (const render of listeners) render();
+  }
+
+  function setRecovery(next: Recovery) {
+    recovery = next;
+    const recovering = next.kind === "showing" || (next.kind === "awaiting-refresh" && !next.refreshed);
+    if (snapshot.recovering === recovering) return;
+    snapshot = { ...snapshot, recovering };
     for (const render of listeners) render();
   }
 
@@ -210,39 +227,64 @@ export function createReplyLink(chatId: string, refresh: () => void, now = Date.
   function recover(event: RecoveryEvent) {
     switch (event.kind) {
       case "send":
-        pageAtSend = latestPage;
-        recovery = { kind: "idle" };
+        heldAtSend = connection?.chat.liveReplyIds() ?? new Set();
+        setRecovery({ kind: "idle" });
         return;
       case "settled":
-        recovery = { kind: "idle" };
+        setRecovery({ kind: "idle" });
         return;
       case "lost-send":
-        recovery = {
+        setRecovery({
           kind: "awaiting-refresh",
-          evidence: { promptId: event.promptId, held: new Set(replyIdsOf(event.promptId, (pageAtSend ?? latestPage)?.history.messages ?? [])) },
-        };
+          evidence: { promptId: event.promptId, held: heldAtSend },
+          staleHistory: viewedHistory,
+          refreshed: false,
+        });
         return;
       case "view": {
-        latestPage = event.page;
+        const { history } = event.page;
+        viewedHistory = history;
         const active = connection;
-        if (recovery.kind !== "awaiting-refresh" || !active) return;
+        if (!active || (recovery.kind !== "awaiting-refresh" && recovery.kind !== "showing")) return;
         if (snapshot.state.kind !== "attached" || snapshot.state.replyId) return;
-        if (event.tail !== recovery.evidence.promptId) {
-          recovery = { kind: "idle" };
+        const promptId = recovery.kind === "showing" ? recovery.promptId : recovery.evidence.promptId;
+        if (event.tail !== promptId) {
+          setRecovery({ kind: "idle" });
           return;
         }
         if (!event.ready) return;
-        const outcome = lostSendOutcome(recovery.evidence, event.page);
-        if (outcome.kind === "none") return;
-        if (outcome.kind === "saved" && event.failureShown) {
-          // The thread keeps a failure it shows as a sibling of a reply that arrives in the same render, which would
-          // add a branch. The saved path waits for the next view, once the thread has dropped the failure.
-          active.chat.clearError();
+        if (recovery.kind === "showing") {
+          if (event.failureShown) {
+            active.chat.clearError();
+            return;
+          }
+          const { path } = recovery;
+          setRecovery({ kind: "idle" });
+          active.chat.setMessages(path);
           return;
         }
-        recovery = { kind: "idle" };
-        if (outcome.kind === "running") reconnect(outcome.replyId);
-        else active.chat.setMessages(outcome.path);
+        // A view the thread causes by itself, such as the failure appearing, still carries the page from before the send.
+        if (history === recovery.staleHistory) return;
+        const outcome = lostSendOutcome(recovery.evidence, event.page);
+        if (outcome.kind === "none") {
+          setRecovery({ ...recovery, refreshed: true });
+          return;
+        }
+        if (outcome.kind === "running") {
+          setRecovery({ kind: "idle" });
+          reconnect(outcome.replyId);
+          return;
+        }
+        if (event.failureShown) {
+          // The thread keeps a failure it shows as a sibling of a reply that arrives in the same render, which would
+          // add a branch. This view decides the one reply, and the next view shows it once the failure is gone. The
+          // path is fixed now, so a page that arrives in between cannot change what shows.
+          active.chat.clearError();
+          setRecovery({ kind: "showing", promptId, path: outcome.path });
+          return;
+        }
+        setRecovery({ kind: "idle" });
+        active.chat.setMessages(outcome.path);
         return;
       }
     }
@@ -398,7 +440,7 @@ export function createReplyLink(chatId: string, refresh: () => void, now = Date.
     },
     mount(liveReplyId: string | null, savedIds: ReadonlySet<string>, restorePending: boolean) {
       if (recovery.kind !== "initial") return;
-      recovery = { kind: "idle" };
+      setRecovery({ kind: "idle" });
       if (snapshot.state.kind !== "attached" || snapshot.state.replyId) return;
       const stored = readCheckpoint(key);
       if (stored && savedIds.has(stored)) writeCheckpoint(key, null);
@@ -413,7 +455,7 @@ export function createReplyLink(chatId: string, refresh: () => void, now = Date.
 type Link = ReturnType<typeof createReplyLink>;
 const ReplyLinkContext = createContext<Link | null>(null);
 const noSubscribe = () => () => {};
-const emptySnapshot: Snapshot = { state: { kind: "attached", replyId: null }, stopError: "", clockOffsetMs: 0 };
+const emptySnapshot: Snapshot = { state: { kind: "attached", replyId: null }, stopError: "", clockOffsetMs: 0, recovering: false };
 const getEmptySnapshot = () => emptySnapshot;
 
 export function useReplyLink() {
@@ -439,6 +481,9 @@ export function ReplyLink({
   children: ReactNode;
 }) {
   const chat = useAISDKChat();
+  const aui = useAui();
+  const liveReplyIds = useCallback(() => new Set(aui.thread().export().messages
+    .filter(({ message }) => message.role === "assistant").map(({ message }) => message.id)), [aui]);
   const { resumeStream, clearError, setMessages, stop } = chat ?? {};
   const settled = useAuiState((state) => !state.thread.isLoading && !state.thread.isRunning);
   const headShown = useAuiState((state) => headId === null || state.thread.messages.some((message) => message.id === headId));
@@ -449,8 +494,8 @@ export function ReplyLink({
 
   useEffect(() => {
     if (!resumeStream || !clearError || !setMessages || !stop) return;
-    return link.connect({ resumeStream, clearError, setMessages, stop });
-  }, [link, resumeStream, clearError, setMessages, stop]);
+    return link.connect({ resumeStream, clearError, setMessages, stop, liveReplyIds });
+  }, [link, resumeStream, clearError, setMessages, stop, liveReplyIds]);
 
   useEffect(() => {
     if (historyLoaded && settled && headShown && resumeStream) link.mount(liveReplyId, savedIds, restorePending);
