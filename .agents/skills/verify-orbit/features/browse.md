@@ -7,6 +7,7 @@ Browse drives Chrome through Playwright. Use it to prove a click, a layout, or a
 - **Command.** `node .agents/skills/verify-orbit/verify.mjs browse <scenario>`. The scenario file is `scenarios/<scenario>.mjs`.
 - **Browser.** `/usr/bin/google-chrome` when that file exists, and Playwright's own Chromium otherwise. Without Chrome, run `npx playwright install chromium` once first.
 - **Account.** The command signs up `verify@orbit.local` on an empty sandbox, or signs in that account. Then it puts the session cookie in the browser.
+- **First run.** A scenario that exports `firstRun = true` gets a signed-out browser and leaves the sandbox with no account. Run it on a fresh `launch`, before anything else creates an account.
 - **Output.** Each check prints `PASS <name>` or `FAIL <name>: <detail>`. Screenshots go to `.verify/evidence/<scenario>/<name>.png`, and the step lines go to `summary.txt` in the same folder. Each run deletes that scenario's old evidence first.
 - **Exit code.** 1 when any step fails or the scenario throws. A throw prints `FAIL scenario finished` and saves `error.png`.
 
@@ -21,27 +22,56 @@ A scenario exports one default function that receives `{ page, origin, mockUrl, 
 
 ## Scenarios
 
+### list-pagination
+
+On a fresh mock sandbox, opens Files and Artifacts with no rows, then sends a chat with a file and an artifact. Holds the first search response to check what each library displays while loading. Fails **Show more**, then retries to check that the same query and cursor append a new row once. Clears the search and checks how each library restores its first page.
+
+Screenshots show both libraries empty and after pagination at 1280×800 and 390×844.
+
 ### durable-reply
 
 Drops a live connection during text and thinking. Checks reconnect, explicit Stop, switching chats, a second tab, and an older branch. See [Check durable replies](durable-replies.md).
 
 ### retry-stop
 
-Sends `[qa:fail-first] hello <time>`. The mock returns HTTP 500 three times, so the first send shows **Retry**. Clicks **Retry**, waits for `word3`, clicks **Stop**, and reloads.
+Sends `[qa:fail-first] hello <time>`. The mock returns HTTP 500 three times, so the first send shows **Retry**. Clicks **Retry**, waits for `word3`, clicks **Stop**, and reloads. Then it sends `[qa:slow]`, presses Enter and Escape in the composer while the reply streams, and sends `[qa:plain]`.
 
 Pass lines:
 
 ```
 PASS first send shows Retry
 PASS Stop ends the stream early
+PASS focus returns to the composer after Stop
 PASS reply text visible at stop
 PASS reply text survives reload
+PASS Stopped survives reload
 PASS one reply after reload
+PASS Enter during a reply leaves the draft unchanged
+PASS Escape stops the reply and shows Stopped
+PASS the next message sends after Escape
 ```
+
+Escape has to stop the reply on the server, as **Stop** does. If it only dropped the browser's request, the server would keep writing and answer the next send with 409, "A reply is still running."
 
 The reload check is a substring match. The server can save a few words that streamed after the last frame the browser drew, so an exact match would fail for a harmless reason.
 
-Screenshots: `before-stop.png`, `after-reload.png`.
+Screenshots: `before-stop.png`, `after-reload.png`, `after-escape.png`.
+
+### focus-rings
+
+Sends five instant mock replies (plain text, a wide code block, reasoning, an artifact and a memory note with a unique text), then presses Tab through the chat, the open artifact panel, the Share dialog, the command palette, each app page, the memory editor and a connection dialog. In each region it names the controls Tab must reach, by role and name, and keeps pressing Tab, up to 150 times, until it has reached them all. A control not reached in time fails the region, so a loop or an artifact frame that holds focus cannot end the walk early. At each stop it waits for the ring's box-shadow transition and reads the computed ring. A ring counts when its layer has an alpha above zero, and its width is compared with `--ring-width-focus` resolved to pixels. On `/settings` and in the connection dialog it also marks a blurred `Select` and `Input` as invalid and reads the ring they show. The scenario deletes its chat and its memory note when it ends, also after a failure.
+
+Pass lines:
+
+```
+PASS chat with replies, a code block and an artifact card: every focus stop shows a ring as wide as --ring-width-focus
+PASS /settings: every focus stop shows a ring as wide as --ring-width-focus
+PASS /settings select: an invalid control that is not focused shows a ring as wide as --ring-width-focus
+```
+
+A stop with no ring fails with its tag, name, outline and classes. A control that keeps the browser's own outline, the composer, and an artifact iframe do not count.
+
+Screenshots: `chat.png`, `connection-dialog.png`.
 
 ### early-stop
 
@@ -129,6 +159,30 @@ New chat opens a draft and sends no request, so it has no failure here. [Thread 
 
 Screenshots: `models-unreadable.png`, `settings-save-held.png`, `settings-save-offline.png`, `github-check-400.png`, `reply-edit-offline.png`.
 
+### settings-status
+
+Holds each `GET /api/connections/<id>/models` and `POST /api/settings/github/check` with `page.route` while it reads the running animations on the status row, then lets it go. It starts the mock MCP server and saves its token and URL, and refuses to start when a GitHub token is already saved. When it ends it removes the token and restores the MCP URL, because later scenarios such as `tools` expect no saved token. In order: the first model list waits, then gets a JSON 502 and shows Failed; **Retry** waits, then loads from the mock provider; a model switch turns off and back on; **Check** with a wrong token waits, then shows the rejection; **Check** with the saved token waits, then shows Connected. It runs at 1280×800 with normal and reduced motion. With normal motion each `Checking` row holds a busy `OrbitMark`, and its satellite is the only motion in the row. With reduced motion the row still holds the mark, and nothing in it runs for 20 ms or more. Each settled row holds one still dot.
+
+Pass lines, per view `desktop` and `desktop reduced` (the busy and satellite lines only without reduced motion, the 20 ms line only with it), for `model list Checking`, `model list Checking after Retry`, `GitHub Checking`, and `GitHub Checking again`:
+
+```
+PASS desktop model list Checking shows the OrbitMark
+PASS desktop model list Checking has a busy OrbitMark
+PASS desktop model list Checking runs only the OrbitMark satellite
+PASS desktop reduced model list Checking runs nothing for 20 ms or more
+PASS desktop model list Failed shows a still dot
+PASS desktop a failed model list shows Retry
+PASS desktop model list count shows a still dot
+PASS desktop a model switch hides and shows mock-genui
+PASS desktop model list count after the switch shows a still dot
+PASS desktop Check is disabled while it checks
+PASS desktop GitHub rejected token shows a still dot
+PASS desktop GitHub Connected shows a still dot
+PASS the scenario leaves no saved GitHub token and the original MCP URL
+```
+
+Screenshots: `<view>-models-checking.png`, `<view>-models-failed.png`, `<view>-models-done.png`, `<view>-github-checking.png`, `<view>-github-failed.png`, `<view>-github-connected.png`, with spaces as dashes.
+
 ### empty-chat
 
 Opens a new chat. Checks the sidebar and palette labels, the placeholder, and the four starters. Clicks **Make a table**. Then it opens the same chat on a 390×844 touch screen and checks the header label.
@@ -187,9 +241,14 @@ Screenshots: `invite-only-1280.png`, `invite-only-390.png`, `open-signup-1280.pn
 
 Clears cookies, opens `/login`, fails one sign-in to check that editing clears the error, then stalls navigation to `/` and checks that **Sign in** stays disabled right after success even if a field is edited while navigation is pending, and re-enables when navigation stalls past the reset timeout. Then clears the intercepts and signs in to open a chat.
 
+First it opens `/login` in a second page with every script held back, types an email and a password, and checks that **Sign in** is disabled. Then it lets the scripts load, presses **Sign in**, and checks that the request carries the typed text and that a refused sign-in leaves the email in the field. This is what a slow connection does: the form is on screen seconds before its scripts run.
+
 Pass lines:
 
 ```
+PASS Sign in is disabled until the page's scripts run
+PASS text typed before the scripts ran is sent
+PASS the typed email stays in the field after a refused sign-in
 PASS editing a field clears a sign-in error
 PASS Sign in stays disabled after success while navigation is pending
 PASS editing a field while navigation is pending keeps Sign in disabled
@@ -198,6 +257,22 @@ PASS real sign-in opens a chat
 ```
 
 Screenshots: `stalled-disabled.png`, `stalled-recovered.png`, `signed-in.png`.
+
+### signup-early
+
+Needs a fresh `launch` with no account. Opens `/login` with every script held back and checks that it lands on **Create account**. Types a name, an email, and a password, and checks that **Create account** is disabled. Then it lets the scripts load, presses **Create account**, and checks that the request carries the typed text, that a refused signup leaves the email in the field, and that the form has no **Sign in** link. The signup request is refused in the browser, so the sandbox still has no account and `drive signup` can run next.
+
+Pass lines:
+
+```
+PASS a first visit to /login opens Create account
+PASS Create account is disabled until the page's scripts run
+PASS text typed before the scripts ran is sent
+PASS the typed email stays in the field after a refused signup
+PASS the first-run form has no Sign in link
+```
+
+Screenshots: `typed-before-scripts.png`, `refused.png`.
 
 ### thread-map
 
@@ -233,6 +308,49 @@ PASS saved chat: no Jump to latest button over an empty thread
 
 Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashes.
 
+### sidebar-hydration
+
+Creates five chats and sets their `updated_at` in the sandbox database to now and 1, 3, 10, and 40 days ago, so the sidebar shows all five recency groups. The 10-day chat is renamed `Hover target <time>`. The browser runs in `Pacific/Kiritimati` while the sandbox server runs in UTC. One plain load lets the browser save the `orbit-time-zone` cookie. Then it opens the newest chat with the `/_next/static/chunks/**` scripts held, so the page shows its server HTML, moves the pointer over the hover target row, releases the scripts, and reads the sidebar ten animation frames after hydration. The pointer does not move again. Last, it clears the cookie and repeats the held load to check the first-visit path. It needs no mock provider.
+### long-chat-window
+
+Sends 12 turns in a new chat, which mounts every message in that tab. Turn 1 is an HTML artifact and turn 3 is a prompt of 100 lines. Reloads the chat and checks that only the latest messages mount, with the end of the last reply between the top of the thread and the Jump to latest strip, and that an **Earlier messages** button is there. Scrolls the thread to the top and checks that the earlier messages mount, including the 100-line prompt that folds itself, and that the message that was at the top does not move. Reloads again, focuses the button, presses Enter, and checks that earlier messages mount and the first of them takes focus. Reloads again, picks the first prompt in the thread map, and checks that it mounts and takes focus. Opens the chat with `?m=` on an early message, and with `?artifact=` for the block in turn 1, and checks that the message is on screen and the panel opens. Edits a prompt near the end, which opens a shorter branch, and switches back to the longer branch, and checks that each opens with a window.
+
+Pass lines:
+
+```
+PASS the hover target chat is renamed
+PASS the browser saves its time zone for the server
+PASS before hydration the pointer's row shows hover and its actions button
+PASS the server HTML already holds the recency headings
+PASS hydration keeps the same headings
+PASS hydration leaves the row in place
+PASS hydration keeps the row's element
+PASS after hydration the row still shows hover and its actions button with no pointer move
+PASS the console reports no hydration error
+PASS with no saved zone, the server HTML has no headings
+PASS with no saved zone, the browser adds the headings
+PASS with no saved zone, hydration still keeps the row's element
+```
+
+Screenshots: `held.png`, `hydrated.png`.
+PASS the chat sent in this session shows every message
+PASS a reloaded long chat mounts only its latest messages
+PASS the reply at the end of the chat is on screen above the jump strip
+PASS a reloaded long chat offers its earlier messages as a button
+PASS scrolling up reaches the first prompt
+PASS messages mounted above the reader do not move what is on screen
+PASS the button is gone once every message is mounted
+PASS the button mounts earlier messages and moves focus to the first of them
+PASS picking the first prompt in the map mounts it and moves focus to it
+PASS the map jump mounted the earlier messages
+PASS a search hit in an old message is mounted and on screen
+PASS an artifact link to an old reply opens its panel
+PASS an edited prompt opens its branch with a window, not every message
+PASS switching to the longer sibling branch mounts only its latest messages
+```
+
+Screenshots: `opened.png`, `search-hit.png` and `artifact-link.png`.
+
 ### long-message
 
 Posts 80,000 letters to `/api/chat`, then sends a 60,000 character message from the composer, then a short one.
@@ -248,9 +366,87 @@ PASS a short message still gets a reply
 
 Screenshot: `too-long.png`.
 
+### dialog-open-focus
+
+Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, and that Escape gives focus back to the button that opened the dialog. Each dialog with no `DialogTrigger` also closes from its **Cancel** or **Close** button, and the next Tab must go where it goes from that button when no dialog opens. Deleting a memory from its confirm checks that focus is not left on the removed row. Evidence goes to `.verify/evidence/dialog-open-focus/`.
+Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, then records where Escape puts focus. Evidence goes to `.verify/evidence/dialog-open-focus/`.
+### thinking-indicator
+
+Sends `[qa:think-slow]` and reads the running animations while the **Thinking** pill shows, then presses **Stop** and reads the **Thought** pill. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. With normal motion the pill holds a busy `OrbitMark`, and its satellite is the only looping motion in the reply. With reduced motion the pill still holds the mark, and nothing in the reply runs for 20 ms or more. After Stop the pill shows the still lightbulb.
+
+Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (the busy and looping lines only without reduced motion, the 20 ms line only with it):
+
+```
+PASS desktop the Thinking pill shows the OrbitMark
+PASS desktop the OrbitMark in the Thinking pill is busy
+PASS desktop the only looping motion in the reply is the OrbitMark satellite
+PASS desktop reduced nothing in the reply runs for 20 ms or more
+PASS desktop the Thought pill shows the still lightbulb
+```
+
+Screenshots: `<view>-thinking.png` and `<view>-thought.png`, with spaces as dashes.
+
+### page-icon
+
+The direct route check asks for `/favicon.ico` over HTTP. The browser check opens `/settings` at 1440×900, watches the head, and presses **New chat**. Next commits `/new` and the draft's first frame with no icon link, so Chrome falls back to `/favicon.ico`. The scenario logs where the head had no icon link. Then it decodes `/favicon.ico` in the page and compares it with `icon.svg` at 32px. The pass limit is a mean channel difference under 4 of 255.
+### chat-visits
+
+Seeds a 20-turn `[qa:markdown]` chat through `/api/chat` with the mock provider, then moves between it and **Settings** with the sidebar links, the way a user does in one tab. In each visit it waits until all earlier replies show and sends one message, which the mock answers with a `render_ui` tool call, so the chat's runtime streams a tool call. It then goes to **Settings** and waits until the chat has left the page. After 3 warm-up visits it forces garbage collection through Chrome DevTools Protocol (`HeapProfiler.collectGarbage`) and reads `Runtime.getHeapUsage`. It does that again after 12 more visits, and prints the two heap sizes and the growth per visit. It also counts open stream pipes, through a wrapper around `ReadableStream.prototype.pipeTo` that it adds before the page loads, while the chat is open and after the user leaves it.
+
+When a chat's runtime stays in memory after the user leaves the chat, each visit leaves one more pipe open and 12 visits add 48.4 MB in Chromium, measured in 3 runs (#308). Without that leak, each visit opens one pipe and leaving ends it, and 12 visits added 1.9 to 2.4 MB in 3 runs. The heap check allows 12 MB of growth.
+
+Pass lines:
+
+```
+PASS direct GET /favicon.ico answers 200
+PASS direct GET /favicon.ico is an icon
+PASS the draft's head has an icon link
+PASS New chat logs no console errors
+PASS /favicon.ico decodes as an image in Chrome
+PASS /favicon.ico shows the same picture as icon.svg
+PASS a chat that streams a tool call opens a stream pipe, and leaving the chat ends it
+PASS heap after garbage collection stays flat across chat visits
+PASS leaving a chat logs no tool pipeline error
+```
+
 ### chat-manage and thread-polish
 
 Slice 16's scenarios. `chat-manage` checks draft chats, rename, delete with a five-second undo, and the sidebar footer with the Sign out confirmation. `thread-polish` checks the message fold, touch actions, top-anchored streaming, the Jump to latest strip, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the Memory page dream status. Both run at 1440×900, 390×844, and 360×740. See [Thread polish](thread-polish.md).
+
+### motion
+
+Sends `[qa:artifact-form] motion` in one chat and makes a second, inactive chat. Then it opens and closes the Share dialog, the model picker, and the chat actions menu. At 1280×800 with a mouse it also opens and closes the Search dialog, and it hovers the Share button, the Search button, the Tools link, and the inactive chat row. At 390×844 on a touch screen it also opens and closes the sidebar drawer and opens the artifact panel. Each run also repeats the steps with `reducedMotion: "reduce"`.
+
+A probe records each animation and transition that starts during a step. It reads `document.getAnimations()` every frame and listens for `animationstart` and `transitionrun`, so an animation shorter than a frame still counts. The curve comes from the running effect: the transition's own easing, or the keyframes' easing for a CSS animation. A step names the animations it expects, such as the overlay `enter` and the `[data-slot=dialog-content]` `enter`, or a transition on the hovered element. It waits until each one has run and no finite animation has run for 5 frames.
+
+With normal motion, each step passes when every expected animation ran and every recorded one runs on `ease-orbit`, `cubic-bezier(0.2, 0.7, 0.2, 1)`. Only the mark's satellite (`orbit-x`, `orbit-y`, `orbit-z`) and `shimmer` may use another curve. With reduced motion, each expected animation still runs, and nothing runs for 20 ms or more in total.
+
+The phone artifact panel has no close step, because the panel unmounts at once and plays no exit animation. The desktop artifact panel has no open or close animation.
+
+Pass lines look like these:
+
+```
+PASS desktop Share dialog opens: overlay enter + dialog enter seen, all <n> on ease-orbit
+PASS desktop reduced Share dialog opens: overlay enter + dialog enter seen, nothing runs for 20 ms or more
+```
+
+Screenshots: `share-desktop.png`, `share-phone.png`, `share-desktop-reduced.png`, `share-phone-reduced.png`.
+### tooltip-refocus
+
+Opens an `[qa:artifact-html]` preview and focuses **Reload** in the artifact toolbar. Then it presses Tab, Shift+Tab, Tab, Tab, Shift+Tab, two animation frames apart, so focus returns to a button while its tooltip is still closing. It runs at 1440×900, at 390×844 with touch, and at 1440×900 with reduced motion. It also checks Escape, hover out and back, and a click on **Reload**. The output lists each tooltip's `data-state` after each key, and every `tooltip.open` event with the tooltips mounted when it fired.
+
+Pass lines include:
+
+```
+PASS desktop Reload tooltip is still closing when focus returns
+PASS desktop Reload tooltip opens after focus Reload, Tab, Shift+Tab while it was closing
+PASS desktop Copy tooltip opens after focus Reload, Tab, Shift+Tab, Tab while it was closing
+PASS hover: Reload tooltip reopens when the pointer returns while it was closing
+PASS phone Reload tooltip opens after focus Reload, Tab, Shift+Tab while it was closing
+PASS reduced-motion Copy tooltip stays open after closing tooltips finish
+```
+
+Screenshots: `desktop-reload-returned.png`, `phone-reload-returned.png`, `reduced-motion-reload-returned.png`. Each crops the toolbar right after Tab, Shift+Tab back to **Reload**.
 
 ## Gotchas
 

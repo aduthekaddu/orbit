@@ -184,7 +184,7 @@ export function DraftAttachments({ files }: { files: ComposerFiles }) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className={cn("flex min-h-touch items-center gap-1.5 self-start rounded-md px-2 text-meta outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", failed > 0 ? "text-destructive" : "text-muted-foreground")}
+          className={cn("flex min-h-touch items-center gap-1.5 self-start rounded-md px-2 text-meta outline-none focus-visible:ring-focus focus-visible:ring-ring/50", failed > 0 ? "text-destructive" : "text-muted-foreground")}
         >
           <span aria-live="polite" className="tabular-nums">{chips.length} files{failed > 0 ? `, ${failed} failed` : ""}</span>
           <CaretDownIcon weight="regular" className={cn("size-3.5 transition-transform duration-150 ease-orbit", expanded && "rotate-180")} />
@@ -206,7 +206,7 @@ export function DraftAttachments({ files }: { files: ComposerFiles }) {
 }
 
 const iconButton =
-  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:size-11 [&_svg]:size-3.5";
+  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:size-11 [&_svg]:size-3.5";
 
 function ChipMeta({ chip, block, allowance }: { chip: DraftChip; block: ChipBlock | null; allowance: { included: number; total: number } | null }) {
   const openPicker = useOpenModelPicker();
@@ -221,7 +221,7 @@ function ChipMeta({ chip, block, allowance }: { chip: DraftChip; block: ChipBloc
         {openPicker ? (
           <>
             {" · "}
-            <button type="button" onClick={openPicker} className="cursor-pointer rounded-sm text-foreground underline decoration-sun underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            <button type="button" onClick={openPicker} className="cursor-pointer rounded-sm text-foreground underline decoration-sun underline-offset-2 outline-none focus-visible:ring-focus focus-visible:ring-ring/50">
               Choose model
             </button>
           </>

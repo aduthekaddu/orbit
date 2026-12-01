@@ -12,21 +12,22 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { OrbitMark } from "@/components/orbit-mark";
-import { groupChatsByRecency } from "@/components/shell/chat-groups";
-import { serverTodaySnapshot, subscribeToday, todaySnapshot } from "@/components/shell/today";
+import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
+import { subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd } from "@/components/shell/shortcuts";
 import { ChatRow, focusChatRow, type ChatSummary } from "./chat-row-menu";
 
-// Null on the server: its timezone is not the reader's, so buckets are computed only in the browser.
-function useToday() {
-  return useSyncExternalStore(subscribeToday, todaySnapshot, serverTodaySnapshot);
+// Hydration reuses the server's day, so the first browser render matches the server HTML.
+function useToday(serverToday: Today | null) {
+  return useSyncExternalStore(subscribeToday, todaySnapshot, () => serverToday);
 }
 
 const footerLinkClass =
-  "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11";
+  "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11";
 
 export function Sidebar({
   chats,
+  serverToday,
   email,
   role,
   onNewChat,
@@ -38,6 +39,8 @@ export function Sidebar({
   onNavigate,
 }: {
   chats: ChatSummary[];
+  /** The reader's day in the server render, or null when the server does not know the reader's zone. */
+  serverToday: Today | null;
   email: string;
   role: Role;
   onNewChat: () => void;
@@ -51,7 +54,7 @@ export function Sidebar({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const today = useToday();
+  const today = useToday(serverToday);
   const groups = today === null ? [{ label: null, chats }] : groupChatsByRecency(chats, today);
 
   function remove(chat: ChatSummary, active: boolean) {
@@ -66,7 +69,7 @@ export function Sidebar({
   return (
     <div className="flex h-full w-64 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-14">
-        <Link href="/" onClick={onNavigate} className="mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <Link href="/" onClick={onNavigate} className="mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-focus focus-visible:ring-ring/50">
           <OrbitMark className="size-5" />
           <span className="text-sm font-medium tracking-tight">orbit</span>
         </Link>
@@ -97,32 +100,36 @@ export function Sidebar({
       <button
         type="button"
         onClick={onSearch}
-        className="mx-2 flex h-8 pointer-coarse:h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-surface-sunken pr-1.5 pl-2.5 text-sm text-muted-foreground transition-colors outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="mx-2 flex h-8 pointer-coarse:h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-surface-sunken pr-1.5 pl-2.5 text-sm text-muted-foreground transition-colors outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
       >
         <MagnifyingGlassIcon weight="regular" className="size-3.5" />
         <span className="flex-1 text-left">Search</span>
         <ShortcutKbd name="palette" />
       </button>
 
-      <nav className="scrollbar-thin mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-3">
-        {groups.map((group) => (
-          <div key={group.label ?? "all"} className="flex flex-col gap-px">
-            {group.label && <h2 className="px-2.5 pb-1 text-meta font-medium text-muted-foreground">{group.label}</h2>}
-            {group.chats.map((chat) => {
-              const active = pathname === `/c/${chat.id}`;
-              return (
-                <ChatRow
-                  key={chat.id}
-                  chat={chat}
-                  active={active}
-                  onNavigate={onNavigate}
-                  onRename={(title) => onRename(chat, title)}
-                  onDelete={() => remove(chat, active)}
-                />
-              );
-            })}
-          </div>
-        ))}
+      {/* Headings and rows are siblings in one list, so a regroup after hydration (a first visit, a new zone, or midnight)
+          gives no row a new parent and React keeps every row. With the 1px gap, mt-3.75 keeps 16px between groups. */}
+      <nav className="scrollbar-thin mt-3 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-3">
+        {groups.flatMap((group) => [
+          group.label && (
+            <h2 key={group.label} className="mt-3.75 px-2.5 pb-1 text-meta font-medium text-muted-foreground first:mt-0">
+              {group.label}
+            </h2>
+          ),
+          ...group.chats.map((chat) => {
+            const active = pathname === `/c/${chat.id}`;
+            return (
+              <ChatRow
+                key={chat.id}
+                chat={chat}
+                active={active}
+                onNavigate={onNavigate}
+                onRename={(title) => onRename(chat, title)}
+                onDelete={() => remove(chat, active)}
+              />
+            );
+          }),
+        ])}
       </nav>
 
       <div className="flex shrink-0 flex-col gap-px border-t p-2">
@@ -241,7 +248,7 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
           </p>
         ) : null}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setDialog(false)} disabled={busy}>
+          <Button data-autofocus variant="ghost" onClick={() => setDialog(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={signOut} disabled={busy}>

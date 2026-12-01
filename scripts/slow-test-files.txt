@@ -15,6 +15,7 @@ src/app/api/route-body-limits.test.ts
 src/lib/test-runner.test.ts
 src/lib/db/lazy-open.test.ts
 src/lib/migrate-provider.test.ts
+src/lib/mask-saved-credentials.test.ts
 src/lib/tools/search.test.ts
 src/lib/memory/embed.test.ts
 src/lib/secrets.test.ts

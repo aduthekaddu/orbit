@@ -21,6 +21,8 @@ function scan(...entries: Entry[]) {
   return JSON.stringify({ results: [{ packages }] });
 }
 
+const cleanReport = '{"results":[],"experimental_config":{"licenses":{"summary":false,"allowlist":null}}}';
+
 function gate(head: string, base?: string) {
   fs.writeFileSync(path.join(directory, "head.json"), head);
   if (base !== undefined) fs.writeFileSync(path.join(directory, "base.json"), base);
@@ -38,6 +40,60 @@ before(() => {
 });
 
 after(() => fs.rmSync(directory, { recursive: true, force: true }));
+
+test("a scanner exit of 1 without a report fails the scan", { skip }, () => {
+  fs.writeFileSync(path.join(directory, "docker"), "#!/bin/sh\necho 'synthetic scanner failure' >&2\nexit 1\n", { mode: 0o700 });
+  const result = spawnSync("bash", [script], {
+    encoding: "utf8",
+    env: { ...process.env, OSV_FIXTURE_DIR: "", PATH: `${directory}${path.delimiter}${process.env.PATH}` },
+  });
+  assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+  assert.match(result.stderr, /OSV-Scanner.*report/);
+  assert.doesNotMatch(result.stdout, /No known vulnerabilities/);
+});
+
+test("a clean scanner report passes on main and in a pull request", { skip }, () => {
+  const main = gate(cleanReport);
+  assert.equal(main.ok, true, main.output);
+  assert.match(main.output, /No known vulnerabilities in production dependencies/);
+
+  const pr = gate(cleanReport, cleanReport);
+  assert.equal(pr.ok, true, pr.output);
+  assert.match(pr.output, /This change adds no known vulnerabilities/);
+});
+
+test("a package without optional advisories or dependency groups passes", { skip }, () => {
+  const result = gate('{"results":[{"packages":[{"package":{"name":"clean","version":"1.0.0"}}]}]}');
+  assert.equal(result.ok, true, result.output);
+});
+
+for (const [description, report] of [
+  ["whitespace only", " \n\t"],
+  ["truncated JSON", '{"results":['],
+  ["missing results", "{}"],
+  ["null results", '{"results":null}'],
+  ["non-array results", '{"results":{}}'],
+  ["missing packages", '{"results":[{}]}'],
+  ["missing package identity", '{"results":[{"packages":[{}]}]}'],
+  ["malformed dependency groups", '{"results":[{"packages":[{"package":{"name":"pkg","version":"1"},"dependency_groups":"dev"}]}]}'],
+  ["malformed advisory list", '{"results":[{"packages":[{"package":{"name":"pkg","version":"1"},"vulnerabilities":{}}]}]}'],
+  ["missing advisory ID", '{"results":[{"packages":[{"package":{"name":"pkg","version":"1"},"vulnerabilities":[{}]}]}]}'],
+  ["multiple reports", `${cleanReport}\n${cleanReport}`],
+]) {
+  test(`a scanner report with ${description} fails`, { skip }, () => {
+    const result = gate(report);
+    assert.equal(result.ok, false, result.output);
+    assert.match(result.output, /missing or invalid JSON report for package-lock\.json/);
+    assert.doesNotMatch(result.output, /No known vulnerabilities/);
+  });
+}
+
+test("a pull request with a missing base report fails even when the head is clean", { skip }, () => {
+  const result = gate(cleanReport, "");
+  assert.equal(result.ok, false, result.output);
+  assert.match(result.output, /missing or invalid JSON report for base-package-lock\.json/);
+  assert.doesNotMatch(result.output, /This change adds no known vulnerabilities/);
+});
 
 test("a pull request that leaves the vulnerabilities as they are passes", { skip }, () => {
   const known = scan(["lodash", "4.17.15", [], "GHSA-1"], ["postcss", "8.5.10", ["dev"], "GHSA-2"]);
