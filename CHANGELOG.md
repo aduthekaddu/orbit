@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- A generated view whose parts loop back to one another shows **Could not show this view** instead of freezing the chat tab. (#299)
 - Saving an edited reply refuses a request body that is too large before parsing it, and stops reading it, instead of holding all of it in memory.
 - The CI dependency gate fails when OSV-Scanner returns a missing or invalid JSON report. (#282)
 - The local TLC model check verifies its downloaded JAR with BSD and GNU checksum tools. (#288)

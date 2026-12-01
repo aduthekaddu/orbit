@@ -62,6 +62,24 @@ test("a spec cancelled by a follow-up message shows one muted Stopped fallback w
   assert.doesNotMatch(html, /text-destructive|unfinished|User cancelled|<pre|<details/);
 });
 
+test("a widget whose children loop back shows the fallback instead of drawing without end", () => {
+  const twoCards = {
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: "T" }, children: ["inner"] },
+      inner: { type: "Card", props: { title: "A" }, children: ["card"] },
+    },
+  };
+  const selfMetric = { root: "metric", elements: { metric: { type: "Metric", props: { label: "Count", value: 1 }, children: ["metric"] } } };
+  for (const spec of [twoCards, selfMetric]) {
+    const html = renderPart({ args: spec, result: { ok: true, spec }, status: { type: "complete" } });
+    assert.match(html, /data-genui-fallback/);
+    assert.match(html, /Could not show this view/);
+    assert.doesNotMatch(html, /\sdata-genui=/);
+    assert.doesNotMatch(html, />Count</);
+  }
+});
+
 test("a valid card renders its title and metric", () => {
   const outcome = parseRenderSpec(card);
   assert.equal(outcome.ok, true);
