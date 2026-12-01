@@ -36,7 +36,7 @@ export default async function longChatWindow({ page, origin, step, shot }) {
   const opened = await mounted(page);
   step(
     "a reloaded long chat mounts only its latest messages",
-    opened > 0 && opened < saved / 2 && (await page.locator(`[data-message-id="${ids[0]}"]`).count()) === 0,
+    opened > 0 && opened <= saved / 2 && (await page.locator(`[data-message-id="${ids[0]}"]`).count()) === 0,
     `${opened} of ${saved} mounted`,
   );
   step("the reply at the end of the chat is on screen", await page.locator(`[data-message-id="${ids.at(-1)}"]`).isVisible());

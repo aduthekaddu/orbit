@@ -223,6 +223,25 @@ PASS saved chat: no Jump to latest button over an empty thread
 
 Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashes.
 
+### long-chat-window
+
+Sends 12 `[qa:markdown]` turns in a new chat, which mounts every message in that tab. Reloads the chat and checks that only the latest messages mount, with the last reply on screen. Scrolls the thread to the top and checks that the earlier messages mount and the message that was at the top does not move. Reloads again, picks the first prompt in the thread map, and checks that it mounts and takes focus. Opens the chat with `?m=` on an early message and checks that it mounts and is on screen.
+
+Pass lines:
+
+```
+PASS the chat sent in this session shows every message
+PASS a reloaded long chat mounts only its latest messages
+PASS the reply at the end of the chat is on screen
+PASS scrolling up reaches the first prompt
+PASS messages mounted above the reader do not move what is on screen
+PASS picking the first prompt in the map mounts it and moves focus to it
+PASS the map jump mounted the earlier messages
+PASS a search hit in an old message is mounted and on screen
+```
+
+Screenshots: `opened.png` and `search-hit.png`.
+
 ### long-message
 
 Posts 80,000 letters to `/api/chat`, then sends a 60,000 character message from the composer, then a short one.

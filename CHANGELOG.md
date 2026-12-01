@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- A long chat opens and sends faster. A reloaded chat mounts its latest 12 messages and mounts earlier ones as you scroll up. In a 60-turn chat the messages are readable after 0.65 s instead of 1.22 s (median of 9 loads), and the first text of a reply shows 0.11 s after Enter instead of 0.29 s (median of 6 sends). Search hits, the thread map and `Alt+Up` still reach old messages. (#309)
 - The CI dependency gate fails when OSV-Scanner returns a missing or invalid JSON report. (#282)
 - The local TLC model check verifies its downloaded JAR with BSD and GNU checksum tools. (#288)
 - Sandbox CI uses Docker's `cgroupfs` driver to avoid losing memory-kill reports. The setup guide explains the setting for dedicated sandbox hosts. (#242)
