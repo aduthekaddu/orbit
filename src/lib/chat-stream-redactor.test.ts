@@ -604,6 +604,79 @@ test("parts that wait behind an open part are released past the held-bytes cap i
   assert.equal(textOf(stream.seen, "t1"), "first second");
 });
 
+test("a key that the held-text cap meets between two parts is masked even when the second part has no text yet", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  for (const kind of ["text", "reasoning"] as const) {
+    for (let cut = 1; cut < PROVIDER_KEY.length; cut += 3) {
+      const chunks: UIMessageChunk[] = [
+        { type: "start" },
+        ...part(kind, "a", `say ${PROVIDER_KEY.slice(0, cut)}`).slice(0, 3),
+        { type: `${kind}-start`, id: "b" } as UIMessageChunk,
+        { type: `${kind}-delta`, id: "b", delta: `${PROVIDER_KEY.slice(cut)} done` } as UIMessageChunk,
+        { type: `${kind}-end`, id: "b" } as UIMessageChunk,
+        { type: "finish" },
+      ];
+      const where = `${kind} cut at ${cut}`;
+      const redacted = await collectWith(chunks, redactor, { maxHeldChars: 50 });
+      for (const [label, text] of wireTexts(redacted)) {
+        for (const piece of [PROVIDER_KEY, PROVIDER_KEY.slice(0, cut), PROVIDER_KEY.slice(cut)]) {
+          if (piece.length > 3) assert.equal(text.includes(piece), false, `${where}: ${label} holds ${piece}: ${text}`);
+        }
+      }
+      const saved = redactPartsCrossBoundary((await reconstructMessage(chunks)).parts, redactor);
+      assert.deepEqual((await reconstructMessage(redacted)).parts, saved, `${where}: live parts differ from saved parts`);
+    }
+  }
+});
+
+test("a tool call that arrives during a held part stays before the reasoning part that follows it, and the other way round", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  const tool: UIMessageChunk[] = [
+    { type: "tool-input-start", toolCallId: "c1", toolName: "lookup" },
+    { type: "tool-input-available", toolCallId: "c1", toolName: "lookup", input: {} },
+  ];
+  for (const [kind, other] of [["text", "reasoning"], ["reasoning", "text"]] as const) {
+    const chunks: UIMessageChunk[] = [
+      { type: "start" },
+      ...part(kind, "a1", "first"),
+      { type: `${kind}-start`, id: "a2" } as UIMessageChunk,
+      { type: `${kind}-delta`, id: "a2", delta: "second" } as UIMessageChunk,
+      ...tool,
+      { type: `${kind}-end`, id: "a2" } as UIMessageChunk,
+      ...part(other, "b1", "other"),
+      { type: "finish" },
+    ];
+    const redacted = await collectRedacted(chunks, redactor);
+    const sig = signature(redacted);
+    assert.ok(sig.indexOf("tool-input-start") < sig.indexOf(`${other}-start:b1`), `${kind}: the tool call comes after the ${other} part: ${sig.join(" ")}`);
+    const live = (await reconstructMessage(redacted)).parts.map((p) => p.type);
+    const saved = (await reconstructMessage(chunks)).parts.map((p) => p.type);
+    assert.deepEqual(live, saved, `${kind}: live parts differ from saved parts`);
+  }
+});
+
+test("provider metadata that waits in the queue counts by its size against the held-text cap", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  for (const kind of ["text", "reasoning"] as const) {
+    const stream = await openStream(redactor, { maxHeldChars: 100_000 });
+    await stream.push([
+      { type: "start" },
+      { type: `${kind}-start`, id: "a" } as UIMessageChunk,
+      { type: `${kind}-delta`, id: "a", delta: "open " } as UIMessageChunk,
+      { type: `${kind}-start`, id: "b" } as UIMessageChunk,
+    ]);
+    for (let i = 0; i < 40; i++) {
+      await stream.push([{ type: `${kind}-delta`, id: "b", delta: "", providerMetadata: { vendor: { signature: `${i}`.padEnd(50_000, "s") } } } as UIMessageChunk]);
+    }
+    await eventually(() => stream.seen.some((chunk) => chunk.type === `${kind}-start` && chunk.id === "b"), (sent) => sent, {
+      timeoutMs: 5000,
+      what: `the second ${kind} part to reach the browser while the first is still open and 2 MB of metadata waits`,
+    });
+    await stream.push([{ type: `${kind}-end`, id: "a" } as UIMessageChunk, { type: `${kind}-end`, id: "b" } as UIMessageChunk, { type: "finish" }]);
+    await stream.close();
+  }
+});
+
 test("many text parts open at once are replayed in time that grows with the chunks, not with parts times chunks", async () => {
   const redactor = new Redactor({ apiKey: PROVIDER_KEY });
   const readsAt = new Map<number, number>();
