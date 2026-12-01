@@ -528,8 +528,14 @@ test("cleanup and launch --mock stop a live mock recorded in the previous pid-po
 
   const cleaned = await cleanupCheckout.verify(["cleanup"]);
   assert.equal(cleaned.code, 0, cleaned.out);
-  assert.equal(await status(legacy.port, "/v1/models"), "ECONNREFUSED", "cleanup stopped the legacy mock");
   assert.equal(cleanupCheckout.record(), null);
+  if (!host.hasArgument) {
+    // ps joins arguments, so a record without a start time cannot be confirmed. Only the /proc lookup stops that mock.
+    assert.match(cleaned.out, /cannot be confirmed as the mock provider\. Not killing it\./);
+    assert.equal(await status(legacy.port, "/v1/models"), 200, "the unconfirmed mock is left running");
+    return;
+  }
+  assert.equal(await status(legacy.port, "/v1/models"), "ECONNREFUSED", "cleanup stopped the legacy mock");
   await legacy.tracked.done;
 
   const launchCheckout = new Checkout();
@@ -558,7 +564,7 @@ test("cleanup drops a foreign leftover mock record without killing the process, 
     fs.writeFileSync(path.join(checkout.dir, ".verify/mock.json"), JSON.stringify({ pid: decoy.child.pid, port: 3299 }));
     const cleaned = await checkout.verify(["cleanup"]);
     assert.equal(cleaned.code, 0, cleaned.out);
-    assert.match(cleaned.out, /not the mock provider/i);
+    assert.match(cleaned.out, /not the mock provider|cannot be confirmed as the mock provider/i);
     assert.match(cleaned.out, /cleanup done/i);
     assert.notEqual(host.startTime(decoy.child.pid), "", "decoy process stays alive");
     assert.equal(checkout.record(), null, "leftover record is dropped");
