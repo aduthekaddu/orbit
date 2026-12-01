@@ -59,4 +59,26 @@ export default async function branches({ page, origin, useProvider, step, shot }
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
   step("mobile has no horizontal overflow", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+  // An edit that cannot send must not mark the next message as an edit. A blank edit closed with Escape left its
+  // target set, and the next send got 400 "Invalid edit request".
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const fresh = await (await page.request.post(`${origin}/api/chats`)).json();
+  await page.goto(`${origin}/c/${fresh.id}`);
+  const composer = page.getByPlaceholder("Ask anything");
+  await composer.fill(`[qa:plain] blank edit ${Date.now()}`);
+  await composer.press("Enter");
+  await page.locator('[data-message-role="assistant"]').getByText("pong").waitFor({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Edit message" });
+  await editor.fill("");
+  await editor.press("Enter");
+  step("a blank edit sends nothing and stays open", await editor.isVisible());
+  await editor.press("Escape");
+  await editor.waitFor({ state: "detached", timeout: 3_000 });
+  const answered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/chat" && response.request().method() === "POST", { timeout: 15_000 });
+  await composer.fill(`[qa:plain] after blank edit ${Date.now()}`);
+  await composer.press("Enter");
+  const status = (await answered).status();
+  step("the next message after a blank edit closed with Escape is sent", status === 200, `POST /api/chat status=${status}`);
 }

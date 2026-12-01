@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MagnifyingGlassIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { z } from "zod";
 import { ModelBadges } from "@/components/model-badges";
+import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -155,9 +156,10 @@ function ConnectionModels({
   );
 }
 
-const STATUS_DOT: Record<Loaded<ModelList>["status"], string> = {
-  idle: "bg-warning motion-safe:animate-pulse",
-  pending: "bg-warning motion-safe:animate-pulse",
+// A list that is still loading shows the busy OrbitMark instead of a dot.
+const STATUS_DOT: Record<Loaded<ModelList>["status"], string | null> = {
+  idle: null,
+  pending: null,
   revalidating: "bg-positive",
   done: "bg-positive",
   failed: "bg-destructive",
@@ -165,9 +167,10 @@ const STATUS_DOT: Record<Loaded<ModelList>["status"], string> = {
 
 function ListStatus({ list }: { list: Loaded<ModelList> }) {
   const loaded = loadedList(list);
+  const dot = STATUS_DOT[list.status];
   return (
     <span data-list-status={list.status} aria-live="polite" className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">
-      <span className={cn("size-1.5 rounded-full", STATUS_DOT[list.status])} />
+      {dot ? <span className={cn("size-1.5 rounded-full", dot)} /> : <OrbitMark busy tone="mono" className="size-3.5" />}
       {list.status === "failed" ? "Failed" : loaded ? (
         <span>
           <span className="num text-foreground">{loaded.models.length}</span> {loaded.models.length === 1 ? "model" : "models"}

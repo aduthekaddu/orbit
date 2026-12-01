@@ -1,3 +1,5 @@
+import { eventually } from "../../../../src/lib/eventually.mjs";
+
 const SIGN_IN = "**/api/auth/sign-in/email";
 
 export default async function authSubmit({ page, origin, step, shot }) {
@@ -15,6 +17,36 @@ export default async function authSubmit({ page, origin, step, shot }) {
 
   try {
     await page.context().clearCookies();
+
+    // On a slow connection the form is on screen well before its scripts run. What is typed then must survive, and
+    // Sign in must not be pressable until it can send, or the browser submits the bare form and reloads the page.
+    const early = await page.context().newPage();
+    const heldScripts = [];
+    let holding = true;
+    let sent = null;
+    await early.route("**/_next/static/**/*.js", (route) => (holding ? heldScripts.push(route) : route.continue()));
+    await early.route(SIGN_IN, (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" }),
+      });
+    });
+    await early.goto(`${origin}/login`, { waitUntil: "commit" });
+    const earlyButton = early.getByRole("button", { name: "Sign in" });
+    await early.getByLabel("Email").fill("early@orbit.local");
+    await early.getByLabel("Password").fill("typed-before-scripts");
+    step("Sign in is disabled until the page's scripts run", await earlyButton.isDisabled());
+    holding = false;
+    for (const route of heldScripts.splice(0)) await route.continue().catch(() => {});
+    await earlyButton.click({ timeout: 15_000 });
+    await eventually(() => sent, Boolean, { timeoutMs: 10_000, what: "the sign-in request typed before the scripts ran" }).catch(() => {});
+    step("text typed before the scripts ran is sent", sent?.email === "early@orbit.local" && sent?.password === "typed-before-scripts", `email sent: ${JSON.stringify(sent?.email ?? null)}`);
+    await early.getByRole("alert").filter({ hasText: "Invalid email or password" }).waitFor({ timeout: 5_000 }).catch(() => {});
+    const kept = await early.getByLabel("Email").inputValue();
+    step("the typed email stays in the field after a refused sign-in", kept === "early@orbit.local", `field holds ${JSON.stringify(kept)}`);
+    await early.close();
     await page.route(SIGN_IN, (route) =>
       route.fulfill({
         status: 401,
