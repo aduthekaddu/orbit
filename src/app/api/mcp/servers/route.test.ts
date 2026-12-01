@@ -8,7 +8,7 @@ import test, { after, before } from "node:test";
 import { startMockMcp, type GenericMockMcp, type MockMcp } from "../../../../../scripts/qa/mock-mcp.mjs";
 import { getDb } from "@/lib/db";
 import { user } from "@/lib/db/schema";
-import { mcpToolsForTurn } from "@/lib/mcp/turn";
+import { mcpTurn } from "@/lib/mcp/turn";
 import { parseViewer, type Viewer } from "@/lib/policy";
 
 // The routes read the session from request headers, which need a Next.js request scope. This stub returns whichever
@@ -310,7 +310,7 @@ test("a failed connection test settles unsent calls and removes tools until a su
   signIn(admin);
   const id = await reviewed();
   try {
-    const aliases = Object.keys(mcpToolsForTurn(admin.id, "private")).sort();
+    const aliases = Object.keys(mcpTurn(admin.id, "private").tools).sort();
     assert.equal(aliases.length, 3);
     insertCall("health-waiting", id, "echo", "waiting");
     insertCall("health-allowed", id, "echo", "allowed");
@@ -321,7 +321,7 @@ test("a failed connection test settles unsent calls and removes tools until a su
     t.mock.timers.tick(10_000);
     const failure = await call("test", "POST", { id });
     assert.deepEqual([failure.status, failure.body], [502, { error: "Unreachable" }]);
-    assert.deepEqual(Object.keys(mcpToolsForTurn(admin.id, "private")), [], "the failed server offers no tools");
+    assert.deepEqual(Object.keys(mcpTurn(admin.id, "private").tools), [], "the failed server offers no tools");
     const unsent = { status: "not-sent", reason: "unreachable" };
     assert.deepEqual(callRow("health-waiting"), unsent);
     assert.deepEqual(callRow("health-allowed"), unsent);
@@ -330,7 +330,7 @@ test("a failed connection test settles unsent calls and removes tools until a su
     generic.setDelivery("normal");
     t.mock.timers.tick(10_000);
     assert.equal((await call("test", "POST", { id })).status, 200);
-    assert.deepEqual(Object.keys(mcpToolsForTurn(admin.id, "private")).sort(), aliases);
+    assert.deepEqual(Object.keys(mcpTurn(admin.id, "private").tools).sort(), aliases);
     assert.deepEqual(callRow("health-waiting"), unsent, "recovery only permits new calls");
     assert.equal(generic.calls.length, before);
   } finally {
@@ -352,7 +352,7 @@ test("catalog review refuses definitions containing a known fixture credential",
     assert.equal(listed.raw.includes(generic.bearer), false);
     const persisted = sqlite.prepare("SELECT candidate_definitions IS NOT NULL OR approved_definitions IS NOT NULL FROM mcp_servers WHERE id = ?").pluck().get(id);
     assert.equal(persisted, 0);
-    assert.deepEqual(Object.keys(mcpToolsForTurn(admin.id, "private")), []);
+    assert.deepEqual(Object.keys(mcpTurn(admin.id, "private").tools), []);
   } finally {
     generic.setCatalog("original");
     await call("server", "DELETE", { id });
@@ -373,7 +373,7 @@ test("a previously stored catalog containing a known credential is withheld from
     const stored = listing.body.servers.find((server: { id: string }) => server.id === id);
     assert.equal(stored.candidate, null);
     assert.deepEqual(stored.tools, []);
-    assert.deepEqual(Object.keys(mcpToolsForTurn(admin.id, "private")), []);
+    assert.deepEqual(Object.keys(mcpTurn(admin.id, "private").tools), []);
   } finally {
     await call("server", "DELETE", { id });
   }

@@ -46,6 +46,11 @@ test("focusedHead keeps the stored head for a hit on its path", () => {
   assert.equal(focusedHead(branches, "a2", null), "a2");
 });
 
+test("a hit on a sibling reply shows the path to that reply", () => {
+  const head = focusedHead(tree, "u2", "a2");
+  assert.deepEqual(pathTo(tree, head).map((message) => message.id), ["u1", "a2"]);
+});
+
 test("focusedHead opens a hit off the stored path through to the end of its branch", () => {
   for (const hit of ["u2b", "a2b", "u3b", "a3b"]) assert.equal(focusedHead(branches, "a2", hit), "a3b");
 });
