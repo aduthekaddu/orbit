@@ -40,7 +40,7 @@ A second launch in the same checkout waits for the first to finish starting the 
 
 Run `node .agents/skills/verify-orbit/verify.mjs doctor` before a drive when anything looks wrong.
 
-Done when it prints `doctor ok`. That means the recorded pid is alive, its cwd is `.verify/sandbox`, a process in its process group is listening on `127.0.0.1` at the selected port, and `GET /api/setup` returns `signupOpen`.
+Done when it prints `doctor ok`. That means the recorded pid is alive with its recorded start time and group, its cwd is `.verify/sandbox`, a process in its process group is listening on `127.0.0.1` at the selected port, and `GET /api/setup` returns `signupOpen`.
 
 ## Drive
 
@@ -74,7 +74,7 @@ The settings drive uses the fake key `test-key-not-real` against the mock provid
 
 Run `node .agents/skills/verify-orbit/verify.mjs cleanup`.
 
-Done when the sandbox pid is gone, the mock provider is gone, `.verify/sandbox` is gone, and `.verify/evidence/` is still there. Cleanup signals the process groups started by launch. It does not kill by process name. It signals the server's group only while the recorded pid runs with `.verify/sandbox` as its cwd, or after that pid exited while a listener on the recorded port is still in its group. If the recorded pid is not the sandbox server, or a lookup cannot tell, cleanup refuses to kill it.
+Done when the sandbox pid is gone, the mock provider is gone, `.verify/sandbox` is gone, and `.verify/evidence/` is still there. Cleanup signals the process groups started by launch. It does not kill by process name. It signals the server's group only while the recorded pid runs with its recorded start time and group and `.verify/sandbox` as its cwd, or after that pid exited while a listener recorded at launch (same pid, start time and group, cwd `.verify/sandbox`) still holds the recorded port. If the recorded pid is not the sandbox server, a process it did not record holds the port, or a lookup fails or cannot tell, cleanup refuses to kill it and keeps the sandbox. A `server.json` from an older verify.mjs has no start time, so stop that server yourself.
 
 Run cleanup after a failed drive too, so the port is free. Then confirm the evidence file is still on disk.
 

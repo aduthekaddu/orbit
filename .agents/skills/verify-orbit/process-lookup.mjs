@@ -1,5 +1,6 @@
 // macOS has no /proc, so the ps lookup asks ps, lsof and sysctl. Linux has those too, so its tests run both lookups.
 // An answer a lookup cannot get is "" or null, never a guess, so a caller that needs a match signals nothing.
+// A program that fails or prints to stderr is an error, never an empty answer, so a caller cannot take "unknown" for "nothing there".
 // See docs/adr/0007-verify-orbit-on-macos.md.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -125,13 +126,14 @@ function portRange(text) {
   return Number.isInteger(low) && Number.isInteger(high) ? [low, high] : null;
 }
 
-// ps and lsof exit 1 when nothing matches. Any other failure, such as a missing program, is an error the caller sees.
-// LC_ALL=C keeps ps's lstart text the same from call to call.
+// ps and lsof exit 1 with no output at all when nothing matches. Any stderr text, or any other exit, is a failure the caller sees.
+// LC_ALL=C keeps the text of ps and lsof the same from call to call, and TZ=UTC keeps ps's lstart the same in every time zone.
 function run(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync(command, args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" }, maxBuffer: 64 * 1024 * 1024 });
   if (result.error) throw result.error;
-  if (result.status === 0 || result.status === 1) return result.stdout;
-  throw new Error(`${command} ${args.join(" ")} exited ${result.status ?? result.signal}: ${result.stderr.trim()}`);
+  const complaint = result.stderr.trim();
+  if ((result.status === 0 || result.status === 1) && complaint === "") return result.stdout;
+  throw new Error(`${command} ${args.join(" ")} ${result.status === null ? `was stopped by ${result.signal}` : `exited ${result.status}`}${complaint ? `: ${complaint}` : ""}`);
 }
 
 // ps(1) on macOS and procps on Linux both take these -o keywords: stat (state, Z for a zombie), pgid (process group),
@@ -143,8 +145,13 @@ function psFields(pid) {
 }
 
 // lsof -F prints one field per line, led by its letter: p is the pid and n the name, here a path.
+// Under LC_ALL=C lsof prints each byte of a non-ASCII character as \xhh, so such a path reads back as the bytes it holds.
 function lsofField(output, letter) {
   return output.split("\n").filter((line) => line.startsWith(letter)).map((line) => line.slice(1));
+}
+
+function lsofPath(text) {
+  return text.replace(/(?:\\x[0-9a-f]{2})+/gi, (run) => Buffer.from(run.replace(/\\x/gi, ""), "hex").toString("utf8"));
 }
 
 const ps = {
@@ -159,14 +166,10 @@ const ps = {
   // -a joins the selections. Without it lsof lists every process's cwd.
   cwd(pid) {
     if (!validPid(pid)) return null;
-    return lsofField(run("lsof", ["-a", "-w", "-p", String(pid), "-d", "cwd", "-Fn"]), "n")[0] ?? null;
+    const [cwd] = lsofField(run("lsof", ["-a", "-w", "-p", String(pid), "-d", "cwd", "-Fn"]), "n");
+    return cwd === undefined ? null : lsofPath(cwd);
   },
-  // ps joins the arguments with spaces, so an argument must sit between spaces or at either end.
-  hasArgument(pid, argument) {
-    if (!validPid(pid)) return null;
-    const command = run("ps", ["-ww", "-o", "command=", "-p", String(pid)]).trim();
-    return command === "" ? null : ` ${command} `.includes(` ${argument} `);
-  },
+  // No hasArgument: ps joins the arguments with spaces, so it cannot tell one argument from several that sit side by side.
   listeners(port) {
     return lsofField(run("lsof", ["-w", "-nP", `-iTCP@127.0.0.1:${port}`, "-sTCP:LISTEN", "-Fp"]), "p").map(Number);
   },
@@ -183,7 +186,7 @@ const ps = {
     let pid = 0;
     for (const line of run("lsof", ["-w", "-d", "cwd", "-Fpn"]).split("\n")) {
       if (line.startsWith("p")) pid = Number(line.slice(1));
-      else if (line.startsWith("n")) cwds.set(pid, line.slice(1));
+      else if (line.startsWith("n")) cwds.set(pid, lsofPath(line.slice(1)));
     }
     return run("ps", ["-A", "-ww", "-o", "pid=,command="]).split("\n").flatMap((line) => {
       const match = /^\s*(\d+)\s+(.*)$/.exec(line);

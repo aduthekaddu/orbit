@@ -61,8 +61,12 @@ test("each lookup names a running process's start time, group, cwd, argument and
       assert.equal(lookup.startTime(pid), lookup.startTime(pid), `${name} start time is stable`);
       assert.equal(lookup.group(pid), pid, `${name} group of a detached child`);
       assert.equal(lookup.cwd(pid), dir, `${name} cwd`);
-      assert.equal(lookup.hasArgument(pid, marker), true, `${name} argument`);
-      assert.equal(lookup.hasArgument(pid, path.join(dir, "listener")), false, `${name} part of an argument`);
+      if (name === "proc") {
+        assert.equal(lookup.hasArgument?.(pid, marker), true, "proc argument");
+        assert.equal(lookup.hasArgument?.(pid, path.join(dir, "listener")), false, "proc part of an argument");
+      } else {
+        assert.equal(lookup.hasArgument, undefined, "ps cannot tell arguments apart, so it offers no argument match");
+      }
       assert.deepEqual(lookup.listeners(port), [pid], `${name} listener`);
       assert.deepEqual(lookup.processes().find((entry) => entry.pid === pid), { pid, command: `${process.execPath} ${marker}`, cwd: dir }, `${name} processes`);
       const range = lookup.automaticPortRange();
@@ -76,7 +80,7 @@ test("each lookup names a running process's start time, group, cwd, argument and
       assert.equal(lookup.startTime(pid), "", `${name} start time after exit`);
       assert.equal(lookup.group(pid), null, `${name} group after exit`);
       assert.equal(lookup.cwd(pid), null, `${name} cwd after exit`);
-      assert.equal(lookup.hasArgument(pid, marker), null, `${name} argument after exit`);
+      assert.equal(lookup.hasArgument?.(pid, marker) ?? null, null, `${name} argument after exit`);
       await eventually(() => lookup.listeners(port), (pids) => pids.length === 0, { timeoutMs: 5_000, what: `${name} listener after exit` });
     }
   } finally {
@@ -92,7 +96,7 @@ test("each lookup refuses pids that cannot name a process", () => {
       assert.equal(lookup.startTime(pid), "", `${name} start time of ${pid}`);
       assert.equal(lookup.group(pid), null, `${name} group of ${pid}`);
       assert.equal(lookup.cwd(pid), null, `${name} cwd of ${pid}`);
-      assert.equal(lookup.hasArgument(pid, marker), null, `${name} argument of ${pid}`);
+      assert.equal(lookup.hasArgument?.(pid, marker) ?? null, null, `${name} argument of ${pid}`);
     }
   }
 });

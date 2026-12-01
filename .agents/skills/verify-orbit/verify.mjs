@@ -95,10 +95,30 @@ function cwdOf(pid) {
   return lookup.cwd(pid) ?? "unknown";
 }
 
-// One rule decides whether server.json names the server this checkout started, for launch, doctor and cleanup:
-// the recorded pid runs and its cwd is the sandbox. A lookup that cannot tell gives no cwd, so the answer is no.
+// server.json holds the identity of the launch: the server's pid, start time and process group, and once the server is
+// ready, each listener that served the port, by pid and start time. Launch, doctor and cleanup use two rules, and a lookup
+// that cannot tell gives no start time, group or cwd, so the answer is no.
+// The server is ours while the recorded pid runs with the recorded start time and group, and its cwd is the sandbox.
 function ownServer(state) {
-  return Boolean(state) && Boolean(lookup.startTime(state.pid)) && lookup.cwd(state.pid) === sandbox;
+  return Boolean(state?.startTime) && validPid(state.group)
+    && lookup.startTime(state.pid) === state.startTime && lookup.group(state.pid) === state.group && lookup.cwd(state.pid) === sandbox;
+}
+
+// After the server's leader exits, a process group keeps its number while any member runs, but the number can be reused
+// once all have exited. So a listener is ours only when it is a recorded listener with its recorded start time, in the recorded group, with the sandbox as cwd.
+function ownListeners(state, port = state.port) {
+  const recorded = Array.isArray(state.listeners) ? state.listeners : [];
+  if (!validPid(state.group) || recorded.length === 0) return [];
+  return lookup.listeners(port).filter((pid) => {
+    const known = recorded.find((entry) => entry?.pid === pid);
+    return Boolean(known?.startTime) && lookup.startTime(pid) === known.startTime && lookup.group(pid) === state.group && lookup.cwd(pid) === sandbox;
+  });
+}
+
+function notOurServer(state) {
+  return state.startTime
+    ? `pid ${state.pid} is not the sandbox server. Not killing it.`
+    : `server.json has no start time for pid ${state.pid}, so it cannot be confirmed as the sandbox server. Not killing it.`;
 }
 
 // npm starts Next.js in its process group, so the server serves the port when a listener on it is in that group.
@@ -274,8 +294,14 @@ async function startServer(anthropicBaseUrl) {
   await once(child, "spawn");
   child.unref();
   try {
-    fs.writeFileSync(statePath, JSON.stringify({ pid: child.pid, port: PORT, sandbox, origin: ORIGIN, sandboxEnabled, sandboxOwner, ollamaUrl: process.env.ORBIT_OLLAMA_URL ?? "", publicUrl: publicUrlEnv(), anthropicBaseUrl }, null, 2));
+    // The child leads its own process group, because it is spawned detached.
+    const record = { pid: child.pid, group: child.pid, startTime: lookup.startTime(child.pid), port: PORT, sandbox, origin: ORIGIN, sandboxEnabled, sandboxOwner, ollamaUrl: process.env.ORBIT_OLLAMA_URL ?? "", publicUrl: publicUrlEnv(), anthropicBaseUrl };
+    fs.writeFileSync(statePath, JSON.stringify(record, null, 2));
     const ready = await waitReady(child.pid);
+    const listeners = lookup.listeners(PORT).filter((pid) => lookup.group(pid) === child.pid).map((pid) => ({ pid, startTime: lookup.startTime(pid) })).filter((entry) => entry.startTime);
+    const draft = `${statePath}.${process.pid}.tmp`;
+    fs.writeFileSync(draft, JSON.stringify({ ...record, listeners }, null, 2));
+    fs.renameSync(draft, statePath);
     console.log(`ready origin=${ORIGIN} pid=${child.pid} signupOpen=${ready.signupOpen ? "yes" : "no"}`);
   } catch (error) {
     killGroup(child.pid, "SIGTERM");
@@ -294,6 +320,8 @@ function legacyMock(state) {
   if (!state || state.startTime || !validPid(state.pid)) return { status: "none" };
   const started = lookup.startTime(state.pid);
   if (!started) return { status: "none" };
+  // Only a lookup that keeps arguments apart can tell the mock from a command line that mentions its script.
+  if (!lookup.hasArgument) return { status: "unconfirmed", pid: state.pid };
   const isMock = lookup.hasArgument(state.pid, mockScript);
   if (isMock === null || lookup.startTime(state.pid) !== started) return { status: "none" };
   if (!isMock) return { status: "foreign", pid: state.pid };
@@ -495,6 +523,8 @@ async function stopMock() {
           // A leftover previous-format record can name a recycled pid. Do not kill that process.
           // Drop the record so cleanup can still stop the server and sandbox.
           console.log(`pid ${legacy.pid} is not the mock provider. Not killing it. Dropping the leftover mock record.`);
+        } else if (legacy.status === "unconfirmed") {
+          console.log(`pid ${legacy.pid} has no start time on record, so it cannot be confirmed as the mock provider. Not killing it. Dropping the leftover mock record.`);
         } else if (legacy.status === "running") {
           await stopRunningMock(legacy.mock);
         }
@@ -511,7 +541,7 @@ function doctor() {
   const state = readState();
   if (!state) fail("no server.json. Run launch first.");
   if (!lookup.startTime(state.pid)) fail(`pid ${state.pid} is not running.`);
-  if (!ownServer(state)) fail(`pid ${state.pid} cwd is not the sandbox.`);
+  if (!ownServer(state)) fail(notOurServer(state));
   if (!serving(state.pid)) fail(`nothing from the sandbox is listening on ${ORIGIN}.`);
   // The sandbox server listens on loopback, so plain http is intended.
   return fetch(`${ORIGIN}/api/setup`).then(async (response) => { // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
@@ -548,16 +578,20 @@ async function stopServer() {
     return;
   }
   if (!ownServer(state) && alive(state.pid)) {
-    fail(`pid ${state.pid} is not the sandbox server. Not killing it.`);
+    fail(notOurServer(state));
   }
-  // A process group keeps its id while any member runs, so a listener in the recorded group is ours after npm exits.
-  const signalable = () => ownServer(state) || serving(state.pid, state.port);
+  const signalable = () => ownServer(state) || ownListeners(state).length > 0;
   if (signalable()) {
-    killGroup(state.pid, "SIGTERM");
+    killGroup(state.group, "SIGTERM");
+  } else {
+    const held = lookup.listeners(state.port);
+    if (held.length > 0) {
+      fail(`port ${state.port} is held by pid ${held.map((pid) => `${pid} cwd ${cwdOf(pid)}`).join(", ")}. Nothing on record shows this checkout's launch started it. Not killing it.`);
+    }
   }
   let stopped = await waitForStopped(state.pid, state.port, 5_000);
   if (!stopped && signalable()) {
-    killGroup(state.pid, "SIGKILL");
+    killGroup(state.group, "SIGKILL");
     stopped = await waitForStopped(state.pid, state.port, 5_000);
   }
   if (!stopped) {
@@ -568,9 +602,18 @@ async function stopServer() {
   }
 }
 
+// A lookup that fails leaves the answer unknown, so cleanup stops there and keeps the sandbox.
+function stopUnknown(error) {
+  fail(`${error instanceof Error ? error.message : String(error)}. Sandbox left in place.`);
+}
+
 async function cleanup() {
-  await stopMock();
-  await stopServer();
+  try {
+    await stopMock();
+    await stopServer();
+  } catch (error) {
+    stopUnknown(error);
+  }
   fs.rmSync(sandbox, { recursive: true, force: true });
   fs.rmSync(statePath, { force: true });
   fs.rmSync(logPath, { force: true });
@@ -1280,7 +1323,7 @@ if (command === "launch") {
   }
   if (mock) await connectMock(mock);
 } else if (command === "doctor") {
-  await doctor();
+  await Promise.resolve().then(doctor).catch((error) => fail(error instanceof Error ? error.message : String(error)));
 } else if (command === "seed-member") {
   const member = await seedMember();
   console.log(`member ready email=${member.email}`);

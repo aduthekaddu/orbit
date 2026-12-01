@@ -15,22 +15,22 @@ macOS has no `/proc`. On a Mac, `launch` could not see the start time of the ser
 
 Support macOS natively.
 
-`.agents/skills/verify-orbit/process-lookup.mjs` holds every operating-system lookup verify-orbit makes, in two implementations with one interface: `startTime`, `group`, `cwd`, `hasArgument`, `listeners`, `automaticPortRange` and `processes`.
+`.agents/skills/verify-orbit/process-lookup.mjs` holds every operating-system lookup verify-orbit makes, in two implementations with one interface: `startTime`, `group`, `cwd`, `listeners`, `automaticPortRange` and `processes`, and `hasArgument` where the implementation can keep arguments apart.
 
 - `proc` reads `/proc`, as before.
 - `ps` runs `ps`, `lsof` and `sysctl`.
 
 Linux uses `proc` and every other platform uses `ps`. `ORBIT_PROCESS_LOOKUP=proc` or `ps` picks one by hand. Linux has `ps`, `lsof` and `sysctl` too, so tests and CI run the macOS implementation on Linux. The `ps` implementation uses only options and fields that the macOS man pages and Linux procps and lsof both define:
 
-- `ps -o stat=,pgid=,lstart= -p <pid>`. `stat` is the state, and a leading `Z` marks a zombie. `pgid` is the process group. `lstart` is the start time to the second. It is run with `LC_ALL=C` and compared as text, never parsed, so its exact layout does not matter.
-- `ps -ww -o command= -p <pid>` is the full argument list. ps joins the arguments with spaces, so an argument matches only between spaces or at either end.
-- `lsof -a -w -p <pid> -d cwd -Fn` is the working directory. `-a` joins the selections. Without it lsof lists every process.
+- `ps -o stat=,pgid=,lstart= -p <pid>`. `stat` is the state, and a leading `Z` marks a zombie. `pgid` is the process group. `lstart` is the start time to the second. Every `ps` and `lsof` call runs with `LC_ALL=C` and `TZ=UTC`, so the same process gives the same text in any locale and time zone. The text is compared, never parsed, so its exact layout does not matter.
+- `ps -A -ww -o pid=,command=` lists every process's command, for the tests' own searches. `ps` joins the arguments with spaces, so it cannot tell one argument from several side by side. The `ps` lookup therefore has no `hasArgument`, and nothing trusts a `ps` command line to name a program.
+- `lsof -a -w -p <pid> -d cwd -Fn` is the working directory. `-a` joins the selections. Without it lsof lists every process. Under `LC_ALL=C` lsof prints each byte of a non-ASCII character as `\xhh` (see the OUTPUT FOR OTHER PROGRAMS section of its manual), and the lookup turns those back into the path.
 - `lsof -w -nP -iTCP@127.0.0.1:<port> -sTCP:LISTEN -Fp` lists the processes listening on 127.0.0.1 at the port, as `/proc/net/tcp` did.
 - `sysctl -n net.inet.ip.portrange.first net.inet.ip.portrange.last` is the macOS port range, with `net.ipv4.ip_local_port_range` as the Linux name.
 
-ps and lsof exit 1 when nothing matches, and the lookup reads that as no answer. Any other failure, such as a missing program, stops the command with an error.
+ps and lsof exit 1 with no output when nothing matches, and the lookup reads that as no answer. lsof also exits 1 on errors, so any text on stderr, and any exit other than 0 or 1, is an error. The command stops with it. An empty port is never inferred from a failed lookup, and cleanup then keeps the sandbox.
 
-Launch, doctor and cleanup share one ownership rule. `server.json` names this checkout's server only while the recorded pid runs and its cwd is `.verify/sandbox`. The server serves the port only while a listener on it is in the recorded pid's process group. Cleanup signals that group only when the server is ours, or when the recorded pid has exited and a listener on the recorded port is still in its group. A process group keeps its id while any member runs, so no other process can hold that id then. A lookup that cannot answer gives no cwd or no group, so the rule says no and nothing gets signalled. The mock rule is unchanged: `mock.json` names the mock only while its pid has the recorded start time.
+Launch, doctor and cleanup share one ownership rule. At launch, `server.json` records the server's pid, start time and process group. When the server is ready, it also records each listener on the port by pid and start time. The server is ours only while the recorded pid runs with the recorded start time and group, and its cwd is `.verify/sandbox`. A recycled pid fails the start time. Cleanup signals the recorded group only when the server is ours. After the leader exits, a process group keeps its number while any member runs, but the number can be reused once all have exited. So cleanup then signals the group only when a recorded listener still holds the port with its recorded start time, in the recorded group, with the sandbox as its cwd. Any other process on the port is named and left running, and cleanup stops. A record without a start time (from an older verify.mjs) or a lookup that cannot answer gives no match, so nothing gets signalled. The mock rule is unchanged: `mock.json` names the mock only while its pid has the recorded start time. A mock record without a start time is honored only by `proc`, where `/proc` keeps the arguments apart. The `ps` lookup refuses it, because `ps` could take a shell job that only mentions the mock script for the mock.
 
 `scripts/qa/ci-e2e.sh` keeps `coproc` and needs Bash 4 or later first on `PATH`. Its first lines are plain POSIX sh. Under an older Bash or another shell, they print `needs Bash 4 or later` and exit 2 before anything starts. `CONTRIBUTING.md` states the requirement.
 
@@ -48,7 +48,7 @@ Launch, doctor and cleanup share one ownership rule. `server.json` names this ch
 - On Linux, lsof 4.95 (Ubuntu 24.04, as on CI) lists nothing for a process whose command name holds an unclosed `(`. Next.js names its server process `next-server (v16.4.6)`, which the kernel cuts to `next-server (v1`. So `ORBIT_PROCESS_LOOKUP=ps` on Linux cannot see a real Orbit server's listener, and `launch` times out. The harness tests use a stub app with a plain name, so CI still runs every `ps` lookup. macOS lsof reads process names through libproc instead of parsing `/proc`, and #257 reports `ready` on a Mac with `ps` and `lsof`.
 - On macOS, `launch` now refuses an `ORBIT_VERIFY_PORT` inside the automatic port range, as it already did on Linux.
 - A start time from one lookup does not match the other. Use the same `ORBIT_PROCESS_LOOKUP` for every command against one `.verify` folder. A mismatch makes cleanup drop the mock record and leave that mock running. It never signals a process it cannot match.
-- `lstart` counts whole seconds. A process that got the same pid within the same second as the recorded one would match. Linux `/proc` counts clock ticks, so it narrows that window further.
+- `lstart` counts whole seconds. A process that got the same pid within the same second as the recorded one would match, but it must also match the group and run in the sandbox. Linux `/proc` counts clock ticks, so it narrows that window further.
 
 ## Evidence
 

@@ -7,7 +7,8 @@ export type ProcessLookup = {
   startTime(pid: number): string;
   group(pid: number): number | null;
   cwd(pid: number): string | null;
-  hasArgument(pid: number, argument: string): boolean | null;
+  /** Only the proc lookup has it: /proc keeps each argument apart. */
+  hasArgument?(pid: number, argument: string): boolean | null;
   listeners(port: number): number[];
   automaticPortRange(): [number, number] | null;
   processes(): ProcessEntry[];
