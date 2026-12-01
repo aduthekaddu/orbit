@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { before, after } from "node:test";
 import { eq } from "drizzle-orm";
-import { REDACTED, Redactor } from "./chat-errors";
+import { Redactor } from "./chat-errors";
 import { getDb, type OrbitDb } from "./db";
 import * as schema from "./db/schema";
 import {
@@ -420,21 +420,20 @@ test("rename applies its display redactor to the normalized title", (t) => {
   assert.equal(renamed?.title, "Display title");
 });
 
-test("an open tab can resend a prompt that an older version masked differently than the current one does", () => {
-  const key = "4d+made/up=provider-key";
-  const keyed = new Redactor({ apiKey: key });
-  const chat = "c-old-masking";
-  mods.db.insert(mods.schema.chats).values({ id: chat, userId: "u1", title: "Old", createdAt: new Date(), updatedAt: new Date() }).run();
-  const typed = `use ${key} and 100%${encodeURIComponent(key)} please`;
-  // The older masker found the key as written and missed the percent-encoded copy after the literal %.
-  const savedByOlderVersion = `use ${REDACTED} and 100%${encodeURIComponent(key)} please`;
+test("a prompt that swaps one stored credential for another does not pass the stale-write check", () => {
+  const first = "made-up-provider-key-0001";
+  const second = "made-up-tavily-key-0002";
+  const both = new Redactor({ apiKey: first, tavilyApiKey: second });
+  const chat = "c-swapped-credential";
+  mods.db.insert(mods.schema.chats).values({ id: chat, userId: "u1", title: "Swap", createdAt: new Date(), updatedAt: new Date() }).run();
+  // A row an older version saved as typed, with the first credential in it.
+  const saved = `use ${first} please`;
   mods.db.insert(mods.schema.messages).values({
-    id: "old-prompt", chatId: chat, role: "user", content: savedByOlderVersion,
-    parts: JSON.stringify([{ type: "text", text: savedByOlderVersion }]), position: 0, createdAt: new Date(),
+    id: "swap-prompt", chatId: chat, role: "user", content: saved,
+    parts: JSON.stringify([{ type: "text", text: saved }]), position: 0, createdAt: new Date(),
   }).run();
-  mods.db.update(mods.schema.chats).set({ headId: "old-prompt" }).where(eq(mods.schema.chats.id, chat)).run();
+  mods.db.update(mods.schema.chats).set({ headId: "swap-prompt" }).where(eq(mods.schema.chats.id, chat)).run();
 
-  assert.equal(mods.persistIncoming(chat, [message("old-prompt", "user", typed)], keyed), "ok");
-  assert.equal(mods.persistIncoming(chat, [message("old-prompt", "user", savedByOlderVersion)], keyed), "ok");
-  assert.equal(mods.persistIncoming(chat, [message("old-prompt", "user", "a different prompt")], keyed), "stale");
+  assert.equal(mods.persistIncoming(chat, [message("swap-prompt", "user", `use ${second} please`)], both), "stale");
+  assert.equal(mods.persistIncoming(chat, [message("swap-prompt", "user", saved)], both), "ok");
 });

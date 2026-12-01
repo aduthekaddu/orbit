@@ -336,6 +336,24 @@ test("a percent-encoded form of a key is matched in time that grows with the tex
   assert.ok(escapes.elapsed < 500, `masking 300,000 characters of escapes took ${escapes.elapsed.toFixed(0)} ms`);
 });
 
+test("a percent-encoded form of a key that nearly matches over a long run is searched in time that grows with the text", () => {
+  const nearMiss = (size: number, text: string) => {
+    const redactor = only({ apiKey: `${"x".repeat(size - 1)}y` });
+    redactor.text("%");
+    const started = performance.now();
+    const masked = redactor.text(text);
+    return { masked, elapsed: performance.now() - started };
+  };
+  const run = nearMiss(2_000, `%${"x".repeat(200_000)}`);
+  assert.equal(run.masked, `%${"x".repeat(200_000)}`);
+  assert.ok(run.elapsed < 500, `masking 200,000 characters that nearly match a 2,000-character key took ${run.elapsed.toFixed(0)} ms`);
+  const escapes = nearMiss(1_000, "%78".repeat(100_000));
+  assert.equal(escapes.masked, "%78".repeat(100_000));
+  assert.ok(escapes.elapsed < 500, `masking 300,000 characters of escapes that nearly match took ${escapes.elapsed.toFixed(0)} ms`);
+  const mixed = nearMiss(1_000, `${"x".repeat(50_000)}%78${"x".repeat(50_000)}%78y${"x".repeat(50_000)}`);
+  assert.ok(mixed.elapsed < 500, `masking 150,000 characters with escapes among near matches took ${mixed.elapsed.toFixed(0)} ms`);
+});
+
 test("a key that overlaps its own next copy is masked to the end of that copy", () => {
   const key = "made-up-made-up-made-up";
   assert.equal(only({ apiKey: key }).text(`${key}-made-up`), REDACTED);
@@ -371,6 +389,20 @@ test("a literal % or %-escape before a percent-encoded credential does not hide 
     assert.equal(redactor.diagnostic(`failed ${input}`), REDACTED);
   }
   assert.equal(redactor.text(`100%${once} ok`), "100%[redacted] ok");
+});
+
+test("a form-encoded credential whose spaces were encoded a second time is masked, also after a literal %", () => {
+  const key = "4d made up space key 06";
+  const redactor = only({ apiKey: key });
+  const form = encodeURIComponent(key).replaceAll("%20", "+");
+  const twice = encodeURIComponent(form);
+  assert.ok(twice.includes("%2B"));
+  for (const input of [twice, `100%${twice}`, `%${twice} ok`, `100%${twice.replaceAll("%2B", "%2b")}`]) {
+    const masked = redactor.text(input);
+    assert.ok(masked.includes(REDACTED), `${JSON.stringify(input)} was not masked: ${JSON.stringify(masked)}`);
+    assert.equal(masked.includes("made"), false, `${JSON.stringify(input)} kept part of the key`);
+    assert.equal(redactor.diagnostic(`failed ${input}`), REDACTED);
+  }
 });
 
 test("base64 and Basic-auth base64 forms of a stored credential are masked in text and withheld in diagnostics", () => {

@@ -18,6 +18,14 @@ async function collectRedacted(chunks: UIMessageChunk[], redactor: Redactor): Pr
   return out;
 }
 
+async function collectWith(chunks: UIMessageChunk[], redactor: Redactor, options: { maxHeldChars?: number }): Promise<UIMessageChunk[]> {
+  const out: UIMessageChunk[] = [];
+  for await (const chunk of simulateReadableStream({ chunks, initialDelayInMs: null, chunkDelayInMs: null }).pipeThrough(redactUIMessageStream(redactor, options))) {
+    out.push(chunk);
+  }
+  return out;
+}
+
 async function reconstructMessage(chunks: UIMessageChunk[]): Promise<UIMessage> {
   let latest: UIMessage | undefined;
   for await (const message of readUIMessageStream({ stream: simulateReadableStream({ chunks, initialDelayInMs: null, chunkDelayInMs: null }) })) {
@@ -384,6 +392,159 @@ async function openStream(redactor: Redactor, options?: { maxHeldChars?: number 
 const textOf = (chunks: UIMessageChunk[], id?: string) =>
   chunks.filter((chunk) => chunk.type === "text-delta" && (id === undefined || chunk.id === id)).map((chunk) => (chunk as { delta: string }).delta).join("");
 
+const CUT = 9;
+const KEY_HALVES = [PROVIDER_KEY.slice(0, CUT), PROVIDER_KEY.slice(CUT)];
+
+function assertNoKeyOnWire(chunks: UIMessageChunk[], where: string) {
+  for (const [label, text] of wireTexts(chunks)) {
+    assert.equal(text.includes(PROVIDER_KEY), false, `${where}: ${label} holds the key: ${text}`);
+    for (const half of KEY_HALVES) assert.equal(text.includes(half), false, `${where}: ${label} holds ${half}: ${text}`);
+  }
+  const ids = new Map<string, string>();
+  for (const chunk of chunks) {
+    if (chunk.type === "text-delta" || chunk.type === "reasoning-delta") ids.set(chunk.id, (ids.get(chunk.id) ?? "") + chunk.delta);
+  }
+  for (const [id, text] of ids) {
+    for (const piece of [PROVIDER_KEY, ...KEY_HALVES]) assert.equal(text.includes(piece), false, `${where}: part ${id} holds ${piece}: ${text}`);
+  }
+}
+
+const part = (kind: "text" | "reasoning", id: string, text: string): UIMessageChunk[] => [
+  { type: `${kind}-start`, id } as UIMessageChunk,
+  { type: `${kind}-delta`, id, delta: text } as UIMessageChunk,
+  { type: `${kind}-end`, id } as UIMessageChunk,
+];
+
+test("a key that ends a text part is masked when the text part after a second reasoning part finishes it", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  for (const [kind, other] of [["text", "reasoning"], ["reasoning", "text"]] as const) {
+    const chunks: UIMessageChunk[] = [
+      { type: "start" },
+      ...part(kind, "a1", "one "),
+      ...part(other, "b1", "thinking about it"),
+      ...part(kind, "a2", `two ${PROVIDER_KEY.slice(0, CUT)}`),
+      ...part(other, "b2", "thinking some more"),
+      ...part(kind, "a3", `${PROVIDER_KEY.slice(CUT)} done`),
+      { type: "finish" },
+    ];
+    const redacted = await collectRedacted(chunks, redactor);
+    assertNoKeyOnWire(redacted, `${kind} then ${other}`);
+    const saved = redactPartsCrossBoundary((await reconstructMessage(chunks)).parts, redactor);
+    assert.deepEqual((await reconstructMessage(redacted)).parts, saved, `${kind}: live parts differ from saved parts`);
+  }
+});
+
+test("a key split across two text parts is masked wherever the held-text cap releases the parts", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  const cap = 300;
+  for (let fillers = 0; fillers < 40; fillers++) {
+    const pieces: string[] = [];
+    const chunks: UIMessageChunk[] = [{ type: "start" }];
+    for (let i = 0; i < fillers; i++) {
+      pieces.push(`w${String(i).padStart(3, "0")} filler `);
+      chunks.push(...part("text", `f${i}`, pieces[i]));
+    }
+    pieces.push(`say ${PROVIDER_KEY.slice(0, CUT)}`, `${PROVIDER_KEY.slice(CUT)} done`);
+    chunks.push(...part("text", "k1", pieces[fillers]), ...part("text", "k2", pieces[fillers + 1]), { type: "finish" });
+    const redacted = await collectWith(chunks, redactor, { maxHeldChars: cap });
+    assertNoKeyOnWire(redacted, `${fillers} fillers`);
+    assert.equal(textOf(redacted), redactor.text(pieces.join("")), `${fillers} fillers`);
+  }
+});
+
+test("a key that a part open past the held-text cap shares with the part waiting behind it stays masked", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  const stream = await openStream(redactor, { maxHeldChars: 300 });
+  const filler = "lorem ipsum dolor sit amet ".repeat(4);
+  await stream.push([
+    { type: "start" },
+    { type: "text-start", id: "t1" },
+    { type: "text-delta", id: "t1", delta: `first ${PROVIDER_KEY.slice(0, CUT)}` },
+    { type: "text-start", id: "t2" },
+    { type: "text-delta", id: "t2", delta: `${PROVIDER_KEY.slice(CUT)} ${filler}` },
+    { type: "text-delta", id: "t2", delta: filler },
+    { type: "text-delta", id: "t2", delta: filler },
+  ]);
+  await eventually(() => textOf(stream.seen, "t2").length, (sent) => sent > 100, {
+    timeoutMs: 5000,
+    what: "t2 text to reach the browser while t1 is still open",
+  });
+  await stream.push([
+    { type: "text-delta", id: "t1", delta: " and more" },
+    { type: "text-end", id: "t1" },
+    { type: "text-end", id: "t2" },
+    { type: "finish" },
+  ]);
+  await stream.close();
+  assertNoKeyOnWire(stream.seen, "cap");
+  assert.equal(textOf(stream.seen, "t1").startsWith("first "), true);
+});
+
+test("a stream that stops with parts open masks a key that the open parts split", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  const open: UIMessageChunk[] = [
+    { type: "start" },
+    { type: "text-start", id: "t1" },
+    { type: "text-delta", id: "t1", delta: `say ${PROVIDER_KEY.slice(0, CUT)}` },
+    { type: "text-start", id: "t2" },
+    { type: "text-delta", id: "t2", delta: `${PROVIDER_KEY.slice(CUT)} done` },
+  ];
+  for (const [name, tail] of [["abort", [{ type: "abort" }]], ["end of stream", []]] as const) {
+    const redacted = await collectRedacted([...open, ...tail], redactor);
+    assertNoKeyOnWire(redacted, name);
+    assert.equal(textOf(redacted), "say [redacted] done", name);
+  }
+  const three = [...open, { type: "text-start", id: "t3" }, { type: "text-delta", id: "t3", delta: `${PROVIDER_KEY.slice(0, CUT)}` }, { type: "text-start", id: "t4" }, { type: "text-delta", id: "t4", delta: `${PROVIDER_KEY.slice(CUT)}!` }] as UIMessageChunk[];
+  const redacted = await collectRedacted(three, redactor);
+  assertNoKeyOnWire(redacted, "four open parts");
+  assert.equal(textOf(redacted), "say [redacted] done[redacted]!");
+});
+
+test("text parts with no text are counted against the held-text cap", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  const stream = await openStream(redactor, { maxHeldChars: 2000 });
+  const count = 3000;
+  const chunks: UIMessageChunk[] = [{ type: "start" }];
+  for (let i = 0; i < count; i++) chunks.push({ type: "text-start", id: `e${i}` }, { type: "text-end", id: `e${i}` });
+  await stream.push(chunks);
+  await eventually(() => stream.seen.filter((chunk) => chunk.type === "text-start").length, (sent) => sent >= count - 100, {
+    timeoutMs: 5000,
+    what: "empty text parts to reach the browser while the stream is open",
+  });
+  await stream.close();
+  const ids = stream.seen.flatMap((chunk) => (chunk.type === "text-start" ? [chunk.id] : []));
+  assert.deepEqual(ids, Array.from({ length: count }, (_, i) => `e${i}`));
+});
+
+test("parts that end in the queue behind a part that is still open are released in order when the part before them ends", async () => {
+  const redactor = new Redactor({ apiKey: PROVIDER_KEY });
+  const stream = await openStream(redactor);
+  const filler = "lorem ipsum dolor sit amet ".repeat(12);
+  await stream.push([
+    { type: "start" },
+    { type: "text-start", id: "a" },
+    { type: "text-delta", id: "a", delta: "a first " },
+    { type: "text-start", id: "b" },
+    { type: "text-delta", id: "b", delta: "b first " },
+    { type: "text-start", id: "c" },
+    { type: "text-delta", id: "c", delta: filler },
+    { type: "text-end", id: "b" },
+  ]);
+  await stream.push([{ type: "text-end", id: "a" }]);
+  await eventually(() => textOf(stream.seen, "c").length, (sent) => sent > filler.length / 2, {
+    timeoutMs: 5000,
+    what: "c text to reach the browser after a and b end while c is still open",
+  });
+  await stream.push([{ type: "text-end", id: "c" }, { type: "finish" }]);
+  await stream.close();
+  const sig = signature(stream.seen);
+  const at = (item: string) => sig.indexOf(item);
+  assert.ok(at("text-start:a") < at("text-start:b") && at("text-start:b") < at("text-start:c"), sig.join("\n"));
+  assert.ok(at("text-end:a") >= 0 && at("text-end:b") >= 0 && at("text-end:c") >= 0, sig.join("\n"));
+  assert.equal(textOf(stream.seen, "b"), "b first ");
+  assert.equal(textOf(stream.seen, "c"), filler);
+});
+
 test("short text parts that follow each other are released past the held-bytes cap, masked, in order", async () => {
   const redactor = new Redactor({ apiKey: PROVIDER_KEY });
   const cap = 400;
@@ -463,16 +624,18 @@ test("many text parts open at once are replayed in time that grows with the chun
   assert.ok(elapsed < 1500, `replaying 8,000 parts and 8,000 chunks took ${elapsed.toFixed(0)} ms`);
 });
 
-// What the browser reads: each delta alone, the deltas of a kind joined in the order they were sent (so a key cut into a
-// prefix in one delta and the rest in the next shows up), the input of each tool call joined, and every other chunk as
-// JSON. A key or a form of it in any of them reaches the page.
+// What the browser reads: each delta alone and its metadata, the deltas of a kind joined in the order they were sent and
+// the deltas of each part id joined (so a key cut into a prefix in one delta and the rest in the next shows up), the
+// input of each tool call joined, and every other chunk as JSON. A key or a form of it in any of them reaches the page.
 function wireTexts(chunks: UIMessageChunk[]): Map<string, string> {
   const texts = new Map<string, string>();
   const add = (label: string, text: string) => texts.set(label, (texts.get(label) ?? "") + text);
   chunks.forEach((chunk, index) => {
     if (chunk.type === "text-delta" || chunk.type === "reasoning-delta") {
       add(`${chunk.type} joined`, chunk.delta);
+      add(`${chunk.type} of ${chunk.id} joined`, chunk.delta);
       texts.set(`${chunk.type} #${index}`, chunk.delta);
+      if (chunk.providerMetadata !== undefined) texts.set(`${chunk.type} #${index} metadata`, JSON.stringify(chunk.providerMetadata));
     } else if (chunk.type === "tool-input-delta") {
       add(`tool input ${chunk.toolCallId} joined`, chunk.inputTextDelta);
       texts.set(`tool-input-delta #${index}`, chunk.inputTextDelta);
