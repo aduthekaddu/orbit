@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { AssistantRuntimeProvider, type ThreadHistoryAdapter } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, useAuiState, type ThreadHistoryAdapter, type ThreadRuntime } from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/react-ai-sdk";
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { focusedHead, type toRepository } from "@/lib/chat-tree";
+import { focusedHead, otherLeaves, type toRepository } from "@/lib/chat-tree";
 import { hasOpenCodeRun } from "@/lib/chat-stopped-runs";
 import { orbitChatTransport } from "@/lib/chat-transport";
 import type { StoredChatArtifact } from "@/lib/artifacts/store";
@@ -207,6 +207,7 @@ export function ChatPanel({
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
         <ReplyLink link={link} historyLoaded={historyLoaded} history={initialHistory} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
+          <LastWrittenBranches thread={runtime.thread} rows={rows} headId={headId} live={liveReplyId !== null} />
           <ChatHandleProvider>
           <ArtifactProvider chatId={chatId} initialArtifacts={initialArtifacts}>
             <StoppedRunSync chatId={chatId} stopped={stopped}>
@@ -240,4 +241,33 @@ export function ChatPanel({
       </ChatIdProvider>
     </AssistantRuntimeProvider>
   );
+}
+
+// The runtime opens a branch that was off screen at load on its first reply. Showing every other leaf, oldest first,
+// and then the last message on screen makes each branch open on the one written last below it, as a reload or a
+// search hit does. A switch to a message with replies below it would open one of them, so a head that has some waits
+// for its live reply to end, or is left as it is. Rendered inside ReplyLink so this runs before ReplyLink resumes a
+// live reply, which would block a switch.
+function LastWrittenBranches({ thread, rows, headId, live }: {
+  thread: ThreadRuntime;
+  rows: readonly { id: string; parentId: string | null }[];
+  headId: string | null;
+  live: boolean;
+}) {
+  const shown = useAuiState((state) => {
+    const { isLoading, isRunning, messages } = state.thread;
+    if (isLoading || isRunning || (headId !== null && !messages.some((message) => message.id === headId))) return undefined;
+    return messages.at(-1)?.id ?? null;
+  });
+  // Once only: a later run would undo the branches picked since the load.
+  const done = useRef(false);
+  useEffect(() => {
+    if (shown === undefined || done.current) return;
+    const leaves = shown === null ? [] : otherLeaves(rows, shown);
+    if (leaves === null && live) return;
+    done.current = true;
+    if (shown === null || !leaves?.length) return;
+    for (const id of [...leaves, shown]) thread.getMessageById(id).switchToBranch({ branchId: id });
+  }, [shown, rows, live, thread]);
+  return null;
 }
