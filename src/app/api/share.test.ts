@@ -159,6 +159,7 @@ async function ownerRequest(
   body?: unknown,
   viewer: string | null = owner.id,
   raw?: string,
+  revision: number | string | null = 0,
 ) {
   const [file, pathname] = {
     POST: ["./chats/[id]/share/preview/route.ts", previewPath],
@@ -170,6 +171,9 @@ async function ownerRequest(
   const headers = new Headers();
   if (viewer) headers.set("x-test-viewer", viewer);
   if (body !== undefined) headers.set("content-type", "application/json");
+  if ((method === "PUT" || method === "DELETE") && revision !== null) {
+    headers.set("if-match", typeof revision === "number" ? `"${revision}"` : revision);
+  }
   const request = new Request(origin + pathname, { method, headers, body: raw ?? JSON.stringify(body) });
   const response: Response = await handler(request, { params: Promise.resolve({ id: chatId }) });
   return response;
@@ -186,12 +190,13 @@ async function preview() {
 }
 
 async function publish(input = publishRequest) {
-  const { share } = await json(await ownerRequest("PUT", input));
+  const current = await json(await chatLink());
+  const { revision, share } = await json(await ownerRequest("PUT", input, owner.id, undefined, current.revision));
   const url = new URL(share.url);
   assert.equal(url.origin, origin);
   assert.match(url.pathname, /^\/s\/[A-Za-z0-9_-]{43}$/);
   assert.equal(url.search + url.hash, "");
-  return { share, token: url.pathname.slice(3) };
+  return { revision, share, token: url.pathname.slice(3) };
 }
 
 async function publicShare(token: string, now = Date.now()) {
@@ -206,7 +211,8 @@ async function frame(token: string, n = "0", headers: Record<string, string> = f
 }
 
 /** Settings lists a link without the hash of its copy. */
-const listed = ({ snapshotHash, ...summary }: { snapshotHash: string }) => (void snapshotHash, summary);
+const listed = ({ share: { snapshotHash, ...summary }, revision }: Awaited<ReturnType<typeof publish>>) =>
+  (void snapshotHash, { ...summary, revision });
 
 function excludesPrivateContent(body: string) {
   for (const marker of [...privateMarkers, fileId]) assert.equal(body.includes(marker), false, `public content includes ${marker}`);
@@ -265,18 +271,19 @@ test("a stale confirmation writes nothing and an update keeps the URL after a fr
   const staleCreate = await json(await ownerRequest("PUT", { ...publishRequest, previewHash: oldTitle.previewHash }), 409);
   assert.equal(staleCreate.snapshot.title, "Edited title");
   assert.equal("share" in staleCreate, false);
-  assert.deepEqual(await json(await chatLink()), { share: null });
+  assert.deepEqual(await json(await chatLink()), { revision: 0, share: null });
   assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
   const original = await publish({ ...publishRequest, previewHash: staleCreate.previewHash });
   const frozen = await publicShare(original.token);
   const next = await json(await ownerRequest("POST", { leafId: headId }));
-  assert.deepEqual(await json(await chatLink()), { share: original.share });
+  const originalLink = { revision: original.revision, share: original.share };
+  assert.deepEqual(await json(await chatLink()), originalLink);
   db.update(chats).set({ title: "Latest title" }).where(eq(chats.id, chatId)).run();
 
   t.mock.timers.tick(day);
-  const staleUpdate = await json(await ownerRequest("PUT", { leafId: headId, expiry: "1d", previewHash: next.previewHash }), 409);
+  const staleUpdate = await json(await ownerRequest("PUT", { leafId: headId, expiry: "1d", previewHash: next.previewHash }, owner.id, undefined, original.revision), 409);
   assert.equal(staleUpdate.snapshot.title, "Latest title");
-  assert.deepEqual(await json(await chatLink()), { share: original.share });
+  assert.deepEqual(await json(await chatLink()), originalLink);
   assert.deepEqual(await publicShare(original.token), frozen);
   assert.equal((await frame(original.token)).status, 200);
 
@@ -286,7 +293,7 @@ test("a stale confirmation writes nothing and an update keeps the URL after a fr
   assert.equal(updated.share.expiresAt, new Date(publishedAt + 2 * day).toISOString());
   assert.deepEqual((await publicShare(updated.token)).snapshot, staleUpdate.snapshot);
   assert.equal((await frame(updated.token)).status, 404, "the new branch has no artifact at that index");
-  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [listed(updated.share)] });
+  assert.deepEqual(await json(await ownerRequest("GET")), { shares: [listed(updated)] });
 });
 
 async function chatLink(viewer: string | null = owner.id) {
@@ -297,12 +304,14 @@ async function chatLink(viewer: string | null = owner.id) {
 }
 
 test("the owner reads a chat's link apart from its preview, with the hash of the copy it shows", async () => {
-  assert.deepEqual(await json(await chatLink()), { share: null });
+  const empty = await chatLink();
+  assert.equal(empty.headers.get("etag"), '"0"');
+  assert.deepEqual(await json(empty), { revision: 0, share: null });
   const first = await preview();
   assert.equal("share" in first, false, "a preview holds only the candidate copy");
-  const { share } = await publish({ ...publishRequest, previewHash: first.previewHash });
+  const { revision, share } = await publish({ ...publishRequest, previewHash: first.previewHash });
   const link = await json(await chatLink());
-  assert.deepEqual(link, { share });
+  assert.deepEqual(link, { revision, share });
   assert.equal(link.share.snapshotHash, first.previewHash, "the link shows the copy that was previewed");
 
   db.update(chats).set({ title: "Edited title" }).where(eq(chats.id, chatId)).run();
@@ -312,8 +321,10 @@ test("the owner reads a chat's link apart from its preview, with the hash of the
 
   assert.equal((await chatLink(other.id)).status, 404);
   assert.equal((await chatLink(null)).status, 401);
-  assert.equal((await ownerRequest("DELETE")).status, 204);
-  assert.deepEqual(await json(await chatLink()), { share: null });
+  const revoked = await ownerRequest("DELETE", undefined, owner.id, undefined, revision);
+  assert.equal(revoked.status, 204);
+  assert.equal(revoked.headers.get("etag"), `"${revision + 1}"`);
+  assert.deepEqual(await json(await chatLink()), { revision: revision + 1, share: null });
 });
 
 test("links expire at the boundary, including the frame, and can be renewed at the same URL", async (t) => {
@@ -331,22 +342,75 @@ test("links expire at the boundary, including the frame, and can be renewed at t
     t.mock.timers.tick(1);
     assert.equal(await publicShare(renewed.token), null);
     assert.equal((await frame(renewed.token)).status, 404);
-    assert.deepEqual(await json(await ownerRequest("GET")), { shares: [listed(renewed.share)] });
+    assert.deepEqual(await json(await ownerRequest("GET")), { shares: [listed(renewed)] });
   }
+});
+
+test("an abandoned revoke cannot remove a newer expiry update in the same millisecond", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: publishedAt });
+  const initial = await publish();
+  const { revision } = await json(await chatLink());
+  const abandonedRevoke = () => ownerRequest("DELETE", undefined, owner.id, undefined, revision);
+
+  const update = await json(await ownerRequest("PUT", { ...publishRequest, expiry: "1d" }, owner.id, undefined, revision));
+  assert.equal(update.share.url, initial.share.url);
+  assert.equal(update.share.updatedAt, initial.share.updatedAt);
+  assert.equal(update.share.snapshotHash, initial.share.snapshotHash);
+
+  const stale = await abandonedRevoke();
+  assert.ok(await publicShare(initial.token), "the newer publication must remain public after the abandoned revoke arrives");
+  assert.equal(stale.status, 412);
+  assert.deepEqual(await json(await chatLink()), update);
+});
+
+test("an abandoned update cannot overwrite a link recreated after a revoke", async () => {
+  const original = await publish();
+  const { revision } = await json(await chatLink());
+  const abandonedUpdate = () => ownerRequest("PUT", { ...publishRequest, expiry: "1d" }, owner.id, undefined, revision);
+
+  assert.equal((await ownerRequest("DELETE", undefined, owner.id, undefined, revision)).status, 204);
+  const recreated = await publish();
+  const stale = await abandonedUpdate();
+  assert.equal((await json(await chatLink())).share.expiry, "never", "the stale update must leave the newer expiry intact");
+  assert.equal(stale.status, 412);
+  assert.equal((await json(await chatLink())).share.url, recreated.share.url);
+  assert.equal(await publicShare(original.token), null);
+  assert.ok(await publicShare(recreated.token));
+});
+
+test("an abandoned create cannot restore sharing after a later create and revoke", async () => {
+  const { revision } = await json(await chatLink());
+  const abandonedCreate = () => ownerRequest("PUT", publishRequest, owner.id, undefined, revision);
+  const current = await publish();
+  const { revision: currentRevision } = await json(await chatLink());
+  assert.equal((await ownerRequest("DELETE", undefined, owner.id, undefined, currentRevision)).status, 204);
+
+  const stale = await abandonedCreate();
+  assert.equal((await json(await chatLink())).share, null, "the newer revoke must leave sharing stopped");
+  assert.equal(stale.status, 412);
+  assert.equal(await publicShare(current.token), null);
 });
 
 test("only the owner can manage a link, and revoke kills the old token even after recreation", async () => {
   const first = await publish(publishRequest);
   assert.deepEqual(await json(await ownerRequest("GET", undefined, other.id)), { shares: [] });
   for (const [method, body] of [["POST", previewRequest], ["PUT", publishRequest], ["DELETE", undefined]] as const) {
-    assert.deepEqual(await json(await ownerRequest(method, body, other.id), 404), { error: "Not found" });
     assert.equal((await ownerRequest(method, body, null)).status, 401);
+    const revisions = method === "POST" ? [null] : [null, "*", 0, first.revision];
+    for (const revision of revisions) {
+      const response = await ownerRequest(method, body, other.id, undefined, revision);
+      assert.equal(response.status, 404, `${method} with If-Match ${revision}`);
+      assert.equal(response.headers.get("etag"), null);
+      assert.deepEqual(await response.json(), { error: "Not found" });
+    }
   }
   assert.equal((await ownerRequest("GET", undefined, null)).status, 401);
+  assert.deepEqual(await json(await chatLink()), { revision: first.revision, share: first.share });
   assert.ok(await publicShare(first.token), "foreign management requests leave the publication live");
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await ownerRequest("DELETE");
+    const { revision } = await json(await chatLink());
+    const response = await ownerRequest("DELETE", undefined, owner.id, undefined, revision);
     assert.equal(response.status, 204);
     assert.equal(await response.text(), "");
   }
@@ -354,6 +418,7 @@ test("only the owner can manage a link, and revoke kills the old token even afte
   assert.equal(await publicShare(first.token), null);
   assert.equal((await frame(first.token)).status, 404);
   const second = await publish(publishRequest);
+  assert.equal((await ownerRequest("DELETE", undefined, owner.id, undefined, first.revision)).status, 412);
   assert.notEqual(second.share.url, first.share.url);
   assert.ok(await publicShare(second.token));
   assert.equal(await publicShare(first.token), null);
@@ -649,6 +714,12 @@ test("owner routes bound and validate bodies before any publication", async () =
     assert.deepEqual(await json(await ownerRequest(method, undefined, owner.id, "{broken"), 400), { error: "Invalid share request" });
     assert.deepEqual(await json(await ownerRequest(method, { leafId: "x".repeat(4096) }), 413), { error: "Request body is too large." });
   }
+  for (const [method, body] of [["PUT", publishRequest], ["DELETE", undefined]] as const) {
+    assert.equal((await ownerRequest(method, body, owner.id, undefined, null)).status, 428);
+    for (const invalid of ["*", 'W/"0"', '"0", "1"', '"-1"', '"9007199254740992"']) {
+      assert.equal((await ownerRequest(method, body, owner.id, undefined, invalid)).status, 400);
+    }
+  }
   assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
 });
 
@@ -661,23 +732,25 @@ test("preview and publish enforce the 5 MiB limit on complete UTF-8 snapshot byt
   save(text);
   const result = await json(await ownerRequest("POST", { leafId: rootId }));
   assert.equal(Buffer.byteLength(JSON.stringify(result.snapshot)), maxBytes);
-  assert.equal((await ownerRequest("PUT", { leafId: rootId, expiry: "never", previewHash: result.previewHash })).status, 200);
+  const { revision } = await json(await ownerRequest("PUT", { leafId: rootId, expiry: "never", previewHash: result.previewHash }));
   const before = db.select({ snapshot: shares.snapshot }).from(shares).get()?.snapshot;
 
   save(text + "a");
   for (const [method, input] of [["POST", { leafId: rootId }], ["PUT", { leafId: rootId, expiry: "1d", previewHash: result.previewHash }]] as const) {
-    assert.deepEqual(await json(await ownerRequest(method, input), 413), { error: "Share snapshot is too large." });
+    assert.deepEqual(await json(await ownerRequest(method, input, owner.id, undefined, revision), 413), { error: "Share snapshot is too large." });
   }
   assert.equal(db.select({ snapshot: shares.snapshot }).from(shares).get()?.snapshot, before);
 });
 
-test("concurrent creates converge and a chat delete makes the published frame unavailable", async () => {
-  const [first, second] = await Promise.all([publish(), publish()]);
-  assert.equal(first.token, second.token);
+test("only one concurrent create can use the same revision, and chat deletion removes its publication", async () => {
+  const [first, second] = await Promise.all([ownerRequest("PUT", publishRequest), ownerRequest("PUT", publishRequest)]);
+  assert.deepEqual([first.status, second.status].sort(), [200, 412]);
+  const { share } = await json(first.ok ? first : second);
+  const token = new URL(share.url).pathname.slice(3);
   assert.equal(db.select().from(shares).all().length, 1);
-  assert.equal((await frame(first.token)).status, 200);
+  assert.equal((await frame(token)).status, 200);
   db.delete(chats).where(eq(chats.id, chatId)).run();
   assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
-  assert.equal(await publicShare(first.token), null);
-  assert.equal((await frame(first.token)).status, 404);
+  assert.equal(await publicShare(token), null);
+  assert.equal((await frame(token)).status, 404);
 });

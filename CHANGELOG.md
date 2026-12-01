@@ -4,6 +4,10 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- A delayed Share update or **Stop sharing** request can no longer undo a newer change to the link. If the link changes while you are reviewing it, Orbit refreshes it and asks you to confirm again. (#301)
+- Share writes for another account's chat return 404, even when the request has no Share revision. (#301)
+
+- **Share** in a saved chat's toolbar shows the branch you are viewing as readers will see it, next to a panel that says whether the chat is shared, what is left out (files, reasoning, and tool details), and when the link expires. Nothing is published until you press **Create link**. Anyone with the link can then read a frozen copy without an account, try its widgets, and open its artifacts in a sandbox. When you view a different branch, the dialog says the link still shows the older version and offers **Update link**, which replaces the copy at the same link. A link can expire after 1, 7, or 30 days, **Renew link** brings an expired link back, and **Stop sharing** in the chat or in **Settings** under **Shared links** ends it for everyone. Settings shows a link as expired the moment it ends.
 - On a phone, **New chat** in the drawer, a pick in the command palette, and deleting the open chat now keep the drawer open until the next page arrives, with the orbit mark moving while you wait, instead of showing the old page as if nothing happened. **New chat** looks pressed until its draft opens, and a palette pick presses its row in the sidebar on a phone and on a desktop. A palette pick shows the wait as quickly with hundreds of chats as with a few. (#334)
 
 - On a phone, a tap on a sidebar link keeps the drawer open with that row pressed until its page arrives, and the orbit mark at the top of the sidebar moves while you wait. A slow connection no longer shows the old page as if the tap did nothing. On a desktop the row looks pressed the same way. A second tap on a waiting row does nothing. The pressed row shows as quickly with hundreds of chats in the sidebar as with a few. (#320)

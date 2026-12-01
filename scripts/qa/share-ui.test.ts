@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before, type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page, type Route } from "playwright";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getDb } from "@/lib/db";
 import { chats, messages } from "@/lib/db/schema";
@@ -134,8 +134,8 @@ async function newPage(t: TestContext, signedIn = true) {
   return page;
 }
 
-async function savedChat(page: Page) {
-  const response = await page.goto(`${origin}/c/${chatId}`);
+async function savedChat(page: Page, query = "") {
+  const response = await page.goto(`${origin}/c/${chatId}${query}`);
   assert.equal(response?.status(), 200, "the saved chat opens");
   await page.getByText("This reply exists only in the private chat.").waitFor();
   const toolbar = page.getByRole("toolbar", { name: /chat actions/i });
@@ -143,8 +143,8 @@ async function savedChat(page: Page) {
   return toolbar.getByRole("button", { name: /share/i });
 }
 
-async function openShare(page: Page) {
-  const share = await savedChat(page);
+async function openShare(page: Page, query?: string) {
+  const share = await savedChat(page, query);
   assert.ok(await share.isVisible(), "the saved chat toolbar with Files also offers Share");
   await share.click();
   const dialog = page.getByRole("dialog");
@@ -168,9 +168,9 @@ test("Share shows the selected leaf preview and publishes only after confirmatio
     await route.fulfill({ json: firstPreview });
   });
   await page.route(publishApi, async (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { share: null } });
-    publications.push({ method: route.request().method(), body: route.request().postDataJSON() });
-    await route.fulfill({ json: { share: summary } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { share: null, revision: 0 } });
+    publications.push({ method: route.request().method(), body: route.request().postDataJSON(), ifMatch: route.request().headers()["if-match"] });
+    await route.fulfill({ json: { share: summary, revision: 1 } });
   });
 
   const dialog = await openShare(page);
@@ -188,7 +188,7 @@ test("Share shows the selected leaf preview and publishes only after confirmatio
   await page.getByRole("dialog").getByRole("heading", { name: firstReply }).waitFor();
   await create(page).click();
   await page.getByRole("dialog").getByRole("button", { name: /copy/i }).waitFor();
-  assert.deepEqual(publications, [{ method: "PUT", body: { leafId, expiry, previewHash: firstPreview.previewHash } }]);
+  assert.deepEqual(publications, [{ method: "PUT", body: { leafId, expiry, previewHash: firstPreview.previewHash }, ifMatch: '"0"' }]);
 });
 
 test("a changed preview requires another confirmation with the refreshed hash", async (t) => {
@@ -199,12 +199,12 @@ test("a changed preview requires another confirmation with the refreshed hash", 
     await route.fulfill({ json: ++previews === 1 ? firstPreview : refreshedPreview });
   });
   await page.route(publishApi, async (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { share: null } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { share: null, revision: 0 } });
     publications.push(route.request().postDataJSON());
     if (publications.length === 1) {
       await route.fulfill({ status: 409, json: { error: refreshError, ...refreshedPreview } });
     } else {
-      await route.fulfill({ json: { share: summary } });
+      await route.fulfill({ json: { share: summary, revision: 1 } });
     }
   });
 
@@ -236,7 +236,7 @@ test("a failed refresh leaves publishing disabled until a new preview loads", as
     }
   });
   await page.route(publishApi, async (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { share: null } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { share: null, revision: 0 } });
     publications++;
     await route.fulfill({ status: 409, json: { error: refreshError, ...refreshedPreview } });
   });
@@ -255,14 +255,17 @@ test("a failed refresh leaves publishing disabled until a new preview loads", as
   assert.equal(publications, 1, "recovery does not publish automatically");
 });
 
-test("personal Settings lists the existing link and removes it after successful revocation", async (t) => {
+test("Settings refreshes a changed link and asks again before revoking it", async (t) => {
   const page = await newPage(t);
-  let revoked = false;
+  let revision = 1;
   const { snapshotHash: _published, ...listed } = summary;
-  await page.route("**/api/shares", (route) => route.fulfill({ json: { shares: revoked ? [] : [listed] } }));
-  await page.route(publishApi, (route) => {
-    revoked = route.request().method() === "DELETE";
-    return route.fulfill({ status: revoked ? 204 : 405 });
+  const sent: (string | null)[] = [];
+  await page.route("**/api/shares", (route) => route.fulfill({ json: { shares: revision === 3 ? [] : [{ ...listed, revision }] } }));
+  await page.route(publishApi, async (route) => {
+    if (route.request().method() !== "DELETE") return route.fulfill({ status: 405 });
+    sent.push(await route.request().headerValue("if-match"));
+    if (revision++ === 1) return route.fulfill({ status: 412 });
+    return route.fulfill({ status: 204 });
   });
 
   const response = await page.goto(origin + "/settings");
@@ -274,9 +277,68 @@ test("personal Settings lists the existing link and removes it after successful 
   assert.ok(await page.getByText(title, { exact: true }).last().isVisible());
   await revoke.click();
   const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
-  await dialog.getByRole("button", { name: /stop sharing/i }).click();
+  const confirm = dialog.getByRole("button", { name: /stop sharing/i });
+  const refreshed = page.waitForResponse((response) => response.url().endsWith("/api/shares"));
+  await confirm.click();
+  await dialog.getByRole("alert").getByText("The link changed. Check it and try again.").waitFor();
+  assert.equal(await confirm.getAttribute("aria-disabled"), "true");
+  await refreshed;
+  assert.deepEqual(sent, ['"1"'], "refreshing Settings does not retry the stale action");
+  await dialog.screenshot({ path: ".verify/evidence/share-race/settings-conflict.png" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await revoke.click();
+  await confirm.click();
   await revoke.waitFor({ state: "hidden" });
-  assert.ok(revoked, "revoking the link sends DELETE");
+  assert.deepEqual(sent, ['"1"', '"2"'], "the second confirmation revokes the refreshed link");
+});
+
+test("a revoke abandoned on navigation cannot remove a recreated link", async (t) => {
+  const page = await newPage(t);
+  const reader = await newPage(t, false);
+  const path = `${origin}/api/chats/${chatId}/share`;
+  const dialog = await openShare(page);
+  const publish = async () => {
+    const response = page.waitForResponse((response) => response.url() === path && response.request().method() === "PUT");
+    await create(page).click();
+    const saved = await response;
+    assert.equal(saved.status(), 200);
+    await dialog.getByText("Link created. Copy it to share.").waitFor();
+    return (await saved.json()).share.url;
+  };
+  const original = await publish();
+  const release = Promise.withResolvers<void>();
+  const hold = async (route: Route) => {
+    if (route.request().method() !== "DELETE") return route.continue();
+    await release.promise;
+    await route.abort().catch(() => {});
+  };
+  await page.route(publishApi, hold);
+  let headers: Record<string, string>;
+  try {
+    await dialog.getByRole("button", { name: "Stop sharing", exact: true }).click();
+    const sent = page.waitForRequest((request) => request.url() === path && request.method() === "DELETE");
+    const confirm = dialog.getByRole("group", { name: "Stop sharing" });
+    await confirm.getByRole("button", { name: "Stop sharing", exact: true }).click();
+    const request = await sent;
+    const revision = await request.headerValue("if-match");
+    assert.ok(revision, "the abandoned browser request carries the revision it saw");
+    headers = { "if-match": revision };
+    assert.equal((await page.request.delete(path, { headers })).status(), 204);
+    await openShare(page, `?m=${leafId}`);
+  } finally {
+    release.resolve();
+    await page.unroute(publishApi, hold);
+  }
+
+  const recreated = await publish();
+  assert.notEqual(recreated, original);
+  const stale = await page.request.delete(path, { headers });
+  assert.equal(stale.status(), 412);
+  assert.equal((await reader.request.get(recreated)).status(), 200);
+  assert.equal((await reader.request.get(original)).status(), 404);
+  assert.ok(await dialog.getByText("Link created. Copy it to share.").isVisible());
+  await dialog.screenshot({ path: ".verify/evidence/share-race/recreated-link.png", mask: [dialog.locator("[data-evidence-redact]")] });
+  t.diagnostic("newer revoke 204, recreated link 200, abandoned revoke 412, recreated public link 200, original link 404");
 });
 
 test("the public route renders the mocked publication without a signed-in app shell", async (t) => {

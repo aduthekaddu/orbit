@@ -1,11 +1,11 @@
-import type { ChatShare, ShareExpiry, SharePreview } from "@/lib/share/contract";
+import type { ChatShareState, PublishedShare, ShareExpiry, SharePreview } from "@/lib/share/contract";
 import { isExpired } from "./share-summary";
 
 /** The branch on screen. Only a saved leaf with no reply running can be previewed. */
 export type ShareLeaf = { kind: "running" } | { kind: "unsaved" } | { kind: "saved"; id: string };
 
 /** The chat's link, loaded on its own, so a preview that fails never hides Copy or Stop sharing. */
-export type LinkState = { status: "loading" } | { status: "failed" } | { status: "ready"; share: ChatShare | null };
+export type LinkState = { status: "loading" } | { status: "failed" } | ({ status: "ready" } & ChatShareState);
 
 /** The copy the next publish would send. `changed` marks a reload after the server answered that the chat had changed. */
 export type CandidateState =
@@ -16,13 +16,14 @@ export type CandidateState =
 
 /** At most one write runs. A publish carries the leaf, hash, and expiry it was pressed for, so a later preview never changes what it sends. */
 export type PendingWrite =
-  | { kind: "publish"; body: { leafId: string; previewHash: string; expiry: ShareExpiry }; created: boolean }
-  | { kind: "confirm-stop" }
-  | { kind: "stop" };
+  | { kind: "publish"; input: { leafId: string; previewHash: string; expiry: ShareExpiry; revision: number }; created: boolean }
+  | { kind: "confirm-stop"; revision: number }
+  | { kind: "stop"; revision: number };
 
 export type ShareNotice =
   | { kind: "published"; created: boolean }
   | { kind: "stopped" }
+  | { kind: "link-changed" }
   | { kind: "failed"; action: "publish" | "stop"; error: string | null };
 
 /** `expiry` is null until the link loads. It then holds the link's setting, else Never, and keeps the owner's pick after that. */
@@ -36,7 +37,7 @@ export type ShareFlow = {
 
 export type ShareEvent =
   | { type: "leaf"; leaf: ShareLeaf }
-  | { type: "link-loaded"; share: ChatShare | null }
+  | ({ type: "link-loaded" } & ChatShareState)
   | { type: "link-failed" }
   | { type: "link-retry" }
   | { type: "preview-loaded"; leafId: string; preview: SharePreview }
@@ -44,8 +45,9 @@ export type ShareEvent =
   | { type: "preview-retry" }
   | { type: "choose-expiry"; expiry: ShareExpiry }
   | { type: "publish" }
-  | { type: "published"; share: ChatShare }
+  | ({ type: "published" } & PublishedShare)
   | { type: "publish-changed" }
+  | { type: "link-changed" }
   | { type: "publish-failed"; error: string | null }
   | { type: "stop" }
   | { type: "keep" }
@@ -76,7 +78,7 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
     }
     case "link-loaded":
       if (link.status !== "loading") return state;
-      return { ...state, link: { status: "ready", share: event.share }, expiry: state.expiry ?? event.share?.expiry ?? "never" };
+      return { ...state, link: { status: "ready", share: event.share, revision: event.revision }, expiry: state.expiry ?? event.share?.expiry ?? "never" };
     case "link-failed":
       return link.status === "loading" ? { ...state, link: { status: "failed" } } : state;
     case "link-retry":
@@ -93,14 +95,14 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
       return pending?.kind === "publish" || link.status !== "ready" ? state : { ...state, expiry: event.expiry };
     case "publish": {
       if (pending || link.status !== "ready" || candidate.status !== "ready" || state.expiry === null) return state;
-      const body = { leafId: candidate.leafId, previewHash: candidate.preview.previewHash, expiry: state.expiry };
-      return { ...state, pending: { kind: "publish", body, created: link.share === null }, notice: null };
+      const input = { leafId: candidate.leafId, previewHash: candidate.preview.previewHash, expiry: state.expiry, revision: link.revision };
+      return { ...state, pending: { kind: "publish", input, created: link.share === null }, notice: null };
     }
     case "published":
       if (pending?.kind !== "publish") return state;
       return {
         ...state,
-        link: { status: "ready", share: event.share },
+        link: { status: "ready", share: event.share, revision: event.revision },
         candidate: candidate.status === "ready" ? { ...candidate, changed: false } : candidate,
         expiry: event.share.expiry,
         pending: null,
@@ -108,19 +110,22 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
       };
     case "publish-changed": {
       if (pending?.kind !== "publish") return state;
-      const reload = candidate.status === "ready" && candidate.preview.previewHash === pending.body.previewHash;
+      const reload = candidate.status === "ready" && candidate.preview.previewHash === pending.input.previewHash;
       return { ...state, pending: null, candidate: reload ? { status: "loading", leafId: candidate.leafId, changed: true } : candidate };
     }
+    case "link-changed":
+      if (pending?.kind !== "publish" && pending?.kind !== "stop") return state;
+      return { ...state, link: { status: "loading" }, expiry: null, pending: null, notice: { kind: "link-changed" } };
     case "publish-failed":
       return pending?.kind === "publish" ? { ...state, pending: null, notice: { kind: "failed", action: "publish", error: event.error } } : state;
     case "stop":
-      return !pending && link.status === "ready" && link.share ? { ...state, pending: { kind: "confirm-stop" }, notice: null } : state;
+      return !pending && link.status === "ready" && link.share ? { ...state, pending: { kind: "confirm-stop", revision: link.revision }, notice: null } : state;
     case "keep":
       return pending?.kind === "confirm-stop" ? { ...state, pending: null } : state;
     case "confirm-stop":
-      return pending?.kind === "confirm-stop" ? { ...state, pending: { kind: "stop" } } : state;
+      return pending?.kind === "confirm-stop" ? { ...state, pending: { kind: "stop", revision: pending.revision } } : state;
     case "stopped":
-      return pending?.kind === "stop" ? { ...state, link: { status: "ready", share: null }, pending: null, notice: { kind: "stopped" } } : state;
+      return pending?.kind === "stop" ? { ...state, link: { status: "loading" }, pending: null, notice: { kind: "stopped" } } : state;
     case "stop-failed":
       return pending?.kind === "stop" ? { ...state, pending: null, notice: { kind: "failed", action: "stop", error: event.error } } : state;
   }

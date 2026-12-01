@@ -744,14 +744,28 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     } finally {
       seeded.close();
     }
-    const memberPreview = await json(await member.request.post(`${origin}/api/chats/${memberChat}/share/preview`, { data: { leafId: `${memberChat}-m` } }));
-    const memberPublish = await json(await member.request.put(`${origin}/api/chats/${memberChat}/share`, { data: { leafId: `${memberChat}-m`, expiry: "never", previewHash: memberPreview.body?.previewHash } }));
+    const memberSharePath = `${origin}/api/chats/${memberChat}/share`;
+    const memberState = await member.request.get(memberSharePath);
+    const memberRevision = memberState.headers()["etag"];
+    if (!memberState.ok() || !memberRevision) {
+      throw new Error(`The member's share state must include an ETag (GET answered ${memberState.status()})`);
+    }
+    const memberLeaf = `${memberChat}-m`;
+    const memberPreview = await json(await member.request.post(`${memberSharePath}/preview`, { data: { leafId: memberLeaf } }));
+    const data = { leafId: memberLeaf, expiry: "never", previewHash: memberPreview.body?.previewHash };
+    const withoutRevision = await member.request.put(memberSharePath, { data });
+    step("the member's own publish without If-Match answers 428 and writes no row",
+      memberPreview.status === 200 && withoutRevision.status() === 428 && rows(memberChat).length === 0,
+      JSON.stringify({ state: memberState.status(), preview: memberPreview.status, publish: withoutRevision.status() }));
+    const memberPublish = await json(await member.request.put(memberSharePath, { headers: { "If-Match": memberRevision }, data }));
     const memberUrl = memberPublish.body?.share?.url;
     const memberLive = memberUrl ? (await anon.request.get(memberUrl)).status() : null;
     const removedMember = await page.request.delete(`${origin}/api/admin/users/${memberId}`);
+    const memberGone = memberUrl ? (await anon.request.get(memberUrl)).status() : null;
+    const remainingShares = rows(memberChat).length;
     step("deleting the owning account makes its share answer 404",
-      memberPublish.status === 200 && memberLive === 200 && removedMember.ok() && (await anon.request.get(memberUrl)).status() === 404 && rows(memberChat).length === 0,
-      JSON.stringify({ publish: memberPublish.status, live: memberLive, remove: removedMember.status() }));
+      memberPublish.status === 200 && memberLive === 200 && removedMember.ok() && memberGone === 404 && remainingShares === 0,
+      JSON.stringify({ publish: memberPublish.status, live: memberLive, remove: removedMember.status(), gone: memberGone, remainingShares }));
   } finally {
     for (const cleanup of cleanups.reverse()) await cleanup().catch(() => {});
     for (const context of contexts) await context.close().catch(() => {});
