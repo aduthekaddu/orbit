@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
+import { useInBrowser } from "@/components/browser-date";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -72,15 +73,6 @@ function dreamLine(status: Exclude<DreamStatus, { state: "never" }>) {
   }
   const chats = `${status.chats} ${status.chats === 1 ? "chat" : "chats"}`;
   return `Last dream ${formatDayTime(status.finishedAt)}. ${chats}, ${status.added} added, ${status.merged} merged`;
-}
-
-function subscribeNothing() {
-  return () => {};
-}
-
-// False on the server and during hydration. The server's time zone is not the reader's, so dates are formatted only in the browser.
-function useInBrowser() {
-  return useSyncExternalStore(subscribeNothing, () => true, () => false);
 }
 
 function sourceHref(memory: MemoryItem) {
@@ -226,7 +218,7 @@ export function MemoryList({
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     rows={3}
-                    className="w-full rounded-md border border-input bg-surface-sunken px-3 py-2 text-field text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
+                    className="w-full rounded-md border border-input bg-surface-sunken px-3 py-2 text-field text-foreground outline-none focus-visible:border-ring focus-visible:ring-focus focus-visible:ring-ring/25"
                   />
                   <select
                     aria-label="Kind"
@@ -302,7 +294,7 @@ export function MemoryList({
             <DialogTitle>Delete this memory?</DialogTitle>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingDelete(null)}>
+            <Button data-autofocus type="button" variant="outline" onClick={() => setPendingDelete(null)}>
               Cancel
             </Button>
             <Button type="button" variant="destructive" disabled={pending} onClick={() => pendingDelete && void remove(pendingDelete.id)}>

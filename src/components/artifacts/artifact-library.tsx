@@ -7,7 +7,8 @@ import { ArrowLeftIcon } from "@phosphor-icons/react";
 import type { Artifact, ArtifactKind } from "@/lib/artifacts/detect";
 import type { ArtifactDetail, ArtifactListItem, ArtifactPage, ArtifactVersionSummary } from "@/lib/artifacts/store";
 import { requestJson, useLatestRequest } from "@/lib/request-json";
-import { Figure } from "@/components/figure";
+import { EmptyPage } from "@/components/empty-page";
+import { updateListItems, useCursorList } from "@/components/use-cursor-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollFade } from "@/components/ui/scroll-fade";
@@ -15,12 +16,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { rememberArtifactCode } from "./artifact-diff";
-import { ArtifactList, type ListState } from "./artifact-list";
+import { ArtifactList } from "./artifact-list";
 import { ArtifactPanel, type RenameResult } from "./artifact-panel";
 import { versionSummary } from "./artifact-versions";
 
 const WIDE_SCREEN = "(min-width: 1024px)";
-const SEARCH_DELAY_MS = 150;
 
 const kind = z.enum(["html", "svg", "react"]);
 const language = z.enum(["html", "svg", "jsx", "tsx"]);
@@ -106,8 +106,8 @@ function listUrl(filter: Filter, cursor?: string) {
   return search ? `/api/artifacts?${search}` : "/api/artifacts";
 }
 
-function firstPage(page: ArtifactPage): ListState {
-  return { status: "done", items: page.items, nextCursor: page.nextCursor, more: "idle" };
+function artifactKey(item: ArtifactListItem) {
+  return item.lineageId;
 }
 
 function selectionFrom(requestedId: string | null, initialDetail: ArtifactDetail | null): Selection {
@@ -125,6 +125,12 @@ function shownDetail(state: DetailState | null) {
   if (state?.status === "loading") return state.previous;
   return null;
 }
+
+/** The state of a history entry that `openRow` pushed. A reload, Back and Forward keep it with the entry. */
+const pushedEntry = z.object({ artifactPushed: z.literal(true) });
+const isPushed = (state: unknown) => pushedEntry.safeParse(state).success;
+// Next copies its own fields into the state it is given, so each write gets a new object.
+const pushedState = () => ({ artifactPushed: true }) satisfies z.input<typeof pushedEntry>;
 
 function urlWithId(id: string | null) {
   const url = new URL(window.location.href);
@@ -219,7 +225,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   initialDetail: ArtifactDetail | null;
 }) {
   const [filter, setFilter] = useState<Filter>({ q: "", kind: "all" });
-  const [list, setList] = useState<ListState>(() => firstPage(initial));
+  const { list, load, showMore, replacePage } = useCursorList({ initial, url: listUrl, parse: artifactPage, keyOf: artifactKey });
   const [selection, setSelection] = useState<Selection>(() => selectionFrom(requestedId, initialDetail));
   const [renames, setRenames] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   // A refresh, such as the one after a chat delete, sends a new list and detail, and they replace what this page holds.
@@ -229,9 +235,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
     setSelection(selectionFrom(requestedId, initialDetail));
     setRenames(new Map());
   }
-  const latestList = useLatestRequest();
   const latestDetail = useLatestRequest();
-  const searchTimer = useRef<number | undefined>(undefined);
   const filterNow = useRef(filter);
   // Versions already loaded, so stepping back and forth between them shows them at once while they load again.
   const details = useRef(new Map<string, ArtifactDetail>());
@@ -245,58 +249,21 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
     rememberArtifactCode(detail.id, detail.updatedAt, detail.code);
   }, []);
 
-  const loadList = useCallback((next: Filter) => {
-    const signal = latestList();
-    void requestJson(listUrl(next), { signal }, {
-      parse: artifactPage,
-      onOk: (page) => setList(firstPage(page)),
-      onFailed: () => setList({ status: "failed" }),
-    });
-  }, [latestList]);
-
   // The server's first page holds the unfiltered list. A search or a kind filter still open after a refresh runs again.
   // A detail still loading belongs to the page before the refresh, so it is dropped with the versions loaded so far.
   useEffect(() => {
     latestDetail();
     details.current = new Map();
     if (initialDetail) remember(initialDetail);
-    if (isFiltered(filterNow.current)) loadList(filterNow.current);
-    else {
-      latestList();
-      setList(firstPage(initial));
-    }
-  }, [initial, initialDetail, loadList, latestList, latestDetail, remember]);
+    if (isFiltered(filterNow.current)) load(filterNow.current, { rows: "unchanged" });
+    else replacePage(initial);
+  }, [initial, initialDetail, load, replacePage, latestDetail, remember]);
 
-  useEffect(() => () => window.clearTimeout(searchTimer.current), []);
-
-  function applyFilter(next: Filter, delay: number) {
+  function applyFilter(next: Filter, delay: "search" | 0) {
     setFilter(next);
     filterNow.current = next;
-    window.clearTimeout(searchTimer.current);
-    // An answer still on its way is for the old search, so it is dropped now, not when the next request goes out.
-    latestList();
-    if (!isFiltered(next)) {
-      setList(firstPage(initial));
-      return;
-    }
-    // Pending from the first keystroke, so the old results never read as the answer to the new query.
-    setList((current) => ({ status: "loading", previous: current.status === "done" ? current.items : current.status === "loading" ? current.previous : [] }));
-    searchTimer.current = window.setTimeout(() => loadList(next), delay);
-  }
-
-  function showMore() {
-    if (list.status !== "done" || list.nextCursor === null) return;
-    const signal = latestList();
-    setList({ ...list, more: "loading" });
-    void requestJson(listUrl(filterNow.current, list.nextCursor), { signal }, {
-      parse: artifactPage,
-      onOk: (page) => setList((current) => {
-        if (current.status !== "done") return current;
-        const seen = new Set(current.items.map((item) => item.lineageId));
-        return { status: "done", items: [...current.items, ...page.items.filter((item) => !seen.has(item.lineageId))], nextCursor: page.nextCursor, more: "idle" };
-      }),
-      onFailed: () => setList((current) => (current.status === "done" ? { ...current, more: "failed" } : current)),
-    });
+    if (isFiltered(next)) load(next, { delay });
+    else replacePage(initial);
   }
 
   const showDetail = useCallback((id: string, explicit: boolean, lineageId: string | null) => {
@@ -335,10 +302,11 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
 
   // Browser Back and Forward move between the list and a detail the page pushed.
   useEffect(() => {
-    function onPopState() {
+    pushed.current = isPushed(window.history.state);
+    function onPopState(event: PopStateEvent) {
+      pushed.current = isPushed(event.state);
       const id = new URL(window.location.href).searchParams.get("id");
       if (id === null) {
-        pushed.current = false;
         showList();
       } else {
         showDetail(id, true, null);
@@ -348,11 +316,17 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
     return () => window.removeEventListener("popstate", onPopState);
   }, [showDetail, showList]);
 
+  // A refresh, such as the one after a chat rename, writes the entry's state without the mark. Next writes a state
+  // that holds its own fields as given, so the mark goes back without a router update.
+  useEffect(() => {
+    if (pushed.current && !isPushed(window.history.state)) window.history.replaceState({ ...window.history.state, ...pushedState() }, "");
+  }, [server]);
+
   // Focus moves to the detail, so the next Tab reaches its first control instead of the rows below.
   function openRow(item: ArtifactListItem) {
     if (window.matchMedia(WIDE_SCREEN).matches) window.history.replaceState(null, "", urlWithId(item.id));
     else {
-      window.history.pushState(null, "", urlWithId(item.id));
+      window.history.pushState(pushedState(), "", urlWithId(item.id));
       pushed.current = true;
     }
     flushSync(() => showDetail(item.id, true, item.lineageId));
@@ -360,7 +334,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   }
 
   function selectVersion(version: ArtifactVersionSummary) {
-    window.history.replaceState(null, "", urlWithId(version.id));
+    window.history.replaceState(pushed.current ? pushedState() : null, "", urlWithId(version.id));
     showDetail(version.id, true, shownDetail(selection.detail)?.lineageId ?? null);
   }
 
@@ -385,24 +359,13 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   }
 
   const filtered = isFiltered(filter);
-  const listed = useMemo<ListState>(() => {
-    if (renames.size === 0) return list;
-    if (list.status === "done") return { ...list, items: list.items.map((item) => withRename(item, renames)) };
-    if (list.status === "loading") return { ...list, previous: list.previous.map((item) => withRename(item, renames)) };
-    return list;
-  }, [list, renames]);
+  const listed = useMemo(() => renames.size === 0
+    ? list
+    : updateListItems(list, (items) => items.map((item) => withRename(item, renames))), [list, renames]);
   const selectedLineageId = selection.detail?.status === "loading" ? selection.detail.lineageId : shownDetail(selection.detail)?.lineageId ?? null;
 
-  if (list.status === "done" && list.items.length === 0 && !filtered && !selection.explicit) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto pt-[8vh] scrollbar-thin">
-        <h1 className="sr-only">Artifacts</h1>
-        <div className="w-40 animate-rise">
-          <Figure name="stack" />
-        </div>
-        <p className="mt-6 text-sm text-muted-foreground">No artifacts</p>
-      </div>
-    );
+  if (list.status === "done" && list.data.items.length === 0 && !filtered && !selection.explicit) {
+    return <EmptyPage figure="stack" title="Artifacts" label="No artifacts" />;
   }
 
   const view = selection.explicit ? "detail" : "list";
@@ -416,7 +379,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
             aria-label="Search artifacts"
             placeholder="Search"
             value={filter.q}
-            onChange={(event) => applyFilter({ ...filter, q: event.target.value }, SEARCH_DELAY_MS)}
+            onChange={(event) => applyFilter({ ...filter, q: event.target.value }, "search")}
           />
           <ToggleGroup
             type="single"
@@ -441,7 +404,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
             selectedLineageId={selectedLineageId}
             onOpen={openRow}
             onRetry={() => applyFilter(filterNow.current, 0)}
-            onShowMore={showMore}
+            onShowMore={() => showMore(filterNow.current)}
           />
         </ScrollFade>
       </div>

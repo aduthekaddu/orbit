@@ -6,12 +6,17 @@ import { requestLink, requestPreview, requestPublish, requestRevoke } from "./sh
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
 
-type Sent = { url: string; method: string | undefined; body: unknown };
+type Sent = { url: string; method: string | undefined; body: unknown; ifMatch?: string };
 
 function answer(status: number, body?: unknown) {
   const sent: Sent[] = [];
   globalThis.fetch = async (input, init) => {
-    sent.push({ url: String(input), method: init?.method, body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body });
+    const ifMatch = new Headers(init?.headers).get("if-match");
+    sent.push({
+      url: String(input), method: init?.method,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body,
+      ...(ifMatch === null ? {} : { ifMatch }),
+    });
     return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: body === undefined ? {} : { "content-type": "application/json" } });
   };
   return sent;
@@ -34,13 +39,14 @@ const link = {
 
 test("the link is read with a plain GET and may be absent", async () => {
   for (const share of [null, link]) {
-    const sent = answer(200, { share });
+    const body = { share, revision: 1 };
+    const sent = answer(200, body);
     const { seen, handlers } = outcome();
     await requestLink("chat/1", new AbortController().signal, handlers);
     assert.deepEqual(sent, [{ url: "/api/chats/chat%2F1/share", method: undefined, body: undefined }]);
-    assert.deepEqual(seen, [{ ok: { share } }]);
+    assert.deepEqual(seen, [{ ok: body }]);
   }
-  answer(200, { share: { ...link, snapshotHash: undefined } });
+  answer(200, { share: { ...link, snapshotHash: undefined }, revision: 1 });
   const { seen, handlers } = outcome();
   await requestLink("c1", new AbortController().signal, handlers);
   assert.deepEqual(seen, [{ failed: { kind: "invalid" } }], "a link without the hash of its copy cannot be compared with a preview");
@@ -61,23 +67,23 @@ test("a preview that does not match the contract fails instead of rendering", as
   assert.deepEqual(seen, [{ failed: { kind: "invalid" } }]);
 });
 
-test("a publish sends the leaf, expiry, and reviewed hash, and a 409 reaches onFailed", async () => {
+test("a publish sends the reviewed hash and revision, and a 409 reaches onFailed", async () => {
   const sent = answer(409, { error: "Preview changed", ...preview });
   const { seen, handlers } = outcome();
-  await requestPublish("c1", { leafId: "leaf-1", expiry: "7d", previewHash: "a".repeat(64) }, new AbortController().signal, handlers);
-  assert.deepEqual(sent, [{ url: "/api/chats/c1/share", method: "PUT", body: { leafId: "leaf-1", expiry: "7d", previewHash: "a".repeat(64) } }]);
+  await requestPublish("c1", { leafId: "leaf-1", expiry: "7d", previewHash: "a".repeat(64), revision: 7 }, new AbortController().signal, handlers);
+  assert.deepEqual(sent, [{ url: "/api/chats/c1/share", method: "PUT", ifMatch: '"7"', body: { leafId: "leaf-1", expiry: "7d", previewHash: "a".repeat(64) } }]);
   assert.deepEqual(seen, [{ failed: { kind: "http", status: 409, error: "Preview changed" } }]);
 });
 
 test("a revoke succeeds on an empty 204 and fails on anything else", async () => {
   const sent = answer(204);
   const done = outcome();
-  await requestRevoke("c1", new AbortController().signal, done.handlers);
-  assert.deepEqual(sent, [{ url: "/api/chats/c1/share", method: "DELETE", body: undefined }]);
+  await requestRevoke("c1", 7, new AbortController().signal, done.handlers);
+  assert.deepEqual(sent, [{ url: "/api/chats/c1/share", method: "DELETE", body: undefined, ifMatch: '"7"' }]);
   assert.deepEqual(done.seen, [{ ok: undefined }]);
 
   answer(404, { error: "Not found" });
   const missing = outcome();
-  await requestRevoke("c1", new AbortController().signal, missing.handlers);
+  await requestRevoke("c1", 7, new AbortController().signal, missing.handlers);
   assert.deepEqual(missing.seen, [{ failed: { kind: "http", status: 404, error: "Not found" } }]);
 });

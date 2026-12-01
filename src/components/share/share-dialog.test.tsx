@@ -34,8 +34,8 @@ function preview(hash = "a", leftOut = { files: 1, reasoning: 0, toolDetails: 2 
 const leaf = { kind: "saved", id: "leaf-1" } as const;
 const run = (events: ShareEvent[]) => events.reduce(shareTransition, startShare(leaf));
 const ready = (share: ChatShare | null, candidate = preview(), more: ShareEvent[] = []) =>
-  run([{ type: "link-loaded", share }, { type: "preview-loaded", leafId: "leaf-1", preview: candidate }, ...more]);
-const paint = (state: ShareFlow, now = published) => renderToStaticMarkup(<ShareFlowView state={state} dispatch={() => {}} now={now} />);
+  run([{ type: "link-loaded", share, revision: 1 }, { type: "preview-loaded", leafId: "leaf-1", preview: candidate }, ...more]);
+const paint = (state: ShareFlow, now = published) => renderToStaticMarkup(<ShareFlowView state={state} dispatch={() => {}} now={now} onClose={() => {}} />);
 
 type Painted = { name: string; ariaDisabled: boolean; disabled: boolean; primary: boolean };
 /** Every button's accessible name: its aria-label, its label element, else its text. */
@@ -87,6 +87,35 @@ test("a link that shows another branch says so, and Update link takes over from 
   assert.deepEqual(named(markup, "Copy link").map(({ primary }) => primary), [false]);
 });
 
+test("a picked expiry says it is not saved and when the link still ends, and drops the Link updated line", () => {
+  const oneDay = link("a", { expiry: "1d", expiresAt: new Date(published + day).toISOString() });
+  const updated = ready(link("a"), preview(), [{ type: "choose-expiry", expiry: "1d" }, { type: "publish" }, { type: "published", share: oneDay, revision: 1 }]);
+  assert.match(paint(updated), /Link updated\. It now shows the preview\./);
+  const markup = paint(shareTransition(updated, { type: "choose-expiry", expiry: "7d" }));
+  assert.equal(status(markup), "unsaved");
+  assert.match(markup, />Shared, expiry not saved</);
+  assert.match(markup, /The link still ends on Jan 3, 2026\. Update it to save the new expiry\./);
+  assert.doesNotMatch(markup, /Link updated/);
+  assert.doesNotMatch(markup, />Ends /, "the end date belongs to the saved expiry, not the pick");
+  assert.deepEqual(named(markup, "Update link").map(({ primary }) => primary), [true]);
+  assert.deepEqual(named(markup, "Copy link").map(({ primary }) => primary), [false]);
+
+  assert.match(paint(ready(link("a"), preview(), [{ type: "choose-expiry", expiry: "1d" }])), /The link still never expires\. Update it to save the new expiry\./);
+  assert.match(paint(ready(link("a"), preview("b"), [{ type: "choose-expiry", expiry: "1d" }])),
+    /The link still shows the version from Jan 2, 2026 and never expires\. Update it to publish the preview and the new expiry\./);
+  assert.match(paint(ready(oneDay, preview("b"), [{ type: "choose-expiry", expiry: "never" }])),
+    /The link still shows the version from Jan 2, 2026 and ends on Jan 3, 2026\. Update it to publish the preview and the new expiry\./);
+});
+
+test("closing with an unsaved expiry asks inside the panel, and Update link waits for the answer", () => {
+  const markup = paint(ready(link("a"), preview(), [{ type: "choose-expiry", expiry: "1d" }, { type: "close" }]));
+  assert.match(markup, /role="group" aria-label="Unsaved expiry"/);
+  assert.match(markup, /The new expiry is not saved\./);
+  assert.deepEqual(buttons(markup).filter(({ name }) => name === "Keep editing" || name === "Discard").map(({ name }) => name), ["Keep editing", "Discard"]);
+  assert.equal(named(markup, "Update link")[0]?.ariaDisabled, true);
+  assert.equal(named(markup, "Stop sharing").length, 0);
+});
+
 test("an expired link offers Renew link and gives the day it stopped", () => {
   const share = link("a", { expiry: "1d", expiresAt: new Date(published + day).toISOString() });
   const live = paint(ready(share), published + day - 1);
@@ -100,7 +129,7 @@ test("an expired link offers Renew link and gives the day it stopped", () => {
 });
 
 test("a preview that fails keeps Copy link and Stop sharing for the live link", () => {
-  const state = run([{ type: "link-loaded", share: link("a") }, { type: "preview-failed", leafId: "leaf-1", tooLarge: true }]);
+  const state = run([{ type: "link-loaded", share: link("a"), revision: 1 }, { type: "preview-failed", leafId: "leaf-1", tooLarge: true }]);
   const markup = paint(state);
   assert.equal(status(markup), "live");
   assert.match(markup, /role="alert"[^>]*>This branch is too large to share\. The limit is 5 MB\.</);
@@ -129,8 +158,39 @@ test("a changed chat says so once the new preview loads", () => {
   assert.equal(named(markup, "Create link")[0]?.ariaDisabled, false);
 });
 
+test("a stale Renew never says an expired link shows the new preview, even when the stored copy matches it", () => {
+  const share = link("a", { expiry: "1d", expiresAt: new Date(published - day).toISOString() });
+  const changed = ready(share, preview("b"), [{ type: "publish" }, { type: "publish-changed" }]);
+  const markup = paint(shareTransition(changed, { type: "preview-loaded", leafId: "leaf-1", preview: preview("a") }));
+  assert.equal(status(markup), "expired");
+  assert.match(markup, />The chat changed\. Check the new preview, then try again\.</);
+  assert.doesNotMatch(markup, /already shows the new preview/);
+  assert.equal(named(markup, "Renew link")[0]?.ariaDisabled, false);
+});
+
+test("a stale Update whose reload matches the live link says the link already shows it", () => {
+  const changed = ready(link("a"), preview("b"), [{ type: "publish" }, { type: "publish-changed" }]);
+  const markup = paint(shareTransition(changed, { type: "preview-loaded", leafId: "leaf-1", preview: preview("a") }));
+  assert.equal(status(markup), "current");
+  assert.match(markup, />The chat changed\. The link already shows the new preview\.</);
+});
+
+test("a success line stops describing the link once the link expires", () => {
+  const share = link("a", { expiry: "1d", expiresAt: new Date(published + day).toISOString() });
+  const updated = shareTransition(ready(link("b"), preview("a"), [{ type: "publish" }]), { type: "published", share, revision: 1 });
+  assert.match(paint(updated, published), /role="status"[^>]*>Link updated\. It now shows the preview\.</);
+  const created = shareTransition(ready(null, preview("a"), [{ type: "publish" }]), { type: "published", share, revision: 1 });
+  assert.match(paint(created, published), /role="status"[^>]*>Link created\. Copy it to share\.</);
+  for (const [name, state] of [["updated", updated], ["created", created]] as const) {
+    const markup = paint(state, published + day);
+    assert.equal(status(markup), "expired", name);
+    assert.match(markup, /The link stopped working on Jan 3, 2026\./, name);
+    assert.doesNotMatch(markup, /Link updated|Link created|now shows the preview|Copy it to share/, name);
+  }
+});
+
 test("publishing reports the result, and a failure keeps the press available", () => {
-  const created = shareTransition(ready(null, preview(), [{ type: "publish" }]), { type: "published", share: link("a") });
+  const created = shareTransition(ready(null, preview(), [{ type: "publish" }]), { type: "published", share: link("a"), revision: 2 });
   assert.match(paint(created), /role="status"[^>]*>Link created\. Copy it to share\.</);
   const failed = shareTransition(ready(null, preview(), [{ type: "publish" }]), { type: "publish-failed", error: "Share snapshot is too large." });
   const markup = paint(failed);
@@ -143,13 +203,13 @@ test("an update that lands after the branch changed does not claim the link show
   const moved = [
     { type: "leaf", leaf: { kind: "saved", id: "leaf-2" } },
     { type: "preview-loaded", leafId: "leaf-2", preview: preview("b") },
-    { type: "published", share: link("a") },
+    { type: "published", share: link("a"), revision: 2 },
   ].reduce<ShareFlow>((state, event) => shareTransition(state, event as ShareEvent), sent);
   const markup = paint(moved);
   assert.equal(status(markup), "outdated");
   assert.match(markup, /role="status"[^>]*>Link updated\.</);
   assert.doesNotMatch(markup, /It now shows the preview/);
-  const stayed = shareTransition(sent, { type: "published", share: link("a") });
+  const stayed = shareTransition(sent, { type: "published", share: link("a"), revision: 2 });
   assert.match(paint(stayed), /role="status"[^>]*>Link updated\. It now shows the preview\.</);
 });
 
@@ -158,14 +218,15 @@ test("Stop sharing asks before it removes the link, then says the old link is de
   const markup = paint(asked);
   assert.match(markup, /The link stops working for everyone\. Sharing again makes a new link\./);
   assert.deepEqual(buttons(markup).filter(({ name }) => name === "Cancel" || name === "Stop sharing").map(({ name }) => name), ["Cancel", "Stop sharing"]);
-  const stopped = [{ type: "confirm-stop" }, { type: "stopped" }].reduce<ShareFlow>((state, event) => shareTransition(state, event as ShareEvent), asked);
+  const events: ShareEvent[] = [{ type: "confirm-stop" }, { type: "stopped" }, { type: "link-loaded", share: null, revision: 2 }];
+  const stopped = events.reduce(shareTransition, asked);
   const after = paint(stopped);
   assert.equal(status(after), "none");
   assert.match(after, /role="status"[^>]*>Sharing stopped\. The old link no longer works\.</);
 });
 
 test("a reply in progress keeps the link manageable while the preview waits", () => {
-  const markup = paint(run([{ type: "leaf", leaf: { kind: "running" } }, { type: "link-loaded", share: link("a") }]));
+  const markup = paint(run([{ type: "leaf", leaf: { kind: "running" } }, { type: "link-loaded", share: link("a"), revision: 1 }]));
   assert.match(markup, /Reply in progress/);
   assert.equal(named(markup, "Stop sharing").length, 1);
 });

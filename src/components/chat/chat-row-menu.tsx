@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { memo, useEffect, useRef, useState } from "react";
+import Link, { type LinkProps } from "next/link";
 import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger, useSheetClose } from "@/components/ui/sheet";
 import { useCoarsePointer } from "@/components/use-coarse-pointer";
 
 export type ChatSummary = ReturnType<typeof listChats>[number];
@@ -20,6 +20,8 @@ export function chatLabel(title: string) {
 const TITLE_MAX = 120;
 
 type ChatAction = "rename" | "delete";
+
+export type DeleteInput = "keyboard" | "pointer";
 
 // The dropdown and the sheet list the same actions.
 const CHAT_ACTIONS = [
@@ -48,7 +50,7 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
       type="button"
       {...props}
       className={cn(
-        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-surface-raised hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
+        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-surface-raised hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
         className,
       )}
     >
@@ -57,18 +59,65 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
   );
 }
 
-export function ChatRow({
+export type NavigateEvent = Parameters<NonNullable<LinkProps["onNavigate"]>>[0];
+
+/**
+ * The phone menu. Rename and Delete each unmount the sheet, and its history entry must go with it, or Back would stop
+ * once more on the chat. Rename waits until the entry is gone. Delete must queue in the click, so a page hidden right
+ * after it still sends it. Deleting the open chat opens a draft, and going back would cancel that, so its entry stays.
+ */
+function SheetActions({ label, active, onChoose, choose, run, noteInput }: {
+  label: string;
+  active: boolean;
+  onChoose: (action: ChatAction) => void;
+  choose: (action: ChatAction) => void;
+  run: (action: ChatAction) => void;
+  noteInput: React.HTMLAttributes<HTMLElement>;
+}) {
+  const { closeThen, closeNow } = useSheetClose();
+  return (
+    <div role="menu" aria-label={label} {...noteInput} className="flex flex-col p-2">
+      {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
+        <button
+          key={action}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onChoose(action);
+            if (action === "rename") closeThen(() => run(action));
+            else if (active) choose(action);
+            else closeNow(() => choose(action));
+          }}
+          className={cn(
+            "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent",
+            className,
+          )}
+        >
+          <Icon weight="light" className="size-[18px] shrink-0" />
+          {actionLabel}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Memoized, so a tap that marks one row pending re-renders that row and not the whole list. The handlers take the
+// chat, so the sidebar can pass the same functions to every row.
+export const ChatRow = memo(function ChatRow({
   chat,
   active,
+  pending = false,
   onNavigate,
   onRename,
   onDelete,
 }: {
   chat: ChatSummary;
   active: boolean;
-  onNavigate?: () => void;
-  onRename: (title: string) => void;
-  onDelete: () => void;
+  /** The chat is on its way after a tap on this row. */
+  pending?: boolean;
+  onNavigate?: (href: string, event: NavigateEvent) => void;
+  onRename: (chat: ChatSummary, title: string) => void;
+  onDelete: (chat: ChatSummary, active: boolean, input: DeleteInput) => void;
 }) {
   const coarse = useCoarsePointer();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -79,6 +128,16 @@ export function ChatRow({
   const link = useRef<HTMLAnchorElement>(null);
   // The action picked in the menu, read when the menu returns focus.
   const chosen = useRef<ChatAction | null>(null);
+  const chosenBy = useRef<DeleteInput>("pointer");
+  // Capture, because a menu item runs its action from its own key handler, before the key bubbles to the menu.
+  const noteInput = {
+    onKeyDownCapture: () => {
+      chosenBy.current = "keyboard";
+    },
+    onPointerDownCapture: () => {
+      chosenBy.current = "pointer";
+    },
+  };
   // Enter, Escape and blur all end a rename; only the first one counts.
   const ended = useRef(false);
   const refocusLink = useRef(false);
@@ -101,15 +160,20 @@ export function ChatRow({
   function choose(action: ChatAction) {
     chosen.current = action;
     setMenuOpen(false);
+    run(action);
+  }
+
+  function run(action: ChatAction) {
     if (action === "rename") {
       ended.current = false;
       setRenaming(true);
     } else {
-      onDelete();
+      onDelete(chat, active, chosenBy.current);
     }
   }
 
   function setMenu(open: boolean) {
+    if (open) chosenBy.current = "pointer";
     setMenuOpen(open);
     if (!open && chosen.current === null) setReturning(true);
   }
@@ -127,7 +191,7 @@ export function ChatRow({
     if (ended.current) return;
     ended.current = true;
     const title = commit ? renameTitle(chat.title, input.current?.value ?? "") : null;
-    if (title !== null) onRename(title);
+    if (title !== null) onRename(chat, title);
     refocusLink.current = refocus;
     setRenaming(false);
   }
@@ -139,9 +203,13 @@ export function ChatRow({
       data-chat-row={chat.id}
       className={cn(
         "group/row relative flex items-center rounded-md transition-colors",
+        // A dialog that closes over the phone drawer restyles every row under it. Rows off screen skip that, so the
+        // wait after a palette pick or a delete shows as quickly with hundreds of chats as with a few. The sizes are
+        // the link's padding plus its line, and the clip margin keeps the focus ring.
+        "[content-visibility:auto] [contain-intrinsic-block-size:auto_--spacing(8)] pointer-coarse:[contain-intrinsic-block-size:auto_--spacing(11)] [overflow-clip-margin:var(--ring-width-focus)]",
         active
           ? "bg-accent text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-sun"
-          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", menuOpen && "bg-accent text-foreground"),
+          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", (menuOpen || pending) && "bg-accent text-foreground", pending && "transition-none"),
       )}
     >
       {renaming ? (
@@ -163,16 +231,17 @@ export function ChatRow({
             }
           }}
           onBlur={() => endRename(true, false)}
-          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
+          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11"
         />
       ) : (
         <Link
           ref={link}
           href={href}
-          onClick={onNavigate}
+          onNavigate={onNavigate && ((event) => onNavigate(href, event))}
           data-chat-link={chat.id}
           aria-current={active ? "page" : undefined}
-          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:py-3"
+          aria-busy={pending || undefined}
+          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:py-3"
         >
           {label}
         </Link>
@@ -182,29 +251,13 @@ export function ChatRow({
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent onCloseAutoFocus={closeAutoFocus}>
             <SheetTitle className="truncate px-5 pt-4 pb-1 text-muted-foreground">{label}</SheetTitle>
-            <div role="menu" aria-label={label} className="flex flex-col p-2">
-              {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
-                <button
-                  key={action}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => choose(action)}
-                  className={cn(
-                    "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent",
-                    className,
-                  )}
-                >
-                  <Icon weight="light" className="size-[18px] shrink-0" />
-                  {actionLabel}
-                </button>
-              ))}
-            </div>
+            <SheetActions label={label} active={active} onChoose={(action) => { chosen.current = action; }} choose={choose} run={run} noteInput={noteInput} />
           </SheetContent>
         </Sheet>
       ) : (
         <DropdownMenu open={menuOpen} onOpenChange={setMenu}>
           <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-          <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus}>
+          <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus} {...noteInput}>
             {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
               <DropdownMenuItem key={action} onSelect={() => choose(action)} className={className}>
                 <Icon weight="light" className="size-4" />
@@ -216,4 +269,4 @@ export function ChatRow({
       )}
     </div>
   );
-}
+});

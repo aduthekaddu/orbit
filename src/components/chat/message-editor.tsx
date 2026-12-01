@@ -28,7 +28,15 @@ export function MessageTextEditor({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-primary/40 bg-card shadow-card">
+    <div
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      className="overflow-hidden rounded-xl border border-primary/40 bg-card shadow-card"
+    >
       <textarea
         autoFocus
         readOnly={saving}
@@ -36,10 +44,6 @@ export function MessageTextEditor({
         aria-label={label}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onClose();
-          }
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
             if (!saving) void commit();
