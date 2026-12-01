@@ -1,0 +1,270 @@
+import { randomUUID } from "node:crypto";
+import { eventually } from "../../../../src/lib/eventually.mjs";
+
+// Tab through the pages and the open dialogs and read the box-shadow a keyboard user sees on every stop. A focus ring
+// takes its width from --ring-width-focus, so each stop must show a visible ring that wide, or be on the list of
+// controls that mark focus another way. The token must itself be above zero, since a token of 0px makes a missing ring
+// look as wide as the token. A page that lost the token, or had it dropped by cn(), shows a stop with a 0px ring. A ring
+// drawn in a fully transparent color counts as no ring.
+
+const PAGES = ["/settings", "/tools", "/memory", "/files", "/artifacts", "/admin"];
+const MAX_STOPS = 150;
+const THEMES = { light: "Light", dark: "Dark" };
+
+const DIALOG = '[role="dialog"]';
+const D = (role, name) => ({ role, name });
+const SIDEBAR = [D("link", /^Settings$/), D("button", /^Sign out$/)];
+
+// Controls the keyboard must reach in each region, by role and name. A region fails when Tab runs out of presses first.
+const REGIONS = {
+  chat: [D("textbox", /^Ask anything$/), D("button", /^Share$/), D("button", /^Wrap$/), D("button", /^Copy code$/), D("button", /more lines$/), D("button", /^Thought for/), D("button", /^Open Signup form$/), D("button", /^Regenerate$/), ...SIDEBAR],
+  artifactPanel: [D("button", /^Rename artifact$/), D("button", /^Close$/), D("tab", /^Preview$/), D("button", /^Download$/), D("iframe", /^Artifact preview$/), ...SIDEBAR],
+  share: [D("combobox", /^Expires$/), D("button", /^Create link$/), D("button", /^Close$/)],
+  palette: [D("combobox", /^Search$/)],
+  "/settings": (theme) => [D("radio", new RegExp(`^${theme}$`)), D("button", /^Add$/), D("button", /^Edit Mock$/), D("combobox", /^Model$/), D("switch", /^Memory$/), D("textbox", /^Token$/), D("button", /^Check$/), ...SIDEBAR],
+  "/tools": [D("button", /^Web search/), D("button", /^Code sandbox/), D("button", /^Memory/), D("button", /^Generated UI/), D("button", /^Add server$/), ...SIDEBAR],
+  "/memory": [D("textbox", /^Search$/), D("button", /^Edit$/), D("button", /^Delete$/), ...SIDEBAR],
+  "/files": (name) => [D("searchbox", /^Search files$/), D("link", new RegExp(`^${name}$`)), D("link", new RegExp(`^Download ${name}$`)), D("button", new RegExp(`^Delete ${name}$`)), ...SIDEBAR],
+  "/artifacts": [D("searchbox", /^Search artifacts$/), D("radio", /^All$/), D("button", /^Rename artifact$/), D("link", /^Open in chat$/), D("button", /^Download$/), D("iframe", /^Artifact preview$/), ...SIDEBAR],
+  "/admin": [D("combobox", /^Hosting mode$/), D("textbox", /^SearXNG URL$/), D("textbox", /^Tavily key$/), D("button", /^Save$/), D("combobox", /^Hour$/), ...SIDEBAR],
+  memoryEditor: [D("textbox", /^Memory$/), D("combobox", /^Kind$/), D("button", /^Save$/), D("button", /^Cancel$/)],
+  connection: [D("textbox", /^Label$/), D("textbox", /^Base URL$/), D("textbox", /^API key$/), D("button", /^Cancel$/), D("button", /^Save$/), D("button", /^Close$/)],
+};
+
+// Controls that mark focus without the ring, each with why.
+const OTHER_MARKS = [
+  { test: (stop) => stop.tag === "textarea" && stop.composer, why: "the composer lifts to bg-popover on focus" },
+  { test: (stop) => stop.palette, why: "the command palette's search field shows a caret, with no ring, as on every search box in a dialog" },
+  { test: (stop) => stop.background, why: "a list row in a popover marks focus with a bg-accent fill" },
+  { test: (stop) => stop.tag === "iframe", why: "an artifact draws its own focus inside its frame" },
+  { test: (stop) => stop.outline.startsWith("auto"), why: "a control with no ring class keeps the browser's own focus outline, which every Orbit ring class turns off with outline-none" },
+];
+
+// Reads the ring on the focused control, or on a blurred control marked invalid. A ring fades in on a box-shadow
+// transition, so the width is read once the transitions have finished. Only a layer drawn with no offset, no blur
+// and an alpha above zero counts as a ring. The token is resolved to pixels on a probe element, since a
+// token written in rem is a different number from its computed ring.
+async function inspectRing({ mode, selector }) {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;visibility:hidden;width:var(--ring-width-focus)";
+  document.body.append(probe);
+  const token = parseFloat(getComputedStyle(probe).width);
+  probe.remove();
+
+  const alphaOf = (color) => {
+    const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(color);
+    if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
+    const comma = /^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*([\d.]+)(%?))?\s*\)$/.exec(color);
+    if (comma?.[1] !== undefined) return Number(comma[1]) / (comma[2] ? 100 : 1);
+    return 1;
+  };
+  const layersOf = (shadow) => {
+    const layers = [];
+    let depth = 0;
+    let from = 0;
+    for (let i = 0; i <= shadow.length; i += 1) {
+      const char = shadow[i];
+      if (char === "(") depth += 1;
+      else if (char === ")") depth -= 1;
+      else if (i === shadow.length || (char === "," && depth === 0)) {
+        layers.push(shadow.slice(from, i).trim());
+        from = i + 1;
+      }
+    }
+    return layers;
+  };
+  const widthOf = (node) => {
+    const rings = layersOf(getComputedStyle(node).boxShadow).flatMap((layer) => {
+      const match = /^(.*\))\s+0px 0px 0px ([\d.]+)px(?:\s+inset)?$/.exec(layer);
+      return match && alphaOf(match[1]) > 0 ? [Number(match[2])] : [];
+    });
+    return Math.max(0, ...rings);
+  };
+  const settle = async (...nodes) => {
+    for (const node of nodes) getComputedStyle(node).boxShadow;
+    await Promise.all(nodes.flatMap((node) => node.getAnimations()).map((animation) => animation.finished.catch(() => {})));
+  };
+
+  if (mode === "invalid") {
+    const el = [...document.querySelectorAll(selector)].find((node) => node.getClientRects().length > 0);
+    if (!el) return { missing: true, token };
+    el.blur();
+    el.setAttribute("aria-invalid", "true");
+    await settle(el);
+    const width = widthOf(el);
+    const focused = document.activeElement === el;
+    el.removeAttribute("aria-invalid");
+    return { missing: false, width, focused, token };
+  }
+
+  const el = document.activeElement;
+  if (!el || el === document.body) return null;
+  const host = el.closest("label") ?? el;
+  await settle(el, host);
+  const rect = el.getBoundingClientRect();
+  const implicit = { BUTTON: "button", A: "link", TEXTAREA: "textbox", SELECT: "combobox", SUMMARY: "button", IFRAME: "iframe" };
+  const typed = { checkbox: "checkbox", radio: "radio", range: "slider", search: "searchbox", file: "button" };
+  const role = el.getAttribute("role") ?? (el.tagName === "INPUT" ? (typed[el.type] ?? "textbox") : (implicit[el.tagName] ?? el.tagName.toLowerCase()));
+  const labelled = el.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+  const labels = el.labels ? [...el.labels].map((label) => label.textContent).join(" ").trim() : "";
+  const name = (el.getAttribute("aria-label") ?? labelled ?? "") || labels || el.textContent?.trim().slice(0, 60) || el.getAttribute("placeholder") || el.getAttribute("title") || "";
+  return {
+    tag: el.tagName.toLowerCase(),
+    role,
+    name,
+    background: String(el.className).includes("focus-visible:bg-accent"),
+    palette: el.hasAttribute("cmdk-input"),
+    composer: el.tagName === "TEXTAREA" && el.getAttribute("placeholder") === "Ask anything",
+    width: Math.max(widthOf(el), widthOf(host)),
+    outline: `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth}`,
+    tabindex: el.getAttribute("tabindex"),
+    cls: String(el.className).slice(0, 120),
+    token,
+    id: `${el.tagName}|${name}|${Math.round(rect.x)},${Math.round(rect.y)}`,
+  };
+}
+
+// Tab until every named control has had the keyboard focus, reading the ring at each stop on the way. A stop inside an
+// iframe leaves the parent's focused element unchanged, so the walk keeps pressing Tab. Running out of presses with a
+// control still unreached fails the region, so a walk that ends early or goes round in a loop cannot pass.
+// With `within`, the walk starts at that container, so Tab goes to its first control. Chrome makes a list that scrolls
+// focusable, so a walk that starts from a blurred field can land on the list and never come back to the field.
+async function walk(page, targets, within) {
+  await page.evaluate((selector) => {
+    const root = selector ? document.querySelector(selector) : null;
+    if (root) root.focus();
+    else document.activeElement?.blur();
+  }, within);
+  const stops = [];
+  const missing = new Set(targets.map((target) => `${target.role} ${target.name}`));
+  let last = null;
+  for (let i = 0; i < MAX_STOPS && missing.size > 0; i += 1) {
+    await page.keyboard.press("Tab");
+    const stop = await page.evaluate(inspectRing, { mode: "active" });
+    if (!stop || stop.id === last) continue;
+    last = stop.id;
+    stops.push(stop);
+    for (const target of targets) if (stop.role === target.role && target.name.test(stop.name)) missing.delete(`${target.role} ${target.name}`);
+  }
+  return { stops, missing: [...missing] };
+}
+
+const FIXTURE = randomUUID().slice(0, 8);
+const NOTE = `I keep a focus ring fixture ${FIXTURE}`;
+const FILE_NAME = `focus-ring-${FIXTURE}.txt`;
+
+export default async function focusRings({ page, origin, step, shot }) {
+  const check = async (label, targets, within) => {
+    const { stops, missing } = await walk(page, targets, within);
+    const bare = stops.filter((stop) => !(stop.token > 0 && stop.width === stop.token) && !OTHER_MARKS.some((mark) => mark.test(stop)));
+    step(
+      `${label}: Tab reaches ${targets.map((target) => `${target.role} ${target.name.source}`).join(", ")}`,
+      missing.length === 0,
+      `${stops.length} stops, unreached ${missing.join(", ")}, reached ${stops.map((stop) => `${stop.role} "${stop.name}"`).join("; ")}`,
+    );
+    step(
+      `${label}: every focus stop shows a ring as wide as --ring-width-focus`,
+      bare.length === 0,
+      bare.map((stop) => `${stop.tag} "${stop.name}" ring ${stop.width}px, token ${stop.token}px, outline ${stop.outline}, tabindex ${stop.tabindex}, class ${stop.cls}`).join("; "),
+    );
+  };
+  const invalid = async (label, selector) => {
+    const ring = await page.evaluate(inspectRing, { mode: "invalid", selector });
+    step(
+      `${label}: an invalid control that is not focused shows a ring as wide as --ring-width-focus`,
+      !ring.missing && !ring.focused && ring.token > 0 && ring.width === ring.token,
+      ring.missing ? `no visible ${selector}` : `ring ${ring.width}px, token ${ring.token}px, focused ${ring.focused}`,
+    );
+  };
+  const prompt = async (text, fileName) => {
+    const replies = page.locator('[data-message-role="assistant"]');
+    const before = await replies.count();
+    const composer = page.getByPlaceholder("Ask anything");
+    await composer.fill(text);
+    if (fileName) {
+      await composer.evaluate((element, name) => {
+        const data = new DataTransfer();
+        data.items.add(new File(["focus ring fixture"], name, { type: "text/plain" }));
+        element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+      }, fileName);
+      await page.getByText(fileName, { exact: true }).first().waitFor({ timeout: 10_000 });
+      const send = page.getByRole("button", { name: "Send", exact: true });
+      await eventually(() => send.isEnabled(), (enabled) => enabled, { timeoutMs: 10_000, what: "the attached file to finish uploading" });
+    }
+    await composer.press("Enter");
+    await page.waitForFunction((count) => document.querySelectorAll('[data-message-role="assistant"]').length > count, before, { timeout: 30_000 });
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
+  };
+
+  const savedTheme = (await (await page.request.get(`${origin}/api/preferences`)).json()).theme;
+  await page.request.patch(`${origin}/api/preferences`, { data: { theme: "dark" } });
+  const { id } = await (await page.request.post(`${origin}/api/chats`)).json();
+  try {
+    await page.goto(`${origin}/c/${id}`);
+    await prompt("[qa:plain] one");
+    await prompt("[qa:wide-code] show the script");
+    await prompt("[qa:think-now] think");
+    await prompt("[qa:artifact-form-now] build a signup form");
+    await prompt(`[qa:remember] ${NOTE}`);
+    await prompt("[qa:plain] a file", FILE_NAME);
+    await page.reload();
+    await page.getByPlaceholder("Ask anything").waitFor({ timeout: 15_000 });
+    await check("chat with replies, a code block and an artifact card", REGIONS.chat);
+    await shot("chat");
+
+    await page.locator("[data-artifact-card]").last().getByRole("button", { name: /^Open / }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).first().waitFor({ timeout: 10_000 });
+    await check("artifact panel", REGIONS.artifactPanel);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Share", exact: true }).first().click();
+    await page.getByRole("dialog").waitFor({ timeout: 10_000 });
+    await page.getByRole("region", { name: "Preview" }).waitFor({ timeout: 15_000 });
+    const create = page.getByRole("button", { name: "Create link", exact: true });
+    await create.waitFor({ timeout: 15_000 });
+    await eventually(() => create.isEnabled(), (enabled) => enabled, { timeoutMs: 15_000, what: "Create link to enable" });
+    await check("Share dialog", REGIONS.share, DIALOG);
+    await page.keyboard.press("Escape");
+
+    await page.getByPlaceholder("Ask anything").click();
+    await page.keyboard.press("Control+K");
+    await page.getByRole("dialog", { name: "Command palette" }).waitFor({ timeout: 5_000 });
+    await check("command palette", REGIONS.palette, DIALOG);
+    await page.keyboard.press("Escape");
+
+    for (const path of PAGES) {
+      await page.goto(`${origin}${path}`);
+      await page.waitForLoadState("networkidle").catch(() => {});
+      if (path === "/settings") {
+        for (const [theme, label] of Object.entries(THEMES)) {
+          await page.request.patch(`${origin}/api/preferences`, { data: { theme } });
+          await page.goto(`${origin}${path}`);
+          await page.waitForLoadState("networkidle").catch(() => {});
+          await check(`${path} in ${label}`, REGIONS[path](label));
+          await invalid(`${path} select in ${label}`, '[data-slot="select-trigger"]');
+        }
+      } else {
+        await check(path, path === "/files" ? REGIONS[path](FILE_NAME.replace(".", "\\.")) : REGIONS[path]);
+      }
+    }
+
+    await page.goto(`${origin}/memory`);
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    await page.getByRole("textbox", { name: "Memory" }).waitFor({ timeout: 10_000 });
+    await check("memory editor", REGIONS.memoryEditor);
+
+    await page.goto(`${origin}/settings`);
+    await page.getByRole("button", { name: /^Edit / }).first().click();
+    await page.getByRole("dialog").waitFor({ timeout: 10_000 });
+    await check("connection dialog", REGIONS.connection, DIALOG);
+    await invalid("connection dialog input", '[role="dialog"] [data-slot="input"]');
+    await shot("connection-dialog");
+  } finally {
+    await page.request.delete(`${origin}/api/chats/${id}`);
+    await page.request.patch(`${origin}/api/preferences`, { data: { theme: savedTheme } });
+    const { items } = await (await page.request.get(`${origin}/api/files?q=${FIXTURE}`)).json();
+    for (const file of items.filter((entry) => entry.name === FILE_NAME)) await page.request.delete(`${origin}/api/files/${file.id}`);
+    const { memories } = await (await page.request.get(`${origin}/api/memories`)).json();
+    for (const memory of memories.filter((entry) => entry.text === NOTE)) await page.request.delete(`${origin}/api/memories/${memory.id}`);
+  }
+}

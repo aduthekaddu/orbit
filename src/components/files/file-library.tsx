@@ -2,48 +2,30 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FileList, ListedFile } from "@/lib/files/store";
-import { Figure } from "@/components/figure";
+import { EmptyPage } from "@/components/empty-page";
 import { Input } from "@/components/ui/input";
-import { DeleteFileDialog, FileListView, firstFilePage, useFileList } from "./file-list";
-
-const SEARCH_DELAY_MS = 150;
+import { DeleteFileDialog, FileListView, useFileList } from "./file-list";
 
 /** `/files`: the owner's sent files, newest first, with a literal name search and Show more. */
 export function FileLibrary({ initial }: { initial: FileList }) {
-  const { list, setList, startLoad, load, showMore, drop } = useFileList(firstFilePage(initial));
+  const { list, replacePage, load, showMore, drop } = useFileList(initial);
   const [q, setQ] = useState("");
   const query = useRef("");
-  const timer = useRef<number | undefined>(undefined);
   const [deleting, setDeleting] = useState<ListedFile | null>(null);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
   // A refresh sends a new first page, which replaces the list unless a search is open.
   useEffect(() => {
-    if (query.current.trim() === "") setList(firstFilePage(initial));
-  }, [initial, setList]);
+    if (query.current.trim() === "") replacePage(initial, { cancel: false });
+  }, [initial, replacePage]);
 
   function search(next: string) {
     setQ(next);
     query.current = next;
-    window.clearTimeout(timer.current);
-    const signal = startLoad(false);
-    if (next.trim() === "") {
-      load({}, signal);
-      return;
-    }
-    timer.current = window.setTimeout(() => load({ q: next }, signal), SEARCH_DELAY_MS);
+    load({ q: next }, { rows: "clear", delay: next.trim() === "" ? undefined : "search" });
   }
 
   const filtered = q.trim() !== "";
-  if (list.status === "done" && list.items.length === 0 && !filtered) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto pt-[8vh] scrollbar-thin">
-        <h1 className="sr-only">Files</h1>
-        <div className="w-40 animate-rise">
-          <Figure name="stack" />
-        </div>
-        <p className="mt-6 text-sm text-muted-foreground">No files</p>
-      </div>
-    );
+  if (list.status === "done" && list.data.items.length === 0 && !filtered) {
+    return <EmptyPage figure="stack" title="Files" label="No files" />;
   }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">

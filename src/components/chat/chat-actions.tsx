@@ -129,7 +129,7 @@ function FilesAction({ chatId }: { chatId: string }) {
 function FilesPanel({ chatId, onNavigate }: { chatId: string; onNavigate: () => void }) {
   const files = useChatFilesStore();
   const query = { chat: chatId };
-  const { list, load, showMore, drop } = useFileList({ status: "loading", previous: [] });
+  const { list, load, showMore, drop } = useFileList();
   const [deleting, setDeleting] = useState<ListedFile | null>(null);
   useEffect(() => load({ chat: chatId }), [chatId, load]);
   return (

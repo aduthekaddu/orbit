@@ -24,7 +24,7 @@ function CopyCode({ text, kind }: { text: string; kind: keyof typeof codeLabels 
         type="button"
         onClick={() => copy(text)}
         aria-label={copyLabels[kind]}
-        className={`absolute top-1.5 right-1.5 z-10 flex size-6 items-center justify-center rounded-md ${surfaces[kind].well} text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50`}
+        className={`absolute top-1.5 right-1.5 z-10 flex size-6 items-center justify-center rounded-md ${surfaces[kind].well} text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50`}
       >
         {copied ? <CheckIcon weight="regular" className="size-3.5" /> : failed ? <WarningCircleIcon weight="regular" className="size-3.5 text-destructive" /> : <CopyIcon weight="regular" className="size-3.5" />}
       </button>
