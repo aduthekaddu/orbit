@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
-import { linkStatus, publishAction, shareTransition, startShare, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type ShareLeaf } from "./share-flow";
+import { linkStatus, publishAction, shareTransition, startShare, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type CandidateState, type ShareLeaf, type ShareNotice } from "./share-flow";
 import { requestLink, requestPreview, requestPublish, requestRevoke } from "./share-requests";
 import { EXPIRY_LABEL, leftOutText, shareDate } from "./share-summary";
 import { SharedPage } from "./shared-thread";
@@ -300,6 +300,15 @@ export function ShareFlowView({ state, dispatch, now }: { state: ShareFlow; disp
   );
 }
 
+/** What a write that did not land leaves for the owner to read: its failure, or the preview that changed under it. */
+function refusal({ notice, candidate }: ShareFlow): ShareNotice | CandidateState | null {
+  if (notice?.kind === "failed") return notice;
+  return (candidate.status === "loading" || candidate.status === "ready") && candidate.changed ? candidate : null;
+}
+
+/** The panel draws a changed preview's line only once that preview has loaded. */
+const drawn = (refused: ShareNotice | CandidateState) => !("status" in refused) || refused.status === "ready";
+
 function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
   return kind === "saved" && id !== null ? { kind, id } : { kind: kind === "saved" ? "unsaved" : kind };
 }
@@ -309,12 +318,12 @@ function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
  * resize between dialog and sheet keeps its state. The link loads once, the preview follows the branch on screen while
  * open, and each request runs on entering its state.
  */
-function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger }: {
+function ShareSession({ chatId, savedIds, open, onOpenChange, onReopen, trigger }: {
   chatId: string;
   savedIds: ReadonlySet<string>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onWriting: (writing: boolean) => void;
+  onReopen: (reopen: boolean) => void;
   trigger: RefObject<HTMLButtonElement | null>;
 }) {
   const desktop = useDesktop();
@@ -332,7 +341,13 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
 
   const { link, candidate, pending } = state;
   const writing = pending?.kind === "publish" || pending?.kind === "stop";
-  useEffect(() => onWriting(writing), [writing, onWriting]);
+  const refused = refusal(state);
+  const shownRefusal = useRef<typeof refused>(null);
+  // A write that is sending, or one refused while the dialog was closed, must be on screen at the next open.
+  useEffect(() => {
+    if (open && (refused === null || drawn(refused))) shownRefusal.current = refused;
+    onReopen(writing || (refused !== null && refused !== shownRefusal.current));
+  }, [open, writing, refused, onReopen]);
 
   useEffect(() => {
     if (link.status !== "loading") return;
@@ -408,13 +423,14 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onWriting, trigger
  * The Share button and its session, returned apart. The toolbar moves between the header and the thread as the layout
  * changes, which remounts the button, so the caller keeps `session` at a place that does not move and a write in flight
  * survives the move. It loads nothing until opened, so a chat that is never shared never asks for a preview. Each open
- * starts a fresh session, unless a write from the last one is still sending: then that session reopens and shows it.
+ * starts a fresh session, unless a write from the last one is still sending or was refused while closed: then that session
+ * reopens and shows it.
  */
 export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): { button: ReactNode; session: ReactNode } {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState(0);
-  const writing = useRef(false);
-  const onWriting = useCallback((value: boolean) => { writing.current = value; }, []);
+  const reopen = useRef(false);
+  const onReopen = useCallback((value: boolean) => { reopen.current = value; }, []);
   const trigger = useRef<HTMLButtonElement>(null);
   const button = (
     <Button
@@ -425,7 +441,7 @@ export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): {
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={() => {
-        if (!writing.current) setSession((count) => count + 1);
+        if (!reopen.current) setSession((count) => count + 1);
         setOpen(true);
       }}
       className="text-muted-foreground hover:text-foreground"
@@ -435,6 +451,6 @@ export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): {
   );
   return {
     button,
-    session: session > 0 ? <ShareSession key={session} chatId={chatId} savedIds={savedIds} open={open} onOpenChange={setOpen} onWriting={onWriting} trigger={trigger} /> : null,
+    session: session > 0 ? <ShareSession key={session} chatId={chatId} savedIds={savedIds} open={open} onOpenChange={setOpen} onReopen={onReopen} trigger={trigger} /> : null,
   };
 }
