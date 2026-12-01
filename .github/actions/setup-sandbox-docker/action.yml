@@ -1,0 +1,26 @@
+name: Set up Docker for sandbox checks
+description: Select the cgroupfs driver on the CI runner and pull the pinned sandbox images.
+runs:
+  using: composite
+  steps:
+    - name: Select the cgroupfs driver
+      shell: bash
+      run: |
+        # systemd can remove the container's cgroup before containerd records the OOM kill (#242).
+        config=/etc/docker/daemon.json
+        if sudo test -f "$config"; then
+          sudo cat "$config"
+        else
+          printf '{}\n'
+        fi | jq '."exec-opts" = (
+          (."exec-opts" // []) | map(select(startswith("native.cgroupdriver=") | not))
+        ) + ["native.cgroupdriver=cgroupfs"]' > "$RUNNER_TEMP/orbit-docker-daemon.json"
+        sudo install -m 0644 "$RUNNER_TEMP/orbit-docker-daemon.json" "$config"
+        sudo systemctl restart docker
+        driver=$(docker info --format '{{.CgroupDriver}}')
+        echo "Docker cgroup driver: $driver"
+        test "$driver" = cgroupfs
+    - name: Pull the pinned sandbox images
+      shell: bash
+      run: |
+        grep -oE '[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}' src/lib/sandbox/images.ts | sort -u | xargs -n1 docker pull

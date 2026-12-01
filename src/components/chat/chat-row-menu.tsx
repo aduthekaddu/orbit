@@ -6,7 +6,7 @@ import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/reac
 import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger, useSheetClose } from "@/components/ui/sheet";
 import { useCoarsePointer } from "@/components/use-coarse-pointer";
 
 export type ChatSummary = ReturnType<typeof listChats>[number];
@@ -48,7 +48,7 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
       type="button"
       {...props}
       className={cn(
-        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-surface-raised hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
+        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-surface-raised hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
         className,
       )}
     >
@@ -58,6 +58,45 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
 }
 
 export type NavigateEvent = Parameters<NonNullable<LinkProps["onNavigate"]>>[0];
+
+/**
+ * The phone menu. Rename and Delete each unmount the sheet, and its history entry must go with it, or Back would stop
+ * once more on the chat. Rename waits until the entry is gone. Delete must queue in the click, so a page hidden right
+ * after it still sends it. Deleting the open chat opens a draft, and going back would cancel that, so its entry stays.
+ */
+function SheetActions({ label, active, onChoose, choose, run }: {
+  label: string;
+  active: boolean;
+  onChoose: (action: ChatAction) => void;
+  choose: (action: ChatAction) => void;
+  run: (action: ChatAction) => void;
+}) {
+  const { closeThen, closeNow } = useSheetClose();
+  return (
+    <div role="menu" aria-label={label} className="flex flex-col p-2">
+      {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
+        <button
+          key={action}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onChoose(action);
+            if (action === "rename") closeThen(() => run(action));
+            else if (active) choose(action);
+            else closeNow(() => choose(action));
+          }}
+          className={cn(
+            "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent",
+            className,
+          )}
+        >
+          <Icon weight="light" className="size-[18px] shrink-0" />
+          {actionLabel}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // Memoized, so a tap that marks one row pending re-renders that row and not the whole list. The handlers take the
 // chat, so the sidebar can pass the same functions to every row.
@@ -108,6 +147,10 @@ export const ChatRow = memo(function ChatRow({
   function choose(action: ChatAction) {
     chosen.current = action;
     setMenuOpen(false);
+    run(action);
+  }
+
+  function run(action: ChatAction) {
     if (action === "rename") {
       ended.current = false;
       setRenaming(true);
@@ -170,7 +213,7 @@ export const ChatRow = memo(function ChatRow({
             }
           }}
           onBlur={() => endRename(true, false)}
-          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
+          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11"
         />
       ) : (
         <Link
@@ -180,7 +223,7 @@ export const ChatRow = memo(function ChatRow({
           data-chat-link={chat.id}
           aria-current={active ? "page" : undefined}
           aria-busy={pending || undefined}
-          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:py-3"
+          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:py-3"
         >
           {label}
         </Link>
@@ -190,23 +233,7 @@ export const ChatRow = memo(function ChatRow({
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent onCloseAutoFocus={closeAutoFocus}>
             <SheetTitle className="truncate px-5 pt-4 pb-1 text-muted-foreground">{label}</SheetTitle>
-            <div role="menu" aria-label={label} className="flex flex-col p-2">
-              {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
-                <button
-                  key={action}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => choose(action)}
-                  className={cn(
-                    "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent",
-                    className,
-                  )}
-                >
-                  <Icon weight="light" className="size-[18px] shrink-0" />
-                  {actionLabel}
-                </button>
-              ))}
-            </div>
+            <SheetActions label={label} active={active} onChoose={(action) => { chosen.current = action; }} choose={choose} run={run} />
           </SheetContent>
         </Sheet>
       ) : (

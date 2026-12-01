@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { z } from "zod";
+import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requestJson, useLatestRequest } from "@/lib/request-json";
@@ -118,10 +119,13 @@ export function SettingsForm({ initial }: { initial: PublicUserGithub }) {
 
 function GithubCheckStatus({ check }: { check: GithubCheck }) {
   if (check.status === "idle") return null;
-  const dot = check.status === "connected" ? "bg-positive" : check.status === "failed" ? "bg-destructive" : "bg-warning motion-safe:animate-pulse";
   return (
     <div data-github-status={check.status} role="status" className="mt-2 flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
-      <span className={cn("size-1.5 shrink-0 rounded-full", dot)} />
+      {check.status === "checking" ? (
+        <OrbitMark busy tone="mono" className="size-3.5" />
+      ) : (
+        <span className={cn("size-1.5 shrink-0 rounded-full", check.status === "connected" ? "bg-positive" : "bg-destructive")} />
+      )}
       {check.status === "checking" ? "Checking" : null}
       {check.status === "connected" ? <span className="min-w-0 wrap-anywhere">Connected <span className="text-foreground">{check.login}</span></span> : null}
       {check.status === "failed" ? <span className="min-w-0 wrap-anywhere text-destructive">{check.error}</span> : null}

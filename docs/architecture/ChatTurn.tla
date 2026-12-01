@@ -14,6 +14,7 @@ VARIABLES
   visible,       \* code: src/lib/genui/spec.ts assistantHasVisiblePart
                  \* TRUE once the parts onEnd will save hold a visible part. The model does not track when the browser shows it.
   stored,        \* the latest turn's assistant row in the messages table, src/lib/db/schema.ts
+                 \* none, full, partial, or stopped: a row that holds only its Stopped mark
   before,        \* stored when the turn started
   replies,       \* every assistant row whose parent_id is the turn's prompt
   replyId,       \* the reply id in the ReplyPlan that planChatWrite returns
@@ -69,16 +70,18 @@ Finishes ==
 \* code: src/lib/messages.ts finishChatReply
 \* code: src/lib/messages.ts insertMessage
 \* code: src/lib/genui/spec.ts settleInterruptedParts
-\* onEnd after an explicit Stop or a provider failure applies the same rule as a finish.
+\* onEnd after a provider failure applies the same rule as a finish. After an explicit Stop it also saves a reply
+\* with no visible part, as its Stopped mark alone. The catch in POST does the same for a Stop before streamText.
 \* settleInterruptedParts marks unfinished tool parts Stopped, and they stay visible.
 \* Before fa399a2 it returned early for a regenerate, so a stopped Retry saved nothing.
 \* DELETE /api/chats/[id] also aborts the run, with reason "discarded": onEnd saves nothing and the chat's rows
 \* are deleted once the run ends. The model leaves out deleting a chat.
 Interrupt(to) ==
   /\ phase = "streaming" /\ phase' = to
-  /\ LET saved == visible /\ (SaveStoppedRegenerate \/ kind = "send")
-     IN /\ stored' = IF saved THEN "partial" ELSE stored
-        /\ replies' = IF saved THEN replies \cup {[id |-> replyId, status |-> "partial"]} ELSE replies
+  /\ LET saved == (visible \/ to = "idle") /\ (SaveStoppedRegenerate \/ kind = "send")
+         status == IF visible THEN "partial" ELSE "stopped"
+     IN /\ stored' = IF saved THEN status ELSE stored
+        /\ replies' = IF saved THEN replies \cup {[id |-> replyId, status |-> status]} ELSE replies
   /\ UNCHANGED <<kind, visible, before, replyId, beforeReplies, attached>>
 
 YouStop == attached /\ Interrupt("idle")
@@ -97,8 +100,8 @@ Reconnect ==
 Next == YouSend \/ YouRegenerate \/ YouRetry \/ VisiblePartArrives \/ Finishes
         \/ YouStop \/ ProviderFails \/ Disconnect \/ Reconnect
 
-\* A row changes only when this turn's parts hold a visible part.
-NothingSavedWithoutText == (phase # "streaming" /\ stored # before) => visible
+\* A row changes only when this turn's parts hold a visible part, or as the Stopped mark of a turn you stopped.
+NothingSavedWithoutText == (phase # "streaming" /\ stored # before) => (visible \/ stored = "stopped")
 \* Regenerate adds a sibling and keeps the reply present when it started.
 RegenerateKeepsOldReply == kind = "regenerate" => beforeReplies \subseteq replies
 \* A stopped or failed send keeps its visible parts.

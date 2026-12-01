@@ -8,7 +8,6 @@ import {
   MCP_TOOL_MODES,
   type JsonObject,
   type JsonValue,
-  type McpApprovalConflict,
   type McpAuthKind,
   type McpCallView,
   type McpCandidateView,
@@ -50,7 +49,6 @@ const candidateFields = {
   diff: z.object({ added: z.array(z.string()), changed: z.array(z.string()), removed: z.array(z.string()) }),
 };
 export const mcpCandidateSchema: z.ZodType<McpCandidateView> = z.object(candidateFields);
-export const mcpConflictSchema: z.ZodType<McpApprovalConflict> = z.object({ ...candidateFields, error: z.string() });
 
 export const mcpServerSchema: z.ZodType<McpServerView> = z.object({
   id: z.string(),
