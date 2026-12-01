@@ -40,7 +40,8 @@ function unfilteredListings(text: string): string[] {
   for (const match of text.matchAll(/^.*\bdocker (?:ps|container ls)\b.*$/gm)) {
     if (!match[0].includes("ownedSandboxFilter")) found.push(`line ${lineOf(match.index)}: docker ps without ownedSandboxFilterArgs`);
   }
-  const argv = text.match(/["']ps["']/);
+  // The ps process tool also takes "ps" as a command name, so only a file that names Docker can hold a docker ps argument list.
+  const argv = /docker/i.test(text) ? text.match(/["']ps["']/) : null;
   if (argv && !text.includes("ownedSandboxFilterArgs")) found.push(`line ${lineOf(argv.index ?? 0)}: a docker ps argument list in a file that never uses ownedSandboxFilterArgs`);
   return found;
 }
@@ -105,6 +106,7 @@ test("the listing check flags an unfiltered call and accepts a filtered one", ()
   assert.equal(unfilteredListings("await docker.listContainers({ all: true });").length, 1);
   assert.equal(unfilteredListings('execFileSync("docker", ["ps", "-a"]);').length, 1);
   assert.equal(unfilteredListings("run: docker ps -a").length, 1);
+  assert.deepEqual(unfilteredListings('spawnSync("ps", ["-o", "pid=", "-p", String(pid)]);'), []);
   assert.deepEqual(unfilteredListings("await docker.listContainers({ filters: { ...ownedSandboxFilter(owner), status: ['running'] } });"), []);
   assert.deepEqual(unfilteredListings('execFileSync("docker", ["ps", ...ownedSandboxFilterArgs(owner)]);'), []);
 });

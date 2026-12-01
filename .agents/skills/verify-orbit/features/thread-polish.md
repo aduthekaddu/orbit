@@ -24,6 +24,7 @@ At each width:
 
 - **New chat** three times goes to `/c/<id>?new` each time. `GET /api/chats` and the sidebar gain no rows, and the header title is empty.
 - On a draft, picking `mock-reasoner` at Medium and sending `[qa:plain] hello` creates one row pinned to that choice, shows it in the sidebar, and drops `?new`.
+- While a draft's first `[qa:slow]` reply streams, the sidebar (the drawer on a phone) holds a row that links to the new chat. The reply keeps streaming into the same message, the prompt does not move, and all 50 words finish once each.
 - A reload during a draft's first `[qa:slow]` reply lands on `/c/<id>` and reattaches until `word50`. The reply text, without its model label, holds `word1` to `word50` once each, in order.
 - An offline first send keeps `?new`, creates no row, and reloads as a draft, not a 404. The page does not load again, and the picked model holds through the refresh that follows when the connection returns.
 - **Rename** from `Actions for <title>` fills the `Chat title` box, saves with Enter, answers `PATCH` 200 `{ id, title }`, and keeps the title, the sort order, and `updated_at` after reload. Escape and blank input send no request. A `PATCH` 500 rolls back and shows `Could not rename`.
@@ -37,7 +38,7 @@ At each width:
 - At 1440 the first Tab stop on a chat is a visible **Skip to chat** link, and Enter moves focus to the composer. On Settings it reads **Skip to content**, and Enter moves focus into `<main>`.
 - The footer shows **Memory** and **Settings** links and the email as plain text. **Sign out** opens `Sign out?`, and **Cancel** keeps the session. Cancel returns focus to Sign out without opening its tooltip, so on a phone one Escape closes the drawer. At 360 the scenario deletes a chat and confirms Sign out inside its Undo window. It lands on `/login`, `GET /api/chats` answers 401, and the page sent one `DELETE`, so the chat's row is gone from the database. This runs last.
 
-Screenshots: `menu-desktop.png`, `menu-sheet-390.png`, `rename.png`, `undo-toast-360.png`, `signout-confirm.png`, `drawer-360.png`.
+Screenshots: `row-while-streaming.png`, `menu-desktop.png`, `menu-sheet-390.png`, `rename.png`, `undo-toast-360.png`, `signout-confirm.png`, `drawer-360.png`.
 
 ## thread-polish
 
@@ -48,7 +49,7 @@ At each width, in one chat made with `POST /api/chats`:
 - During `[qa:slow-long]` the prompt pins near the top and `scrollTop` stops rising. **Jump to latest** then reaches the end. The scenario clicks it once the last paragraph shows in full, because the markdown reveal still types it out after the stream ends.
 - Scrolled up, the `[data-scroll-to-bottom]` button sits inside the opaque `[data-jump-strip]`, and `document.elementFromPoint` at its four corners, with the button hidden, hits the strip and never message text.
 - `[qa:artifact-form]` shows a `[data-artifact-card]` with `Signup form`, `HTML`, and no raw code. While it streams, **Open** is disabled and the mark spins. **Open Signup form** opens a panel with that title. The frame body uses Orbit's `--background`, a sans font, and `--radius` on its button. Download suggests `signup-form.html`. The Code tab has `span.token` spans and its text equals the saved source. With the `light` theme the frame is light with dark text. The theme is put back afterwards.
-- `[qa:wide-code]` scrolls sideways until **Wrap** turns `aria-pressed="true"` and the block fits.
+- `[qa:wide-code]` scrolls sideways until **Wrap** turns `aria-pressed="true"` and the block fits. On a touch screen its **16 more lines** control is at least 44px tall.
 - The palette rows fit the dialog. Hits for `firewall` and `deploy` mark the match in `<mark>` and show no raw `[ ]` or `#` once `[qa:...]` tags are set aside. A chat renamed to a long title truncates with an ellipsis.
 - With five prompts, a phone header **Prompts** button opens the `Prompts` sheet. One row has `aria-current="location"`, and tapping the first prompt closes the sheet, scrolls to it, and focuses it.
 - At every width exactly one of the rail and a **Prompts** button shows (the rail's own trigger is left out). At 1440 the rail shows. At 1024×768 with the sidebar open the thread is under 52rem and the header is hidden, so the button shows in the Jump to latest strip, opens the sheet, and a pick focuses the prompt. With the sidebar closed, 1024 shows the rail and 800 shows the header button. The scenario opens the sidebar again at 1440.

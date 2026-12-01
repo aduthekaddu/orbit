@@ -35,7 +35,7 @@ export function ArtifactVersions({ versions, currentId, onSelect }: {
               aria-current={current ? "true" : undefined}
               onClick={() => { if (!current) onSelect?.(version); }}
               className={cn(
-                "num flex h-7 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-meta transition-colors duration-150 ease-orbit outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11 pointer-coarse:min-w-11",
+                "num flex h-7 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-meta transition-colors duration-150 ease-orbit outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11 pointer-coarse:min-w-11",
                 current ? "border-border-strong bg-surface-raised text-foreground" : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
             >

@@ -80,6 +80,11 @@ export function signupOpen() {
   return policyFor(getInstance().hostingMode).openWithoutInvite(accountCount());
 }
 
+/** True until the first account exists. Nobody can sign in yet, so the sign-in page sends the visitor to signup. */
+export function firstRun() {
+  return accountCount() === 0;
+}
+
 export function sandboxActive(instance: Pick<InstanceSettingsRecord, "sandbox">): boolean {
   return sandboxEnabled() && instance.sandbox === "on";
 }

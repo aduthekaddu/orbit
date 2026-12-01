@@ -1,24 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { useAISDKChat } from "@assistant-ui/react-ai-sdk";
+import { useCallback, useState } from "react";
 import { z } from "zod";
 import { replaceTextPart, replaceTextParts, type MessageParts } from "@/lib/chat-parts";
 import { requestJson } from "@/lib/request-json";
 import { saveLockFor } from "@/lib/save-lock";
 import { useArtifact } from "@/components/artifacts/use-artifact";
+import { useChatHandle } from "./chat-handle";
 import { useChatId } from "./chat-id";
 
 const savedMessage = z.object({ ok: z.literal(true) });
 
 export function useSaveMessageText() {
   const chatId = useChatId();
-  const chat = useAISDKChat();
+  const chat = useChatHandle();
   const artifacts = useArtifact();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  function save(messageId: string, text: string, partIndex?: number) {
+  const save = useCallback((messageId: string, text: string, partIndex?: number) => {
     return saveLockFor(messageId)(async () => {
       if (!chatId || !messageId) {
         setError("Could not save");
@@ -37,7 +37,7 @@ export function useSaveMessageText() {
         {
           parse: savedMessage,
           onOk: () => {
-            chat?.setMessages((messages) =>
+            chat()?.setMessages((messages) =>
               messages.map((message) => {
                 if (message.id !== messageId) return message;
                 if (partIndex == null) return { ...message, parts: replaceTextParts(message.parts as MessageParts, text) };
@@ -55,7 +55,7 @@ export function useSaveMessageText() {
       setSaving(false);
       return saved;
     });
-  }
+  }, [chatId, chat, artifacts]);
 
   return { save, saving, error };
 }
