@@ -9,7 +9,7 @@ const derived = [
   "memories_vec", "memories_vec_chunks", "memories_vec_info", "memories_vec_rowids", "memories_vec_vector_chunks00",
   "messages_fts", "messages_fts_config", "messages_fts_data", "messages_fts_docsize", "messages_fts_idx",
 ];
-const instance = ["__drizzle_migrations", "instance_settings", "pending_connection", "sqlite_sequence", "verification"];
+const instance = ["__drizzle_migrations", "instance_settings", "pending_connection", "sqlite_sequence", "startup_passes", "verification"];
 
 test("every SQLite table has an owner or a documented instance purpose, and user rows cascade", async (t) => {
   const sqlite = getDb().$client;
@@ -32,7 +32,7 @@ test("every SQLite table has an owner or a documented instance purpose, and user
       sqlite.prepare("INSERT INTO user (id, name, email, role) VALUES (?, ?, ?, ?)").run(id, id, `${id}@orbit.test`, role);
       sqlite.prepare("INSERT INTO account (id, account_id, provider_id, user_id) VALUES (?, ?, 'credential', ?)").run(id, id, id);
       sqlite.prepare("INSERT INTO session (id, token, expires_at, user_id) VALUES (?, ?, 1, ?)").run(id, id, id);
-      sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url, api_key_ciphertext, created_at) VALUES (?, ?, 'openai-compatible', 'Provider', 'https://provider.example/v1', '', 1)").run(id, id);
+      sqlite.prepare("INSERT INTO provider_connections (id, user_id, kind, label, base_url_ciphertext, api_key_ciphertext, created_at) VALUES (?, ?, 'openai-compatible', 'Provider', 'https://provider.example/v1', '', 1)").run(id, id);
       sqlite.prepare("INSERT INTO hidden_models (user_id, connection_id, model_id) VALUES (?, ?, 'model')").run(id, id);
       sqlite.prepare("INSERT INTO user_preferences (user_id, default_connection_id, updated_at) VALUES (?, ?, 1)").run(id, id);
       sqlite.prepare("INSERT INTO user_github (user_id, updated_at) VALUES (?, 1)").run(id);

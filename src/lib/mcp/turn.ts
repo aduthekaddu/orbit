@@ -127,8 +127,3 @@ export function mcpTurn(userId: string, network: McpNetwork, disabled: readonly 
     withCallParts: (parts) => Array.isArray(parts) ? withCallParts(parts, replyCalls()) : parts,
   };
 }
-
-/** The owner's MCP tools for one turn, keyed by model alias. Reads SQLite only. */
-export function mcpToolsForTurn(userId: string, network: McpNetwork, disabled: readonly string[] = []): ToolSet {
-  return mcpTurn(userId, network, disabled).tools;
-}

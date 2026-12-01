@@ -1,11 +1,11 @@
 import { readEnv } from "./env";
 
 export function normalizeBaseUrl(baseUrl: string) {
-  const trimmed = baseUrl.trim().replace(/\/+$/, "");
+  const trimmed = baseUrl.trim();
   try {
-    return new URL(trimmed).toString().replace(/\/+$/, "");
+    return new URL(trimmed).href.replace(/^[^?#]+/, (prefix) => prefix.replace(/\/+$/, ""));
   } catch {
-    return trimmed;
+    return trimmed.replace(/\/+$/, "");
   }
 }
 

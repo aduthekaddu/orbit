@@ -70,13 +70,17 @@ export function orbitModel(options: {
   onDropped?: () => void;
 }) {
   const baseURL = normalizeBaseUrl(options.baseUrl);
+  const suffixStart = baseURL.search(/[?#]/);
+  const suffix = suffixStart === -1 ? "" : baseURL.slice(suffixStart);
   const baseFetch = options.fetch ?? globalThis.fetch;
+  const fetch = sessionFetch(baseURL, options.chatId, fetchWithReasoningFallback(baseFetch, options.onDropped ?? (() => {})));
   const provider = createOpenAICompatible({
     name: "orbit",
-    baseURL,
+    baseURL: suffix ? baseURL.slice(0, suffixStart) : baseURL,
     apiKey: options.apiKey,
     headers: openCodeSessionHeader(baseURL, options.chatId),
-    fetch: sessionFetch(baseURL, options.chatId, fetchWithReasoningFallback(baseFetch, options.onDropped ?? (() => {}))),
+    // The SDK appends the endpoint before calling fetch. Keep the original query encoding and repeated keys.
+    fetch: suffix ? (input, init) => fetch(`${input}${suffix}`, init) : fetch,
   });
   return provider(options.model);
 }
