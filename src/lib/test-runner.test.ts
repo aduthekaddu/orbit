@@ -51,6 +51,73 @@ function runSuite(source: string | Record<string, string>, args: string[] = [], 
   return { dir, tmp, status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
+function runCiSuite(files: Record<string, string>) {
+  const { dir, env, tmp } = makeProject(files);
+  const ci = path.join(dir, "scripts", "ci");
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(ci);
+  fs.mkdirSync(bin);
+  const launcher = path.join(ci, "test-with-ollama.sh");
+  fs.copyFileSync(path.join(process.cwd(), "scripts", "ci", "test-with-ollama.sh"), launcher);
+  const commands = {
+    docker: `case "$1" in
+  run) echo fixture-container ;;
+  port) echo 127.0.0.1:11434 ;;
+  exec)
+    if [[ "$2" = -i ]]; then shift; fi
+    case "$4" in
+      show) printf 'FROM /ollama/blobs/sha256-fixture\nPARAMETER num_thread 2\n' ;;
+      create) cat >/dev/null ;;
+    esac ;;
+  rm) touch fixture-container-removed ;;
+esac`,
+    curl: "echo '{}'",
+    jq: "cat >/dev/null",
+    npm: `shift 2; exec "$ORBIT_FIXTURE_NODE" "$ORBIT_FIXTURE_RUNNER" "$@"`,
+    timeout: `shift
+if [[ "$1" = npm ]]; then
+  exec /usr/bin/timeout 1.8s "$@"
+fi
+exec "$@"`,
+  };
+  for (const [name, source] of Object.entries(commands)) {
+    fs.writeFileSync(path.join(bin, name), `#!/bin/bash\nset -eu\n${source}\n`, { mode: 0o700 });
+  }
+  env.PATH = bin + path.delimiter + env.PATH;
+  env.ORBIT_FIXTURE_NODE = process.execPath;
+  env.ORBIT_FIXTURE_RUNNER = runner;
+  env.ORBIT_TEST_WORKERS = "1";
+  env.ORBIT_TEST_FILE_TIMEOUT_MS = "1800";
+  const result = spawnSync("bash", [launcher], { cwd: dir, env, encoding: "utf8" });
+  assert.ifError(result.error);
+  assert.ok(fs.existsSync(path.join(dir, "fixture-container-removed")), result.stderr);
+  assert.deepEqual(fs.readdirSync(tmp).filter((name) => name.startsWith("orbit-test-")), []);
+  return result;
+}
+
+test("CI finishes a progressing suite after the deadline for a single file", () => {
+  const files = Object.fromEntries(["alpha", "beta", "gamma"].map((name) => [
+    `${name}.test.ts`,
+    `test("${name} finishes", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });`,
+  ]));
+  const result = runCiSuite(files);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^# pass 3$/m);
+  assert.match(result.stdout, /^# cancelled 0$/m);
+});
+
+test("CI names and stops a test file that exceeds its deadline", () => {
+  const result = runCiSuite({
+    "blocked.test.ts": `test("blocks CI", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+    });`,
+  });
+  assert.equal(result.status, 124, result.stdout + result.stderr);
+  assert.match(result.stderr, /src\/blocked\.test\.ts exceeded its 1800 ms deadline/);
+});
+
 test("a complete run passes the full-suite gate", () => {
   const result = runSuite(`test("runs", () => {});`, ["--require-all"]);
   assert.equal(result.status, 0, result.stderr);
