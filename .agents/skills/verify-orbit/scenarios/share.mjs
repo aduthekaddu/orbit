@@ -834,6 +834,13 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     const url2 = remade.body.share.url;
     step("recreating issues a different token, and the revoked one stays 404",
       url2 !== url && (await anon.request.get(url2)).status() === 200 && (await anon.request.get(url)).status() === 404);
+    await pickExpiry(recreate.dialog, "1 day");
+    const renamedBeforeStop = await secondTab.request.patch(`${origin}/api/chats/${chatId}`, { data: { title: "Share demo before stopping" } });
+    if (!renamedBeforeStop.ok()) throw new Error(`rename before stopping answered ${renamedBeforeStop.status()}`);
+    const conflictText = "The chat changed. Check the new preview, then try again.";
+    const refusedBeforeStop = await publishFrom(page, recreate.dialog, "Update link", conflictText);
+    step("an Update returns 409 and shows the retry line before Stop sharing",
+      refusedBeforeStop.status === 409 && (await anon.request.get(url2)).status() === 200);
     await recreate.dialog.getByRole("button", { name: "Stop sharing", exact: true }).click();
     const stopGroup = recreate.dialog.getByRole("group", { name: "Stop sharing" });
     await stopGroup.waitFor(WAIT);
@@ -847,9 +854,12 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     const revokedFromChat = page.waitForResponse((response) => response.request().method() === "DELETE" && response.url().endsWith("/share"), WAIT);
     await stopGroup.getByRole("button", { name: "Stop sharing", exact: true }).click();
     const chatDelete = await revokedFromChat;
-    await recreate.dialog.getByText("Sharing stopped. The old link no longer works.", { exact: true }).waitFor(WAIT);
+    await recreate.dialog.getByText("Not shared", { exact: true }).waitFor(WAIT);
     step("Stop sharing in the chat answers 204, and the page and frame answer 404",
       chatDelete.status() === 204 && rows(chatId).length === 0 && (await anon.request.get(url2)).status() === 404 && (await frameRequest(anon, url2)).status() === 404);
+    const stopNotice = await recreate.dialog.getByRole("region", { name: "Link", exact: true }).locator("[aria-live]").innerText();
+    step("Stop sharing replaces the retry line with confirmation that the old link no longer works",
+      stopNotice === "Sharing stopped. The old link no longer works.", `notice read "${stopNotice}"`);
     const remadeAgain = await publishFrom(page, recreate.dialog, "Create link", "Link created. Copy it to share.");
     const url3 = remadeAgain.body.share.url;
     await closeDialog(page);
