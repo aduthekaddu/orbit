@@ -40,7 +40,15 @@ async function slow(page) {
 }
 
 async function seedChat(page, origin, marker) {
-  await page.goto(`${origin}/new`);
+  // A router refresh still in flight when the page leaves ends in a hard reload of the page it was on, which aborts the goto.
+  await eventually(
+    () => page.goto(`${origin}/new`).then(() => true, (error) => {
+      if (!/ERR_ABORTED/.test(String(error))) throw error;
+      return false;
+    }),
+    Boolean,
+    { timeoutMs: 15_000, what: `${origin}/new to load` },
+  );
   const composer = page.getByPlaceholder("Ask anything");
   await composer.waitFor({ timeout: 15_000 });
   await composer.fill(`[qa:plain] ${marker}`);
@@ -233,7 +241,7 @@ async function deleteOpenChat(page, { chat, label, step }) {
   const remove = page.getByRole("menuitem", { name: "Delete" });
   await remove.waitFor({ timeout: 15_000 });
   await settled(page.locator('[data-slot="sheet-content"]'));
-  await arm(page, { scope: '[role="dialog"]', link: 'a[href="/"]', arrive: draftArrival, cue: "mark" });
+  await arm(page, { scope: '[role="dialog"]', link: 'a[data-home-link]', arrive: draftArrival, cue: "mark" });
   await remove.tap();
   return check(await settle(page), { label, step, removesRow: true });
 }
@@ -319,9 +327,9 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
 
       // `/` redirects on the server, so Next commits an empty page at `/` before it follows the redirect. The wait
       // shows until that first commit. https://github.com/aduthekaddu/orbit/issues/333 tracks the empty page after it.
-      await drawerTap(target, { linkSelector: 'a[href="/"]', arrive: chatArrival(b), label: "phone home link", step, redirects: true });
+      await drawerTap(target, { linkSelector: 'a[data-home-link]', arrive: chatArrival(b), label: "phone home link", step, redirects: true });
       const homeAgain = await openDrawer(target);
-      await homeAgain.locator('a[href="/"]').tap();
+      await homeAgain.locator('a[data-home-link]').tap();
       const sawRoot = await target.waitForFunction(() => location.pathname === "/", null, { timeout: ARRIVAL_TIMEOUT_MS, polling: "raf" }).then(() => true, () => false);
       await target.waitForFunction((path) => location.pathname === path && document.querySelector("textarea[data-chat-composer]") !== null, b.path, { timeout: ARRIVAL_TIMEOUT_MS }).catch(() => {});
       await homeAgain.waitFor({ state: "detached", timeout: ARRIVAL_TIMEOUT_MS }).catch(() => {});

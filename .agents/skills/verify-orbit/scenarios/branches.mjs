@@ -90,11 +90,11 @@ export default async function branches({ page, origin, useProvider, step, shot }
     await press(replyPicker, "Previous");
     step("Previous opens first reply", await replyPicker.getByText("1 / 2", { exact: true }).isVisible() && (await view()).replyIds[0] === originalReplyId);
     await shot("previous");
-    const onPrevious = await pressArrow(page, picker, "Next", "reply Previous");
-    step("Enter on the reply's Next shows 2 / 2 and moves focus to Previous", onPrevious === "reply Previous" && await picker.getByText("2 / 2", { exact: true }).isVisible(), `focus ${onPrevious}`);
+    const onPrevious = await pressArrow(page, replyPicker, "Next", "reply Previous");
+    step("Enter on the reply's Next shows 2 / 2 and moves focus to Previous", onPrevious === "reply Previous" && await replyPicker.getByText("2 / 2", { exact: true }).isVisible(), `focus ${onPrevious}`);
     await shot("keyboard-next");
-    const onNext = await pressArrow(page, picker, "Previous", "reply Next");
-    step("Enter on the reply's Previous shows 1 / 2 and moves focus to Next", onNext === "reply Next" && await picker.getByText("1 / 2", { exact: true }).isVisible(), `focus ${onNext}`);
+    const onNext = await pressArrow(page, replyPicker, "Previous", "reply Next");
+    step("Enter on the reply's Previous shows 1 / 2 and moves focus to Next", onNext === "reply Next" && await replyPicker.getByText("1 / 2", { exact: true }).isVisible(), `focus ${onNext}`);
   }
   await regenerate.first().click();
   await settle(id, 4);

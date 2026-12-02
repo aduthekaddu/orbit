@@ -153,9 +153,16 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await page.unroute("**/api/chats/*/share");
       return { status: response?.status() ?? null, first: await firstOpen(page) };
     }
+    // An unsaved expiry makes the first Escape ask instead of close, so a step that wants the dialog gone discards it.
     async function closeDialog(target) {
       await target.keyboard.press("Escape");
-      await shareDialog(target).waitFor({ state: "hidden", ...WAIT });
+      const dialog = shareDialog(target);
+      const discard = dialog.getByRole("group", { name: "Unsaved expiry" }).getByRole("button", { name: "Discard", exact: true });
+      await settle(async () => {
+        if (await dialog.isHidden()) return true;
+        if (await discard.isVisible()) await discard.click({ timeout: 2_000 }).catch(() => {});
+        return dialog.isHidden();
+      }, Boolean, "the Share dialog to close", 30_000);
     }
     async function publishFrom(target, dialog, button, outcome) {
       const put = target.waitForResponse((response) => response.request().method() === "PUT" && response.url().endsWith("/share"), WAIT);
