@@ -325,16 +325,14 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
         await drawerTap(target, { ...backTo(a), label: `phone chat row from ${name}`, step });
       }
 
-      // `/` redirects on the server, so Next commits an empty page at `/` before it follows the redirect. The wait
-      // shows until that first commit. https://github.com/aduthekaddu/orbit/issues/333 tracks the empty page after it.
+      // The home link names the newest chat once the page has hydrated, so it goes there without the `/` redirect.
       await drawerTap(target, { linkSelector: 'a[data-home-link]', arrive: chatArrival(b), label: "phone home link", step, redirects: true });
       const homeAgain = await openDrawer(target);
       await homeAgain.locator('a[data-home-link]').tap();
-      const sawRoot = await target.waitForFunction(() => location.pathname === "/", null, { timeout: ARRIVAL_TIMEOUT_MS, polling: "raf" }).then(() => true, () => false);
       await target.waitForFunction((path) => location.pathname === path && document.querySelector("textarea[data-chat-composer]") !== null, b.path, { timeout: ARRIVAL_TIMEOUT_MS }).catch(() => {});
       await homeAgain.waitFor({ state: "detached", timeout: ARRIVAL_TIMEOUT_MS }).catch(() => {});
       await idle("the home link navigation to finish");
-      step("phone home link on the newest chat closes the drawer there", sawRoot && !(await homeAgain.isVisible()) && new URL(target.url()).pathname === b.path, `saw / ${sawRoot}, at ${new URL(target.url()).pathname}`);
+      step("phone home link on the newest chat closes the drawer there", !(await homeAgain.isVisible()) && new URL(target.url()).pathname === b.path, `at ${new URL(target.url()).pathname}`);
 
       await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone Settings again", step });
       const current = await openDrawer(target);
