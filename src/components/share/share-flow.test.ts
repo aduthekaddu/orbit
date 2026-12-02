@@ -146,12 +146,13 @@ test("a changed chat reloads the preview and waits for another press", () => {
   const publishing = shareTransition(run(loaded("a", share("a"))), { type: "choose-expiry", expiry: "never" });
   const sent = shareTransition(publishing, { type: "publish" });
   const changed = shareTransition(sent, { type: "publish-changed" });
-  assert.deepEqual(changed.candidate, { status: "loading", leafId: "leaf-1", changed: true });
+  assert.deepEqual(changed.candidate, { status: "loading", leafId: "leaf-1" });
   assert.equal(changed.pending, null);
   assert.equal(shareTransition(changed, { type: "publish" }), changed, "the new preview must load first");
   const fresh = shareTransition(changed, { type: "preview-loaded", leafId: "leaf-1", preview: preview("c") });
-  assert.equal(fresh.candidate.status === "ready" && fresh.candidate.changed, true);
-  assert.equal(shareTransition(fresh, { type: "publish" }).pending?.kind, "publish");
+  assert.deepEqual(shareTransition(fresh, { type: "publish" }).pending, {
+    kind: "publish", input: { leafId: "leaf-1", previewHash: "c".repeat(64), expiry: "never", revision: 1 }, created: false,
+  });
 });
 
 test("stopping asks once, removes the link, and a failure keeps it", () => {

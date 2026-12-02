@@ -158,6 +158,46 @@ test("a changed chat says so once the new preview loads", () => {
   assert.equal(named(markup, "Create link")[0]?.ariaDisabled, false);
 });
 
+test("stopping after a rejected update confirms that sharing stopped", () => {
+  const markup = paint(ready(link("a"), preview("b"), [
+    { type: "publish" },
+    { type: "publish-changed" },
+    { type: "preview-loaded", leafId: "leaf-1", preview: preview("c") },
+    { type: "stop" },
+    { type: "confirm-stop" },
+    { type: "stopped" },
+    { type: "link-loaded", share: null, revision: 2 },
+  ]));
+  assert.deepEqual(markup.match(/(?:Sharing stopped|The chat changed)\.[^<]*/g), ["Sharing stopped. The old link no longer works."]);
+});
+
+test("an update refused after switching branches reports the refusal on the new preview", () => {
+  const markup = paint(ready(link("a"), preview("b"), [
+    { type: "publish" },
+    { type: "leaf", leaf: { kind: "saved", id: "leaf-2" } },
+    { type: "publish-changed" },
+    { type: "preview-loaded", leafId: "leaf-2", preview: preview("c") },
+  ]));
+  assert.deepEqual(markup.match(/The chat changed\.[^<]*/g), ["The chat changed. Check the new preview, then try again."]);
+  assert.equal(named(markup, "Update link")[0]?.ariaDisabled, false);
+});
+
+test("the refused update remains visible after retrying a failed preview refresh", () => {
+  const failed = ready(link("a"), preview("b"), [
+    { type: "publish" },
+    { type: "publish-changed" },
+    { type: "preview-failed", leafId: "leaf-1", tooLarge: false },
+  ]);
+  assert.equal(named(paint(failed), "Update link").length, 0);
+  const refreshed = [
+    { type: "preview-retry" },
+    { type: "preview-loaded", leafId: "leaf-1", preview: preview("c") },
+  ] satisfies ShareEvent[];
+  const markup = paint(refreshed.reduce(shareTransition, failed));
+  assert.deepEqual(markup.match(/The chat changed\.[^<]*/g), ["The chat changed. Check the new preview, then try again."]);
+  assert.equal(named(markup, "Update link")[0]?.ariaDisabled, false);
+});
+
 test("a stale Renew never says an expired link shows the new preview, even when the stored copy matches it", () => {
   const share = link("a", { expiry: "1d", expiresAt: new Date(published - day).toISOString() });
   const changed = ready(share, preview("b"), [{ type: "publish" }, { type: "publish-changed" }]);

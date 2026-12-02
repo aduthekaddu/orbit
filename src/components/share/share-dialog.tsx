@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
-import { asksBeforeClose, hasUnsavedExpiry, linkStatus, publishAction, shareTransition, startShare, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type CandidateState, type ShareLeaf, type ShareNotice } from "./share-flow";
+import { asksBeforeClose, hasUnsavedExpiry, linkStatus, publishAction, shareTransition, startShare, type LinkStatus, type PublishAction, type ShareEvent, type ShareFlow, type ShareLeaf, type ShareNotice } from "./share-flow";
 import { requestLink, requestPreview, requestPublish, requestRevoke } from "./share-requests";
 import { EXPIRY_LABEL, leftOutText, shareDate } from "./share-summary";
 import { SharedPage } from "./shared-thread";
@@ -62,24 +62,29 @@ const ACTION_LABEL: Record<Exclude<PublishAction, null>, { idle: string; busy: s
   renew: { idle: "Renew link", busy: "Renewing link" },
 };
 
-function noticeText(state: ShareFlow, status: LinkStatus): { text: string; alert: boolean } | null {
-  const { notice, candidate } = state;
-  if (notice?.kind === "failed") {
-    const fallback = notice.action === "stop" ? "Could not stop sharing" : "Could not publish the link";
-    return { text: notice.error ?? fallback, alert: true };
+function visibleNotice({ notice, candidate }: ShareFlow): ShareNotice | null {
+  return notice?.kind === "publish-changed" && candidate.status !== "ready" ? null : notice;
+}
+
+function noticeText(notice: ShareNotice | null, status: LinkStatus): { text: string; alert: boolean } | null {
+  switch (notice?.kind) {
+    case "failed": {
+      const fallback = notice.action === "stop" ? "Could not stop sharing" : "Could not publish the link";
+      return { text: notice.error ?? fallback, alert: true };
+    }
+    case "link-changed":
+      return { text: SHARE_LINK_CHANGED, alert: true };
+    case "publish-changed":
+      return { text: status === "current" ? "The chat changed. The link already shows the new preview." : "The chat changed. Check the new preview, then try again.", alert: false };
+    case "published":
+      if (status === "expired") return null;
+      if (notice.created) return { text: "Link created. Copy it to share.", alert: false };
+      return { text: status === "current" ? "Link updated. It now shows the preview." : "Link updated.", alert: false };
+    case "stopped":
+      return { text: "Sharing stopped. The old link no longer works.", alert: false };
+    case undefined:
+      return null;
   }
-  if (notice?.kind === "link-changed") {
-    return { text: SHARE_LINK_CHANGED, alert: true };
-  }
-  if (candidate.status === "ready" && candidate.changed) {
-    return { text: status === "current" ? "The chat changed. The link already shows the new preview." : "The chat changed. Check the new preview, then try again.", alert: false };
-  }
-  if (notice?.kind === "published" && status !== "expired") {
-    if (notice.created) return { text: "Link created. Copy it to share.", alert: false };
-    return { text: status === "current" ? "Link updated. It now shows the preview." : "Link updated.", alert: false };
-  }
-  if (notice?.kind === "stopped") return { text: "Sharing stopped. The old link no longer works.", alert: false };
-  return null;
 }
 
 function Waiting({ label }: { label: string }) {
@@ -182,14 +187,15 @@ function LinkPanel({ state, dispatch, now, onClose, className }: { state: ShareF
   const confirming = pending?.kind === "confirm-stop" || pending?.kind === "stop";
   const canPublish = candidate.status === "ready" && pending === null;
   const left = candidate.status === "ready" ? leftOutText(candidate.preview.leftOut) : null;
-  const notice = noticeText(state, status);
+  const notice = visibleNotice(state);
+  const message = noticeText(notice, status);
   const [answered, setAnswered] = useState<{ back: "stop" | "action" } | null>(null);
   const discarding = pending?.kind === "confirm-discard";
 
   // A pending confirmation can defer new preview focus, but cannot replay an already handled preview.
-  useHandOff(panel, action ? primaryRef : copyRef, candidate.status === "ready" && candidate.changed ? candidate : null, pending === null);
-  useHandOff(panel, copyRef, state.notice?.kind === "published" ? state.notice : null);
-  useHandOff(panel, primaryRef, state.notice?.kind === "stopped" && state.link.status === "ready" ? state.notice : null);
+  useHandOff(panel, action ? primaryRef : copyRef, notice?.kind === "publish-changed" ? notice : null, pending === null);
+  useHandOff(panel, copyRef, notice?.kind === "published" ? notice : null);
+  useHandOff(panel, primaryRef, notice?.kind === "stopped" && state.link.status === "ready" ? notice : null);
   useHandOff(panel, cancelRef, pending?.kind === "confirm-stop" ? pending : null);
   useHandOff(panel, answered?.back === "action" ? primaryRef : stopRef, answered);
   useEffect(() => { if (discarding) keepRef.current?.focus(); }, [discarding]);
@@ -237,7 +243,7 @@ function LinkPanel({ state, dispatch, now, onClose, className }: { state: ShareF
       ) : null}
 
       <div aria-live="polite" className="-mt-2 empty:hidden">
-        {notice ? <p role={notice.alert ? "alert" : "status"} className={cn("text-sm break-words", notice.alert ? "text-destructive" : "text-muted-foreground")}>{notice.text}</p> : null}
+        {message ? <p role={message.alert ? "alert" : "status"} className={cn("text-sm break-words", message.alert ? "text-destructive" : "text-muted-foreground")}>{message.text}</p> : null}
       </div>
 
       {confirming ? (
@@ -334,15 +340,6 @@ export function ShareFlowView({ state, dispatch, now, onClose }: { state: ShareF
   );
 }
 
-/** What a write that did not land leaves for the owner to read: its failure, or the preview that changed under it. */
-function refusal({ notice, candidate }: ShareFlow): ShareNotice | CandidateState | null {
-  if (notice?.kind === "failed") return notice;
-  return (candidate.status === "loading" || candidate.status === "ready") && candidate.changed ? candidate : null;
-}
-
-/** The panel draws a changed preview's line only once that preview has loaded. */
-const drawn = (refused: ShareNotice | CandidateState) => !("status" in refused) || refused.status === "ready";
-
 function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
   return kind === "saved" && id !== null ? { kind, id } : { kind: kind === "saved" ? "unsaved" : kind };
 }
@@ -373,15 +370,16 @@ function ShareSession({ chatId, savedIds, open, onOpenChange, onReopen, trigger 
 
   useEffect(() => dispatch({ type: "leaf", leaf: leafOf(leafKind, leafId) }), [leafKind, leafId]);
 
-  const { link, candidate, pending } = state;
+  const { link, candidate, pending, notice } = state;
   const writing = pending?.kind === "publish" || pending?.kind === "stop";
-  const refused = refusal(state);
+  const refused = notice?.kind === "failed" || notice?.kind === "publish-changed" ? notice : null;
+  const refusalDrawn = refused === null || visibleNotice(state) === refused;
   const shownRefusal = useRef<typeof refused>(null);
   // A write that is sending, or one refused while the dialog was closed, must be on screen at the next open.
   useEffect(() => {
-    if (open && (refused === null || drawn(refused))) shownRefusal.current = refused;
+    if (open && refusalDrawn) shownRefusal.current = refused;
     onReopen(writing || (refused !== null && refused !== shownRefusal.current));
-  }, [open, writing, refused, onReopen]);
+  }, [open, writing, refused, refusalDrawn, onReopen]);
 
   useEffect(() => {
     if (link.status !== "loading") return;
