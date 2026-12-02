@@ -91,6 +91,7 @@ export function Sidebar({
       <div className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-14">
         <Link
           href={homeHref}
+          data-home-link=""
           onNavigate={(event) => onNavigate(homeHref, event)}
           aria-busy={leaving === homeHref || undefined}
           className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-focus focus-visible:ring-ring/50", leaving === homeHref && "bg-accent")}

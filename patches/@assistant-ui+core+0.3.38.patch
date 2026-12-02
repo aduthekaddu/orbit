@@ -1,0 +1,1773 @@
+diff --git a/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js b/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js
+index e1d1e6e..9432f23 100644
+--- a/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js
++++ b/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js
+@@ -253,12 +253,14 @@ var ExternalStoreThreadRuntimeCore = class extends BaseThreadRuntimeCore {
+ 	}
+ 	constructor(contextProvider, store) {
+ 		super(contextProvider);
++		// Orbit patch, removed by https://github.com/aduthekaddu/orbit/issues/400.
++		captureThreadRuntimeDisposal(this).addEventListener("abort", () => this._disposeToolInvocations(), { once: true });
+ 		this.__internal_setAdapter(store);
+ 	}
+ 	__internal_setAdapter(store) {
+ 		if (this._store === store) {
+ 			const retained = store.unstable_enableToolInvocations ? retainedToolInvocations.get(this.repository) : void 0;
+-			if (retained && retained.host !== this) this._runTrackerUpdate(() => this._claimToolInvocations(retained));
++			if (retained && retained.host !== this && !captureThreadRuntimeDisposal(this).aborted) this._runTrackerUpdate(() => this._claimToolInvocations(retained));
+ 			return;
+ 		}
+ 		this._updateStoreSnapshot(store);
+@@ -535,6 +537,13 @@ var ExternalStoreThreadRuntimeCore = class extends BaseThreadRuntimeCore {
+ 		}
+ 		return retained.tracker;
+ 	}
++	_disposeToolInvocations() {
++		const retained = retainedToolInvocations.get(this.repository);
++		if (retained?.host !== this) return;
++		retainedToolInvocations.delete(this.repository);
++		if (this._toolInvocations === retained.tracker) this._toolInvocations = null;
++		retained.tracker.dispose();
++	}
+ 	/**
+ 	* Feed the current message snapshot into the tool-invocations tracker.
+ 	* Opt-in via `adapter.unstable_enableToolInvocations: true`. The tracker
+@@ -542,6 +551,7 @@ var ExternalStoreThreadRuntimeCore = class extends BaseThreadRuntimeCore {
+ 	* state-transition contract.
+ 	*/
+ 	_driveToolInvocations() {
++		if (captureThreadRuntimeDisposal(this).aborted) return;
+ 		if (!this._store.unstable_enableToolInvocations) {
+ 			if (this._toolInvocations) {
+ 				this._toolInvocations.reset();
+diff --git a/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js.orig b/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js.orig
+new file mode 100644
+index 0000000..e1d1e6e
+--- /dev/null
++++ b/node_modules/@assistant-ui/core/dist/runtimes/external-store/external-store-thread-runtime-core.js.orig
+@@ -0,0 +1,1048 @@
++import { generateId, isErrorMessageId } from "../../utils/id.js";
++import { getThreadMessageText } from "../../utils/text.js";
++import { fromThreadMessageLike } from "../../runtime/utils/thread-message-like.js";
++import { FALLBACK_ID_PREFIX, bindExternalStoreMessage, dedupeMessagesById, getExternalStoreMessages } from "../../runtime/utils/external-store-message.js";
++import { getContentAutoStatus, isAutoStatus } from "../../runtime/utils/auto-status.js";
++import { ExportedMessageRepository, MessageRepository, assertImportable } from "../../runtime/utils/message-repository.js";
++import { EMPTY_QUEUE_ITEMS } from "../../runtime/queue/queue-item.js";
++import { __internal_bindNextDispatchTransform, __internal_getDispatchTransform } from "../../runtime/queue/message-queue.js";
++import { ThreadMessageConverter } from "./thread-message-converter.js";
++import { shallowArrayEqual } from "../../runtime/utils/external-message-conversion.js";
++import { RunLeases } from "../../utils/run-lease.js";
++import { walkToolCallTree } from "../../runtime/utils/tool-call-tree.js";
++import { captureThreadRuntimeDisposal, captureThreadRuntimeGeneration } from "../../runtime/utils/thread-runtime-lifecycle.js";
++import { getThreadRuntimeCoreIsRunning } from "../../runtime/api/thread-runtime.js";
++import { BaseThreadRuntimeCore } from "../../runtime/base/base-thread-runtime-core.js";
++import { LoadEarlier } from "../../runtime/utils/load-earlier.js";
++import { NO_TOOL_EXECUTIONS, ToolInvocationTracker } from "../tool-invocations/ToolInvocationTracker.js";
++import { shallowEqual } from "@assistant-ui/store/client";
++// src/runtimes/external-store/external-store-thread-runtime-core.ts
++const EMPTY_ARRAY = Object.freeze([]);
++const queuedMessageRuntimes = /* @__PURE__ */ new WeakMap();
++const sameSubmittedFeedback = (left, right) => left?.type === right?.type && left?.comment === right?.comment;
++const retainedToolInvocations = /* @__PURE__ */ new WeakMap();
++const observeAdapterCallback = (name, result) => {
++	Promise.resolve(result).catch((error) => {
++		console.error(`[ExternalStoreThreadRuntimeCore] ${name} callback rejected`, error);
++	});
++};
++const hasUpcomingMessage = (isRunning, messages) => {
++	return isRunning && messages[messages.length - 1]?.role !== "assistant";
++};
++var ExternalStoreThreadRuntimeCore = class extends BaseThreadRuntimeCore {
++	_capabilities = {
++		switchToBranch: false,
++		switchBranchDuringRun: false,
++		edit: false,
++		delete: false,
++		reload: false,
++		refetchThread: false,
++		cancel: false,
++		unstable_copy: false,
++		speech: false,
++		dictation: false,
++		voice: false,
++		attachments: false,
++		feedback: false,
++		queue: false,
++		answerToolCall: false
++	};
++	get capabilities() {
++		return this._capabilities;
++	}
++	_messages;
++	isDisabled;
++	isSendDisabled;
++	get isLoading() {
++		return this._store.isLoading ?? false;
++	}
++	_pendingResume;
++	_clearPendingResume(pending) {
++		if (!pending || this._pendingResume !== pending) return;
++		this._pendingResume = void 0;
++		this._notifySubscribers();
++	}
++	get canResume() {
++		return !!this._store.canResume && !!this._store.onResume && !this._pendingResume && !this.isDisabled && !getThreadRuntimeCoreIsRunning(this) && !this.isLoading && !this.voice;
++	}
++	get hasEarlier() {
++		return this._store.hasEarlier === true && this._store.onLoadEarlier !== void 0;
++	}
++	_loadEarlier = new LoadEarlier();
++	get isLoadingEarlier() {
++		return this._loadEarlier.isLoading;
++	}
++	loadEarlier() {
++		const onLoadEarlier = this._store.onLoadEarlier;
++		return this._loadEarlier.load(this.hasEarlier ? onLoadEarlier : void 0, (error) => {
++			console.error("[ExternalStoreThreadRuntimeCore] onLoadEarlier callback rejected", error);
++		}, () => this._notifySubscribers());
++	}
++	get isRunning() {
++		if (this._hasExecutingTools(this._store)) return true;
++		return this._store.isRunning;
++	}
++	_getBaseMessages() {
++		return this._messages;
++	}
++	_beforeImportNotify() {
++		this._syncRepositoryMessages();
++	}
++	get state() {
++		return this._store.state ?? super.state;
++	}
++	get adapters() {
++		return this._store.adapters;
++	}
++	/** @deprecated Experimental since 2026-08-02. Not scheduled for removal; the API may change in any release. */
++	get unstable_refetchThread() {
++		if (!this._store.onRefetchThread) return void 0;
++		return () => this._store.onRefetchThread();
++	}
++	suggestions = [];
++	extras = void 0;
++	_converter = new ThreadMessageConverter();
++	_createdAtById = /* @__PURE__ */ new Map();
++	_submittedFeedback = /* @__PURE__ */ new Map();
++	_pendingDeleteEvictions = /* @__PURE__ */ new Map();
++	_pendingDeleteWindows = /* @__PURE__ */ new Set();
++	_openDeleteWindow(parentId) {
++		const visible = this.repository.getMessages();
++		const prefixLength = visible.findIndex((m) => m.id === parentId) + 1;
++		const window = {
++			prefix: new Set(visible.slice(0, prefixLength).map((m) => m.id)),
++			suffix: new Set(visible.slice(prefixLength).map((m) => m.id))
++		};
++		if (window.suffix.size === 0) return window;
++		this._pendingDeleteWindows.add(window);
++		for (const [id, pending] of this._pendingDeleteEvictions) {
++			if (window.prefix.has(id)) continue;
++			if (pending.calls.size > 0) pending.reloaded = true;
++			else this._pendingDeleteEvictions.delete(id);
++		}
++		return window;
++	}
++	_closeDeleteWindows(incomingIds) {
++		for (const window of this._pendingDeleteWindows) if ([...window.suffix].every((id) => !incomingIds.has(id))) this._pendingDeleteWindows.delete(window);
++	}
++	_optimistic = null;
++	_errorMessageIdsByRepository = /* @__PURE__ */ new WeakMap();
++	_completedHostSnapshots = 0;
++	get _errorMessageIds() {
++		let ids = this._errorMessageIdsByRepository.get(this.repository);
++		if (!ids) {
++			ids = new Set(this.repository.export().messages.map(({ message }) => message.id).filter(isErrorMessageId));
++			this._errorMessageIdsByRepository.set(this.repository, ids);
++		}
++		return ids;
++	}
++	_storeMessages = [];
++	_importedMessageIds;
++	_runStartLeases = new RunLeases();
++	_runCancellationLeases = new RunLeases();
++	_cancelRunResyncLeases = new RunLeases();
++	_cancelledToolTurn = null;
++	_cancelledRunIds = /* @__PURE__ */ new Set();
++	_pendingCancelResyncs = /* @__PURE__ */ new Set();
++	_movedLeaf;
++	_store;
++	_getInitializePromise;
++	__internal_setGetInitializePromise(getPromise) {
++		this._getInitializePromise = getPromise;
++	}
++	_queueDispatchTransform = (message) => {
++		const currentTransform = this._transformedQueue && __internal_getDispatchTransform(this._transformedQueue);
++		if (currentTransform && captureThreadRuntimeDisposal(this).aborted && currentTransform !== this._queueDispatchTransform) return currentTransform(message);
++		const owner = currentTransform ? void 0 : queuedMessageRuntimes.get(message);
++		const runtime = owner && !captureThreadRuntimeDisposal(owner).aborted ? owner : this;
++		runtime._pendingDeleteWindows.clear();
++		runtime._settleCancelResyncs();
++		const parentId = runtime.messages.at(-1)?.id ?? null;
++		return runtime.enrichAppendMetadata({
++			...message,
++			parentId
++		}, parentId);
++	};
++	_transformedQueue;
++	/**
++	* Client-side tool-invocations pipeline. Constructed lazily on first
++	* snapshot — only when `adapter.unstable_enableToolInvocations === true`.
++	*/
++	_toolInvocations = null;
++	_toolStatuses = /* @__PURE__ */ new Map();
++	_effectiveIsRunning = false;
++	_inTrackerUpdate = false;
++	_pendingRunningRefresh = false;
++	_onMessageMetadataChanged(previousMessage, message) {
++		this._storeMessages = this._storeMessages.map((storedMessage) => storedMessage.id === message.id ? message : storedMessage);
++		if (message.id.startsWith("__external_store_fallback_")) return;
++		const previousOverlay = this._submittedFeedback.get(message.id);
++		const external = previousOverlay && sameSubmittedFeedback(previousMessage.metadata.submittedFeedback, previousOverlay.feedback) ? previousOverlay.external : previousMessage.metadata.submittedFeedback;
++		const feedback = message.metadata.submittedFeedback;
++		if (!feedback) return;
++		this._submittedFeedback.set(message.id, {
++			feedback,
++			external,
++			source: previousOverlay?.message === previousMessage ? previousOverlay.source : previousMessage,
++			message
++		});
++	}
++	_applySubmittedFeedback(messages) {
++		if (this._submittedFeedback.size === 0) return messages;
++		for (const id of this._submittedFeedback.keys()) try {
++			this.repository.getMessage(id);
++		} catch {
++			this._submittedFeedback.delete(id);
++		}
++		return messages.map((message) => {
++			const overlay = this._submittedFeedback.get(message.id);
++			if (!overlay) return message;
++			if (message.role !== "assistant" || !sameSubmittedFeedback(message.metadata.submittedFeedback, overlay.external)) {
++				this._submittedFeedback.delete(message.id);
++				return message;
++			}
++			if (overlay.source === message) return overlay.message;
++			const updatedMessage = {
++				...message,
++				metadata: {
++					...message.metadata,
++					submittedFeedback: overlay.feedback
++				}
++			};
++			overlay.source = message;
++			overlay.message = updatedMessage;
++			return updatedMessage;
++		});
++	}
++	/**
++	* Tracker mutations initiated by this class (setState, reset) can publish
++	* status changes synchronously. Re-entering the snapshot pipeline from
++	* inside them would feed the tracker a stale snapshot and consume the
++	* restore arming a reset just installed, so the running refresh is
++	* deferred until the mutation returns and re-derives the published
++	* messages without feeding the tracker.
++	*/
++	_runTrackerUpdate(fn) {
++		this._inTrackerUpdate = true;
++		try {
++			fn();
++		} finally {
++			this._inTrackerUpdate = false;
++		}
++		if (this._pendingRunningRefresh) {
++			this._pendingRunningRefresh = false;
++			this._refreshEffectiveIsRunning();
++		}
++	}
++	_refreshEffectiveIsRunning() {
++		if (this._effectiveIsRunning === this._getEffectiveIsRunning(this._store)) return;
++		this._updateStoreSnapshot(this._store, false);
++	}
++	_hasExecutingTools(store) {
++		if (store.unstable_enableToolInvocations !== true) return false;
++		if (this._toolInvocations === null) return false;
++		for (const status of this._toolStatuses.values()) if (status.type === "executing") return true;
++		return false;
++	}
++	_getEffectiveIsRunning(store) {
++		return (store.isRunning ?? false) || this._hasExecutingTools(store);
++	}
++	beginEdit(messageId) {
++		if (!this._store.onEdit) throw new Error("Runtime does not support editing.");
++		super.beginEdit(messageId);
++	}
++	constructor(contextProvider, store) {
++		super(contextProvider);
++		this.__internal_setAdapter(store);
++	}
++	__internal_setAdapter(store) {
++		if (this._store === store) {
++			const retained = store.unstable_enableToolInvocations ? retainedToolInvocations.get(this.repository) : void 0;
++			if (retained && retained.host !== this) this._runTrackerUpdate(() => this._claimToolInvocations(retained));
++			return;
++		}
++		this._updateStoreSnapshot(store);
++	}
++	_evictPlaceholder() {
++		if (!this._optimistic) return;
++		try {
++			this.repository.getMessage(this._optimistic.message.id);
++		} catch {
++			return;
++		}
++		this.repository.deleteMessage(this._optimistic.message.id);
++	}
++	_updateStoreSnapshot(store, fromHostSnapshot = true, force = false) {
++		const previousIsRunning = this._effectiveIsRunning;
++		this.isDisabled = store.isDisabled ?? false;
++		this.isSendDisabled = store.isSendDisabled ?? false;
++		const oldStore = this._store;
++		this._store = store;
++		const isRunning = this._getEffectiveIsRunning(store);
++		const repositoryInstance = store.unstable_messageRepositoryInstance;
++		const repositoryChanged = repositoryInstance !== void 0 && repositoryInstance !== this.repository;
++		if (repositoryChanged) {
++			this.repository = repositoryInstance;
++			this._createdAtById.clear();
++			this._cancelledToolTurn = null;
++			this._cancelledRunIds.clear();
++			this._pendingResume = void 0;
++			this._pendingDeleteEvictions.clear();
++			this._pendingDeleteWindows.clear();
++			this._submittedFeedback.clear();
++			this._movedLeaf = void 0;
++			const head = this.repository.getMessages();
++			const tail = head.at(-1);
++			this._optimistic = tail?.metadata.isOptimistic ? {
++				message: tail,
++				parentId: head.at(-2)?.id ?? null
++			} : null;
++		}
++		if (oldStore?.queue !== store.queue) {
++			this._transformedQueue = void 0;
++			store.queue?.__internal_setDispatchTransform?.(this._queueDispatchTransform);
++			if (store.queue?.__internal_setDispatchTransform) this._transformedQueue = store.queue;
++		}
++		if (this.extras !== store.extras) this.extras = store.extras;
++		const newSuggestions = store.suggestions ?? EMPTY_ARRAY;
++		if (!shallowEqual(this.suggestions, newSuggestions)) this.suggestions = newSuggestions;
++		const newCapabilities = {
++			switchToBranch: this._store.setMessages !== void 0,
++			switchBranchDuringRun: false,
++			edit: this._store.onEdit !== void 0,
++			delete: this._store.onDelete !== void 0 || this._store.setMessages !== void 0,
++			reload: this._store.onReload !== void 0,
++			refetchThread: this._store.onRefetchThread !== void 0,
++			cancel: this._store.onCancel !== void 0,
++			speech: this._store.adapters?.speech !== void 0,
++			dictation: this._store.adapters?.dictation !== void 0,
++			voice: this._store.adapters?.voice !== void 0,
++			unstable_copy: this._store.unstable_capabilities?.copy !== false,
++			attachments: !!this._store.adapters?.attachments,
++			feedback: !!this._store.adapters?.feedback,
++			queue: this._store.queue !== void 0,
++			answerToolCall: this._store.onAddToolResult !== void 0 || this._store.onResumeToolCall !== void 0 || this._store.onRespondToToolApproval !== void 0 || this._store.unstable_enableToolInvocations === true
++		};
++		if (!shallowEqual(this._capabilities, newCapabilities)) this._capabilities = newCapabilities;
++		let messages;
++		let preservingImportedMessages = false;
++		let importPathChanged = false;
++		if (store.messageRepository) {
++			this._importedMessageIds = void 0;
++			if (!force && oldStore && !repositoryChanged && oldStore.isRunning === store.isRunning && oldStore.messageRepository === store.messageRepository && previousIsRunning === isRunning) {
++				if (fromHostSnapshot && this._pendingDeleteWindows.size > 0) this._closeDeleteWindows(new Set(store.messageRepository.messages.map(({ message }) => message.id)));
++				this._notifySubscribers();
++				return;
++			}
++			const incoming = store.messageRepository.messages;
++			if (fromHostSnapshot && this._pendingDeleteWindows.size > 0) this._closeDeleteWindows(new Set(incoming.map(({ message }) => message.id)));
++			const headId = store.messageRepository.headId ?? incoming.at(-1)?.message.id ?? null;
++			this._evictPlaceholder();
++			if (oldStore && !force && !repositoryChanged && oldStore.messageRepository === store.messageRepository) {
++				this.repository.import({
++					headId,
++					messages: []
++				});
++				messages = this.repository.getMessages();
++			} else {
++				const incomingIds = new Set(incoming.map(({ message }) => message.id));
++				const reconciledMessages = this._applySubmittedFeedback(incoming.map(({ message }) => message));
++				for (let i = 0; i < incoming.length; i++) this.repository.addOrUpdateMessage(incoming[i].parentId, reconciledMessages[i]);
++				for (const { message } of this.repository.export().messages) if (!incomingIds.has(message.id)) this.repository.deleteMessage(message.id);
++				this._pendingDeleteEvictions.clear();
++				this.repository.import({
++					headId,
++					messages: []
++				});
++				messages = this.repository.getMessages();
++			}
++		} else if (store.messages) {
++			if (oldStore) {
++				if (oldStore.convertMessage !== store.convertMessage) this._converter = new ThreadMessageConverter();
++				else if (!force && !repositoryChanged && oldStore.isRunning === store.isRunning && oldStore.messages === store.messages && previousIsRunning === isRunning) {
++					if (fromHostSnapshot && this._pendingDeleteWindows.size > 0) this._closeDeleteWindows(new Set(this._storeMessages.map((message) => message.id)));
++					this._notifySubscribers();
++					return;
++				}
++			}
++			messages = !store.convertMessage ? store.messages : this._converter.convertMessages(store.messages, (cache, m, idx) => {
++				if (!store.convertMessage) return m;
++				const isLast = idx === (store.messages?.length ?? 0) - 1;
++				const fallbackId = `${FALLBACK_ID_PREFIX}${idx}`;
++				if (cache && (cache.role !== "assistant" || !isAutoStatus(cache.status) || cache.status === getContentAutoStatus(cache.content, isLast, isRunning))) {
++					if (cache.id.startsWith("__external_store_fallback_") && cache.id !== fallbackId) {
++						const updated = {
++							...cache,
++							id: fallbackId
++						};
++						bindExternalStoreMessage(updated, m);
++						return updated;
++					}
++					return cache;
++				}
++				let messageLike = store.convertMessage(m, idx);
++				if (messageLike.createdAt == null && messageLike.id != null) {
++					const createdAt = this._createdAtById.get(messageLike.id) ?? /* @__PURE__ */ new Date();
++					this._createdAtById.set(messageLike.id, createdAt);
++					messageLike = {
++						...messageLike,
++						createdAt
++					};
++				}
++				const newMessage = fromThreadMessageLike(messageLike, fallbackId, getContentAutoStatus(messageLike.content, isLast, isRunning));
++				bindExternalStoreMessage(newMessage, m);
++				return newMessage;
++			});
++			messages = dedupeMessagesById(messages, (id) => {
++				console.warn(`ExternalStoreThreadRuntimeCore: duplicate message id "${id}" in the provided messages array; keeping the last occurrence.`);
++			});
++			messages = this._applySubmittedFeedback(messages);
++			const importedMessageIds = this._importedMessageIds;
++			preservingImportedMessages = importedMessageIds !== void 0 && shallowArrayEqual(importedMessageIds, messages.map((message) => message.id));
++			if (!preservingImportedMessages) {
++				importPathChanged = importedMessageIds !== void 0;
++				this._importedMessageIds = void 0;
++			}
++			const incomingIds = new Set(messages.map((message) => message.id));
++			const hostDeletedMessages = /* @__PURE__ */ new Map();
++			for (let i = 1; i < messages.length; i++) {
++				const messageId = messages[i].id;
++				const parentId = messages[i - 1].id;
++				let previousParentId;
++				try {
++					previousParentId = this.repository.getMessage(messageId).parentId;
++				} catch {
++					continue;
++				}
++				if (previousParentId === parentId) continue;
++				const previousPath = this.repository.getMessages(messageId);
++				const ancestorIndex = previousPath.findIndex((message) => message.id === parentId);
++				if (ancestorIndex === -1) continue;
++				for (let j = ancestorIndex + 1; j < previousPath.length - 1; j++) {
++					const skipped = previousPath[j];
++					if (!incomingIds.has(skipped.id)) hostDeletedMessages.set(skipped.id, skipped);
++				}
++			}
++			for (let i = 0; i < messages.length; i++) {
++				const message = messages[i];
++				const parent = messages[i - 1];
++				this.repository.addOrUpdateMessage(parent?.id ?? null, message);
++			}
++			for (const [id, message] of hostDeletedMessages) this._evictDeletedMessage(id, message, false);
++			const errorMessageIds = this._errorMessageIds;
++			for (const id of errorMessageIds) {
++				if (incomingIds.has(id)) continue;
++				if (this.repository.hasChildren(id)) continue;
++				errorMessageIds.delete(id);
++				this._evictDeletedMessage(id, void 0, false);
++			}
++			for (const message of messages) if (isErrorMessageId(message.id)) errorMessageIds.add(message.id);
++			if (this._pendingDeleteEvictions.size > 0 && oldStore?.messages !== store.messages || fromHostSnapshot && this._pendingDeleteWindows.size > 0) {
++				const incomingIds = new Set(messages.map((m) => m.id));
++				if (fromHostSnapshot) this._closeDeleteWindows(incomingIds);
++				if (oldStore?.messages !== store.messages) for (const [id, pending] of this._pendingDeleteEvictions) {
++					if (pending.reloaded) continue;
++					if (incomingIds.has(id)) {
++						if (pending.calls.size === 0) this._pendingDeleteEvictions.delete(id);
++						continue;
++					}
++					this._pendingDeleteEvictions.delete(id);
++					try {
++						this.repository.getMessage(id);
++					} catch {
++						continue;
++					}
++					this.repository.deleteMessage(id);
++				}
++			}
++		} else throw new Error("ExternalStoreAdapter must provide either 'messages' or 'messageRepository'");
++		this._storeMessages = messages;
++		if (messages.length > 0) this.ensureInitialized();
++		const movedLeaf = this._movedLeaf;
++		if (movedLeaf) {
++			if (movedLeaf.generation.aborted || !movedLeaf.resyncLease.isCurrent() || this.composer.text !== movedLeaf.draft.text) this._movedLeaf = void 0;
++			else {
++				const index = messages.findIndex((m) => m.id === movedLeaf.id);
++				if (index !== -1) {
++					if (getThreadMessageText(messages[index]) !== movedLeaf.draft.text) this._movedLeaf = void 0;
++					else if (index < messages.length - 1) {
++						this.composer.retractDraft(movedLeaf.draft);
++						this._movedLeaf = void 0;
++					}
++				}
++			}
++		}
++		this._effectiveIsRunning = isRunning;
++		const completedHostSnapshots = this._completedHostSnapshots;
++		if (previousIsRunning !== isRunning) {
++			if (isRunning) {
++				const scope = this._cancelledToolTurn;
++				if (scope?.lease.isCurrent()) {
++					const tail = messages.at(-1);
++					if (tail?.role === "assistant" && scope.messageIds.has(tail.id)) this._cancelledToolTurn = null;
++					else if ((tail?.role === "assistant" ? messages.at(-2)?.id ?? null : tail?.id ?? null) === scope.parentId) scope.parentOpen = false;
++				}
++				this._notifyEventSubscribers("runStart", {});
++			} else this._notifyEventSubscribers("runEnd", {});
++			if (this._completedHostSnapshots !== completedHostSnapshots) return;
++		}
++		let optimisticId = null;
++		if (hasUpcomingMessage(isRunning, messages)) {
++			const parentId = messages.at(-1)?.id ?? null;
++			if (importPathChanged) this.repository.resetHead(parentId);
++			if (this._optimistic?.parentId !== parentId) this._optimistic = {
++				parentId,
++				message: fromThreadMessageLike({
++					role: "assistant",
++					content: [],
++					metadata: { isOptimistic: true }
++				}, generateId(), { type: "running" })
++			};
++			optimisticId = this._optimistic.message.id;
++			this.repository.addOrUpdateMessage(parentId, this._optimistic.message);
++		}
++		if (optimisticId === null) this._optimistic = null;
++		const visibleHeadId = optimisticId ?? messages.at(-1)?.id ?? null;
++		if (store.messageRepository || preservingImportedMessages) this.repository.import({
++			headId: visibleHeadId,
++			messages: []
++		});
++		else this.repository.resetHead(visibleHeadId);
++		const messagesSnapshot = this.repository.getMessages();
++		if (!this._messages || !shallowArrayEqual(this._messages, messagesSnapshot)) this._messages = messagesSnapshot;
++		if (this._voiceMessages.length > 0) {
++			const hostIds = new Set(this._messages.map((message) => message.id));
++			const remaining = this._voiceMessages.filter((message) => !hostIds.has(message.id));
++			if (remaining.length !== this._voiceMessages.length) {
++				this._voiceMessages = remaining;
++				this._markVoiceMessagesDirty();
++			}
++		}
++		if (fromHostSnapshot) {
++			if (repositoryChanged) this._runTrackerUpdate(() => this._toolInvocations?.reset());
++			this._runTrackerUpdate(() => this._driveToolInvocations());
++			this._completedHostSnapshots++;
++		}
++		this._notifySubscribers();
++	}
++	_claimToolInvocations(retained) {
++		this._toolInvocations = retained.tracker;
++		if (retained.host !== this) {
++			if (retained.host._toolInvocations === retained.tracker) retained.host._toolInvocations = null;
++			retained.host = this;
++			const statuses = retained.tracker.getStatuses();
++			if (statuses.size > 0 || this._toolStatuses.size > 0) this._applyToolStatuses(statuses);
++		}
++		return retained.tracker;
++	}
++	/**
++	* Feed the current message snapshot into the tool-invocations tracker.
++	* Opt-in via `adapter.unstable_enableToolInvocations: true`. The tracker
++	* itself is fail-silent — see ToolInvocationTracker for the
++	* state-transition contract.
++	*/
++	_driveToolInvocations() {
++		if (!this._store.unstable_enableToolInvocations) {
++			if (this._toolInvocations) {
++				this._toolInvocations.reset();
++				this._toolInvocations = null;
++				this._toolStatuses = /* @__PURE__ */ new Map();
++				this._store.setToolStatuses?.({});
++			}
++			return;
++		}
++		let retained = retainedToolInvocations.get(this.repository);
++		if (!retained) {
++			retained = this._createToolInvocations();
++			retainedToolInvocations.set(this.repository, retained);
++		}
++		const tracker = this._claimToolInvocations(retained);
++		const discardedToolCallIds = this._getDiscardedToolCallIds();
++		tracker.setState({
++			messages: this._messages,
++			isRunning: this._getEffectiveIsRunning(this._store),
++			...discardedToolCallIds && { discardedToolCallIds },
++			...this._store.isLoading !== void 0 && { isLoading: this._store.isLoading }
++		});
++	}
++	_getDiscardedToolCallIds() {
++		const scope = this._cancelledToolTurn;
++		if (!scope && this._cancelledRunIds.size === 0) return void 0;
++		const ids = /* @__PURE__ */ new Set();
++		for (let i = 0; i < this._messages.length; i++) {
++			const message = this._messages[i];
++			if (message.role !== "assistant" || message.metadata.isOptimistic) continue;
++			const runId = message.metadata.runId;
++			if (runId === void 0 || !this._cancelledRunIds.has(runId)) {
++				if (!scope) continue;
++				if (!scope.messageIds.has(message.id)) {
++					if (!scope.parentOpen || (this._messages[i - 1]?.id ?? null) !== scope.parentId) continue;
++					scope.messageIds.add(message.id);
++				}
++			}
++			for (const { part } of walkToolCallTree([message])) ids.add(part.toolCallId);
++		}
++		return ids;
++	}
++	_createToolInvocations() {
++		const retained = {
++			host: this,
++			tracker: new ToolInvocationTracker(() => retained.host.getModelContext().tools, {
++				onResult: (command) => retained.host._dispatchToolResult(command),
++				onStatusesChange: (statuses) => retained.host._applyToolStatuses(statuses)
++			}, (toolCall) => retained.host._store.unstable_isClientToolCall?.(toolCall))
++		};
++		return retained;
++	}
++	_dispatchToolResult(command) {
++		try {
++			const messageId = this._findMessageIdForToolCall(command.toolCallId);
++			if (messageId === void 0) return;
++			observeAdapterCallback("onAddToolResult", this._store.onAddToolResult?.({
++				messageId,
++				toolCallId: command.toolCallId,
++				toolName: command.toolName,
++				result: command.result,
++				isError: command.isError,
++				...command.artifact !== void 0 && { artifact: command.artifact },
++				...command.modelContent !== void 0 && { modelContent: command.modelContent }
++			}));
++		} catch (err) {
++			console.error("[ExternalStoreThreadRuntimeCore] onAddToolResult dispatch failed", err);
++		}
++	}
++	_applyToolStatuses(statuses) {
++		const hadExecutingTools = this._hasExecutingTools(this._store);
++		this._toolStatuses = statuses;
++		try {
++			this._store.setToolStatuses?.(Object.fromEntries(statuses));
++		} finally {
++			if (hadExecutingTools !== this._hasExecutingTools(this._store)) {
++				if (this._inTrackerUpdate) this._pendingRunningRefresh = true;
++				else this._updateStoreSnapshot(this._store);
++			}
++		}
++	}
++	/**
++	* Lookup table from `toolCallId` to the owning assistant message's `id`,
++	* rebuilt lazily when `_messages` changes (see `_messagesForToolCallIndex`).
++	*/
++	_toolCallToMessageId = /* @__PURE__ */ new Map();
++	_messagesForToolCallIndex = null;
++	/**
++	* Look up the assistant message that owns a tool-call part. Lazily builds
++	* (and caches) a `toolCallId → messageId` map keyed off the current
++	* `_messages` reference, so onResult dispatches stay O(1) instead of
++	* walking the full thread on every result.
++	*/
++	_findMessageIdForToolCall(toolCallId) {
++		if (this._messagesForToolCallIndex !== this._messages) {
++			this._toolCallToMessageId.clear();
++			for (const { part, messageId } of walkToolCallTree(this._messages)) this._toolCallToMessageId.set(part.toolCallId, messageId);
++			this._messagesForToolCallIndex = this._messages;
++		}
++		return this._toolCallToMessageId.get(toolCallId);
++	}
++	switchToBranch(branchId) {
++		if (!this._store.setMessages) throw new Error("Runtime does not support switching branches.");
++		if (this._getEffectiveIsRunning(this._store)) return;
++		const onBranchChange = this._store.unstable_onBranchChange;
++		const pendingResume = this._pendingResume;
++		const previousHeadId = onBranchChange || pendingResume ? this.repository.canonicalHeadId : null;
++		this.repository.switchToBranch(branchId);
++		this._pendingDeleteWindows.clear();
++		for (const [id, pending] of this._pendingDeleteEvictions) if (pending.calls.size > 0) pending.reloaded = true;
++		else this._pendingDeleteEvictions.delete(id);
++		this.updateMessages(this.repository.getMessages());
++		if (pendingResume && this.repository.canonicalHeadId !== previousHeadId) this._clearPendingResume(pendingResume);
++		if (onBranchChange) this._notifyBranchChange(previousHeadId, onBranchChange);
++	}
++	/**
++	* Emit `unstable_onBranchChange` for an explicit branch switch. Reads the
++	* canonical head from the repository (which skips optimistic/transient
++	* messages) and de-dupes switches that leave the canonical head unchanged.
++	* Comparing against the head observed just before the switch — rather than the
++	* last emitted head — keeps a switch firing after an adapter resync moved the
++	* head elsewhere in the meantime.
++	*/
++	_notifyBranchChange(previousHeadId, onBranchChange) {
++		const headId = this.repository.canonicalHeadId;
++		if (headId === previousHeadId) return;
++		onBranchChange({
++			headId,
++			visibleMessageIds: this.repository.getMessages().map((m) => m.id)
++		});
++	}
++	async append(rawMessage) {
++		let message = {
++			...rawMessage,
++			parentId: this._resolveAppendParent(rawMessage.parentId)
++		};
++		if (this.voice) {
++			this._pendingDeleteWindows.clear();
++			return this._appendToVoiceSession(message);
++		}
++		if (this._isVoiceMessage(message.sourceId)) throw new Error("Voice transcript messages cannot be edited");
++		const isEdit = message.sourceId != null || message.parentId !== (this._getBaseMessages().at(-1)?.id ?? null);
++		const stamped = !isEdit && this._store.queue && this._store.queue === this._transformedQueue ? void 0 : this.enrichAppendMetadata(message);
++		const generation = captureThreadRuntimeGeneration(this);
++		this.ensureInitialized();
++		const initPromise = this._getInitializePromise?.();
++		if (!isEdit && this._store.queue) {
++			if (initPromise) await initPromise;
++			if (generation.aborted) return;
++		}
++		const queue = isEdit ? void 0 : this._store.queue;
++		if (!queue || queue !== this._transformedQueue) message = stamped ?? this.enrichAppendMetadata(message);
++		if (queue) {
++			if (queue === this._transformedQueue) {
++				if (!__internal_getDispatchTransform(queue)) queuedMessageRuntimes.set(message, this);
++				queue.__internal_setDispatchTransform?.(this._queueDispatchTransform);
++				__internal_bindNextDispatchTransform(queue);
++			}
++			if (message.steer ?? this._getEffectiveIsRunning(this._store)) queue.steer(message);
++			else queue.enqueue(message);
++			return;
++		}
++		initPromise?.catch(() => {});
++		if (message.startRun ?? message.role === "user") {
++			const toolsSettled = this._toolInvocations?.abort({ discardPending: true });
++			if (toolsSettled && toolsSettled !== NO_TOOL_EXECUTIONS) await toolsSettled;
++		}
++		if (generation.aborted) return;
++		if (!isEdit) this._pendingDeleteWindows.clear();
++		this._settleCancelResyncs();
++		if (isEdit) {
++			if (!this._store.onEdit) throw new Error("Runtime does not support editing messages.");
++			const window = this._openDeleteWindow(message.parentId);
++			try {
++				await this._store.onEdit(message);
++			} catch (error) {
++				this._pendingDeleteWindows.delete(window);
++				throw error;
++			}
++		} else await this._store.onNew(message);
++	}
++	_commitVoiceMessage(message) {
++		const generation = captureThreadRuntimeGeneration(this);
++		if (generation.aborted) {
++			this._dropVoiceMessage(message.id, false);
++			return;
++		}
++		const barrier = this._getVoiceCommitBarrier();
++		if (!barrier) {
++			this._store.onVoiceTranscript?.(message);
++			return;
++		}
++		const repository = this.repository;
++		return barrier.then(() => {
++			if (generation.aborted || this.repository !== repository) {
++				this._dropVoiceMessage(message.id, true);
++				return;
++			}
++			this._store.onVoiceTranscript?.(message);
++		});
++	}
++	async deleteMessage(messageId) {
++		if (this._store.onDelete) {
++			const visibleMessage = this.repository.getMessages().find((m) => m.id === messageId);
++			const call = Symbol();
++			let pending = this._pendingDeleteEvictions.get(messageId);
++			if (visibleMessage) {
++				let reloaded = false;
++				for (const window of this._pendingDeleteWindows) if (!window.prefix.has(messageId)) {
++					reloaded = true;
++					break;
++				}
++				if (!pending || messageId.startsWith("__external_store_fallback_") && pending.message !== visibleMessage) pending = {
++					calls: /* @__PURE__ */ new Set(),
++					reloaded,
++					message: visibleMessage
++				};
++				if (reloaded) pending.reloaded = true;
++				pending.calls.add(call);
++				this._pendingDeleteEvictions.set(messageId, pending);
++			}
++			let resolved = false;
++			try {
++				await this._store.onDelete(messageId);
++				resolved = true;
++			} finally {
++				if (pending && this._pendingDeleteEvictions.get(messageId) === pending && pending.calls.delete(call)) {
++					if (pending.reloaded && resolved) {
++						pending.reloaded = false;
++						if (!this._storeMessages.some((m) => m.id === messageId)) {
++							this._pendingDeleteEvictions.delete(messageId);
++							this._evictDeletedMessage(messageId, pending.message);
++						}
++					} else if (pending.reloaded && pending.calls.size === 0) this._pendingDeleteEvictions.delete(messageId);
++				}
++			}
++			return;
++		}
++		if (!this._store.setMessages) throw new Error("Runtime does not support deleting messages.");
++		if (this._getEffectiveIsRunning(this._store)) await this._toolInvocations?.abort();
++		const messages = this.repository.getMessages();
++		if (messages.findIndex((m) => m.id === messageId) === -1) throw new Error("Message not found.");
++		this._pendingDeleteEvictions.clear();
++		this.updateMessages(messages.filter((message) => message.id !== messageId));
++		this._evictDeletedMessage(messageId);
++	}
++	_evictDeletedMessage(messageId, expectedMessage, publish = true) {
++		if (messageId.startsWith("__external_store_fallback_") && !expectedMessage) return;
++		try {
++			const current = this.repository.getMessage(messageId).message;
++			if (messageId.startsWith("__external_store_fallback_") && current !== expectedMessage) return;
++		} catch {
++			return;
++		}
++		this.repository.deleteMessage(messageId);
++		if (publish) this._publishRepositoryMessages();
++	}
++	_publishRepositoryMessages() {
++		this._syncRepositoryMessages();
++		this._notifySubscribers();
++	}
++	_syncRepositoryMessages() {
++		const messages = this.repository.getMessages();
++		if (!shallowArrayEqual(this._messages, messages)) this._messages = messages;
++	}
++	getQueueItems() {
++		return this._store?.queue?.items ?? EMPTY_QUEUE_ITEMS;
++	}
++	getSteerQueueItems() {
++		return this._store?.queue?.steerItems ?? EMPTY_QUEUE_ITEMS;
++	}
++	moveQueueItem(queueItemId, placement) {
++		this._store?.queue?.move(queueItemId, placement);
++	}
++	removeQueueItem(queueItemId) {
++		this._store?.queue?.remove(queueItemId);
++	}
++	_restoreMovedLeafForRun(parentId) {
++		const movedLeaf = this._movedLeaf;
++		if (movedLeaf?.id === parentId && movedLeaf.resyncLease.isCurrent() && !movedLeaf.generation.aborted && this._storeMessages.some((message) => message.id === movedLeaf.id)) {
++			this._cancelRunResyncLeases.invalidate();
++			this._movedLeaf = void 0;
++			this.composer.retractDraft(movedLeaf.draft);
++			this._updateStoreSnapshot(this._store, false, true);
++		}
++	}
++	async startRun(config) {
++		if (!this._store.onReload) throw new Error("Runtime does not support reloading messages.");
++		if (this.voice) throw new Error("Cannot start a run while a voice session is connected");
++		if (this._isVoiceMessage(config.sourceId)) throw new Error("Voice transcript messages cannot be reloaded");
++		this._restoreMovedLeafForRun(config.parentId);
++		this._runStartLeases.begin();
++		if (this._cancelledToolTurn?.parentId === config.parentId) this._cancelledToolTurn.parentOpen = false;
++		const window = this._openDeleteWindow(config.parentId);
++		const cancellationLease = this._runCancellationLeases.current();
++		try {
++			await this._toolInvocations?.abort({ discardPending: true });
++			if (!cancellationLease.isCurrent()) {
++				this._pendingDeleteWindows.delete(window);
++				return;
++			}
++			await this._store.onReload(config.parentId, config);
++		} catch (error) {
++			this._pendingDeleteWindows.delete(window);
++			throw error;
++		}
++	}
++	async resumeRun(config) {
++		if (!this._store.onResume) throw new Error("Runtime does not support resuming runs.");
++		if (this.voice) throw new Error("Cannot start a run while a voice session is connected");
++		if (this._isVoiceMessage(config.sourceId)) throw new Error("Voice transcript messages cannot be reloaded");
++		const store = this._store;
++		if (this._pendingResume) return this._pendingResume;
++		const resume = async () => {
++			this._pendingDeleteWindows.clear();
++			this._restoreMovedLeafForRun(config.parentId);
++			this._runStartLeases.begin();
++			this._cancelledToolTurn = null;
++			await store.onResume(config);
++		};
++		if (store.canResume !== true) return resume();
++		let start;
++		const promise = new Promise((resolve, reject) => {
++			start = () => {
++				try {
++					resolve(resume());
++				} catch (error) {
++					reject(error);
++				}
++			};
++		}).finally(() => {
++			this._clearPendingResume(promise);
++		});
++		this._pendingResume = promise;
++		this._notifySubscribers();
++		start();
++		return promise;
++	}
++	exportExternalState() {
++		if (!this._store.onExportExternalState) throw new Error("Runtime does not support exporting external states.");
++		return this._store.onExportExternalState();
++	}
++	importExternalState(state) {
++		if (!this._store.onLoadExternalState) throw new Error("Runtime does not support importing external states.");
++		this._pendingDeleteWindows.clear();
++		this._cancelRunResyncLeases.invalidate();
++		this._cancelledToolTurn = null;
++		this._cancelledRunIds.clear();
++		const pendingResume = this._pendingResume;
++		this._runTrackerUpdate(() => this._toolInvocations?.reset());
++		this._store.onLoadExternalState(state);
++		this._clearPendingResume(pendingResume);
++	}
++	/**
++	* Adapter-facing notification that the backing session was discarded.
++	* Clears session-scoped tool-invocation state and parks queued work,
++	* without run-cancel semantics (`onCancel`, composer draft restoration).
++	*
++	* @deprecated Experimental since 2026-08-14. Not scheduled for removal; the API may change in any release.
++	*/
++	unstable_notifySessionReset() {
++		this._cancelRunResyncLeases.invalidate();
++		this._cancelledToolTurn = null;
++		this._cancelledRunIds.clear();
++		this._clearPendingResume(this._pendingResume);
++		this._runTrackerUpdate(() => this._toolInvocations?.reset());
++		this._store.queue?.__internal_notifyCancelled?.();
++	}
++	cancelRun() {
++		if (!this._store.onCancel) throw new Error("Runtime does not support cancelling runs.");
++		this._pendingDeleteWindows.clear();
++		const isRunning = this._getEffectiveIsRunning(this._store);
++		this._runCancellationLeases.invalidate();
++		const generation = captureThreadRuntimeGeneration(this);
++		const resyncLease = this._cancelRunResyncLeases.current();
++		if (this._store.activeRunId !== void 0) this._cancelledRunIds.add(this._store.activeRunId);
++		if (isRunning) {
++			const hostMessages = this._storeMessages.filter((message) => !message.metadata.isOptimistic);
++			const tail = hostMessages.at(-1);
++			this._cancelledToolTurn = {
++				messageIds: new Set(tail?.role === "assistant" ? [tail.id] : []),
++				parentId: tail?.role === "assistant" ? hostMessages.at(-2)?.id ?? null : tail?.id ?? null,
++				parentOpen: true,
++				lease: this._runStartLeases.current()
++			};
++		}
++		this._toolInvocations?.abort({ discardPending: true });
++		this._store.queue?.__internal_notifyCancelled?.();
++		observeAdapterCallback("onCancel", this._store.onCancel());
++		this.dropEmptyOptimisticHead();
++		const messages = this.repository.getMessages();
++		const previousMessage = messages[messages.length - 1];
++		const cancelledTailId = previousMessage?.id ?? null;
++		const runStartLease = this._runStartLeases.current();
++		const trailingUserLeaf = isRunning && this._store.setMessages !== void 0 && previousMessage?.role === "user" && previousMessage.id === messages.at(-1)?.id && previousMessage.content.every((part) => part.type === "text") ? previousMessage : void 0;
++		let movedLeaf;
++		if (trailingUserLeaf) {
++			const draft = {
++				text: getThreadMessageText(trailingUserLeaf),
++				attachments: trailingUserLeaf.attachments,
++				quote: trailingUserLeaf.metadata.custom.quote
++			};
++			if (this.composer.restoreDraft(draft)) {
++				this.repository.deleteMessage(trailingUserLeaf.id);
++				movedLeaf = {
++					id: trailingUserLeaf.id,
++					draft,
++					resyncLease,
++					generation
++				};
++				this._movedLeaf = movedLeaf;
++			}
++		}
++		this._publishRepositoryMessages();
++		const resync = () => {
++			if (generation.aborted || !resyncLease.isCurrent()) return;
++			if (!(this._getEffectiveIsRunning(this._store) && (!runStartLease.isCurrent() || (this.repository.getMessages().at(-2)?.id ?? null) !== cancelledTailId))) this.dropEmptyOptimisticHead();
++			if (movedLeaf) {
++				const current = this.repository.getMessages();
++				if (this._movedLeaf === movedLeaf && current.at(-1)?.id === movedLeaf.id && this.composer.text === movedLeaf.draft.text) this.repository.deleteMessage(movedLeaf.id);
++			}
++			this._publishRepositoryMessages();
++			const view = this._messages.filter((m) => m.id !== this._optimistic?.message.id);
++			if (!shallowArrayEqual(view, this._storeMessages)) this.updateMessages(view);
++		};
++		this._pendingCancelResyncs.add(resync);
++		setTimeout(() => {
++			this._pendingCancelResyncs.delete(resync);
++			resync();
++		}, 0);
++	}
++	_settleCancelResyncs() {
++		for (const resync of this._pendingCancelResyncs) resync();
++	}
++	dropEmptyOptimisticHead() {
++		const head = this.repository.getMessages().at(-1);
++		if (head && head.metadata.isOptimistic && head.content.length === 0) this.repository.deleteMessage(head.id);
++	}
++	addToolResult(options) {
++		if (!this._store.onAddToolResult) throw new Error("Runtime does not support tool results.");
++		observeAdapterCallback("onAddToolResult", this._store.onAddToolResult(options));
++	}
++	resumeToolCall(options) {
++		if (this._toolInvocations?.resume(options.toolCallId, options.payload) ?? false) return;
++		if (this._store.onResumeToolCall) {
++			this._store.onResumeToolCall(options);
++			return;
++		}
++		throw new Error(`Tool call ${options.toolCallId} is not waiting for resume.`);
++	}
++	respondToToolApproval(options) {
++		if (!this._store.onRespondToToolApproval) throw new Error("Runtime does not support tool approvals.");
++		const message = this.messages.findLast((candidate) => candidate.role === "assistant" && candidate.content.some((part) => part.type === "tool-call" && part.approval?.id === options.approvalId));
++		const toolCall = message?.content.find((part) => part.type === "tool-call" && part.approval?.id === options.approvalId);
++		try {
++			return Promise.resolve(this._store.onRespondToToolApproval(options)).then(() => {
++				if (message && toolCall?.type === "tool-call") this._notifyToolApprovalAnswered(message.id, toolCall.toolCallId, toolCall.toolName, options.approved);
++			});
++		} catch (error) {
++			return Promise.reject(error);
++		}
++	}
++	/** @deprecated Experimental since 2026-09-23. Not scheduled for removal; the API may change in any release. */
++	async unstable_recordToolInteraction(options) {
++		if (!this._store.unstable_onRecordToolInteraction) throw new Error("Runtime does not support recording tool interactions.");
++		await this._store.unstable_onRecordToolInteraction(options);
++	}
++	reset(initialMessages) {
++		const pendingResume = this._pendingResume;
++		this._pendingDeleteWindows.clear();
++		this._cancelRunResyncLeases.invalidate();
++		this._cancelledToolTurn = null;
++		this._cancelledRunIds.clear();
++		this._submittedFeedback.clear();
++		this._importedMessageIds = void 0;
++		const repo = new MessageRepository();
++		repo.import(ExportedMessageRepository.fromArray(initialMessages ?? []));
++		this.updateMessages(repo.getMessages());
++		this._clearPendingResume(pendingResume);
++	}
++	import(data) {
++		if (!this._store.onImport) throw new Error("Runtime does not support importing messages.");
++		assertImportable(data);
++		const pendingResume = this._pendingResume;
++		this._pendingDeleteWindows.clear();
++		this._cancelRunResyncLeases.invalidate();
++		this._cancelledToolTurn = null;
++		this._cancelledRunIds.clear();
++		this._submittedFeedback.clear();
++		super.import(data);
++		this._clearPendingResume(pendingResume);
++		const messages = this.repository.getMessages();
++		this._importedMessageIds = messages.map((message) => message.id);
++		this._store.onImport(messages);
++	}
++	updateMessages = (messages) => {
++		this._storeMessages = messages;
++		if (this._store.convertMessage !== void 0) this._store.setMessages?.(messages.flatMap(getExternalStoreMessages));
++		else this._store.setMessages?.(messages);
++	};
++};
++export { ExternalStoreThreadRuntimeCore, hasUpcomingMessage };
++
++//# sourceMappingURL=external-store-thread-runtime-core.js.map
+\ No newline at end of file
+diff --git a/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js b/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js
+index fac7357..8773f14 100644
+--- a/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js
++++ b/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js
+@@ -89,16 +89,21 @@ var ToolInvocationTracker = class {
+ 	*/
+ 	_pipelineDead = false;
+ 	_pipelineRestartUsed = false;
++	_lifetime = new AbortController();
+ 	constructor(getTools, callbacks, isClientToolCall) {
+ 		this._getTools = getTools;
+ 		this._callbacks = callbacks;
+ 		this._isClientToolCall = isClientToolCall;
+-		this._initPipeline();
+ 	}
+ 	/**
+-	* Build the assistant-stream pipeline. Called once from the constructor
+-	* and at most once again if `_pipelineDead` is set (see F.4 in
++	* Build the assistant-stream pipeline. Called once for the first live tool
++	* call and at most once again if `_pipelineDead` is set (see F.4 in
+ 	* EDGE_CASES.md).
++	*
++	* Orbit patch, removed by https://github.com/aduthekaddu/orbit/issues/400.
++	* React can render a runtime and throw the render away without a commit, so
++	* nothing would dispose it. Opening the pipe only for a live tool call keeps
++	* such a render from holding a pipe.
+ 	*/
+ 	_initPipeline() {
+ 		const [stream, controller] = createAssistantStreamController();
+@@ -115,7 +120,8 @@ var ToolInvocationTracker = class {
+ 			} catch (err) {
+ 				console.error("[ToolInvocationTracker] result chunk handling failed", err);
+ 			}
+-		} })).catch((err) => {
++		} }), { signal: this._lifetime.signal }).catch((err) => {
++			if (this._lifetime.signal.aborted) return;
+ 			console.error("[ToolInvocationTracker] stream pipeline failed; will attempt single restart on next setState", err);
+ 			this._pipelineDead = true;
+ 		});
+@@ -126,6 +132,7 @@ var ToolInvocationTracker = class {
+ 	*/
+ 	setState(snapshot) {
+ 		try {
++			if (this._lifetime.signal.aborted) return;
+ 			if (this._pipelineDead) {
+ 				if (this._pipelineRestartUsed) return;
+ 				this._pipelineRestartUsed = true;
+@@ -183,6 +190,16 @@ var ToolInvocationTracker = class {
+ 		}
+ 	}
+ 	/**
++	* Orbit patch, removed by https://github.com/aduthekaddu/orbit/issues/400.
++	* Chromium keeps a stream with a pending read alive as a GC root, so the
++	* pipeline must end before a disposed runtime and its messages can be freed.
++	*/
++	dispose() {
++		if (this._lifetime.signal.aborted) return;
++		this.abort({ discardPending: true });
++		this._lifetime.abort();
++	}
++	/**
+ 	* Abort any in-flight `execute()` invocations. Resolves once all of them
+ 	* have settled (or immediately if none are running).
+ 	*
+@@ -561,6 +578,7 @@ var ToolInvocationTracker = class {
+ 				entry = void 0;
+ 			}
+ 			if (!entry) {
++				if (!this._controller) this._initPipeline();
+ 				const discarded = wasDiscarded || discardedToolCallIds?.has(content.toolCallId) === true;
+ 				if (discarded && !hasFinalResult(content)) this._discardedToolCallIds.add(content.toolCallId);
+ 				const ownership = this._isClientToolCall?.(content);
+diff --git a/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js.orig b/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js.orig
+new file mode 100644
+index 0000000..fac7357
+--- /dev/null
++++ b/node_modules/@assistant-ui/core/dist/runtimes/tool-invocations/ToolInvocationTracker.js.orig
+@@ -0,0 +1,597 @@
++import { isJSONValueEqual } from "../../utils/json/is-json-equal.js";
++import { walkToolCallTree } from "../../runtime/utils/tool-call-tree.js";
++import { ToolResponse, createAssistantStreamController, unstable_toolResultStream } from "assistant-stream";
++import { AssistantMetaTransformStream } from "assistant-stream/utils";
++// src/runtimes/tool-invocations/ToolInvocationTracker.ts
++const TOOL_EXECUTION_ID = Symbol.for("assistant-stream.tool-execution-id");
++/**
++* The promise `ToolInvocationTracker.abort()` returns when no execution is in
++* flight, so a caller can skip the await instead of yielding a tick.
++*/
++const NO_TOOL_EXECUTIONS = Promise.resolve();
++const isArgsTextComplete = (argsText) => {
++	try {
++		JSON.parse(argsText);
++		return true;
++	} catch {
++		return false;
++	}
++};
++const parseArgsText = (argsText) => {
++	try {
++		return JSON.parse(argsText);
++	} catch {
++		return;
++	}
++};
++const isEquivalentCompleteArgsText = (previous, next) => {
++	const previousValue = parseArgsText(previous);
++	const nextValue = parseArgsText(next);
++	if (previousValue === void 0 || nextValue === void 0) return false;
++	return isJSONValueEqual(previousValue, nextValue);
++};
++const hasFinalResult = (part) => part.result !== void 0 && part.isPreliminary !== true;
++const getToolExecutionId = (value) => value[TOOL_EXECUTION_ID];
++/**
++* Plain-class port of the former `useToolInvocations` React hook. Owns the
++* assistant-stream pipeline that drives client-side `streamCall` / `execute`
++* for tool-call parts surfaced by a thread runtime, plus the per-tool-call
++* status map that consumers render against.
++*
++* **Contract**: `streamCall` (and `execute`) fires exactly once per logical
++* `toolCallId`. Args mutations after first completion, result replacement,
++* and result clearing are *not* surfaced through additional `streamCall`
++* invocations — by design — so hosts cannot observe spurious re-fires of
++* side effects. The follow-up `reader.events()` API will expose those
++* post-completion transitions to consumers that opt in.
++*
++* State-transition safety: every public method that observes runtime state
++* (`setState`, `reset`, `abort`, `resume`) wraps its work in try/catch and
++* logs to `console.error` rather than throwing. The tracker is built into
++* the hot message-processing path, so a malformed snapshot must never crash
++* the host runtime. See ./EDGE_CASES.md for the known non-trivial state
++* transitions and what each does today.
++*
++* @deprecated Internal — for framework bindings; not a public API. May change without notice.
++*/
++var ToolInvocationTracker = class {
++	_getTools;
++	_callbacks;
++	_isClientToolCall;
++	_entries = /* @__PURE__ */ new Map();
++	_humanInput = /* @__PURE__ */ new Map();
++	_executing = /* @__PURE__ */ new Set();
++	/**
++	* Tool calls whose turn ended before their `execute` started. Held here
++	* rather than on the entry because an entry is rebuilt whenever a snapshot
++	* re-creates the call, and this is the one reason to skip that no later
++	* snapshot carries.
++	*/
++	_discardedToolCallIds = /* @__PURE__ */ new Set();
++	_settledResolvers = [];
++	_statuses = /* @__PURE__ */ new Map();
++	_ac = new AbortController();
++	_retiredAc;
++	_pendingRestore = true;
++	/** Cached last snapshot, used to skip processing on identical re-renders. */
++	_lastSnapshot = null;
++	_isRunning = false;
++	_controller;
++	/**
++	* Set when the assistant-stream pipeline has died (errored out via
++	* `.pipeTo(...).catch(...)`). The next `setState` re-initializes the
++	* pipeline and demotes each active entry that reached the executor to
++	* restored, so it survives the restart without re-firing `streamCall`.
++	* A restart is an execution boundary like `reset()`: an entry that had
++	* not reached it starts over and fires once there (F.4). Capped at a
++	* single auto-restart per session — repeated failures keep the tracker
++	* dead with a more visible error.
++	*/
++	_pipelineDead = false;
++	_pipelineRestartUsed = false;
++	constructor(getTools, callbacks, isClientToolCall) {
++		this._getTools = getTools;
++		this._callbacks = callbacks;
++		this._isClientToolCall = isClientToolCall;
++		this._initPipeline();
++	}
++	/**
++	* Build the assistant-stream pipeline. Called once from the constructor
++	* and at most once again if `_pipelineDead` is set (see F.4 in
++	* EDGE_CASES.md).
++	*/
++	_initPipeline() {
++		const [stream, controller] = createAssistantStreamController();
++		this._controller = controller;
++		const human = (toolCallId, payload, executionId) => this._onHumanInput(toolCallId, payload, executionId);
++		const transform = unstable_toolResultStream(() => this._getWrappedTools(), () => this._ac.signal, human, {
++			onExecutionStart: (id, _name, executionId) => this._onExecutionStart(id, executionId),
++			onExecutionEnd: (id, _name, executionId) => this._onExecutionEnd(id, executionId)
++		});
++		stream.pipeThrough(transform).pipeThrough(new AssistantMetaTransformStream()).pipeTo(new WritableStream({ write: (chunk) => {
++			try {
++				if (chunk.type !== "result") return;
++				this._handleResultChunk(chunk);
++			} catch (err) {
++				console.error("[ToolInvocationTracker] result chunk handling failed", err);
++			}
++		} })).catch((err) => {
++			console.error("[ToolInvocationTracker] stream pipeline failed; will attempt single restart on next setState", err);
++			this._pipelineDead = true;
++		});
++	}
++	/**
++	* Feed the next observed snapshot into the tracker. Called from the host
++	* runtime whenever its message list / running state changes.
++	*/
++	setState(snapshot) {
++		try {
++			if (this._pipelineDead) {
++				if (this._pipelineRestartUsed) return;
++				this._pipelineRestartUsed = true;
++				this._pipelineDead = false;
++				const abandonedToolCallIds = /* @__PURE__ */ new Set();
++				for (const [toolCallId, entry] of this._entries) if (entry.executionId && this._executing.has(entry.executionId)) abandonedToolCallIds.add(toolCallId);
++				this._demoteEntriesToRestored();
++				this._executing.clear();
++				if (this._humanInput.size === 0) this._ac.abort();
++				else this._retiredAc = this._ac;
++				this._ac = new AbortController();
++				const nextStatuses = new Map(this._statuses);
++				for (const toolCallId of abandonedToolCallIds) if (!this._humanInput.has(toolCallId)) nextStatuses.delete(toolCallId);
++				if (nextStatuses.size !== this._statuses.size) {
++					this._statuses = nextStatuses;
++					this._invokeOnStatusesChange();
++				}
++				this._resolveSettledResolvers();
++				this._initPipeline();
++			}
++			if (this._lastSnapshot && this._lastSnapshot.messages === snapshot.messages && this._lastSnapshot.isRunning === snapshot.isRunning && this._lastSnapshot.isLoading === snapshot.isLoading && (snapshot.isRunning || ![...this._entries.values()].some((entry) => entry.controller && entry.ownershipDeferred))) return;
++			if (snapshot.isLoading === true) this._pendingRestore = true;
++			const previousIsRunning = this._isRunning;
++			this._isRunning = snapshot.isRunning;
++			try {
++				this._processMessages(snapshot.messages, snapshot.discardedToolCallIds);
++			} catch (err) {
++				this._isRunning = previousIsRunning;
++				throw err;
++			}
++			this._lastSnapshot = snapshot;
++			this._pendingRestore = false;
++		} catch (err) {
++			console.error("[ToolInvocationTracker] setState failed; snapshot dropped", err);
++		}
++	}
++	/**
++	* Reset the tracker so the next observed snapshot is treated as historical.
++	* Clears entries and aborts any in-flight executions. Used by callers like
++	* `importExternalState` to mark a freshly loaded state as restored.
++	*/
++	reset() {
++		try {
++			this._pendingRestore = true;
++			this._entries.clear();
++			this._discardedToolCallIds.clear();
++			this._lastSnapshot = null;
++			this.abort();
++			if (this._statuses.size > 0) {
++				this._statuses = /* @__PURE__ */ new Map();
++				this._invokeOnStatusesChange();
++			}
++		} catch (err) {
++			console.error("[ToolInvocationTracker] reset failed", err);
++		}
++	}
++	/**
++	* Abort any in-flight `execute()` invocations. Resolves once all of them
++	* have settled (or immediately if none are running).
++	*
++	* `discardPending` additionally kills the calls whose `execute` has not
++	* started, for a caller ending the turn rather than interrupting it. The
++	* signal cannot reach those: they are waiting on the run to settle (A.10),
++	* or their args closed in the same tick and `execute` runs after this
++	* installs a fresh controller.
++	*/
++	abort(options) {
++		try {
++			this._humanInput.forEach(({ executionId, reject }, toolCallId) => {
++				try {
++					reject(/* @__PURE__ */ new Error("Tool execution aborted"));
++				} catch {}
++				this._endHumanRequest(toolCallId, executionId);
++			});
++			this._humanInput.clear();
++			if (options?.discardPending) for (const [toolCallId, entry] of this._entries) {
++				if (!entry.controller) continue;
++				if (entry.hasResult || entry.executeStarted) continue;
++				this._discardedToolCallIds.add(toolCallId);
++				entry.skipExecute = true;
++				entry.discarded = true;
++			}
++			this._retiredAc?.abort();
++			this._retiredAc = void 0;
++			this._ac.abort();
++			this._ac = new AbortController();
++			if (this._executing.size === 0) return NO_TOOL_EXECUTIONS;
++			const executionIds = new Set(this._executing);
++			return new Promise((resolve) => {
++				this._settledResolvers.push({
++					executionIds,
++					resolve
++				});
++			});
++		} catch (err) {
++			console.error("[ToolInvocationTracker] abort failed", err);
++			return NO_TOOL_EXECUTIONS;
++		}
++	}
++	_endHumanRequest(toolCallId, executionId) {
++		if (this._executing.has(executionId)) {
++			this._setStatus(toolCallId, { type: "executing" });
++			return;
++		}
++		const owner = this._entries.get(toolCallId)?.executionId;
++		if (owner === void 0 || owner === executionId) this._deleteStatus(toolCallId);
++	}
++	_rejectHumanInput(toolCallId, reason) {
++		const handlers = this._humanInput.get(toolCallId);
++		if (!handlers) return;
++		this._humanInput.delete(toolCallId);
++		this._endHumanRequest(toolCallId, handlers.executionId);
++		try {
++			handlers.reject(reason);
++		} catch {}
++	}
++	/**
++	* Resolve a pending human-input request for the given tool call. Returns
++	* `true` if a pending request was resumed, `false` if the tracker has no
++	* outstanding request for that id (the caller should fall back to its own
++	* dispatch path).
++	*/
++	resume(toolCallId, payload) {
++		try {
++			const handlers = this._humanInput.get(toolCallId);
++			if (!handlers) return false;
++			this._humanInput.delete(toolCallId);
++			this._endHumanRequest(toolCallId, handlers.executionId);
++			handlers.resolve(payload);
++			return true;
++		} catch (err) {
++			console.error("[ToolInvocationTracker] resume failed", err);
++			return false;
++		}
++	}
++	/**
++	* Returns the current tool execution status map. The returned `Map` is
++	* the tracker's internal store — do not mutate it. Treat the reference
++	* as a snapshot that may be replaced wholesale on the next status
++	* transition.
++	*/
++	getStatuses() {
++		return this._statuses;
++	}
++	_getWrappedTools() {
++		const tools = this._getTools();
++		if (!tools) return void 0;
++		return Object.fromEntries(Object.entries(tools).map(([name, tool]) => {
++			const execute = tool.execute;
++			const streamCall = tool.streamCall;
++			if (execute === void 0 && streamCall === void 0) return [name, tool];
++			return [name, {
++				...tool,
++				...execute !== void 0 && { execute: (...[args, context]) => {
++					const executionId = getToolExecutionId(context);
++					const entry = this._captureExecution(context.toolCallId, executionId);
++					if (!entry || entry.skipExecute) return new Promise(() => {});
++					entry.executeStarted = true;
++					return execute(args, context);
++				} },
++				...streamCall !== void 0 && { streamCall: (...[reader, context]) => {
++					const executionId = getToolExecutionId(context);
++					const entry = this._captureExecution(context.toolCallId, executionId);
++					if (!entry || entry.discarded) return;
++					return streamCall(reader, context);
++				} }
++			}];
++		}));
++	}
++	_captureExecution(toolCallId, executionId) {
++		if (executionId === void 0) return void 0;
++		const entry = this._entries.get(toolCallId);
++		if (!entry?.controller) return void 0;
++		if (entry.executionId === void 0) entry.executionId = executionId;
++		return entry.executionId === executionId ? entry : void 0;
++	}
++	_onHumanInput(toolCallId, payload, executionId) {
++		return new Promise((resolve, reject) => {
++			const entry = this._entries.get(toolCallId);
++			if (!entry?.controller || entry.executionId !== executionId) {
++				reject(/* @__PURE__ */ new Error("Tool execution aborted"));
++				return;
++			}
++			const previous = this._humanInput.get(toolCallId);
++			if (previous) try {
++				previous.reject(/* @__PURE__ */ new Error("Human input request was superseded by a new request"));
++			} catch {}
++			this._humanInput.set(toolCallId, {
++				executionId,
++				resolve,
++				reject
++			});
++			this._setStatus(toolCallId, {
++				type: "interrupt",
++				payload: {
++					type: "human",
++					payload
++				}
++			});
++		});
++	}
++	_onExecutionStart(toolCallId, executionId) {
++		if (!this._captureExecution(toolCallId, executionId)) return;
++		if (this._entries.get(toolCallId).skipExecute) return;
++		this._executing.add(executionId);
++		if (this._humanInput.get(toolCallId)?.executionId === executionId) return;
++		this._setStatus(toolCallId, { type: "executing" });
++	}
++	_onExecutionEnd(toolCallId, executionId) {
++		if (executionId === void 0 || !this._executing.delete(executionId)) return;
++		if (this._entries.get(toolCallId)?.executionId === executionId) this._deleteStatus(toolCallId);
++		const pending = [];
++		this._settledResolvers.forEach(({ executionIds, resolve }) => {
++			if ([...executionIds].some((id) => this._executing.has(id))) {
++				pending.push({
++					executionIds,
++					resolve
++				});
++				return;
++			}
++			try {
++				resolve();
++			} catch {}
++		});
++		this._settledResolvers.length = 0;
++		this._settledResolvers.push(...pending);
++	}
++	_handleResultChunk(chunk) {
++		const toolCallId = chunk.meta.toolCallId;
++		const executionId = getToolExecutionId(chunk);
++		const entry = this._entries.get(toolCallId);
++		if (!entry || entry.executionId !== executionId) return;
++		if (entry?.hasResult) return;
++		if (entry.skipExecute) return;
++		this._invokeOnResult({
++			type: "add-tool-result",
++			toolCallId,
++			toolName: chunk.meta.toolName,
++			result: chunk.result,
++			isError: chunk.isError,
++			...chunk.artifact !== void 0 && { artifact: chunk.artifact },
++			...chunk.modelContent !== void 0 && { modelContent: chunk.modelContent }
++		});
++	}
++	_invokeOnResult(command) {
++		try {
++			this._callbacks.onResult(command);
++		} catch (err) {
++			console.error("[ToolInvocationTracker] onResult callback threw; result dropped", err);
++		}
++	}
++	_invokeOnStatusesChange() {
++		try {
++			this._callbacks.onStatusesChange(this._statuses);
++		} catch (err) {
++			console.error("[ToolInvocationTracker] onStatusesChange callback threw; status change not propagated", err);
++		}
++	}
++	_setStatus(toolCallId, status) {
++		const next = new Map(this._statuses);
++		next.set(toolCallId, status);
++		this._statuses = next;
++		this._invokeOnStatusesChange();
++	}
++	_deleteStatus(toolCallId) {
++		if (!this._statuses.has(toolCallId)) return;
++		const next = new Map(this._statuses);
++		next.delete(toolCallId);
++		this._statuses = next;
++		this._invokeOnStatusesChange();
++	}
++	_resolveSettledResolvers() {
++		const resolvers = this._settledResolvers.splice(0);
++		for (const { resolve } of resolvers) try {
++			resolve();
++		} catch {}
++	}
++	_warnProviderOwnedSkip(toolName, toolCallId) {
++		if (process.env.NODE_ENV === "production") return;
++		if (this._getTools()?.[toolName]?.execute === void 0) return;
++		console.warn("[ToolInvocationTracker] the runtime reports this tool call as provider-owned, so the registered execute is skipped; the provider has to hand the call to the client for it to run (see EDGE_CASES.md A.9)", {
++			toolCallId,
++			toolName
++		});
++	}
++	_resolveDeferredOwnership(entry, content) {
++		if (!entry.controller || !entry.ownershipDeferred || this._isRunning) return;
++		if (content.result !== void 0) {
++			entry.ownershipDeferred = false;
++			return;
++		}
++		const ownership = this._isClientToolCall?.(content);
++		if (ownership === false) return;
++		entry.ownershipDeferred = false;
++		if (ownership === true) entry.clientOwned = true;
++	}
++	/**
++	* Closing the args stream hands the call to the client executor, so it may
++	* only happen once the provider can no longer speak about that call. The run
++	* ending is the only universal signal for that; an adapter that reports the
++	* call as client-owned has said it earlier, per call.
++	*/
++	_shouldCloseArgsStream({ argsText, hasResult, clientOwned, ownershipDeferred }) {
++		if (hasResult) return true;
++		if (!isArgsTextComplete(argsText)) return false;
++		return clientOwned || !this._isRunning && !ownershipDeferred;
++	}
++	_startActiveEntry(toolCallId, toolName, skipExecute, discarded, clientOwned, ownershipDeferred, providerExecuted) {
++		const entry = {
++			toolName,
++			controller: this._controller.addToolCallPart({
++				toolName,
++				toolCallId,
++				...providerExecuted && { providerExecuted: true }
++			}),
++			argsText: "",
++			hasResult: false,
++			skipExecute,
++			discarded,
++			argsComplete: false,
++			clientOwned,
++			ownershipDeferred
++		};
++		this._entries.set(toolCallId, entry);
++		return entry;
++	}
++	/**
++	* Demote every active entry back to the restored phase. Used by the
++	* pipeline-restart path so that, after a fresh pipeline is built, the
++	* next observed snapshot does not re-fire `streamCall` for tool calls
++	* that already fired pre-death. Args / hasResult tracking is preserved
++	* so signature comparisons still work.
++	*/
++	_demoteEntriesToRestored() {
++		for (const [toolCallId, entry] of this._entries) {
++			if (!entry.controller) continue;
++			if (!entry.argsComplete && !entry.hasResult) {
++				this._entries.delete(toolCallId);
++				continue;
++			}
++			this._entries.set(toolCallId, {
++				toolName: entry.toolName,
++				argsText: entry.argsText,
++				hasResult: entry.hasResult
++			});
++		}
++	}
++	_processArgsText(entry, content) {
++		if (!entry.controller) return;
++		const hasResult = content.result !== void 0;
++		if (content.argsText !== entry.argsText) {
++			let shouldWriteArgsText = true;
++			if (entry.argsComplete) {
++				if (isEquivalentCompleteArgsText(entry.argsText, content.argsText)) {
++					entry.argsText = content.argsText;
++					shouldWriteArgsText = false;
++				} else {
++					if (process.env.NODE_ENV !== "production") console.warn("[ToolInvocationTracker] argsText changed after first completion; not re-firing streamCall (see EDGE_CASES.md A.4)", {
++						previous: entry.argsText,
++						next: content.argsText,
++						toolCallId: content.toolCallId
++					});
++					entry.argsText = content.argsText;
++					shouldWriteArgsText = false;
++					this._rejectHumanInput(content.toolCallId, /* @__PURE__ */ new Error("Tool call arguments changed while waiting for human input"));
++				}
++			} else if (!content.argsText.startsWith(entry.argsText)) {
++				if (isArgsTextComplete(entry.argsText) && isArgsTextComplete(content.argsText) && isEquivalentCompleteArgsText(entry.argsText, content.argsText)) {
++					const shouldClose = this._shouldCloseArgsStream({
++						argsText: content.argsText,
++						hasResult,
++						clientOwned: entry.clientOwned,
++						ownershipDeferred: entry.ownershipDeferred
++					});
++					if (shouldClose) entry.controller.argsText.close();
++					entry.argsText = content.argsText;
++					entry.argsComplete = shouldClose;
++					shouldWriteArgsText = false;
++				} else {
++					if (process.env.NODE_ENV !== "production") console.warn("[ToolInvocationTracker] argsText regressed mid-stream; not restarting (see EDGE_CASES.md A.2)", {
++						previous: entry.argsText,
++						next: content.argsText,
++						toolCallId: content.toolCallId
++					});
++					shouldWriteArgsText = false;
++				}
++			}
++			if (shouldWriteArgsText && entry.controller) {
++				const delta = content.argsText.slice(entry.argsText.length);
++				entry.controller.argsText.append(delta);
++				const shouldClose = this._shouldCloseArgsStream({
++					argsText: content.argsText,
++					hasResult,
++					clientOwned: entry.clientOwned,
++					ownershipDeferred: entry.ownershipDeferred
++				});
++				if (shouldClose) entry.controller.argsText.close();
++				entry.argsText = content.argsText;
++				entry.argsComplete = shouldClose;
++			}
++		}
++		if (!entry.argsComplete && entry.controller) {
++			if (this._shouldCloseArgsStream({
++				argsText: entry.argsText,
++				hasResult,
++				clientOwned: entry.clientOwned,
++				ownershipDeferred: entry.ownershipDeferred
++			})) {
++				entry.controller.argsText.close();
++				entry.argsComplete = true;
++			}
++		}
++	}
++	_processMessages(messages, discardedToolCallIds) {
++		const isRestore = this._pendingRestore;
++		for (const { part: content } of walkToolCallTree(messages)) {
++			const existing = this._entries.get(content.toolCallId);
++			if (isRestore) {
++				if (!existing?.controller) this._entries.set(content.toolCallId, {
++					toolName: content.toolName,
++					argsText: content.argsText,
++					hasResult: hasFinalResult(content)
++				});
++				continue;
++			}
++			let entry = existing;
++			const wasDiscarded = this._discardedToolCallIds.has(content.toolCallId);
++			if (hasFinalResult(content)) this._discardedToolCallIds.delete(content.toolCallId);
++			if (entry && !entry.controller) {
++				if (entry.hasResult) continue;
++				if (!(content.argsText !== entry.argsText && !(isArgsTextComplete(entry.argsText) && isArgsTextComplete(content.argsText) && isEquivalentCompleteArgsText(entry.argsText, content.argsText))) && !hasFinalResult(content)) continue;
++				this._entries.delete(content.toolCallId);
++				entry = void 0;
++			}
++			if (!entry) {
++				const discarded = wasDiscarded || discardedToolCallIds?.has(content.toolCallId) === true;
++				if (discarded && !hasFinalResult(content)) this._discardedToolCallIds.add(content.toolCallId);
++				const ownership = this._isClientToolCall?.(content);
++				const providerOwned = content.result === void 0 && ownership === false && this._isRunning;
++				if (providerOwned) this._warnProviderOwnedSkip(content.toolName, content.toolCallId);
++				entry = this._startActiveEntry(content.toolCallId, content.toolName, content.result !== void 0 || providerOwned || discarded, discarded, ownership === true, ownership === void 0 || !this._isRunning && ownership === false, content.providerExecuted === true);
++			}
++			if (content.result !== void 0) entry.skipExecute = true;
++			if (content.approval !== void 0) entry.skipExecute = true;
++			if (content.providerExecuted === true) entry.skipExecute = true;
++			this._resolveDeferredOwnership(entry, content);
++			this._processArgsText(entry, content);
++			if (content.result !== void 0 && !entry.hasResult) {
++				const { controller: activeController } = entry;
++				if (!activeController) continue;
++				entry.argsComplete = true;
++				activeController.setResponse(new ToolResponse({
++					result: content.result,
++					artifact: content.artifact,
++					isError: content.isError,
++					isPreliminary: content.isPreliminary,
++					...content.modelContent !== void 0 ? { modelContent: content.modelContent } : {}
++				}));
++				if (hasFinalResult(content)) {
++					entry.hasResult = true;
++					activeController.close();
++				}
++			}
++		}
++	}
++};
++export { NO_TOOL_EXECUTIONS, ToolInvocationTracker };
++
++//# sourceMappingURL=ToolInvocationTracker.js.map
+\ No newline at end of file

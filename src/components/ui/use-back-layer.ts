@@ -16,6 +16,10 @@ type Layer =
 const layers: Layer[] = [];
 
 function onPopState() {
+  // Back from an entry that something else pushed on top of the sheet's lands on the sheet's own entry, so the sheet
+  // stays. Only the Navigation API names the entry exactly; without it every popstate takes the top layer.
+  const top = layers.at(-1);
+  if (top?.status === "open" && window.navigation?.currentEntry?.key === top.entry) return;
   const layer = layers.pop();
   if (layers.length === 0) window.removeEventListener("popstate", onPopState);
   if (layer?.status === "open") layer.close();

@@ -20,7 +20,10 @@ export default async function branches({ page, origin, useProvider, step, shot }
   const requests = [];
   const calls = [];
   page.on("request", (request) => {
-    if (["fetch", "xhr", "eventsource"].includes(request.resourceType())) calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    const headers = request.headers();
+    if (["fetch", "xhr", "eventsource"].includes(request.resourceType()) && !headers["next-router-prefetch"] && !headers["next-router-segment-prefetch"]) {
+      calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    }
     if (request.method() !== "POST" || !request.url().endsWith("/api/chat")) return;
     const body = request.postDataJSON();
     const ids = body.messages.map(({ id, role }) => ({ id, role }));
@@ -90,11 +93,11 @@ export default async function branches({ page, origin, useProvider, step, shot }
     await press(replyPicker, "Previous");
     step("Previous opens first reply", await replyPicker.getByText("1 / 2", { exact: true }).isVisible() && (await view()).replyIds[0] === originalReplyId);
     await shot("previous");
-    const onPrevious = await pressArrow(page, picker, "Next", "reply Previous");
-    step("Enter on the reply's Next shows 2 / 2 and moves focus to Previous", onPrevious === "reply Previous" && await picker.getByText("2 / 2", { exact: true }).isVisible(), `focus ${onPrevious}`);
+    const onPrevious = await pressArrow(page, replyPicker, "Next", "reply Previous");
+    step("Enter on the reply's Next shows 2 / 2 and moves focus to Previous", onPrevious === "reply Previous" && await replyPicker.getByText("2 / 2", { exact: true }).isVisible(), `focus ${onPrevious}`);
     await shot("keyboard-next");
-    const onNext = await pressArrow(page, picker, "Previous", "reply Next");
-    step("Enter on the reply's Previous shows 1 / 2 and moves focus to Next", onNext === "reply Next" && await picker.getByText("1 / 2", { exact: true }).isVisible(), `focus ${onNext}`);
+    const onNext = await pressArrow(page, replyPicker, "Previous", "reply Next");
+    step("Enter on the reply's Previous shows 1 / 2 and moves focus to Next", onNext === "reply Next" && await replyPicker.getByText("1 / 2", { exact: true }).isVisible(), `focus ${onNext}`);
   }
   await regenerate.first().click();
   await settle(id, 4);
@@ -147,7 +150,6 @@ export default async function branches({ page, origin, useProvider, step, shot }
   await page.setViewportSize({ width: 1280, height: 800 });
   const fresh = await (await page.request.post(`${origin}/api/chats`)).json();
   await page.goto(`${origin}/c/${fresh.id}`);
-  const composer = page.getByPlaceholder("Ask anything");
   await composer.fill(`[qa:plain] blank edit ${Date.now()}`);
   await composer.press("Enter");
   await page.locator('[data-message-role="assistant"]').getByText("pong").waitFor({ timeout: 15_000 });

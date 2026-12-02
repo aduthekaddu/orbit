@@ -153,9 +153,16 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       await page.unroute("**/api/chats/*/share");
       return { status: response?.status() ?? null, first: await firstOpen(page) };
     }
+    // An unsaved expiry makes the first Escape ask instead of close, so a step that wants the dialog gone discards it.
     async function closeDialog(target) {
       await target.keyboard.press("Escape");
-      await shareDialog(target).waitFor({ state: "hidden", ...WAIT });
+      const dialog = shareDialog(target);
+      const discard = dialog.getByRole("group", { name: "Unsaved expiry" }).getByRole("button", { name: "Discard", exact: true });
+      await settle(async () => {
+        if (await dialog.isHidden()) return true;
+        if (await discard.isVisible()) await discard.click({ timeout: 2_000 }).catch(() => {});
+        return dialog.isHidden();
+      }, Boolean, "the Share dialog to close", 30_000);
     }
     async function publishFrom(target, dialog, button, outcome) {
       const put = target.waitForResponse((response) => response.request().method() === "PUT" && response.url().endsWith("/share"), WAIT);
@@ -685,15 +692,15 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     await update.dialog.waitFor({ state: "hidden", ...WAIT });
     step("the Close button asks too and moves focus to Keep editing, and Discard closes with no request and the one-day expiry kept",
       closeAsked && unchanged(), writes.join(" "));
-    const reopened = await openShare(page);
+    const afterDiscard = await openShare(page);
     step("reopening after Discard shows the saved 1 day and its end date",
-      (await expiresOf(reopened.dialog).innerText()).trim() === "1 day" && await reopened.dialog.getByText(/^Ends /).isVisible());
-    await pickExpiry(reopened.dialog, "30 days");
+      (await expiresOf(afterDiscard.dialog).innerText()).trim() === "1 day" && await afterDiscard.dialog.getByText(/^Ends /).isVisible());
+    await pickExpiry(afterDiscard.dialog, "30 days");
     await page.keyboard.press("Escape");
     await unsaved.waitFor(WAIT);
     await page.keyboard.press("Escape");
     step("a second Escape while it asks closes without a request, so the question never traps the owner",
-      await reopened.dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false) && unchanged(), writes.join(" "));
+      await afterDiscard.dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false) && unchanged(), writes.join(" "));
     page.off("request", onWrite);
     await openShare(page);
     await update.dialog.getByRole("combobox", { name: "Expires" }).click();

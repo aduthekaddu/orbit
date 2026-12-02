@@ -109,8 +109,8 @@ export function ChatPanel({
   useEffect(() => {
     draft.current = isDraft;
     // A send that dropped before its headers lands here once a refresh finds the committed row.
-    if (!isDraft) dropNewParam(chatId);
-  }, [chatId, isDraft]);
+    if (!isDraft && navigator.onLine) dropNewParam(chatId, router);
+  }, [chatId, isDraft, router]);
   const [tools] = useState(() => createToolsStore({ chatId, initialDisabledTools, draft: isDraft }));
   const [files] = useState(() => createChatFilesStore(initialFiles));
   const [uploads] = useState(() => createUploadAdapter({ onSent: files.seed }));
@@ -151,7 +151,7 @@ export function ChatPanel({
     // the sidebar can list it while the reply streams.
     onReplyId: (replyId) => {
       if (draft.current) {
-        dropNewParam(chatId);
+        if (navigator.onLine) dropNewParam(chatId, router);
         refresh();
       }
       setSaved(true);
@@ -160,7 +160,7 @@ export function ChatPanel({
     },
     onReconnectResponse: link.reconnectResponse,
     onServerTime: link.syncClock,
-  }), [chatId, link, refresh, tools]);
+  }), [chatId, link, refresh, router, tools]);
   const history = useMemo<ThreadHistoryAdapter>(() => ({
     async load() { throw new Error("Chat history requires the ai-sdk/v6 format"); },
     async append() {},

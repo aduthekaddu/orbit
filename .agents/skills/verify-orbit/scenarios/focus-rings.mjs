@@ -133,12 +133,27 @@ async function walk(page, targets, within) {
   await page.evaluate((selector) => {
     const root = selector ? document.querySelector(selector) : null;
     if (root) root.focus();
-    else document.activeElement?.blur();
+    else {
+      // A blurred field still marks where Tab starts, so a composer that already had focus would hide the controls
+      // before it. A throwaway element focused at the top of the page moves that start to the top.
+      document.activeElement?.blur();
+      const start = document.createElement("span");
+      start.tabIndex = -1;
+      document.body.prepend(start);
+      start.focus();
+      start.remove();
+    }
   }, within);
+  const maxStops = await page.evaluate(({ selector, floor }) => {
+    const scope = selector ? document.querySelector(selector) : document;
+    if (!scope) return floor;
+    const focusables = scope.querySelectorAll("a[href], button, input, textarea, select, iframe, summary, [tabindex]:not([tabindex='-1'])").length;
+    return Math.max(floor, focusables + 40);
+  }, { selector: within ?? null, floor: MAX_STOPS });
   const stops = [];
   const missing = new Set(targets.map((target) => `${target.role} ${target.name}`));
   let last = null;
-  for (let i = 0; i < MAX_STOPS && missing.size > 0; i += 1) {
+  for (let i = 0; i < maxStops && missing.size > 0; i += 1) {
     await page.keyboard.press("Tab");
     const stop = await page.evaluate(inspectRing, { mode: "active" });
     if (!stop || stop.id === last) continue;

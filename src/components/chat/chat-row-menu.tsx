@@ -202,7 +202,7 @@ export const ChatRow = memo(function ChatRow({
     <div
       data-chat-row={chat.id}
       className={cn(
-        "group/row relative flex items-center rounded-md transition-colors",
+        "group/row relative flex shrink-0 items-center rounded-md transition-colors",
         // A dialog that closes over the phone drawer restyles every row under it. Rows off screen skip that, so the
         // wait after a palette pick or a delete shows as quickly with hundreds of chats as with a few. The sizes are
         // the link's padding plus its line, and the clip margin keeps the focus ring.

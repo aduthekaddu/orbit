@@ -35,7 +35,8 @@ export default async function shareRenewConflict({ page, origin, step, shot }) {
     const api = page.request;
     const leafId = `${chatId}-a`;
     const preview = await (await api.post(`${origin}/api/chats/${chatId}/share/preview`, { data: { leafId } })).json();
-    const created = await api.put(`${origin}/api/chats/${chatId}/share`, { data: { leafId, expiry: "1d", previewHash: preview.previewHash } });
+    const { revision } = await (await api.get(`${origin}/api/chats/${chatId}/share`)).json();
+    const created = await api.put(`${origin}/api/chats/${chatId}/share`, { headers: { "If-Match": `"${revision}"` }, data: { leafId, expiry: "1d", previewHash: preview.previewHash } });
     const url = (await created.json()).share?.url;
     step("the owner publishes a one-day link", created.status() === 200 && typeof url === "string", `PUT answered ${created.status()}`);
 

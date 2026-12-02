@@ -102,11 +102,12 @@ scenario_names() {
   done
 }
 
-# Real-provider scenarios, the invalid Docker endpoint (needs its own launch), and the launch
-# mode check (needs a sandbox-off server) are run by hand below, not by the generic loops.
+# Real-provider scenarios, the invalid Docker endpoint (needs its own launch), the launch
+# mode check (needs a sandbox-off server), and signup-early (needs an instance with no account yet)
+# are run by hand below, not by the generic loops.
 is_special() {
   case $1 in
-    *-real | sandbox-failure | launch-mode) return 0 ;;
+    *-real | sandbox-failure | launch-mode | signup-early) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -138,6 +139,8 @@ case $suite in
   core)
     verify launch || die "verify launch"
     verify doctor || die "verify doctor"
+    # Its refused signup leaves the instance on its first run, so drive signup still works after it.
+    check verify browse signup-early
     check verify drive signup
     check verify drive signin
     check verify drive settings

@@ -39,18 +39,22 @@ export default async function chatVisits({ page, origin, step, useProvider }) {
     if (message.type() === "error" && message.text().includes("ToolInvocationTracker")) pipelineErrors.push(message.text());
   });
   const replies = page.locator('[data-message-role="assistant"]');
+  const lastReplyId = () => page.evaluate(() => [...document.querySelectorAll('[data-message-role="assistant"]')].at(-1)?.getAttribute("data-message-id") ?? null);
   const pipes = { idle: 0, inChat: [], afterLeaving: [] };
   let sent = 0;
   // Each visit sends one message, and the mock answers with a render_ui tool call, so the chat's runtime streams a tool call.
   const visit = async () => {
     await page.getByRole("link", { name: title, exact: true }).click();
     await page.waitForURL(`${origin}/c/${id}`);
-    await eventually(() => replies.count(), (count) => count === TURNS + sent, { timeoutMs: 30_000, what: `${TURNS + sent} replies in the chat` });
+    // A reloaded long chat mounts its latest messages and may prepend an earlier batch when the tail is short, so wait
+    // for the last reply's id to change rather than counting every mounted reply.
+    const previousReply = await eventually(lastReplyId, Boolean, { timeoutMs: 30_000, what: "the chat's latest replies to mount" });
     const composer = page.getByPlaceholder("Ask anything");
     await composer.fill(`visit ${sent + 1}`);
     await composer.press("Enter");
     sent += 1;
-    await replies.nth(TURNS + sent - 1).getByText("A short note.", { exact: true }).waitFor({ timeout: 30_000 });
+    await eventually(lastReplyId, (replyId) => Boolean(replyId) && replyId !== previousReply, { timeoutMs: 30_000, what: `the reply to visit ${sent}` });
+    await replies.last().getByText("A short note.", { exact: true }).waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
     pipes.inChat.push(await openPipes() - pipes.idle);
     await page.getByRole("link", { name: "Settings", exact: true }).click();

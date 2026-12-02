@@ -224,7 +224,8 @@ test("a start after the upgrade masks every saved key and leaves every other byt
     assert.deepEqual({ ...now, parts: null, content: null }, { ...old, parts: null, content: null }, `${id} kept its ids and branch`);
   }
 
-  assert.deepEqual(after.tables.chats, before.tables.chats.map((row) => masked(row, keys)));
+  // A start also runs the migration that adds chats.share_revision, which the old install lacks.
+  assert.deepEqual(after.tables.chats, before.tables.chats.map((row) => ({ ...masked(row, keys), share_revision: 0 })));
   assert.deepEqual(after.tables.shares, before.tables.shares.map((row) => masked(row, keys)));
   assert.deepEqual(after.tables.artifacts, before.tables.artifacts.map((row) => masked(row, keys)));
   // The duplicate a mask makes of a memory that already says the same is dropped, as saving the same text twice keeps one.
