@@ -126,6 +126,8 @@ async function proxyBoundaries(page, origin, step) {
 
 // The desktop panel sits beside the chat, so the chat stays readable behind it, and closing it returns focus to Files.
 async function filesPanel(page, trigger, step) {
+  // A click before the page's scripts run does nothing, so the click waits for the button to hydrate.
+  await eventually(() => trigger.evaluate((node) => Object.keys(node).some((key) => key.startsWith("__reactProps"))).catch(() => false), Boolean, { timeoutMs: 15_000, what: "the Files button to hydrate" });
   await trigger.click();
   const panel = page.getByRole("dialog", { name: "Files" });
   const viewport = page.viewportSize();
