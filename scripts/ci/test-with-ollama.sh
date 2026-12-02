@@ -38,6 +38,4 @@ if [[ "$actual_threads" != "$threads" ]]; then
   exit 1
 fi
 printf 'Ollama fixture uses the pinned weights with %s inference threads.\n' "$actual_threads"
-# The slowest of nine passing Node 22 suites on GitHub-hosted runners took 174.356 s (#329).
-# Allow at least 1.5 times that long before stopping the suite.
-timeout 270s npm test -- --require-all --shuffle
+ORBIT_TEST_FILE_TIMEOUT_MS="${ORBIT_TEST_FILE_TIMEOUT_MS-270000}" npm test -- --require-all --shuffle

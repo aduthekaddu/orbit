@@ -1,14 +1,14 @@
 import { createHash, randomInt } from "node:crypto";
 import { globSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { run } from "node:test";
 import { tap } from "node:test/reporters";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-function parseWorkers(raw, source) {
+function parsePositiveInteger(raw, source) {
   if (raw === undefined) return undefined;
   const count = Number(raw);
   if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(count)) {
@@ -35,9 +35,13 @@ if (tokens.some((token) => token.kind === "option-terminator")) {
 
 const requireAll = values["require-all"];
 const workers = values.workers !== undefined
-  ? parseWorkers(values.workers, "--workers")
-  : parseWorkers(process.env.ORBIT_TEST_WORKERS, "ORBIT_TEST_WORKERS");
+  ? parsePositiveInteger(values.workers, "--workers")
+  : parsePositiveInteger(process.env.ORBIT_TEST_WORKERS, "ORBIT_TEST_WORKERS");
 const effectiveWorkers = workers ?? Math.max(availableParallelism() - 1, 1);
+const fileTimeoutMs = parsePositiveInteger(process.env.ORBIT_TEST_FILE_TIMEOUT_MS, "ORBIT_TEST_FILE_TIMEOUT_MS");
+if (fileTimeoutMs > 2_147_483_647) {
+  throw new Error("ORBIT_TEST_FILE_TIMEOUT_MS must be at most 2147483647");
+}
 
 const seed = process.env.ORBIT_TEST_SEED ?? (values.shuffle ? String(randomInt(2 ** 32)) : undefined);
 if (seed !== undefined && !/^\d{1,10}$/.test(seed)) throw new Error("ORBIT_TEST_SEED must be a decimal number");
@@ -142,6 +146,14 @@ async function stopFiles(graceMs) {
   }
 }
 
+async function stopRun(code) {
+  stopping = true;
+  liveFiles();
+  controller.abort();
+  await stopFiles(5000);
+  process.exit(code);
+}
+
 for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
   process.on(signal, async () => {
     if (stopping) {
@@ -155,11 +167,7 @@ for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
       }
       return;
     }
-    stopping = true;
-    liveFiles();
-    controller.abort();
-    await stopFiles(5000);
-    process.exit(code);
+    await stopRun(code);
   });
 }
 
@@ -169,6 +177,28 @@ const tests = run({
   isolation: "process",
   concurrency: workers ?? true,
   signal: controller.signal,
+  setup: fileTimeoutMs === undefined ? undefined : (reporter) => {
+    const paths = new Map(files.map((name) => [name, resolve(name)]));
+    const timers = new Map();
+    // Node's wrapper for each file reports its path at 1:1.
+    const isFile = ({ name, file, nesting, line, column }) =>
+      nesting === 0 && line === 1 && column === 1 && file !== undefined && paths.get(name) === file;
+
+    reporter.on("test:dequeue", (event) => {
+      if (stopping || !isFile(event)) return;
+      const { name } = event;
+      timers.set(name, setTimeout(async () => {
+        if (stopping) return;
+        console.error(`${name} exceeded its ${fileTimeoutMs} ms deadline`);
+        await stopRun(124);
+      }, fileTimeoutMs).unref());
+    });
+    reporter.on("test:complete", (event) => {
+      if (!isFile(event)) return;
+      clearTimeout(timers.get(event.name));
+      timers.delete(event.name);
+    });
+  },
 });
 
 // The summary counts leave out a skipped suite, so count every skip or todo mark, on tests and suites.
