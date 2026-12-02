@@ -158,15 +158,13 @@ function assertPassed(response: Awaited<ReturnType<typeof runToolCheck>>, summar
   assert.equal(response.ok && response.summary, summary);
   assert.equal(typeof response.ms, "number");
   assert.ok(response.ms >= 0);
-  assert.equal(response.tool.status, "working");
-  assert.equal(response.tool.health.state, "working");
+  assert.equal(response.tool.status.state, "working");
 }
 
 function assertFailed(response: Awaited<ReturnType<typeof runToolCheck>>, error: string) {
   assert.equal(response.ok, false, JSON.stringify(response));
   assert.equal(!response.ok && response.error, error);
-  assert.equal(response.tool.status, "failing");
-  assert.equal(response.tool.health.state === "failing" && response.tool.health.error, error);
+  assert.equal(response.tool.status.state === "failing" && response.tool.status.error, error);
 }
 
 test("testing Web search against SearXNG reports the result count and records a good call", async () => {
@@ -331,12 +329,12 @@ test("testing Memory counts the account's memories while Ollama answers", async 
   assertPassed(await runToolCheck(account, "memory", live()), "1 memory");
 });
 
-test("testing Memory with Ollama down still passes on text search", async (t) => {
+test("testing Memory with Ollama down fails with Ollama's reason, since a chat leaves memory out then", async (t) => {
   setEnv(t, "ORBIT_OLLAMA_URL", CLOSED_URL);
   const account = freshUser();
   saveMemory(account.id, { text: "I prefer green tea", kind: "preference", source: "user" });
-  saveMemory(account.id, { text: "I deploy to Fly.io", kind: "fact", source: "user" });
-  assertPassed(await runToolCheck(account, "memory", live()), "2 memories · Text search only");
+  assertFailed(await runToolCheck(account, "memory", live()), "Ollama is unreachable");
+  assert.equal(statusRow(account.id, "memory")?.lastError, "Ollama is unreachable");
 });
 
 test("testing Memory asks Ollama again instead of trusting a cached failure", async () => {
@@ -434,7 +432,7 @@ test("a check that outlives a settings save records nothing and answers the tool
   held.release();
   const response = await checking;
   assert.equal(response.ok && response.summary, "3 results");
-  assert.equal(response.tool.health.state, "untested");
+  assert.equal(response.tool.status.state, "untested");
   assert.equal(statusRow(admin.id, "web_search"), undefined);
 });
 

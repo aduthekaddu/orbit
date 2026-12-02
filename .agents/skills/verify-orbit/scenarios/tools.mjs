@@ -390,7 +390,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     const remembered = await pressTest(page, "memory");
     const memoryLine = await lineOf(page, "memory", "status");
     const memoryStatus = await statusBecomes(page, "memory", "Working");
-    const count = /^(\d+) (memory|memories)( · Text search only)? · /.exec(memoryLine);
+    const count = /^(\d+) (memory|memories) · /.exec(memoryLine);
     step(
       "Test on Memory shows Working and the saved memory count",
       remembered.status() === 200 && memoryStatus === "Working" && Number(count?.[1]) === memories.length && count?.[2] === (memories.length === 1 ? "memory" : "memories"),

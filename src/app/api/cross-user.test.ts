@@ -9,6 +9,7 @@ import { LOCAL_AUTH_URL } from "@/lib/auth-origins";
 import { createTestAccount, createTwoAccounts } from "@/lib/auth-test-helpers";
 import { seedTestConnection } from "@/lib/connection-fixture";
 import { getDb } from "@/lib/db";
+import { startMockOllama } from "@/lib/memory/ollama-harness";
 import { saveMemory, writeVectors } from "@/lib/memory/store";
 import { saveInstance } from "@/lib/instance-settings";
 import { savePreferences } from "@/lib/preferences";
@@ -65,8 +66,13 @@ let memberConnection: string;
 const subjects = new Map<HostingMode["kind"], Subject>();
 let adminNote: string;
 let pendingRun: Awaited<ReturnType<typeof reserveReplyRun>> | undefined;
+// A turn gives the model memory only while Ollama embeds the question, so the member turns run against a stand-in.
+let answering: Awaited<ReturnType<typeof startMockOllama>> | undefined;
+const ollamaUrl = process.env.ORBIT_OLLAMA_URL;
 
 before(async () => {
+  answering = await startMockOllama();
+  process.env.ORBIT_OLLAMA_URL = answering.url;
   for (const file of routeFiles) {
     const exports = await import(path.join(apiDir, file)) as Record<string, unknown>;
     for (const method of methodNames) {
@@ -123,6 +129,9 @@ after(async () => {
   hooks.deregister();
   delete globals.orbitRouteTasks;
   sqlite.close();
+  await answering?.stop();
+  if (ollamaUrl === undefined) delete process.env.ORBIT_OLLAMA_URL;
+  else process.env.ORBIT_OLLAMA_URL = ollamaUrl;
 });
 
 function routeRequest(spec: Omit<Spec, "status">, cookie?: string) {

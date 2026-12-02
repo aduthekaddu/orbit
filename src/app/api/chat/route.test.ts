@@ -30,6 +30,7 @@ import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
 import { deleteMemory, getMemory, saveMemory } from "@/lib/memory/store";
 import { REMEMBER_INSTRUCTIONS } from "@/lib/memory/recall";
+import { startMockOllama } from "@/lib/memory/ollama-harness";
 
 const PROVIDER_KEY = "made-up-provider-key-0001";
 const TAVILY_KEY = "made-up-tavily-key-0002";
@@ -78,6 +79,7 @@ let editReply: typeof import("../chats/[id]/messages/[messageId]/route").PATCH;
 let closeDb: () => void;
 let provider: http.Server;
 let github: MockMcp;
+let answering: Awaited<ReturnType<typeof startMockOllama>> | undefined;
 const originalCwd = process.cwd();
 const originalEnv = Object.fromEntries(
   ["ORBIT_DATA_DIR", "ORBIT_OLLAMA_URL", "ORBIT_GITHUB_MCP_FIXTURE", "ORBIT_ANTHROPIC_BASE_URL", ...SEEDED_ENV].map((name) => [name, process.env[name]]),
@@ -251,6 +253,7 @@ before(async () => {
   process.env.ORBIT_OLLAMA_URL = "http://127.0.0.1:9";
   process.env.ORBIT_GITHUB_MCP_FIXTURE = "1";
   github = await startMockMcp();
+  answering = await startMockOllama();
   fs.cpSync(path.join(originalCwd, "drizzle"), path.join(sandbox, "drizzle"), { recursive: true });
   process.chdir(sandbox);
 
@@ -305,6 +308,7 @@ after(async () => {
   provider?.closeAllConnections();
   await new Promise<void>((resolve) => (provider ? provider.close(() => resolve()) : resolve()));
   await github?.close();
+  await answering?.stop();
   process.chdir(originalCwd);
   for (const [name, value] of Object.entries(originalEnv)) {
     if (value === undefined) delete process.env[name];
@@ -1549,11 +1553,22 @@ async function turnWith(body: Record<string, unknown>) {
   return { status: response.status, text, sent: sent[0] };
 }
 
+// A turn gives the model memory only while Ollama embeds the question, so a test of memory in a turn uses a working stand-in.
+function ollamaAnswers(t: TestContext) {
+  assert.ok(answering, "the Ollama stand-in is running");
+  const before = process.env.ORBIT_OLLAMA_URL;
+  process.env.ORBIT_OLLAMA_URL = answering.url;
+  t.after(() => {
+    process.env.ORBIT_OLLAMA_URL = before;
+  });
+}
+
 const toolNames = (body?: OpenAiBody) => (body?.tools ?? []).map((entry) => entry.function?.name ?? "").sort();
 const systemOf = (body?: OpenAiBody) => body?.messages?.find((message) => message.role === "system")?.content;
 const disabledColumn = (chatId: string) => getDb().$client.prepare("select disabled_tools from chats where id = ?").pluck().get(chatId);
 
-test("a draft's first send saves its disabled tools and leaves those tools and their instructions out of the reply", async () => {
+test("a draft's first send saves its disabled tools and leaves those tools and their instructions out of the reply", async (t) => {
+  ollamaAnswers(t);
   const all = await turnWith({ id: "c-tools-default", messages: [userMessage("c-tools-default-u1", "[text] hello")] });
   assert.equal(all.status, 200);
   assert.deepEqual(toolNames(all.sent).filter((name) => !name.startsWith("github_")), ["forget", "remember", "render_ui", "web_search"]);
@@ -1576,7 +1591,8 @@ test("a draft send that lists Generated UI or an unknown tool is refused and lea
   }
 });
 
-test("a saved chat takes its disabled tools from the database and ignores the request's list", async () => {
+test("a saved chat takes its disabled tools from the database and ignores the request's list", async (t) => {
+  ollamaAnswers(t);
   const chatId = "c-tools-saved";
   assert.equal((await turnWith({ id: chatId, messages: [userMessage(`${chatId}-u1`, "[text] first")] })).status, 200);
   messages.setChatDisabledTools(chatId, USER_ID, ["web_search"]);
@@ -1589,7 +1605,8 @@ test("a saved chat takes its disabled tools from the database and ignores the re
   assert.equal(disabledColumn(chatId), '["web_search"]', "the request's list changed nothing");
 });
 
-test("Memory off skips recall, the memory tools, and the memory instruction", async () => {
+test("Memory off skips recall, the memory tools, and the memory instruction", async (t) => {
+  ollamaAnswers(t);
   const note = saveMemory(USER_ID, { text: "I prefer jasmine tea", kind: "preference", source: "user" });
   const lastUsed = () => getDb().$client.prepare("select last_used_at from memories where id = ?").pluck().get(note.id);
   try {

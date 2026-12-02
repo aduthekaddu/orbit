@@ -234,7 +234,7 @@ export default async function memory({ page, origin, step, shot }) {
   const listed = await row.waitFor({ timeout: 10_000 }).then(() => true, () => false);
   await shot("page");
   step("memory page lists the saved fact", listed);
-  step("embeddings are on", await page.getByText("Embeddings on", { exact: true }).isVisible().catch(() => false));
+  step("the page shows Memory as Working", await page.locator("main").getByText("Working", { exact: true }).isVisible().catch(() => false));
 
   const ollamaUrl = process.env.ORBIT_OLLAMA_URL;
   const embedInputs = async () => (ollamaUrl ? (await (await fetch(`${ollamaUrl}/qa/received`)).json()).length : null);
@@ -417,8 +417,12 @@ export default async function memory({ page, origin, step, shot }) {
     await page.goto(`${origin}/memory`);
     const down = await page.getByText(/Ollama/).waitFor({ timeout: 10_000 }).then(() => true, () => false);
     await shot("ollama-down");
-    step("the page shows the Ollama error", down && !(await page.getByText("Embeddings on", { exact: true }).isVisible().catch(() => false)));
+    step("the page shows the Ollama error", down && !(await page.locator("main").getByText("Working", { exact: true }).isVisible().catch(() => false)));
     await page.request.post(`${ollamaUrl}/qa/ok`);
+    // The page recorded Memory as failing. A Test asks Ollama again, so later scenarios find Memory working.
+    const retested = await page.request.post(`${origin}/api/tools/memory/test`);
+    const retestedBody = await retested.json().catch(() => null);
+    step("a Test after Ollama answers again leaves Memory working", retested.status() === 200 && retestedBody?.ok === true, JSON.stringify({ status: retested.status(), body: retestedBody }));
   } else {
     await shot("ollama-down");
     step("the page shows the Ollama error", false, "ORBIT_OLLAMA_URL is unset");

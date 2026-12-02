@@ -53,6 +53,11 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204).end();
     return;
   }
+  if (req.method === "POST" && req.url === "/qa/refuse") {
+    mode = "refuse";
+    res.writeHead(204).end();
+    return;
+  }
   if (req.method === "GET" && req.url === "/qa/received") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(received));
@@ -65,6 +70,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === "POST" && req.url === "/api/embed") {
     if (mode === "hang") return;
+    // A dropped connection is what Orbit sees when nothing listens on the Ollama URL.
+    if (mode === "refuse") {
+      req.socket.destroy();
+      return;
+    }
     const raw = await readBody(req);
     if (mode === "fail") {
       res.writeHead(503, { "content-type": "application/json" });
