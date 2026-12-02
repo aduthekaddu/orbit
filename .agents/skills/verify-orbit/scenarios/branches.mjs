@@ -20,7 +20,10 @@ export default async function branches({ page, origin, useProvider, step, shot }
   const requests = [];
   const calls = [];
   page.on("request", (request) => {
-    if (["fetch", "xhr", "eventsource"].includes(request.resourceType())) calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    const headers = request.headers();
+    if (["fetch", "xhr", "eventsource"].includes(request.resourceType()) && !headers["next-router-prefetch"] && !headers["next-router-segment-prefetch"]) {
+      calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    }
     if (request.method() !== "POST" || !request.url().endsWith("/api/chat")) return;
     const body = request.postDataJSON();
     const ids = body.messages.map(({ id, role }) => ({ id, role }));
