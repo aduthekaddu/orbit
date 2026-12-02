@@ -11,8 +11,13 @@ export function withoutNewParam(href: string, chatId: string): string | null {
   return url.toString();
 }
 
+export type UrlReplacer = {
+  replace: (href: string, options?: { scroll?: boolean }) => void;
+};
+
 // Once the first message commits, a reload must open the saved chat instead of a draft.
-export function dropNewParam(chatId: string) {
+// Replaces through Next's router so its rendered search params match the new URL on the next refresh.
+export function dropNewParam(chatId: string, router: UrlReplacer) {
   const next = withoutNewParam(window.location.href, chatId);
-  if (next !== null) window.history.replaceState(null, "", next);
+  if (next !== null) router.replace(next, { scroll: false });
 }

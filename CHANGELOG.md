@@ -4,6 +4,8 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Off-screen rows in a long sidebar no longer collapse to zero height or jump out from under the pointer when scrolled into view.
+- Sending the first message in a new chat drops `?new` through the router instead of triggering a full page reload.
 - On a phone, Back with an artifact open over the Share sheet closes only the artifact and leaves the sheet open.
 - A message the server refuses before saving it, for example one that is too long, a key error, or "A reply is still running." from a second tab, now goes back into the composer with its files and the reason. A refused edit does the same and leaves the thread on the message it was editing. Fix the cause and send it again. The next message used to fail with "The chat changed. Reload and try again." until a reload. Stop before a message leaves the browser also puts it back. (#269)
 - On **Artifacts**, opening a row moves focus to the artifact, so one Tab reaches **Rename artifact** however long the list is. **Back**, the browser's Back, and Escape return focus to the row you opened. (#328)
