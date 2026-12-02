@@ -860,6 +860,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     const stopNotice = await recreate.dialog.getByRole("region", { name: "Link", exact: true }).locator("[aria-live]").innerText();
     step("Stop sharing replaces the retry line with confirmation that the old link no longer works",
       stopNotice === "Sharing stopped. The old link no longer works.", `notice read "${stopNotice}"`);
+    await shot("stopped-after-conflict");
     const remadeAgain = await publishFrom(page, recreate.dialog, "Create link", "Link created. Copy it to share.");
     const url3 = remadeAgain.body.share.url;
     await closeDialog(page);

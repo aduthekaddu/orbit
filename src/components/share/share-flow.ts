@@ -7,12 +7,11 @@ export type ShareLeaf = { kind: "running" } | { kind: "unsaved" } | { kind: "sav
 /** The chat's link, loaded on its own, so a preview that fails never hides Copy or Stop sharing. */
 export type LinkState = { status: "loading" } | { status: "failed" } | ({ status: "ready" } & ChatShareState);
 
-/** The copy the next publish would send. `changed` marks a reload after the server answered that the chat had changed. */
-export type CandidateState =
+type CandidateState =
   | { status: "waiting"; reason: "running" | "unsaved" }
-  | { status: "loading"; leafId: string; changed: boolean }
+  | { status: "loading"; leafId: string }
   | { status: "failed"; leafId: string; tooLarge: boolean }
-  | { status: "ready"; leafId: string; preview: SharePreview; changed: boolean };
+  | { status: "ready"; leafId: string; preview: SharePreview };
 
 /** At most one write runs. A publish carries the leaf, hash, and expiry it was pressed for, so a later preview never changes what it sends. */
 export type PendingWrite =
@@ -25,6 +24,7 @@ export type Pending = PendingWrite | { kind: "confirm-discard" };
 export type ShareNotice =
   | { kind: "published"; created: boolean }
   | { kind: "stopped" }
+  | { kind: "publish-changed" }
   | { kind: "link-changed" }
   | { kind: "failed"; action: "publish" | "stop"; error: string | null };
 
@@ -63,7 +63,7 @@ export function startShare(leaf: ShareLeaf): ShareFlow {
 }
 
 function candidateFor(leaf: ShareLeaf): CandidateState {
-  return leaf.kind === "saved" ? { status: "loading", leafId: leaf.id, changed: false } : { status: "waiting", reason: leaf.kind };
+  return leaf.kind === "saved" ? { status: "loading", leafId: leaf.id } : { status: "waiting", reason: leaf.kind };
 }
 
 const candidateLeaf = (candidate: CandidateState) => (candidate.status === "waiting" ? null : candidate.leafId);
@@ -88,12 +88,12 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
       return link.status === "failed" ? { ...state, link: { status: "loading" } } : state;
     case "preview-loaded":
       if (candidate.status !== "loading" || candidate.leafId !== event.leafId) return state;
-      return { ...state, candidate: { status: "ready", leafId: event.leafId, preview: event.preview, changed: candidate.changed } };
+      return { ...state, candidate: { status: "ready", leafId: event.leafId, preview: event.preview } };
     case "preview-failed":
       if (candidate.status !== "loading" || candidate.leafId !== event.leafId) return state;
       return { ...state, candidate: { status: "failed", leafId: event.leafId, tooLarge: event.tooLarge } };
     case "preview-retry":
-      return candidate.status === "failed" ? { ...state, candidate: { status: "loading", leafId: candidate.leafId, changed: false } } : state;
+      return candidate.status === "failed" ? { ...state, candidate: { status: "loading", leafId: candidate.leafId } } : state;
     case "choose-expiry":
       if (pending?.kind === "publish" || link.status !== "ready") return state;
       return { ...state, expiry: event.expiry, notice: null, pending: pending?.kind === "confirm-discard" ? null : pending };
@@ -107,7 +107,6 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
       return {
         ...state,
         link: { status: "ready", share: event.share, revision: event.revision },
-        candidate: candidate.status === "ready" ? { ...candidate, changed: false } : candidate,
         expiry: event.share.expiry,
         pending: null,
         notice: { kind: "published", created: pending.created },
@@ -115,7 +114,12 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
     case "publish-changed": {
       if (pending?.kind !== "publish") return state;
       const reload = candidate.status === "ready" && candidate.preview.previewHash === pending.input.previewHash;
-      return { ...state, pending: null, candidate: reload ? { status: "loading", leafId: candidate.leafId, changed: true } : candidate };
+      return {
+        ...state,
+        pending: null,
+        candidate: reload ? { status: "loading", leafId: candidate.leafId } : candidate,
+        notice: { kind: "publish-changed" },
+      };
     }
     case "link-changed":
       if (pending?.kind !== "publish" && pending?.kind !== "stop") return state;
@@ -123,7 +127,12 @@ export function shareTransition(state: ShareFlow, event: ShareEvent): ShareFlow 
     case "publish-failed":
       return pending?.kind === "publish" ? { ...state, pending: null, notice: { kind: "failed", action: "publish", error: event.error } } : state;
     case "stop":
-      return !pending && link.status === "ready" && link.share ? { ...state, pending: { kind: "confirm-stop", revision: link.revision }, notice: null } : state;
+      if (pending || link.status !== "ready" || !link.share) return state;
+      return {
+        ...state,
+        pending: { kind: "confirm-stop", revision: link.revision },
+        notice: state.notice?.kind === "publish-changed" ? state.notice : null,
+      };
     case "keep":
       return pending?.kind === "confirm-stop" || pending?.kind === "confirm-discard" ? { ...state, pending: null } : state;
     case "confirm-stop":
