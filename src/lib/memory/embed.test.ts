@@ -123,7 +123,19 @@ test("a hung Ollama never stalls a reader", async (t) => {
   assert.deepEqual([embed.embeddingsSeen(), embed.embeddingsSeen()], [null, null]);
   assert.ok(Date.now() - started < 100, `reads took ${Date.now() - started} ms`);
   await eventually(() => embed.embeddingsSeen(), (seen) => seen === false, { timeoutMs: 5_000, what: "the probe to give up" });
-  assert.equal(ollama.requests(), 1);
+  assert.equal(ollama.requests(), 2, "the probe asked once more after the first question timed out");
+});
+
+test("a probe whose first question times out asks once more, so a busy server does not read Ollama as down", async (t) => {
+  const { embed } = modules();
+  // The first question gets no answer in time, as when a page load holds the event loop past the deadline.
+  const ollama = await standIn(t, (response, request) => {
+    if (request > 1) embeds(response);
+  });
+  assert.equal(embed.embeddingsSeen(), null);
+  const seen = await eventually(() => embed.embeddingsSeen(), (value) => value !== null, { timeoutMs: 5_000, what: "the probe's answer" });
+  assert.equal(seen, true);
+  assert.equal(ollama.requests(), 2);
 });
 
 test("an older question that fails after a newer Test passed leaves what the server saw at the Test's answer", async (t) => {
