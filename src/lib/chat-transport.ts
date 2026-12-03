@@ -45,14 +45,22 @@ const sentRequest = r.object({
   messages: r.history.list(r.looseObject({ id: r.text(LIMITS.id), role: r.text(40) })),
 });
 
-// The new prompt a request carries: its last message, when a user wrote it in the composer or an edit, and the saved
-// message an edit replaces. A Regenerate or a continued reply retries a prompt the chat can already hold, so it has none.
-function newPromptOf(init: RequestInit | undefined): { prompt: string; replaces: string | null } | null {
+const promptParts = r.looseObject({
+  parts: r.history.list(r.looseObject({ type: r.text(LIMITS.partType), text: r.history.text().optional() })),
+});
+
+// The new prompt a request carries: its last message, when a user wrote it in the composer or an edit, the saved
+// message an edit replaces, and its text. A Regenerate or a continued reply retries a prompt the chat can already
+// hold, so it has none.
+function newPromptOf(init: RequestInit | undefined): { prompt: string; replaces: string | null; text: string } | null {
   if (typeof init?.body !== "string") return null;
   const sent = sentRequest.safeParse(JSON.parse(init.body));
   if (!sent.success || sent.data.trigger !== "submit-message" || sent.data.messageId !== undefined) return null;
   const tail = sent.data.messages.at(-1);
-  return tail?.role === "user" ? { prompt: tail.id, replaces: sent.data.editMessageId ?? null } : null;
+  if (tail?.role !== "user") return null;
+  const parts = promptParts.safeParse(tail).data?.parts ?? [];
+  const text = parts.flatMap((part) => (part.type === "text" && part.text !== undefined ? [part.text] : [])).join("\n\n");
+  return { prompt: tail.id, replaces: sent.data.editMessageId ?? null, text };
 }
 
 // Waits for `pending` unless `signal` aborts first, and then rejects with the abort reason the way fetch does.
@@ -94,7 +102,7 @@ export function orbitChatTransport(
     fetch: (input, init) => {
       const sending = init?.method === "GET" ? null : newPromptOf(init);
       const prompt = sending?.prompt ?? null;
-      sends.begin(prompt, sending?.replaces ?? null);
+      sends.begin(prompt, sending?.replaces ?? null, sending?.text ?? "");
       return plainRefusals(async (request, requestInit) => {
         if (requestInit?.method !== "GET") {
           try {
@@ -111,7 +119,7 @@ export function orbitChatTransport(
         try {
           response = await (options?.fetch ?? fetch)(request, requestInit);
         } catch (error) {
-          sends.record(prompt, { type: "settled" });
+          sends.record(prompt, { type: requestInit?.signal?.aborted ? "cut" : "settled" });
           throw error;
         }
         if (!requestInit?.signal?.aborted) {

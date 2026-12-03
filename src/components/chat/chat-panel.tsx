@@ -8,7 +8,7 @@ import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { focusedHead, otherLeaves, type toRepository } from "@/lib/chat-tree";
 import { hasOpenCodeRun } from "@/lib/chat-stopped-runs";
 import { orbitChatTransport } from "@/lib/chat-transport";
-import { draftKey } from "@/lib/composer-drafts";
+import type { DraftSlot } from "@/lib/composer-drafts";
 import type { StoredChatArtifact } from "@/lib/artifacts/store";
 import type { PickableConnection } from "@/lib/connections";
 import type { Effort } from "@/lib/effort";
@@ -126,6 +126,8 @@ export function ChatPanel({
   useEffect(() => {
     if (!isDraft) setSaved(true);
   }, [isDraft]);
+  // Until its row is saved, a draft chat shares the one New chat draft with every other draft id.
+  const draftSlot = useMemo<DraftSlot>(() => (saved ? { kind: "chat", chatId } : { kind: "new" }), [chatId, saved]);
   // A first send that lost its reply id still saved the row, which the refresh after it finds.
   useEffect(() => {
     if (!isDraft) tools.chatCreated(initialDisabledTools);
@@ -213,8 +215,7 @@ export function ChatPanel({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      {/* Until its row is saved, a draft chat shares the one New chat draft with every other draft id. */}
-      <ComposerDraft draftKey={draftKey(accountId, saved ? { kind: "chat", chatId } : { kind: "new" })} />
+      <ComposerDraft accountId={accountId} slot={draftSlot} saved={savedIds} sends={transport.sends} />
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
         <ReplyLink link={link} historyLoaded={historyLoaded} history={initialHistory} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
           <LastWrittenBranches thread={runtime.thread} rows={rows} headId={headId} live={liveReplyId !== null} />

@@ -85,19 +85,27 @@ class MemoryStorage implements Storage {
 const account = "user-1" as UserId;
 const chatSlot = (chatId: string): DraftSlot => ({ kind: "chat", chatId });
 let storage = new MemoryStorage();
-const open = (slot: DraftSlot) => openDraft(draftKey(account, slot));
+let shown: string[] = [];
+const open = (slot: DraftSlot, saved: ReadonlySet<string> = new Set()) => openDraft(account, slot, { saved, show: (text) => shown.push(text) });
 // What a composer opening this slot now would show.
-const reopen = (slot: DraftSlot) => {
-  const draft = open(slot);
+const reopen = (slot: DraftSlot, saved?: ReadonlySet<string>) => {
+  const draft = open(slot, saved);
   draft.close();
   return draft.text;
 };
+// Another tab writes the slot, and this page hears of it the way a browser tells every other page.
+function anotherTabSaves(slot: DraftSlot, text: string) {
+  const key = draftKey(account, slot);
+  storage.setItem(key, stored(text, Date.now()));
+  window.dispatchEvent(Object.assign(new Event("storage"), { key }));
+}
 const draftValues = () => Array.from({ length: storage.length }, (_, index) => storage.key(index)!).filter((key) => key.startsWith("orbit-draft:"));
 
 describe("a composer's draft in the browser", () => {
   beforeEach(() => {
     mock.timers.enable({ apis: ["setTimeout", "Date"], now });
     storage = new MemoryStorage();
+    shown = [];
     const page = Object.assign(new EventTarget(), { localStorage: storage, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
     Object.assign(globalThis, { window: page, document: Object.assign(new EventTarget(), { visibilityState: "visible" }) });
   });
@@ -160,5 +168,81 @@ describe("a composer's draft in the browser", () => {
     again.change("typed after signing in again");
     again.close();
     assert.equal(reopen(chatSlot("a")), "typed after signing in again");
+  });
+
+  test("text too long to keep is not saved, and the shorter text this composer saved goes too", () => {
+    const draft = open(chatSlot("a"));
+    draft.change("short");
+    mock.timers.tick(1_000);
+    draft.change("x".repeat(MAX_DRAFT_CHARS + 1));
+    mock.timers.tick(1_000);
+    draft.close();
+    assert.equal(reopen(chatSlot("a")), "");
+  });
+
+  test("when a new chat's first message is saved, the composer's text moves to that chat and New chat is cleared", () => {
+    const draft = open({ kind: "new" });
+    draft.change("first message");
+    mock.timers.tick(1_000);
+    draft.change("");
+    draft.change("follow-up");
+    mock.timers.tick(1_000);
+    draft.move(chatSlot("c"), () => "follow-up");
+    draft.close();
+    assert.equal(reopen(chatSlot("c")), "follow-up");
+    assert.equal(reopen({ kind: "new" }), "");
+  });
+
+  test("a prompt put back after its chat closed comes back, unless the server saved it", () => {
+    const draft = open(chatSlot("a"));
+    draft.close();
+    draft.putBack("sent while leaving", "p1");
+    assert.equal(reopen(chatSlot("a"), new Set(["p1"])), "", "the thread shows the saved prompt");
+    assert.deepEqual(draftValues(), []);
+    draft.putBack("sent while leaving", "p1");
+    assert.equal(reopen(chatSlot("a"), new Set(["other"])), "sent while leaving");
+  });
+
+  test("a refused prompt put back after its chat closed goes before the text typed after it", () => {
+    const draft = open(chatSlot("a"));
+    draft.change("typed after sending");
+    draft.close();
+    draft.putBack("refused prompt", null);
+    assert.equal(reopen(chatSlot("a")), "refused prompt\n\ntyped after sending");
+  });
+
+  test("New chat keeps a prompt that never left, and not one the server may have saved as a new chat", () => {
+    const draft = open({ kind: "new" });
+    draft.close();
+    draft.putBack("maybe saved as a new chat", "p1");
+    assert.equal(reopen({ kind: "new" }), "");
+    draft.putBack("never left", null);
+    assert.equal(reopen({ kind: "new" }), "never left");
+  });
+
+  test("an open composer shows what another tab saved, and keeps text it has not saved yet", () => {
+    const draft = open(chatSlot("a"));
+    anotherTabSaves(chatSlot("a"), "from the other tab");
+    assert.deepEqual(shown, ["from the other tab"]);
+    draft.change("from the other tab");
+    draft.change("typing here");
+    anotherTabSaves(chatSlot("a"), "newer from the other tab");
+    assert.deepEqual(shown, ["from the other tab"], "text still being typed stays");
+    draft.close();
+  });
+
+  test("after Sign out in another tab, an open composer keeps its text on screen and saves nothing", async () => {
+    const otherTabModule = "./composer-drafts.ts?tab=signs-out";
+    const otherTab = (await import(otherTabModule)) as typeof import("./composer-drafts");
+    const draft = open(chatSlot("a"));
+    draft.change("saved before Sign out");
+    mock.timers.tick(1_000);
+    otherTab.forgetDrafts(account);
+    window.dispatchEvent(Object.assign(new Event("storage"), { key: draftKey(account, chatSlot("a")) }));
+    draft.change("typed after Sign out");
+    mock.timers.tick(1_000);
+    draft.close();
+    assert.deepEqual(shown, []);
+    assert.deepEqual(draftValues(), []);
   });
 });

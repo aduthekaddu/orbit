@@ -80,8 +80,10 @@ export default async function ChatPage({
   ];
   return (
     <div className="min-h-0 flex-1">
+      {/* After another tab signs in as someone else, a refresh renders here in place. The account in the key gives the
+          new account its own composer, so it never shows the previous account's text. */}
       <ChatPanel
-        key={`${id}:${focusMessageId ?? ""}`}
+        key={`${session.user.id}:${id}:${focusMessageId ?? ""}`}
         accountId={session.user.id}
         chatId={id}
         isDraft={isDraft}
