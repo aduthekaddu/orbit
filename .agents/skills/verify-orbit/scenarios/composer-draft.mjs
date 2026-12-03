@@ -79,11 +79,20 @@ async function startChat(page, origin, prompt) {
   return id;
 }
 
+const isSignIn = (response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/auth/sign-in/email";
+
+// better-auth allows 3 sign-ins from one address per 10 seconds, and on a fast runner the harness's sign-ins before this
+// one can use them up. A refused sign-in does not move the window, so the form goes again until the server takes it.
 async function signIn(page, origin, { email, password }) {
   await page.goto(`${origin}/login`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const attempt = async () => {
+    const answered = page.waitForResponse(isSignIn, { timeout: 15_000 });
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    return (await answered).status();
+  };
+  await eventually(attempt, (status) => status !== 429, { timeoutMs: 30_000, intervalMs: 1_000, what: "the server to take the sign-in" });
   await page.waitForURL((url) => url.pathname.startsWith("/c/"), { timeout: 15_000 });
 }
 
