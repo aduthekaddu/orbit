@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- The composer's tools sheet, **Tools**, and **Memory** now show the same state for each tool. With Ollama down, all three show Memory as **Failing** with Ollama's error, a **Test** button, and **Setup instructions**, and a chat leaves memory out instead of saving and recalling by text alone. A Web search, Code sandbox, or GitHub tool whose last check or call failed also shows its reason and **Test** in the tools sheet instead of a switch. When a **Test** passes, every place shows the tool as working without a reload.
 - Off-screen rows in a long sidebar no longer collapse to zero height or jump out from under the pointer when scrolled into view.
 - Sending the first message in a new chat drops `?new` through the router instead of triggering a full page reload.
 - On a phone, Back with an artifact open over the Share sheet closes only the artifact and leaves the sheet open.
