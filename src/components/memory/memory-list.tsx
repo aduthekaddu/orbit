@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { useInBrowser } from "@/components/browser-date";
-import { Alert, FixLink, StatusWord, TestButton, useToolTest } from "@/components/tools/tool-status";
+import { Alert, canTest, FixLink, StatusWord, TestButton, useRefreshWhenShown, useToolTest } from "@/components/tools/tool-status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -92,7 +92,7 @@ function MemoryStatus({ tool }: { tool: ToolView }) {
     <div className="mb-4 flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-3">
         <StatusWord status={tool.status} />
-        {tool.canTest ? <TestButton testing={testing} onClick={test} /> : null}
+        {canTest(tool.status) ? <TestButton testing={testing} onClick={test} /> : null}
         {tool.status.state === "off" && tool.configureHref ? (
           <Button asChild variant="outline" size="xs" className="max-sm:min-h-touch">
             <Link href={tool.configureHref}>Set up</Link>
@@ -116,6 +116,7 @@ export function MemoryList({
   dreamStatus: DreamStatus;
 }) {
   const router = useRouter();
+  useRefreshWhenShown();
   const inBrowser = useInBrowser();
   const [query, setQuery] = useState("");
   const [search, loadSearch, reloadSearch, resetSearch] = useLoaded<{ query: string; rows: MemoryItem[] }>({ status: "idle" });

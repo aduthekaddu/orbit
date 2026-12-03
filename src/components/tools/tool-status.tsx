@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
@@ -9,42 +9,43 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
 import { requestJson } from "@/lib/request-json";
 import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
-import type { ToolCheckResponse, ToolLimit, ToolStatus, ToolView } from "@/lib/tools/status";
+import type { ToolCheckResponse, ToolStatus, ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 
 const configure = z.enum(["admin", "self"]);
 
-export const setupSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("ready") }),
+const notReady = [
   z.object({ state: z.literal("missing"), configure }),
   z.object({ state: z.literal("unreadable"), configure }),
   z.object({ state: z.literal("disabled"), configure }),
   z.object({ state: z.literal("server-off") }),
-]);
+] as const;
 
-const toolViewSchema: z.ZodType<ToolView> = z.object({
-  id: z.enum(TOOL_IDS),
-  label: z.string(),
-  scope: z.enum(["instance", "personal", "built-in"]),
-  setup: setupSchema,
-  status: z.discriminatedUnion("state", [
-    z.object({ state: z.literal("off") }),
-    z.object({ state: z.literal("ready") }),
-    z.object({ state: z.literal("untested") }),
-    z.object({ state: z.literal("working"), lastGoodAt: z.string() }),
-    z.object({ state: z.literal("limited"), reason: z.enum(["no-embeddings"]), lastGoodAt: z.string().nullable() }),
-    z.object({ state: z.literal("failing"), lastGoodAt: z.string().nullable(), failedAt: z.string(), error: z.string() }),
-  ]),
-  canTest: z.boolean(),
-  toggleable: z.boolean(),
-  configureHref: z.string().nullable(),
-  docsHref: z.string().nullable(),
-});
+export const setupSchema = z.discriminatedUnion("state", [z.object({ state: z.literal("ready") }), ...notReady]);
+
+const off = z.object({ state: z.literal("off"), setup: z.discriminatedUnion("state", [...notReady]) });
+const health = [
+  z.object({ state: z.literal("untested") }),
+  z.object({ state: z.literal("working"), lastGoodAt: z.string() }),
+  z.object({ state: z.literal("failing"), lastGoodAt: z.string().nullable(), failedAt: z.string(), error: z.string() }),
+] as const;
+const limited = z.object({ state: z.literal("limited"), reason: z.literal("no-embeddings"), lastGoodAt: z.string().nullable(), docsHref: z.string().nullable() });
+const view = { label: z.string(), scope: z.enum(["instance", "personal", "built-in"]), toggleable: z.boolean(), configureHref: z.string().nullable() };
+
+// Each tool's own statuses, so a view whose parts contradict each other never reaches a page.
+const toolViewSchema: z.ZodType<ToolView> = z.discriminatedUnion("id", [
+  z.object({ ...view, id: z.literal("render_ui"), status: z.object({ state: z.literal("ready") }) }),
+  z.object({ ...view, id: z.enum(["web_search", "run_code", "github"]), status: z.discriminatedUnion("state", [off, ...health]) }),
+  z.object({ ...view, id: z.literal("memory"), status: z.discriminatedUnion("state", [off, ...health, limited]) }),
+]);
 
 export const checkSchema: z.ZodType<ToolCheckResponse> = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), ms: z.number(), summary: z.string(), tool: toolViewSchema }),
   z.object({ ok: z.literal(false), ms: z.number(), error: z.string(), tool: toolViewSchema }),
 ]);
+
+/** A tool that is set up and has a check. */
+export const canTest = (status: ToolStatus) => status.state !== "off" && status.state !== "ready";
 
 const STATUS: Record<Exclude<ToolStatus["state"], "limited">, { word: string; dot: string }> = {
   working: { word: "Working", dot: "bg-positive" },
@@ -55,7 +56,7 @@ const STATUS: Record<Exclude<ToolStatus["state"], "limited">, { word: string; do
 };
 
 // A limited tool still works, so its word says what is left.
-const LIMITED: Record<ToolLimit, string> = { "no-embeddings": "Text search only" };
+const LIMITED: Record<Extract<ToolStatus, { state: "limited" }>["reason"], string> = { "no-embeddings": "Text search only" };
 
 export function StatusWord({ status, className }: { status: ToolStatus; className?: string }) {
   const { word, dot } = status.state === "limited" ? { word: LIMITED[status.reason], dot: "bg-warning" } : STATUS[status.state];
@@ -128,10 +129,10 @@ export function TestButton({ testing, onClick }: { testing: boolean; onClick: ()
 /** The next step beside a problem: the README steps that lift a limit, or the settings of a failing tool. */
 export function FixLink({ tool, className: placement }: { tool: ToolView; className?: string }) {
   const className = cn("text-muted-foreground hover:text-foreground", touch, placement);
-  if (tool.docsHref) {
+  if (tool.status.state === "limited" && tool.status.docsHref) {
     return (
       <Button asChild variant="ghost" size="xs" className={className}>
-        <a href={tool.docsHref} target="_blank" rel="noreferrer">Setup instructions</a>
+        <a href={tool.status.docsHref} target="_blank" rel="noreferrer">Setup instructions</a>
       </Button>
     );
   }
@@ -141,4 +142,16 @@ export function FixLink({ tool, className: placement }: { tool: ToolView; classN
       <Link href={tool.configureHref}>Configure</Link>
     </Button>
   );
+}
+
+/** Reads the page's server data again when its tab is shown, so a Test made in another tab shows here. */
+export function useRefreshWhenShown() {
+  const router = useRouter();
+  useEffect(() => {
+    const shown = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [router]);
 }

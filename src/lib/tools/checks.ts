@@ -1,15 +1,15 @@
 import type Docker from "dockerode";
 import { Redactor } from "../chat-errors";
 import { redactionSecrets } from "../connections";
-import { ollamaStatus, type OllamaStatus } from "../memory/embed";
-import { memoryCount, textMatchIdsOrThrow } from "../memory/store";
+import { checkEmbeddings } from "../memory/embed";
+import { checkMemoryStorage, memoryCount } from "../memory/store";
 import type { UserId, Viewer } from "../policy";
 import { runCode, sandboxDocker } from "../sandbox/run";
 import { checkGithub } from "./github";
 import type { TestableToolId } from "./metadata";
 import { searchWeb, type SearchBackends } from "./search";
 import {
-  loadToolContext, recordEmbeddings, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
+  loadToolContext, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
   type ToolCheckResponse, type ToolSetup,
 } from "./status";
 
@@ -18,20 +18,15 @@ export type ToolCheckDeps = {
   runCode: typeof runCode;
   docker: () => Docker;
   memoryCount: (userId: UserId) => number;
-  /** Must throw when memories_fts is broken. */
-  textMatchIds: (userId: UserId, query: string, limit: number) => string[];
-  ollamaStatus: typeof ollamaStatus;
 };
 
-const defaults: ToolCheckDeps = { runCode, docker: sandboxDocker, memoryCount, textMatchIds: textMatchIdsOrThrow, ollamaStatus };
+const defaults: ToolCheckDeps = { runCode, docker: sandboxDocker, memoryCount };
 
 const CHECK_MS = 15_000;
 const WAIT_MS = 10_000;
-const OLLAMA_MS = 3_000;
 
 type Context = ReturnType<typeof loadToolContext>;
-// `embeddings` is what Ollama answered, for a check that asked it.
-type Check = { ok: true; summary: string; embeddings?: OllamaStatus } | { ok: false; error: string };
+type Check = { ok: true; summary: string } | { ok: false; error: string };
 
 function counted(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
@@ -70,9 +65,9 @@ const checks: Record<TestableToolId, (context: Context, signal: AbortSignal, dep
   // Storage alone makes Memory work, on full-text search. Ollama's answer decides only whether it reads Text search only.
   memory: async ({ user }, signal, deps) => {
     const count = deps.memoryCount(user.id);
-    deps.textMatchIds(user.id, "orbit", 1);
-    const embeddings = await deps.ollamaStatus(OLLAMA_MS, { fresh: true, signal });
-    return { ok: true, summary: counted(count, "memory", "memories") + (embeddings.ok ? "" : " · Text search only"), embeddings };
+    checkMemoryStorage(user.id);
+    const embeds = await checkEmbeddings(signal);
+    return { ok: true, summary: counted(count, "memory", "memories") + (embeds ? "" : " · Text search only") };
   },
 };
 
@@ -99,7 +94,6 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
   const ms = Math.round(performance.now() - started);
   if (check.ok) {
     recordToolCall(context, id, { ok: true }, redact);
-    if (check.embeddings) recordEmbeddings(context, check.embeddings);
     return { ok: true, ms, summary: check.summary, tool: toolViewFor(viewer, id) };
   }
   const error = sanitizeToolError(check.error, redact);

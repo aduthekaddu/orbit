@@ -1,1 +1,0 @@
-ALTER TABLE `tool_status` ADD `limit_reason` text;

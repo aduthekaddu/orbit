@@ -13,9 +13,8 @@ import { mcpNetworkFor } from "@/lib/mcp/policy";
 import { APPROVAL_WAITING, mcpApprovalSecret, savedReplyResponse } from "@/lib/mcp/recovery";
 import { embedPending } from "@/lib/memory/embed";
 import { attachMemoryNotes, quotedMemoryNotes, startRecall } from "@/lib/memory/recall";
-import { toolInstructionFor, toolInstructionsFor, toolsForTurn, turnDisabledTools } from "@/lib/tools";
+import { toolInstructionFor, toolInstructionsFor, toolsForTurn } from "@/lib/tools";
 import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
-import { recordEmbeddings } from "@/lib/tools/status";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
 import { connectionApiKey, mayManageConnections, pickableConnection, REENTER } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
@@ -306,9 +305,7 @@ export async function POST(request: Request) {
     const disabledTools = !latestChat && draftOff.length > 0
       ? setChatDisabledTools(chat.id, userId, draftOff) ?? []
       : parseDisabledTools(chat.disabledTools);
-    const toolContext = { instance, user: { id: userId, memory, github } };
-    const turnOff = turnDisabledTools(toolContext, disabledTools);
-    const memoryActive = memory && !turnOff.includes("memory");
+    const memoryActive = memory && !disabledTools.includes("memory");
     const caps = cachedCaps(connection.id, choice.model);
     const levels = connection.kind === "anthropic" ? (caps?.efforts ?? null) : effortLevels(connection.kind, caps);
     const adaptiveThinking = connection.kind === "anthropic"
@@ -392,10 +389,10 @@ export async function POST(request: Request) {
       : originalCalls?.[0]?.regenerationId ?? undefined;
     // The memory query to Ollama and GitHub setup read nothing from each other, so their waits overlap. The query starts first.
     // Memory rows are read and marked used only after setup and the abort check, so a memory deleted or a Stop during setup counts.
-    const recalling = memoryActive ? startRecall(userId, textFromParts(lastUser?.parts), 3) : Promise.resolve(null);
+    const recalling = memoryActive ? startRecall(userId, textFromParts(lastUser?.parts), 3) : Promise.resolve(() => []);
     recalling.catch(() => {});
-    const loaded = await toolsForTurn(toolContext, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
-      disabled: turnOff,
+    const loaded = await toolsForTurn({ instance, user: { id: userId, memory, github } }, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
+      disabled: disabledTools,
       mcp: {
         network: mcpNetworkFor(instance.hostingMode, session.user.role),
         turn: { userId, chatId: chat.id, replyId: write.id, submissionId: write.prompt.id, redact, regenerationId },
@@ -415,15 +412,12 @@ export async function POST(request: Request) {
     };
     const tools = loaded.tools;
     const recall = await recalling;
-    // Recall runs on full-text search when Ollama cannot embed the question. Its answer moves Text search only, so the
-    // tools sheet, /tools and /memory show what this turn found.
-    if (recall?.embeddings) recordEmbeddings(toolContext, recall.embeddings);
     const instructions = [toolInstructionFor("render_ui"), ARTIFACT_INSTRUCTIONS, files ? FILE_INSTRUCTIONS : null, ...toolInstructionsFor(tools).filter((line) => line !== RENDER_UI_SYSTEM)]
       .filter((part) => part !== null)
       .join("\n\n");
     const modelMessages = await convertToModelMessages(stripOrbitTiming(files?.messages ?? uiMessages), { tools });
     signal.throwIfAborted();
-    const notes = quotedMemoryNotes((recall?.read() ?? []).map((hit) => hit.memory));
+    const notes = quotedMemoryNotes(recall().map((hit) => hit.memory));
     const result = streamText({
       model: languageModelFor({ connection, apiKey, model: choice.model, chatId: chat.id, fetch, onDropped: () => { dropped = true; } }),
       instructions,

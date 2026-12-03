@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
@@ -14,7 +14,7 @@ import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
 import type { ToolInspection, ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 import { toolIcon } from "./tool-icon";
-import { Alert, checkSchema, FixLink, setupSchema, StatusWord } from "./tool-status";
+import { Alert, canTest, checkSchema, FixLink, setupSchema, StatusWord, useRefreshWhenShown } from "./tool-status";
 
 const inspectionSchema: z.ZodType<ToolInspection> = z.object({
   id: z.enum(TOOL_IDS),
@@ -42,7 +42,7 @@ const needsLoad = (details: Loaded<ToolInspection>) =>
 
 /**
  * The /tools rows. `toggle`, `test`, and `retry` each settle once their request has. `onTested` runs after a Test
- * answers, so the page can refresh what other places show.
+ * answers, so the page can refresh what other places show. `adopt` takes the views of a later server render.
  */
 export function createToolsList(initial: ToolView[], onTested?: () => void) {
   let rows: readonly ToolRow[] = initial.map((tool) => ({ tool, open: false, details: { status: "idle" }, test: { status: "idle" } }));
@@ -68,9 +68,10 @@ export function createToolsList(initial: ToolView[], onTested?: () => void) {
     });
   }
 
-  // A Test that moves the tool's setup or health can change what the model gets, so the definitions load again.
+  // A status that moves, a setup included, can change what the model gets, so the definitions load again.
   function reloadAfter(id: ToolId, before: ToolView, after: ToolView) {
-    if (before.setup.state === after.setup.state && before.status.state === after.status.state) return;
+    const state = ({ status }: ToolView) => (status.state === "off" ? `off:${status.setup.state}` : status.state);
+    if (state(before) === state(after)) return;
     if (rowOf(id)?.open) {
       void load(id, nextReload);
       return;
@@ -112,6 +113,14 @@ export function createToolsList(initial: ToolView[], onTested?: () => void) {
       });
     },
     retry: (id: ToolId) => load(id),
+    adopt(views: ToolView[]) {
+      for (const view of views) {
+        const row = rowOf(view.id);
+        if (!row || row.tool === view) continue;
+        update(view.id, (current) => ({ ...current, tool: view }));
+        reloadAfter(view.id, row.tool, view);
+      }
+    },
   };
 }
 
@@ -172,6 +181,8 @@ export function ToolsListView({ list }: { list: ToolsListStore }) {
 export function ToolsList({ initial }: { initial: ToolView[] }) {
   const router = useRouter();
   const [list] = useState(() => createToolsList(initial, () => router.refresh()));
+  useEffect(() => list.adopt(initial), [list, initial]);
+  useRefreshWhenShown();
   return <ToolsListView list={list} />;
 }
 
@@ -187,18 +198,19 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
   const failing = tool.status.state === "failing" ? tool.status : null;
   const error = test.status === "failed" ? test.error : failing?.error ?? null;
   // The next step beside a failure, or the setup steps beside Text search only.
-  const fix = failing || tool.docsHref ? <FixLink tool={tool} className="-ml-2.5 self-start" /> : null;
-  const unreadable = tool.setup.state === "unreadable" ? UNREADABLE[tool.id] : undefined;
+  const fix = failing || tool.status.state === "limited" ? <FixLink tool={tool} className="-ml-2.5 self-start" /> : null;
+  const off = tool.status.state === "off" ? tool.status : null;
+  const unreadable = off?.setup.state === "unreadable" ? UNREADABLE[tool.id] : undefined;
 
   let action: ReactNode = null;
-  if (tool.canTest) {
+  if (canTest(tool.status)) {
     action = (
       <Button variant="outline" size="sm" aria-disabled={pending || undefined} aria-busy={pending || undefined} onClick={() => void list.test(tool.id)} className="ml-auto aria-disabled:cursor-default aria-disabled:opacity-50 max-sm:min-h-touch">
         {pending ? <OrbitMark busy tone="mono" className="size-3.5" /> : null}
         {pending ? "Testing" : "Test"}
       </Button>
     );
-  } else if (tool.setup.state !== "ready" && tool.configureHref) {
+  } else if (off && tool.configureHref) {
     action = (
       <Button asChild variant="outline" size="sm" className="ml-auto max-sm:min-h-touch">
         <Link href={tool.configureHref}>Set up</Link>
@@ -268,7 +280,7 @@ function ToolDetails({ row, list }: { row: ToolRow; list: ToolsListStore }) {
       </div>
     );
   }
-  const configureLink = tool.setup.state === "ready" && tool.configureHref ? (
+  const configureLink = tool.status.state !== "off" && tool.configureHref ? (
     <div className="flex justify-end">
       <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground max-sm:min-h-touch">
         <Link href={tool.configureHref}>Configure</Link>

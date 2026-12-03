@@ -322,8 +322,6 @@ export const toolStatus = sqliteTable("tool_status", {
   lastOkAt: integer("last_ok_at", { mode: "timestamp_ms" }),
   lastFailedAt: integer("last_failed_at", { mode: "timestamp_ms" }),
   lastError: text("last_error"),
-  // What a working tool runs without. Ollama's answers set and clear it, so a memory call that proves storage leaves it.
-  limitReason: text("limit_reason", { enum: ["no-embeddings"] }),
 }, (table) => [primaryKey({ columns: [table.userId, table.toolId] })]);
 
 // One upload. Its state decides whether it belongs to a chat: a pending row has no chat or message, a sent or deleted

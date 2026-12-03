@@ -6,8 +6,9 @@ import { listUnembedded, writeVectors } from "./store";
 export const EMBED_MODEL = "nomic-embed-text";
 export const EMBED_DIM = 768;
 const TIMEOUT_MS = 5_000;
+/** How long Orbit waits for one question's vector: a chat turn's recall, a probe, and Test alike. */
 export const QUERY_EMBED_TIMEOUT_MS = 1_000;
-const STATUS_TTL_MS = 15_000;
+const SEEN_FOR_MS = 15_000;
 const BATCH = 32;
 
 export type EmbedKind = "query" | "document";
@@ -81,71 +82,59 @@ export function embedPending(userId: UserId): Promise<EmbedPendingResult> {
   return run;
 }
 
-export type OllamaStatus = { ok: true } | { ok: false; error: string };
+/** What the server last saw of Ollama at one URL: whether a question got its vector, as of when it was asked. */
+type Seen = { url: string; askedAt: number } & ({ embeds: true } | { embeds: false; error: string });
 
-type StatusMemo = {
-  cache: { url: string; at: number; status: OllamaStatus } | null;
-  inflight: { url: string; promise: Promise<OllamaStatus> } | null;
-};
+type SeenState = { last: Seen | null; probe: { url: string; answer: Promise<boolean> } | null };
 
-// Pages and route handlers load separate copies of this module. One shared memo lets a Test that reaches Ollama clear
-// the failure a page load cached, so /memory does not record that failure again over the Test.
-const memo: StatusMemo = ((globalThis as typeof globalThis & { __orbitOllamaStatus?: StatusMemo }).__orbitOllamaStatus ??= { cache: null, inflight: null });
+// Pages and route handlers load separate copies of this module, so the one record lives on globalThis.
+const seen: SeenState = ((globalThis as typeof globalThis & { __orbitOllamaSeen?: SeenState }).__orbitOllamaSeen ??= { last: null, probe: null });
 
-function rememberStatus(status: OllamaStatus) {
-  if (status.ok) {
-    if (memo.cache?.url === ollamaBaseUrl()) memo.cache = null;
-    return;
-  }
-  memo.cache = { url: ollamaBaseUrl(), at: Date.now(), status };
+function lastSeen(url: string): Seen | null {
+  return seen.last?.url === url ? seen.last : null;
 }
 
-function freshStatus(): OllamaStatus | null {
-  if (!memo.cache || memo.cache.url !== ollamaBaseUrl()) return null;
-  if (Date.now() - memo.cache.at >= STATUS_TTL_MS) return null;
-  return memo.cache.status;
-}
-
-/** Whether Ollama embeds. `fresh` skips the cached failure and the shared probe, for a check a person asked for. */
-export function ollamaStatus(timeoutMs = QUERY_EMBED_TIMEOUT_MS, options: { fresh?: boolean; signal?: AbortSignal } = {}): Promise<OllamaStatus> {
-  if (options.fresh) {
-    return embed(["orbit"], "query", timeoutMs, options.signal).then((result) => {
-      const status: OllamaStatus = result.ok ? { ok: true } : { ok: false, error: result.error };
-      if (!options.signal?.aborted) rememberStatus(status);
-      return status;
-    });
-  }
-  const cached = freshStatus();
-  if (cached) return Promise.resolve(cached);
+// Every question to Ollama goes through here and waits the same time. Its answer replaces what the server saw unless
+// a question asked later has answered already.
+async function ask(text: string, signal?: AbortSignal): Promise<EmbedResult> {
   const url = ollamaBaseUrl();
-  if (memo.inflight?.url === url) return memo.inflight.promise;
-  const promise = embed(["orbit"], "query", timeoutMs).then((result) => {
-    const status: OllamaStatus = result.ok ? { ok: true } : { ok: false, error: result.error };
-    rememberStatus(status);
-    if (memo.inflight?.promise === promise) memo.inflight = null;
-    return status;
-  });
-  memo.inflight = { url, promise };
-  return promise;
-}
-
-export async function embedQuery(text: string, timeoutMs = QUERY_EMBED_TIMEOUT_MS): Promise<EmbedResult> {
-  const cached = freshStatus();
-  if (cached && !cached.ok) return cached;
-  const result = await embed([text], "query", timeoutMs);
-  if (!result.ok) rememberStatus({ ok: false, error: result.error });
-  else if (result.vectors[0]) rememberStatus({ ok: true });
+  const askedAt = Date.now();
+  const result = await embed([text], "query", QUERY_EMBED_TIMEOUT_MS, signal);
+  const last = lastSeen(url);
+  if (!signal?.aborted && !(last && last.askedAt > askedAt)) {
+    seen.last = result.ok ? { url, askedAt, embeds: true } : { url, askedAt, embeds: false, error: result.error };
+  }
   return result;
 }
 
-export async function memoryEmbeddings(userId: UserId): Promise<OllamaStatus> {
-  const status = await ollamaStatus();
-  if (!status.ok) return status;
-  const filled = await embedPending(userId);
-  if (!filled.ok) {
-    const failed = { ok: false as const, error: filled.error };
-    rememberStatus(failed);
-    return failed;
-  }
-  return { ok: true };
+function probe(url: string): Promise<boolean> {
+  if (seen.probe?.url === url) return seen.probe.answer;
+  const answer = ask("orbit").then((result) => result.ok).finally(() => {
+    if (seen.probe?.answer === answer) seen.probe = null;
+  });
+  seen.probe = { url, answer };
+  return answer;
+}
+
+/**
+ * Whether Ollama embeds, as the server last saw it, without waiting: null before anything asked. When that answer is
+ * 15 seconds old, one probe starts in the background and a later read gets its answer.
+ */
+export function embeddingsSeen(now = Date.now()): boolean | null {
+  const url = ollamaBaseUrl();
+  const last = lastSeen(url);
+  if (!last || now - last.askedAt >= SEEN_FOR_MS) void probe(url);
+  return last ? last.embeds : null;
+}
+
+/** Asks Ollama now, past what the server saw, for a check a person started. Every reader then sees its answer. */
+export async function checkEmbeddings(signal?: AbortSignal): Promise<boolean> {
+  return (await ask("orbit", signal)).ok;
+}
+
+export async function embedQuery(text: string): Promise<EmbedResult> {
+  const last = lastSeen(ollamaBaseUrl());
+  // A failure seen in the last 15 seconds answers at once, so recall goes on with full-text search.
+  if (last && !last.embeds && Date.now() - last.askedAt < SEEN_FOR_MS) return { ok: false, error: last.error };
+  return ask(text);
 }

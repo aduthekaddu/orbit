@@ -4,10 +4,10 @@ import { z } from "zod";
 import { REDACTED, Redactor } from "../chat-errors";
 import { redactionSecrets } from "../connections";
 import { getDb } from "../db";
-import { DOCS_BASE_URL } from "../docs";
 import { toolStatus } from "../db/schema";
+import { docsUrl } from "../docs";
 import { getInstance, type InstanceSettingsRecord } from "../instance-settings";
-import type { OllamaStatus } from "../memory/embed";
+import { embeddingsSeen } from "../memory/embed";
 import type { UserId, Viewer } from "../policy";
 import { getMemoryEnabled } from "../preferences";
 import { sandboxEnabled } from "../sandbox/enabled";
@@ -39,33 +39,32 @@ export type ToolSetup =
   | { state: "disabled"; configure: "admin" | "self" }
   | { state: "server-off" };
 
-/** What a working tool runs without: Memory without Ollama's embeddings finds memories by full-text search alone. */
-export type ToolLimit = NonNullable<ToolStatusRow["limitReason"]>;
-
-/**
- * What every place shows for a tool: Off until it is set up, then the outcome of its last check or call. Limited works
- * with less than its full setup. A failure carries its reason, so a tool cannot read as on and failing at once.
- */
-export type ToolStatus =
-  | { state: "off" }
-  | { state: "ready" }
+/** The outcome of an account's last check or call of a tool. */
+export type ToolHealth =
   | { state: "untested" }
   | { state: "working"; lastGoodAt: string }
-  | { state: "limited"; reason: ToolLimit; lastGoodAt: string | null }
   | { state: "failing"; lastGoodAt: string | null; failedAt: string; error: string };
 
-export type ToolView = {
-  id: ToolId;
-  label: string;
-  scope: ToolScope;
-  setup: ToolSetup;
-  status: ToolStatus;
-  canTest: boolean;
-  toggleable: boolean;
-  configureHref: string | null;
-  /** The README steps that lift a limit, for a viewer who can change the server. */
-  docsHref: string | null;
-};
+/** A tool that is not set up, with what is missing. */
+export type ToolOff = { state: "off"; setup: Exclude<ToolSetup, { state: "ready" }> };
+
+/**
+ * Memory while the server last saw Ollama fail to embed: it finds memories by full-text search alone. `docsHref` is
+ * the README's Ollama steps, for an admin, who can change the server.
+ */
+export type MemoryLimited = { state: "limited"; reason: "no-embeddings"; lastGoodAt: string | null; docsHref: string | null };
+
+/** What every place shows for a tool. A failure carries its reason, so a tool cannot read as on and failing at once. */
+export type ToolStatus = ToolOff | { state: "ready" } | ToolHealth | MemoryLimited;
+
+type ToolViewBase = { label: string; scope: ToolScope; toggleable: boolean; configureHref: string | null };
+
+/** One tool as every place shows it. Only Generated UI reads On, and only Memory can read Text search only. */
+export type ToolView = ToolViewBase & (
+  | { id: "render_ui"; status: { state: "ready" } }
+  | { id: "web_search" | "run_code" | "github"; status: ToolOff | ToolHealth }
+  | { id: "memory"; status: ToolOff | ToolHealth | MemoryLimited }
+);
 
 export type ModelToolSchema = {
   name: string;
@@ -136,18 +135,28 @@ export function toolSetup(id: ToolId, input: ToolSetupInput): ToolSetup {
   }
 }
 
-const LIMIT_DOCS: Record<ToolLimit, string> = { "no-embeddings": `${DOCS_BASE_URL}README.md#memory-embeddings` };
+/** The setup a viewer may see: a member cannot fix the instance key, so its state stays an admin detail, as in POST /api/chat. */
+export function viewerSetup(id: ToolId, input: ToolSetupInput, viewer: Pick<Viewer, "role">): ToolSetup {
+  const setup = toolSetup(id, input);
+  return id === "web_search" && setup.state === "unreadable" && viewer.role !== "admin" ? { state: "missing", configure: "admin" } : setup;
+}
 
-// The only place a ToolStatus is made, so every place that shows a tool and every turn read the same state.
-function statusFrom(id: ToolId, setup: ToolSetup, row: ToolStatusRow | undefined): ToolStatus {
-  if (setup.state !== "ready") return { state: "off" };
+/**
+ * The only place a ToolStatus is made, so every place that shows a tool reads the same state. `embeds` is whether the
+ * server last saw Ollama embed, or null before anything asked. A failure outranks Text search only.
+ */
+function statusFrom(id: ToolId, setup: ToolSetup, row: ToolStatusRow | undefined, embeds: boolean | null, viewer: Pick<Viewer, "role">): ToolStatus {
+  if (setup.state !== "ready") return { state: "off", setup };
   if (!TOOL_CATALOG[id].testable) return { state: "ready" };
   const lastOkAt = row?.lastOkAt ?? null;
   const lastFailedAt = row?.lastFailedAt ?? null;
   if (lastFailedAt && (!lastOkAt || lastFailedAt.getTime() >= lastOkAt.getTime())) {
     return { state: "failing", lastGoodAt: lastOkAt?.toISOString() ?? null, failedAt: lastFailedAt.toISOString(), error: row?.lastError ?? TOOL_ERRORS.checkFailed };
   }
-  if (row?.limitReason) return { state: "limited", reason: row.limitReason, lastGoodAt: lastOkAt?.toISOString() ?? null };
+  if (id === "memory" && embeds === false) {
+    const docsHref = viewer.role === "admin" ? docsUrl("README.md#memory-embeddings") : null;
+    return { state: "limited", reason: "no-embeddings", lastGoodAt: lastOkAt?.toISOString() ?? null, docsHref };
+  }
   return lastOkAt ? { state: "working", lastGoodAt: lastOkAt.toISOString() } : { state: "untested" };
 }
 
@@ -167,21 +176,16 @@ function configureHref(id: ToolId, setup: ToolSetup, viewer: Pick<Viewer, "role"
   }
 }
 
-export function toolView(id: ToolId, input: ToolSetupInput, row: ToolStatusRow | undefined, viewer: Pick<Viewer, "role">): ToolView {
-  const { label, scope, testable, toggleable } = TOOL_CATALOG[id];
-  const rawSetup = toolSetup(id, input);
-  // A member cannot fix the instance key, so the key's state stays an admin detail, as in POST /api/chat.
-  const setup: ToolSetup = id === "web_search" && rawSetup.state === "unreadable" && viewer.role !== "admin"
-    ? { state: "missing", configure: "admin" }
-    : rawSetup;
-  const status = statusFrom(id, rawSetup, row);
-  return {
-    id, label, scope, setup, status,
-    canTest: testable && rawSetup.state === "ready",
-    toggleable,
-    configureHref: configureHref(id, rawSetup, viewer),
-    docsHref: status.state === "limited" && viewer.role === "admin" ? LIMIT_DOCS[status.reason] : null,
-  };
+export function toolView(id: ToolId, input: ToolSetupInput, row: ToolStatusRow | undefined, viewer: Pick<Viewer, "role">, embeds: boolean | null = null): ToolView {
+  const { label, scope, toggleable } = TOOL_CATALOG[id];
+  const status = statusFrom(id, viewerSetup(id, input, viewer), row, embeds, viewer);
+  // statusFrom gives On only to the tool that is not testable and Text search only to Memory alone.
+  return { id, label, scope, toggleable, configureHref: configureHref(id, toolSetup(id, input), viewer), status } as ToolView;
+}
+
+// Only an account with Memory on reads what the server saw of Ollama, since only Memory's status uses it.
+function embedsFor(input: ToolSetupInput): boolean | null {
+  return input.user.memory ? embeddingsSeen() : null;
 }
 
 /** What every tool reads for one account: the instance, the account's GitHub settings, and its memory switch. */
@@ -189,24 +193,21 @@ export function loadToolContext(userId: UserId) {
   return { instance: getInstance(), user: { id: userId, memory: getMemoryEnabled(userId), github: getGithub(userId) } };
 }
 
-/** The viewer's tools in page order. Reads SQLite only; it never opens GitHub MCP or calls a backend. */
+/**
+ * The viewer's tools in page order, from SQLite and what the server last saw of Ollama. It never waits on a backend
+ * and never opens GitHub MCP.
+ */
 export function listToolViews(viewer: Viewer): ToolView[] {
   const context = loadToolContext(viewer.id);
   const rows = getDb().select().from(toolStatus).where(eq(toolStatus.userId, viewer.id)).all();
-  return TOOL_IDS.map((id) => toolView(id, context, rows.find((row) => row.toolId === id), viewer));
-}
-
-function statusRow(userId: UserId, id: ToolId) {
-  return getDb().select().from(toolStatus).where(and(eq(toolStatus.userId, userId), eq(toolStatus.toolId, id))).get();
+  const embeds = embedsFor(context);
+  return TOOL_IDS.map((id) => toolView(id, context, rows.find((row) => row.toolId === id), viewer, embeds));
 }
 
 export function toolViewFor(viewer: Viewer, id: ToolId): ToolView {
-  return toolView(id, loadToolContext(viewer.id), statusRow(viewer.id, id), viewer);
-}
-
-/** The status every place shows for one of the account's tools, from settings the caller already loaded. */
-export function toolStatusFor(context: ToolContext, id: ToolId): ToolStatus {
-  return statusFrom(id, toolSetup(id, context), statusRow(context.user.id, id));
+  const context = loadToolContext(viewer.id);
+  const row = getDb().select().from(toolStatus).where(and(eq(toolStatus.userId, viewer.id), eq(toolStatus.toolId, id))).get();
+  return toolView(id, context, row, viewer, id === "memory" ? embedsFor(context) : null);
 }
 
 /** A stored error: a fixed message as it is, anything else without credentials or URLs and capped at 200 characters. */
@@ -235,39 +236,23 @@ function stillSaved(toolId: TestableToolId, used: ToolContext) {
   return then.length === now.length && then.every((value, index) => value === now[index]);
 }
 
-type StatusValues = Partial<Omit<ToolStatusRow, "userId" | "toolId">>;
-
-// The one write behind recordToolCall and recordEmbeddings.
-function saveStatus(used: ToolContext, toolId: TestableToolId, found: () => StatusValues) {
-  try {
-    if (!stillSaved(toolId, used)) return;
-    const values = found();
-    getDb().insert(toolStatus).values({ userId: used.user.id, toolId, ...values })
-      .onConflictDoUpdate({ target: [toolStatus.userId, toolStatus.toolId], set: values }).run();
-  } catch (error) {
-    console.warn("tool status write failed", { tool: toolId, error: error instanceof Error ? error.name : "Error" });
-  }
-}
-
 /**
  * Records the outcome of a call made with the `used` settings for their account. A call whose tool settings changed
  * while it ran records nothing. A write that fails, such as for an account deleted mid-reply, only logs.
  */
 export function recordToolCall(used: ToolContext, toolId: TestableToolId, outcome: ToolCallOutcome, redact?: Redactor) {
-  saveStatus(used, toolId, () => {
+  const userId = used.user.id;
+  try {
+    if (!stillSaved(toolId, used)) return;
     const now = new Date();
-    return outcome.ok
+    const values = outcome.ok
       ? { lastOkAt: now, lastFailedAt: null, lastError: null }
-      : { lastFailedAt: now, lastError: sanitizeToolError(outcome.error, redact ?? savedSecrets(used.user.id)) };
-  });
-}
-
-/**
- * Records whether Ollama embedded for the account's memory, as a turn's question, a /memory load, or Test found it.
- * Only this sets or lifts Text search only.
- */
-export function recordEmbeddings(used: ToolContext, embeddings: OllamaStatus) {
-  saveStatus(used, "memory", () => ({ limitReason: embeddings.ok ? null : "no-embeddings" }));
+      : { lastFailedAt: now, lastError: sanitizeToolError(outcome.error, redact ?? savedSecrets(userId)) };
+    getDb().insert(toolStatus).values({ userId, toolId, ...values })
+      .onConflictDoUpdate({ target: [toolStatus.userId, toolStatus.toolId], set: values }).run();
+  } catch (error) {
+    console.warn("tool status write failed", { tool: toolId, error: error instanceof Error ? error.name : "Error" });
+  }
 }
 
 const failureText = z.object({ error: z.string() });
