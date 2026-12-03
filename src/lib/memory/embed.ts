@@ -26,8 +26,10 @@ export function ollamaBaseUrl(): string {
   return (readEnv("ORBIT_OLLAMA_URL") ?? "http://127.0.0.1:11434").replace(/\/+$/, "");
 }
 
+const TIMED_OUT = "Ollama timed out";
+
 function embedError(error: unknown): string {
-  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return "Ollama timed out";
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return TIMED_OUT;
   return "Ollama is unreachable";
 }
 
@@ -95,11 +97,16 @@ function lastSeen(url: string): Seen | null {
 }
 
 // Every question to Ollama goes through here and waits the same time. Its answer replaces what the server saw unless
-// a question asked later has answered already.
-async function ask(text: string, signal?: AbortSignal): Promise<EmbedResult> {
+// a question asked later has answered already. With `twice`, a timeout asks once more before it counts.
+async function ask(text: string, options: { signal?: AbortSignal; twice?: boolean } = {}): Promise<EmbedResult> {
+  const { signal, twice } = options;
   const url = ollamaBaseUrl();
-  const askedAt = Date.now();
-  const result = await embed([text], "query", QUERY_EMBED_TIMEOUT_MS, signal);
+  let askedAt = Date.now();
+  let result = await embed([text], "query", QUERY_EMBED_TIMEOUT_MS, signal);
+  if (twice && !result.ok && result.error === TIMED_OUT && !signal?.aborted) {
+    askedAt = Date.now();
+    result = await embed([text], "query", QUERY_EMBED_TIMEOUT_MS, signal);
+  }
   const last = lastSeen(url);
   if (!signal?.aborted && !(last && last.askedAt > askedAt)) {
     seen.last = result.ok ? { url, askedAt, embeds: true } : { url, askedAt, embeds: false, error: result.error };
@@ -107,9 +114,10 @@ async function ask(text: string, signal?: AbortSignal): Promise<EmbedResult> {
   return result;
 }
 
+// A probe runs beside page loads, which can hold the event loop past the deadline, so a timeout asks a second time.
 function probe(url: string): Promise<boolean> {
   if (seen.probe?.url === url) return seen.probe.answer;
-  const answer = ask("orbit").then((result) => result.ok).finally(() => {
+  const answer = ask("orbit", { twice: true }).then((result) => result.ok).finally(() => {
     if (seen.probe?.answer === answer) seen.probe = null;
   });
   seen.probe = { url, answer };
@@ -129,7 +137,7 @@ export function embeddingsSeen(now = Date.now()): boolean | null {
 
 /** Asks Ollama now, past what the server saw, for a check a person started. Every reader then sees its answer. */
 export async function checkEmbeddings(signal?: AbortSignal): Promise<boolean> {
-  return (await ask("orbit", signal)).ok;
+  return (await ask("orbit", { signal })).ok;
 }
 
 export async function embedQuery(text: string): Promise<EmbedResult> {
