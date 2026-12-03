@@ -93,6 +93,11 @@ export function toolsFor(
   }));
 }
 
+/** The tools without one built-in tool's model tools, as a chat that turned it off gets them. */
+export function withoutTool(tools: ToolSet, id: ToolId): ToolSet {
+  return Object.fromEntries(Object.entries(tools).filter(([name]) => toolIdFor(name) !== id));
+}
+
 function recorded(tools: ToolSet, context: ToolContext, redact: Redactor): ToolSet {
   return Object.fromEntries(Object.entries(tools).map(([name, tool]) => {
     const id = toolIdFor(name);

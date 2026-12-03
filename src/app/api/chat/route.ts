@@ -13,8 +13,9 @@ import { mcpNetworkFor } from "@/lib/mcp/policy";
 import { APPROVAL_WAITING, mcpApprovalSecret, savedReplyResponse } from "@/lib/mcp/recovery";
 import { embedPending } from "@/lib/memory/embed";
 import { attachMemoryNotes, quotedMemoryNotes, startRecall } from "@/lib/memory/recall";
-import { toolInstructionFor, toolInstructionsFor, toolsForTurn } from "@/lib/tools";
+import { toolInstructionFor, toolInstructionsFor, toolsForTurn, withoutTool } from "@/lib/tools";
 import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
+import { recordToolCall } from "@/lib/tools/status";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
 import { connectionApiKey, mayManageConnections, pickableConnection, REENTER } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
@@ -389,9 +390,10 @@ export async function POST(request: Request) {
       : originalCalls?.[0]?.regenerationId ?? undefined;
     // The memory query to Ollama and GitHub setup read nothing from each other, so their waits overlap. The query starts first.
     // Memory rows are read and marked used only after setup and the abort check, so a memory deleted or a Stop during setup counts.
-    const recalling = memoryActive ? startRecall(userId, textFromParts(lastUser?.parts), 3) : Promise.resolve(() => []);
+    const recalling = memoryActive ? startRecall(userId, textFromParts(lastUser?.parts), 3) : Promise.resolve(null);
     recalling.catch(() => {});
-    const loaded = await toolsForTurn({ instance, user: { id: userId, memory, github } }, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
+    const toolContext = { instance, user: { id: userId, memory, github } };
+    const loaded = await toolsForTurn(toolContext, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
       disabled: disabledTools,
       mcp: {
         network: mcpNetworkFor(instance.hostingMode, session.user.role),
@@ -410,14 +412,18 @@ export async function POST(request: Request) {
         redact.logError("github tools close", message);
       }
     };
-    const tools = loaded.tools;
     const recall = await recalling;
+    // Memory runs on Ollama's embeddings. A turn whose question Ollama could not embed leaves memory out, and the answer is
+    // recorded either way, so the tools sheet, /tools and /memory show what this turn found.
+    if (recall) recordToolCall(toolContext, "memory", recall.embeddings, redact);
+    const readMemories = recall?.embeddings.ok ? recall.read : null;
+    const tools = recall && !readMemories ? withoutTool(loaded.tools, "memory") : loaded.tools;
     const instructions = [toolInstructionFor("render_ui"), ARTIFACT_INSTRUCTIONS, files ? FILE_INSTRUCTIONS : null, ...toolInstructionsFor(tools).filter((line) => line !== RENDER_UI_SYSTEM)]
       .filter((part) => part !== null)
       .join("\n\n");
     const modelMessages = await convertToModelMessages(stripOrbitTiming(files?.messages ?? uiMessages), { tools });
     signal.throwIfAborted();
-    const notes = quotedMemoryNotes(recall().map((hit) => hit.memory));
+    const notes = quotedMemoryNotes((readMemories?.() ?? []).map((hit) => hit.memory));
     const result = streamText({
       model: languageModelFor({ connection, apiKey, model: choice.model, chatId: chat.id, fetch, onDropped: () => { dropped = true; } }),
       instructions,
@@ -466,7 +472,7 @@ export async function POST(request: Request) {
           const interrupted = isAborted || outcome.status !== "completed" || finishReason === "error";
           const toolParts = settleInterruptedParts(interrupted ? await stopped.apply(responseMessage.parts) : responseMessage.parts, interrupted);
           if (replyWasDiscarded(run)) return;
-          if (memoryActive) void embedPending(userId);
+          if (readMemories) void embedPending(userId);
           const settled = interrupted ? settleReasoningTimes(toolParts) : toolParts;
           // Each MCP call is saved with its data part, as its row stands now.
           const parts = mcp ? mcp.withCallParts(settled) : settled;

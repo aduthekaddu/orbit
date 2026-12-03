@@ -212,6 +212,6 @@ test("a memory saved after a turn starts, by a user who had none, is still recal
   assert.equal(store.memoryCount(newcomer.id), 0);
   const pending = await recall.startRecall(newcomer.id, "zebranewcomer", 3);
   const saved = store.saveMemory(newcomer.id, { text: "The zebranewcomer token is stored", kind: "fact", source: "tool" });
-  const hits = pending();
+  const hits = pending.read();
   assert.equal(hits[0]?.memory.id, saved.id);
 });

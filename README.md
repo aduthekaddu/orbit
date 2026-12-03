@@ -148,7 +148,7 @@ Orbit stores memories in SQLite. It asks Ollama for a vector so a later question
 ollama pull nomic-embed-text
 ```
 
-A local Next.js server uses `http://127.0.0.1:11434` when `ORBIT_OLLAMA_URL` is empty. Compose reaches Ollama on the host at `http://host.docker.internal:11434`. To run Ollama as its own Compose service, set `ORBIT_OLLAMA_URL=http://ollama:11434` and add that service yourself. If Ollama is down, recall uses full text search only, and `/memory` shows the error.
+A local Next.js server uses `http://127.0.0.1:11434` when `ORBIT_OLLAMA_URL` is empty. Compose reaches Ollama on the host at `http://host.docker.internal:11434`. To run Ollama as its own Compose service, set `ORBIT_OLLAMA_URL=http://ollama:11434` and add that service yourself. If Ollama is down, a chat leaves memory out, and `/memory`, `/tools`, and the composer's tools sheet show Memory as **Failing** with Ollama's error. **Test** in any of them asks Ollama again.
 
 ### Enable the code sandbox
 

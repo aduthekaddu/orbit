@@ -39,21 +39,23 @@ function providerRequest(prompt, offset) {
 }
 
 // What one place shows for a tool: its status word, the reason line, Test, the setup link, and a switch if it has one.
-async function observe(scope) {
-  const words = [];
-  for (const word of STATUS_WORDS) {
-    if (await scope.getByText(word, { exact: true }).count()) words.push(word);
-  }
-  const alert = scope.getByRole("alert");
-  const setup = scope.getByRole("link", { name: "Setup instructions", exact: true });
-  const toggle = scope.getByRole("switch");
-  return {
-    word: words.join("|") || null,
-    reason: (await alert.count()) ? (await alert.first().innerText()).trim() : "",
-    test: await scope.getByRole("button", { name: /^Test(ing)?$/ }).count(),
-    setup: (await setup.count()) ? await setup.first().getAttribute("href") : null,
-    switched: (await toggle.count()) ? await toggle.first().getAttribute("aria-checked") : null,
-  };
+// One evaluate reads it all, so a row that swaps between reads cannot mix its old and new state.
+function observe(scope) {
+  return scope.evaluateAll((elements, statusWords) => {
+    const text = (node) => (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    const within = (selector) => elements.flatMap((element) => [...element.querySelectorAll(selector)]);
+    const words = statusWords.filter((word) => within("*").some((node) => text(node) === word));
+    const alert = within('[role="alert"]')[0];
+    const setup = within("a[href]").find((link) => text(link) === "Setup instructions");
+    const toggle = within('[role="switch"]')[0];
+    return {
+      word: words.join("|") || null,
+      reason: alert ? text(alert) : "",
+      test: within("button").filter((button) => /^Test(ing)?$/.test(text(button))).length,
+      setup: setup ? setup.getAttribute("href") : null,
+      switched: toggle ? toggle.getAttribute("aria-checked") : null,
+    };
+  }, STATUS_WORDS);
 }
 
 const unavailable = (seen, reason) =>
@@ -152,6 +154,12 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
       return (await answered).status();
     }, (status) => status === 200, { timeoutMs: 30_000, intervalMs: 1_000, what: "Test on Memory to run" }).catch((error) => error.message);
   }
+
+  // Where keyboard focus is: the focused control's role and text, and whether it sits in the tools sheet.
+  const focused = (target) => target.evaluate(() => {
+    const element = document.activeElement;
+    return { role: element?.getAttribute("role") ?? element?.tagName.toLowerCase() ?? null, text: element?.textContent?.trim() ?? "", inSheet: Boolean(element?.closest("[data-tools-sheet]")) };
+  });
 
   // A page that loaded once and only navigated in place keeps this mark. A reload drops it.
   const mark = (target) => target.evaluate(() => { window.__toolAvailability = true; });
@@ -256,9 +264,15 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     await mark(page);
     const retest = await openSheet(page, false);
     const tested = await pressTest(itemIn(retest, "Memory"), page);
-    const turnedOn = await eventually(() => observe(itemIn(retest, "Memory")), (seen) => seen.switched === "true", { timeoutMs: 15_000, what: "Memory to show its switch after Test" }).catch(() => null);
+    const turnedOn = await eventually(() => observe(itemIn(retest, "Memory")), (seen) => seen.switched === "true" && seen.word === null, { timeoutMs: 15_000, what: "Memory to show its switch after Test" })
+      .catch(() => observe(itemIn(retest, "Memory")));
+    const switchFocus = await focused(page);
     await shot("sheet-ready-after-test-desktop");
-    step("after Ollama answers, Test in the sheet turns Memory back into a switch that is on", tested === 200 && turnedOn !== null && turnedOn.word === null && turnedOn.reason === "", JSON.stringify({ tested, turnedOn }));
+    step(
+      "after Ollama answers, Test in the sheet turns Memory back into a switch that is on, and focus moves to that switch",
+      tested === 200 && turnedOn.switched === "true" && turnedOn.word === null && turnedOn.reason === "" && switchFocus.role === "switch" && switchFocus.inSheet,
+      JSON.stringify({ tested, turnedOn, switchFocus }),
+    );
 
     await retest.getByRole("link", { name: "Tools", exact: true }).click();
     await page.waitForURL(`${origin}/tools`);
@@ -291,8 +305,13 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     const phoneTested = await pressTest(phone.locator("main"), phone);
     const phoneUp = await eventually(() => observe(phone.locator("main")), (seen) => seen.word === "Working", { timeoutMs: 15_000, what: "/memory to show Working after Test" }).catch(() => observe(phone.locator("main")));
     const phoneStayed = await marked(phone);
+    const testFocus = await focused(phone);
     await shot("memory-ready-375", phone);
-    step("at 375px Test on /memory turns Failing into Working with no reload", unavailable(phoneAgain, phoneAgain.reason) && phoneTested === 200 && phoneUp.word === "Working" && phoneUp.reason === "" && phoneStayed, JSON.stringify({ phoneAgain, phoneTested, phoneUp, phoneStayed }));
+    step(
+      "at 375px Test on /memory turns Failing into Working with no reload, and focus stays on Test",
+      unavailable(phoneAgain, phoneAgain.reason) && phoneTested === 200 && phoneUp.word === "Working" && phoneUp.reason === "" && phoneStayed && testFocus.role === "button" && testFocus.text === "Test",
+      JSON.stringify({ phoneAgain, phoneTested, phoneUp, phoneStayed, testFocus }),
+    );
     const phoneTools = await toolsPage(phone);
     await shot("tools-ready-375", phone);
     await openChat(phone, chatId);
@@ -300,6 +319,28 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     await shot("sheet-ready-375", phone);
     await closeSheet(phone, true);
     step("at 375px /tools and the tools sheet show Memory as ready", phoneTools.word === "Working" && phoneTools.reason === "" && phoneSheetUp.switched === "true" && phoneSheetUp.word === null, JSON.stringify({ phoneTools, phoneSheetUp }));
+
+    // --- Test on /tools reaches a chat that Back restores from the router's cache ----------------
+    // A status change the tab did not ask for leaves that cached chat as it was, so each Test refreshes server data.
+    await ollama("refuse");
+    await memoryPage(page);
+    await openChat(page, chatId);
+    const cachedBefore = await observe(itemIn(await openSheet(page, false), "Memory"));
+    await closeSheet(page, false);
+    await page.getByRole("link", { name: "Tools", exact: true }).click();
+    await page.waitForURL(`${origin}/tools`);
+    await ollama("ok");
+    const toolsTested = await pressTest(memoryRow(page), page);
+    await page.goBack();
+    await page.waitForURL(`${origin}/c/${chatId}`);
+    await composerReady(page);
+    const cachedAfter = await observe(itemIn(await openSheet(page, false), "Memory"));
+    await closeSheet(page, false);
+    step(
+      "Test on /tools, then Back to the chat, shows Memory as a switch again",
+      cachedBefore.word === "Failing" && toolsTested === 200 && cachedAfter.switched === "true" && cachedAfter.word === null,
+      JSON.stringify({ cachedBefore, toolsTested, cachedAfter }),
+    );
 
     // --- With Memory ready, the switch works as before -------------------------------------------
     await openChat(page, chatId);

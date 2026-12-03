@@ -9,7 +9,6 @@ import { LOCAL_AUTH_URL } from "@/lib/auth-origins";
 import { createTestAccount, createTwoAccounts } from "@/lib/auth-test-helpers";
 import { seedTestConnection } from "@/lib/connection-fixture";
 import { getDb } from "@/lib/db";
-import { startMockOllama } from "@/lib/memory/ollama-harness";
 import { saveMemory, writeVectors } from "@/lib/memory/store";
 import { saveInstance } from "@/lib/instance-settings";
 import { savePreferences } from "@/lib/preferences";
@@ -66,13 +65,8 @@ let memberConnection: string;
 const subjects = new Map<HostingMode["kind"], Subject>();
 let adminNote: string;
 let pendingRun: Awaited<ReturnType<typeof reserveReplyRun>> | undefined;
-// A turn gives the model memory only while Ollama embeds the question, so the member turns run against a stand-in.
-let answering: Awaited<ReturnType<typeof startMockOllama>> | undefined;
-const ollamaUrl = process.env.ORBIT_OLLAMA_URL;
 
 before(async () => {
-  answering = await startMockOllama();
-  process.env.ORBIT_OLLAMA_URL = answering.url;
   for (const file of routeFiles) {
     const exports = await import(path.join(apiDir, file)) as Record<string, unknown>;
     for (const method of methodNames) {
@@ -129,9 +123,6 @@ after(async () => {
   hooks.deregister();
   delete globals.orbitRouteTasks;
   sqlite.close();
-  await answering?.stop();
-  if (ollamaUrl === undefined) delete process.env.ORBIT_OLLAMA_URL;
-  else process.env.ORBIT_OLLAMA_URL = ollamaUrl;
 });
 
 function routeRequest(spec: Omit<Spec, "status">, cookie?: string) {
@@ -382,8 +373,13 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
   let providerCalls = 0;
   const turns: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
-    providerCalls++;
     const request = new Request(url, init);
+    // A turn gives the model memory only while Ollama embeds the question, so the embed call gets one vector per input.
+    if (new URL(request.url).pathname === "/api/embed") {
+      const { input } = await request.json() as { input: unknown[] };
+      return Response.json({ embeddings: input.map(() => Array.from({ length: 768 }, (_, index) => (index === 0 ? 1 : 0))) });
+    }
+    providerCalls++;
     assert.equal(request.headers.has("cookie"), false);
     if (new URL(request.url).pathname.endsWith("/models")) {
       return Response.json({ data: [{ id: memberModel }] });
@@ -438,7 +434,7 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
       if (spec.route === "tools" && spec.method === "GET") {
         assert.deepEqual(body.tools.map((tool: { id: string }) => tool.id), ["web_search", "run_code", "github", "memory", "render_ui"], label);
         const search = body.tools[0];
-        assert.deepEqual({ status: search.status, health: search.health, configureHref: search.configureHref }, { status: "untested", health: { state: "untested" }, configureHref: null }, label);
+        assert.deepEqual({ status: search.status, configureHref: search.configureHref }, { status: { state: "untested" }, configureHref: null }, label);
       }
       if (spec.route === "mcp/servers" && spec.method === "POST") assert.equal(sqlite.prepare("SELECT user_id FROM mcp_servers WHERE id = ?").pluck().get(body.id), member, label);
       if (spec.route.startsWith("mcp/")) assert.equal(JSON.stringify(body).includes(adminMcpServer), false, `${label} names the admin server`);

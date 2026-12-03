@@ -81,23 +81,29 @@ export function embedPending(userId: UserId): Promise<EmbedPendingResult> {
   return run;
 }
 
-type OllamaStatus = { ok: true } | { ok: false; error: string };
+export type OllamaStatus = { ok: true } | { ok: false; error: string };
 
-let statusCache: { url: string; at: number; status: OllamaStatus } | null = null;
-let statusInflight: { url: string; promise: Promise<OllamaStatus> } | null = null;
+type StatusMemo = {
+  cache: { url: string; at: number; status: OllamaStatus } | null;
+  inflight: { url: string; promise: Promise<OllamaStatus> } | null;
+};
+
+// Pages and route handlers load separate copies of this module. One shared memo lets a Test that reaches Ollama clear
+// the failure a page load cached, so /memory does not record that failure again over the Test.
+const memo: StatusMemo = ((globalThis as typeof globalThis & { __orbitOllamaStatus?: StatusMemo }).__orbitOllamaStatus ??= { cache: null, inflight: null });
 
 function rememberStatus(status: OllamaStatus) {
   if (status.ok) {
-    if (statusCache?.url === ollamaBaseUrl()) statusCache = null;
+    if (memo.cache?.url === ollamaBaseUrl()) memo.cache = null;
     return;
   }
-  statusCache = { url: ollamaBaseUrl(), at: Date.now(), status };
+  memo.cache = { url: ollamaBaseUrl(), at: Date.now(), status };
 }
 
 function freshStatus(): OllamaStatus | null {
-  if (!statusCache || statusCache.url !== ollamaBaseUrl()) return null;
-  if (Date.now() - statusCache.at >= STATUS_TTL_MS) return null;
-  return statusCache.status;
+  if (!memo.cache || memo.cache.url !== ollamaBaseUrl()) return null;
+  if (Date.now() - memo.cache.at >= STATUS_TTL_MS) return null;
+  return memo.cache.status;
 }
 
 /** Whether Ollama embeds. `fresh` skips the cached failure and the shared probe, for a check a person asked for. */
@@ -112,14 +118,14 @@ export function ollamaStatus(timeoutMs = QUERY_EMBED_TIMEOUT_MS, options: { fres
   const cached = freshStatus();
   if (cached) return Promise.resolve(cached);
   const url = ollamaBaseUrl();
-  if (statusInflight?.url === url) return statusInflight.promise;
+  if (memo.inflight?.url === url) return memo.inflight.promise;
   const promise = embed(["orbit"], "query", timeoutMs).then((result) => {
     const status: OllamaStatus = result.ok ? { ok: true } : { ok: false, error: result.error };
     rememberStatus(status);
-    if (statusInflight?.promise === promise) statusInflight = null;
+    if (memo.inflight?.promise === promise) memo.inflight = null;
     return status;
   });
-  statusInflight = { url, promise };
+  memo.inflight = { url, promise };
   return promise;
 }
 

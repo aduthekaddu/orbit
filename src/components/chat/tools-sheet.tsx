@@ -1,20 +1,25 @@
 "use client";
 
-import { createContext, useContext, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { toolIcon } from "@/components/tools/tool-icon";
+import { Alert, FixLink, StatusWord, TestButton, useToolTest } from "@/components/tools/tool-status";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useDesktop } from "@/components/use-desktop";
 import { requestJson } from "@/lib/request-json";
+import type { ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 
-/** A tool the chat may turn off. Not limited to built-in ids, so Slice 23 can add `mcp:<serverId>` entries. */
-export type AvailableTool = { id: string; label: string };
+/**
+ * A tool the chat may turn off. Not limited to built-in ids, so Slice 23 can add `mcp:<serverId>` entries. A built-in
+ * tool carries its view, so the sheet shows the status /tools shows. An MCP server is listed only while it works.
+ */
+export type AvailableTool = { id: string; label: string; view?: ToolView };
 
 type ToolsState = {
   // draft: no chats row yet, so a switch changes only `committed`. creating: the first send is making the row, so the
@@ -225,6 +230,8 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   if (!tools) throw new Error("ToolsPanel needs a ToolsProvider");
   const { store, availableTools } = tools;
   const state = useToolsState(store);
+  // A Test that passes swaps the failing row, and the Test button in it, for the tool's switch, which takes focus.
+  const [focusId, setFocusId] = useState<string | null>(null);
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
@@ -232,16 +239,22 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
           <p className="px-3 py-3 text-meta text-muted-foreground">No tools available</p>
         ) : (
           <ul>
-            {availableTools.map((tool) => (
-              <ToolSwitch
-                key={tool.id}
-                tool={tool}
-                on={!isOff(state, tool.id)}
-                locked={locked(state)}
-                layout={layout}
-                onChange={(on) => store.toggle(tool.id, on)}
-              />
-            ))}
+            {availableTools.map((tool) =>
+              tool.view?.status.state === "failing" ? (
+                <FailingTool key={tool.id} view={tool.view} reason={tool.view.status.error} layout={layout} onPassed={() => setFocusId(tool.id)} />
+              ) : (
+                <ToolSwitch
+                  key={tool.id}
+                  tool={tool}
+                  on={!isOff(state, tool.id)}
+                  locked={locked(state)}
+                  layout={layout}
+                  onChange={(on) => store.toggle(tool.id, on)}
+                  focus={focusId === tool.id}
+                  onFocused={() => setFocusId(null)}
+                />
+              ),
+            )}
           </ul>
         )}
         {state.failed ? (
@@ -260,28 +273,65 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   );
 }
 
+const rowHeight = (layout: "popover" | "sheet") => (layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch");
+
+/** A built-in tool whose last check or call failed: its reason, Test, and the link that fixes it, in place of a switch. */
+function FailingTool({ view, reason, layout, onPassed }: { view: ToolView; reason: string; layout: "popover" | "sheet"; onPassed: () => void }) {
+  const { testing, error, test } = useToolTest(view.id, onPassed);
+  const Icon = toolIcon(view.id);
+  return (
+    <li className="flex flex-col gap-1.5 rounded-md px-2 pb-2">
+      <div className={cn("flex items-center gap-3", rowHeight(layout))}>
+        <span className="flex min-w-0 flex-1 items-center gap-2.5 text-sm text-foreground">
+          <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="truncate">{view.label}</span>
+        </span>
+        <StatusWord status={view.status} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5 pl-6.5">
+        <Alert text={reason} />
+        {error ? <Alert text={error} /> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {view.canTest ? <TestButton testing={testing} onClick={test} /> : null}
+          <FixLink tool={view} />
+        </div>
+      </div>
+    </li>
+  );
+}
+
 function ToolSwitch({
   tool,
   on,
   locked,
   layout,
   onChange,
+  focus,
+  onFocused,
 }: {
   tool: AvailableTool;
   on: boolean;
   locked: boolean;
   layout: "popover" | "sheet";
   onChange: (on: boolean) => void;
+  focus: boolean;
+  onFocused: () => void;
 }) {
   const id = useId();
   const Icon = toolIcon(tool.id);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!focus) return;
+    toggle.current?.focus();
+    onFocused();
+  }, [focus, onFocused]);
   return (
-    <li className={cn("flex items-center gap-3 rounded-md px-2", layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch")}>
+    <li className={cn("flex items-center gap-3 rounded-md px-2", rowHeight(layout))}>
       <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
         <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
         <span id={`${id}-label`} className="truncate">{tool.label}</span>
       </label>
-      <Switch id={id} aria-labelledby={`${id}-label`} checked={on} disabled={locked} onCheckedChange={onChange} />
+      <Switch ref={toggle} id={id} aria-labelledby={`${id}-label`} checked={on} disabled={locked} onCheckedChange={onChange} />
     </li>
   );
 }

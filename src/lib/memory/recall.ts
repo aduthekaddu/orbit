@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import type { UserId } from "../policy";
-import { embedQuery } from "./embed";
+import { embedQuery, ollamaStatus, type OllamaStatus } from "./embed";
 import { getMemory, markUsed, memoryCount, textMatchIds, vectorMatchIds, type Memory } from "./store";
 
 export type Recall = { memory: Memory; score: number; via: "text" | "vector" | "both" };
@@ -66,15 +66,17 @@ export function fuseRanks(textIds: readonly string[], vectorIds: readonly string
     .map(({ id, score, via }) => ({ id, score, via }));
 }
 
-export type PendingRecall = () => Recall[];
+/** What Ollama answered for the query, and a read that returns the closest memories. */
+export type PendingRecall = { embeddings: OllamaStatus; read: () => Recall[] };
 
-// The embedding query is the slow part, so it starts here. The returned function reads the current rows and marks them used, so a
+// The embedding query is the slow part, so it starts here. `read` reads the current rows and marks them used, so a
 // caller can finish after other setup and still skip a memory deleted in the meantime.
 export async function startRecall(userId: UserId, query: string, k: number): Promise<PendingRecall> {
   const trimmed = query.trim();
-  if (!trimmed || k < 1) return () => [];
+  if (!trimmed || k < 1) return { embeddings: await ollamaStatus(), read: () => [] };
   const embedded = await embedQuery(trimmed);
-  return () => {
+  const embeddings: OllamaStatus = embedded.ok ? { ok: true } : { ok: false, error: embedded.error };
+  const read = (): Recall[] => {
     if (memoryCount(userId) === 0) return [];
     const textIds = textMatchIds(userId, trimmed, TEXT_LIMIT);
     const vectorIds = embedded.ok && embedded.vectors[0] ? vectorMatchIds(userId, embedded.vectors[0], VECTOR_LIMIT) : [];
@@ -89,8 +91,9 @@ export async function startRecall(userId: UserId, query: string, k: number): Pro
     markUsed(userId, hits.map((hit) => hit.memory.id), usedAt);
     return hits.map((hit) => ({ ...hit, memory: { ...hit.memory, lastUsedAt: usedAt } }));
   };
+  return { embeddings, read };
 }
 
 export async function recall(userId: UserId, query: string, k: number): Promise<Recall[]> {
-  return (await startRecall(userId, query, k))();
+  return (await startRecall(userId, query, k)).read();
 }

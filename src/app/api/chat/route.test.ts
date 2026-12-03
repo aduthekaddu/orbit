@@ -1450,6 +1450,7 @@ test("the text projection clips on a Unicode boundary under the combined allowan
 });
 
 test("file expansion stays out of title and recall input and leaves saved assistant tool parts intact", async (t) => {
+  ollamaAnswers(t);
   const text = "[text] orbitquerycomet";
   const fileMarker = "orbitattachmentmeteor";
   const textNote = saveMemory(USER_ID, { text: "orbitquerycomet is a recall fixture", kind: "fact", source: "user" });
@@ -1653,19 +1654,27 @@ test("a chat whose earlier reply searched the web continues with Web search off"
 });
 
 // An Ollama stand-in that holds every embed request until released, so a test sees which requests are open at once.
+// Released requests get one vector per input, so the turn keeps memory.
 async function startGatedOllama() {
   let arrivals = 0;
   const open = new Set<() => void>();
   let released = false;
+  const vector = Array.from({ length: 768 }, (_, index) => (index === 0 ? 1 : 0));
   const server = http.createServer((req, res) => {
-    req.resume();
-    arrivals += 1;
-    const answer = () => res.writeHead(503).end();
-    if (released) answer();
-    else {
-      open.add(answer);
-      res.on("close", () => open.delete(answer));
-    }
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => {
+      arrivals += 1;
+      const { input = [] } = JSON.parse(body || "{}") as { input?: unknown[] };
+      const answer = () => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ embeddings: input.map(() => vector) }));
+      if (released) answer();
+      else {
+        open.add(answer);
+        res.on("close", () => open.delete(answer));
+      }
+    });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {

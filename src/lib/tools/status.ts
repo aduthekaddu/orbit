@@ -37,23 +37,28 @@ export type ToolSetup =
   | { state: "disabled"; configure: "admin" | "self" }
   | { state: "server-off" };
 
-export type ToolHealth =
+/**
+ * What every place shows for a tool: Off until it is set up, then the outcome of its last check or call. A failure
+ * carries its reason, so a tool cannot read as on and failing at once.
+ */
+export type ToolStatus =
+  | { state: "off" }
+  | { state: "ready" }
   | { state: "untested" }
   | { state: "working"; lastGoodAt: string }
   | { state: "failing"; lastGoodAt: string | null; failedAt: string; error: string };
-
-export type ToolStatus = "off" | "ready" | "untested" | "working" | "failing";
 
 export type ToolView = {
   id: ToolId;
   label: string;
   scope: ToolScope;
   setup: ToolSetup;
-  health: ToolHealth;
   status: ToolStatus;
   canTest: boolean;
   toggleable: boolean;
   configureHref: string | null;
+  /** The README steps for the server side of a tool, for a viewer who can change the server. */
+  docsHref: string | null;
 };
 
 export type ModelToolSchema = {
@@ -125,7 +130,11 @@ export function toolSetup(id: ToolId, input: ToolSetupInput): ToolSetup {
   }
 }
 
-function toolHealth(row: ToolStatusRow | undefined): ToolHealth {
+const MEMORY_DOCS = "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings";
+
+function statusFrom(id: ToolId, setup: ToolSetup, row: ToolStatusRow | undefined): ToolStatus {
+  if (setup.state !== "ready") return { state: "off" };
+  if (!TOOL_CATALOG[id].testable) return { state: "ready" };
   const lastOkAt = row?.lastOkAt ?? null;
   const lastFailedAt = row?.lastFailedAt ?? null;
   if (lastFailedAt && (!lastOkAt || lastFailedAt.getTime() >= lastOkAt.getTime())) {
@@ -157,9 +166,14 @@ export function toolView(id: ToolId, input: ToolSetupInput, row: ToolStatusRow |
   const setup: ToolSetup = id === "web_search" && rawSetup.state === "unreadable" && viewer.role !== "admin"
     ? { state: "missing", configure: "admin" }
     : rawSetup;
-  const health = testable ? toolHealth(row) : { state: "untested" as const };
-  const status: ToolStatus = rawSetup.state !== "ready" ? "off" : testable ? health.state : "ready";
-  return { id, label, scope, setup, health, status, canTest: testable && rawSetup.state === "ready", toggleable, configureHref: configureHref(id, rawSetup, viewer) };
+  return {
+    id, label, scope, setup,
+    status: statusFrom(id, rawSetup, row),
+    canTest: testable && rawSetup.state === "ready",
+    toggleable,
+    configureHref: configureHref(id, rawSetup, viewer),
+    docsHref: id === "memory" && viewer.role === "admin" ? MEMORY_DOCS : null,
+  };
 }
 
 /** What every tool reads for one account: the instance, the account's GitHub settings, and its memory switch. */

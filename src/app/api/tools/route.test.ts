@@ -132,13 +132,13 @@ test("GET /api/tools lists the five tools in order without connecting to GitHub"
     label: "Generated UI",
     scope: "built-in",
     setup: { state: "ready" },
-    health: { state: "untested" },
-    status: "ready",
+    status: { state: "ready" },
     canTest: false,
     toggleable: false,
     configureHref: null,
+    docsHref: null,
   });
-  assert.equal(answer.body.tools[2].status, "untested", "a saved GitHub token is ready but untested");
+  assert.deepEqual(answer.body.tools[2].status, { state: "untested" }, "a saved GitHub token is ready but untested");
 });
 
 test("GET /api/tools/[id] answers 404 for an unknown or oversized id", async () => {
@@ -183,13 +183,13 @@ test("a failing backend answers 200 with ok false and the row it updated, then a
   assert.equal(failed.body.error, "Search is unavailable");
   assert.equal(typeof failed.body.ms, "number");
   assert.equal(failed.body.tool.id, "web_search");
-  assert.equal(failed.body.tool.status, "failing");
+  assert.equal(failed.body.tool.status.state, "failing");
   const again = await press("web_search");
   assert.equal(again.status, 429);
   assert.deepEqual(again.body, { error: "Wait a moment before testing again." });
   assert.ok(Number(again.retryAfter) >= 1, `Retry-After ${again.retryAfter}`);
   const listed = await list();
-  assert.equal(listed.body.tools[0].status, "failing", "the 429 left the stored status alone");
+  assert.equal(listed.body.tools[0].status.state, "failing", "the 429 left the stored status alone");
 });
 
 test("a test the client abandons answers 499 and records nothing", async () => {
@@ -209,7 +209,7 @@ test("Check in Settings records GitHub status for the saved token and leaves it 
   const recorded = githubRow(admin.id);
   assert.ok(recorded?.lastOkAt, "a check of the saved token is recorded");
   assert.equal(recorded.lastFailedAt, null);
-  assert.equal((await list()).body.tools[2].status, "working");
+  assert.equal((await list()).body.tools[2].status.state, "working");
 
   const draft = await check({ token: DRAFT_TOKEN });
   assert.deepEqual(draft.body, { ok: false, error: "GitHub rejected the token." });

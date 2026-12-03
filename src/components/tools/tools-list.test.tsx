@@ -14,18 +14,18 @@ type ToolsListStore = ReturnType<typeof createToolsList>;
 
 // One view per tool as `/tools` shows it to an admin on a fresh Personal instance with ORBIT_SANDBOX unset.
 const START: Record<ToolView["id"], ToolView> = {
-  web_search: { id: "web_search", label: "Web search", scope: "instance", setup: { state: "missing", configure: "admin" }, health: { state: "untested" }, status: "off", canTest: false, toggleable: true, configureHref: "/admin#search" },
-  run_code: { id: "run_code", label: "Code sandbox", scope: "instance", setup: { state: "server-off" }, health: { state: "untested" }, status: "off", canTest: false, toggleable: true, configureHref: null },
-  github: { id: "github", label: "GitHub", scope: "personal", setup: { state: "missing", configure: "self" }, health: { state: "untested" }, status: "off", canTest: false, toggleable: true, configureHref: "/settings#github" },
-  memory: { id: "memory", label: "Memory", scope: "personal", setup: { state: "ready" }, health: { state: "untested" }, status: "untested", canTest: true, toggleable: true, configureHref: "/settings#memory" },
-  render_ui: { id: "render_ui", label: "Generated UI", scope: "built-in", setup: { state: "ready" }, health: { state: "untested" }, status: "ready", canTest: false, toggleable: false, configureHref: null },
+  web_search: { id: "web_search", label: "Web search", scope: "instance", setup: { state: "missing", configure: "admin" }, status: { state: "off" }, canTest: false, toggleable: true, configureHref: "/admin#search", docsHref: null },
+  run_code: { id: "run_code", label: "Code sandbox", scope: "instance", setup: { state: "server-off" }, status: { state: "off" }, canTest: false, toggleable: true, configureHref: null, docsHref: null },
+  github: { id: "github", label: "GitHub", scope: "personal", setup: { state: "missing", configure: "self" }, status: { state: "off" }, canTest: false, toggleable: true, configureHref: "/settings#github", docsHref: null },
+  memory: { id: "memory", label: "Memory", scope: "personal", setup: { state: "ready" }, status: { state: "untested" }, canTest: true, toggleable: true, configureHref: "/settings#memory", docsHref: "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings" },
+  render_ui: { id: "render_ui", label: "Generated UI", scope: "built-in", setup: { state: "ready" }, status: { state: "ready" }, canTest: false, toggleable: false, configureHref: null, docsHref: null },
 };
 const ALL = Object.values(START);
 
-const readySearch: ToolView = { ...START.web_search, setup: { state: "ready" }, status: "untested", canTest: true };
-const working = (tool: ToolView, lastGoodAt = AT): ToolView => ({ ...tool, health: { state: "working", lastGoodAt }, status: "working" });
-const failing = (tool: ToolView, error: string): ToolView => ({ ...tool, health: { state: "failing", lastGoodAt: null, failedAt: AT, error }, status: "failing" });
-const readyGithub: ToolView = { ...START.github, setup: { state: "ready" }, status: "untested", canTest: true };
+const readySearch: ToolView = { ...START.web_search, setup: { state: "ready" }, status: { state: "untested" }, canTest: true };
+const working = (tool: ToolView, lastGoodAt = AT): ToolView => ({ ...tool, status: { state: "working", lastGoodAt } });
+const failing = (tool: ToolView, error: string): ToolView => ({ ...tool, status: { state: "failing", lastGoodAt: null, failedAt: AT, error } });
+const readyGithub: ToolView = { ...START.github, setup: { state: "ready" }, status: { state: "untested" }, canTest: true };
 
 const WEB_SCHEMA = {
   type: "object",

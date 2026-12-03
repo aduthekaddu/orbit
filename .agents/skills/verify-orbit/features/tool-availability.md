@@ -25,8 +25,9 @@ Read `.verify/evidence/tool-availability/summary.txt`. Every line must be `PASS`
 - A chat sent in that state gets a reply. Its request to the mock provider carries no `remember`, no `forget`, no memory instruction, and no saved notes.
 - At 375 by 812 with touch, the three places show the same state. Each **Test** and **Setup instructions** is at least 44px tall, and `/memory` and `/tools` do not scroll sideways.
 - After a failed **Test** on **Web search** against a closed SearXNG URL, the popover shows Web search as `Failing` with `Search is unavailable`, **Test**, and **Configure** to `/admin#search`, and no switch.
-- With the mock answering again, **Test** in the popover turns Memory back into a switch that is on. The popover's **Tools** link, the sidebar's **Memory** link, and Back twice then show Memory as `Working` on `/tools` and `/memory` and as a switch in the chat, with no reload.
-- At 375 by 812, **Test** on `/memory` turns `Failing` into `Working` with no reload, and `/tools` and the bottom sheet agree.
+- With the mock answering again, **Test** in the popover turns Memory back into a switch that is on, and focus moves to that switch. The popover's **Tools** link, the sidebar's **Memory** link, and Back twice then show Memory as `Working` on `/tools` and `/memory` and as a switch in the chat, with no reload.
+- At 375 by 812, **Test** on `/memory` turns `Failing` into `Working` with no reload while focus stays on **Test**, and `/tools` and the bottom sheet agree.
+- **Test** on `/tools`, reached from a chat by the sidebar link, then Back to that chat, shows Memory as a switch again. Back restores the chat from the router's cache, so this checks that a Test refreshes it.
 - Memory off and then on in the popover sends two `PATCH /api/chats/<id>` that answer 200, and the next request carries `remember`, `forget`, the memory instruction, and the saved note.
 
 Screenshots in `.verify/evidence/tool-availability/`: `memory-failing-desktop.png`, `tools-failing-desktop.png`, `sheet-failing-desktop.png`, `memory-failing-375.png`, `tools-failing-375.png`, `sheet-failing-375.png`, `sheet-web-search-failing.png`, `sheet-ready-after-test-desktop.png`, `tools-ready-desktop.png`, `memory-ready-desktop.png`, `memory-ready-375.png`, `tools-ready-375.png`, and `sheet-ready-375.png`.

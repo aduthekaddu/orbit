@@ -66,11 +66,12 @@ const checks: Record<TestableToolId, (context: Context, signal: AbortSignal, dep
     const checked = await checkGithub(user.id, user.github, {}, signal, redactionSecrets(user.id));
     return checked.ok ? { ok: true, summary: checked.login } : { ok: false, error: checked.error };
   },
+  // A chat leaves memory out while Ollama cannot embed, so Memory passes only when storage and Ollama both answer.
   memory: async ({ user }, signal, deps) => {
     const count = deps.memoryCount(user.id);
     deps.textMatchIds(user.id, "orbit", 1);
-    const ollama = await deps.ollamaStatus(OLLAMA_MS, { fresh: true, signal });
-    return { ok: true, summary: counted(count, "memory", "memories") + (ollama.ok ? "" : " · Text search only") };
+    const embeddings = await deps.ollamaStatus(OLLAMA_MS, { fresh: true, signal });
+    return embeddings.ok ? { ok: true, summary: counted(count, "memory", "memories") } : embeddings;
   },
 };
 

@@ -1,0 +1,140 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { z } from "zod";
+import { WarningCircleIcon } from "@phosphor-icons/react";
+import { OrbitMark } from "@/components/orbit-mark";
+import { Button } from "@/components/ui/button";
+import { requestJson } from "@/lib/request-json";
+import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
+import type { ToolCheckResponse, ToolStatus, ToolView } from "@/lib/tools/status";
+import { cn } from "@/lib/utils";
+
+const configure = z.enum(["admin", "self"]);
+
+export const setupSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("ready") }),
+  z.object({ state: z.literal("missing"), configure }),
+  z.object({ state: z.literal("unreadable"), configure }),
+  z.object({ state: z.literal("disabled"), configure }),
+  z.object({ state: z.literal("server-off") }),
+]);
+
+const toolViewSchema: z.ZodType<ToolView> = z.object({
+  id: z.enum(TOOL_IDS),
+  label: z.string(),
+  scope: z.enum(["instance", "personal", "built-in"]),
+  setup: setupSchema,
+  status: z.discriminatedUnion("state", [
+    z.object({ state: z.literal("off") }),
+    z.object({ state: z.literal("ready") }),
+    z.object({ state: z.literal("untested") }),
+    z.object({ state: z.literal("working"), lastGoodAt: z.string() }),
+    z.object({ state: z.literal("failing"), lastGoodAt: z.string().nullable(), failedAt: z.string(), error: z.string() }),
+  ]),
+  canTest: z.boolean(),
+  toggleable: z.boolean(),
+  configureHref: z.string().nullable(),
+  docsHref: z.string().nullable(),
+});
+
+export const checkSchema: z.ZodType<ToolCheckResponse> = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), ms: z.number(), summary: z.string(), tool: toolViewSchema }),
+  z.object({ ok: z.literal(false), ms: z.number(), error: z.string(), tool: toolViewSchema }),
+]);
+
+const STATUS: Record<ToolStatus["state"], { word: string; dot: string }> = {
+  working: { word: "Working", dot: "bg-positive" },
+  ready: { word: "On", dot: "bg-positive" },
+  failing: { word: "Failing", dot: "bg-destructive" },
+  untested: { word: "Not tested", dot: "bg-muted-foreground/60" },
+  off: { word: "Off", dot: "bg-muted-foreground/60" },
+};
+
+export function StatusWord({ status, className }: { status: ToolStatus; className?: string }) {
+  const { word, dot } = STATUS[status.state];
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground", className)}>
+      <span aria-hidden className={cn("size-1.5 rounded-full", dot)} />
+      {word}
+    </span>
+  );
+}
+
+export function Alert({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  return (
+    <div role="alert" className={cn("flex min-w-0 gap-1.5 text-meta text-destructive", onRetry ? "items-center" : "items-start")}>
+      <WarningCircleIcon weight="regular" className={cn("size-3.5 shrink-0", !onRetry && "mt-0.75")} />
+      <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
+      {onRetry ? (
+        <Button variant="outline" size="xs" className="max-sm:min-h-touch" onClick={onRetry}>
+          Retry
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Runs Test for one tool, then refreshes the page's server data so every place that shows the tool reads the new
+ * status. `testing` holds until that data has rendered. `onPassed` runs when the tool passed, before the refresh.
+ */
+export function useToolTest(id: ToolId, onPassed?: () => void) {
+  const router = useRouter();
+  const [request, setRequest] = useState<{ status: "idle" | "pending" } | { status: "failed"; error: string }>({ status: "idle" });
+  const [refreshing, startRefresh] = useTransition();
+  const testing = request.status === "pending" || refreshing;
+  function test() {
+    if (testing) return;
+    setRequest({ status: "pending" });
+    void requestJson(`/api/tools/${id}/test`, { method: "POST" }, {
+      parse: checkSchema,
+      onOk: (body) => {
+        setRequest({ status: "idle" });
+        if (body.ok) onPassed?.();
+        startRefresh(() => router.refresh());
+      },
+      onFailed: (failure) => setRequest({ status: "failed", error: (failure.kind === "http" && failure.error) || "Could not test." }),
+    });
+  }
+  return { testing, error: request.status === "failed" ? request.error : null, test };
+}
+
+const touch = "max-sm:min-h-touch pointer-coarse:min-h-touch";
+
+// A busy Test keeps focus: it is marked aria-disabled, not disabled, and ignores presses while it runs.
+export function TestButton({ testing, onClick }: { testing: boolean; onClick: () => void }) {
+  return (
+    <Button
+      variant="outline"
+      size="xs"
+      aria-disabled={testing || undefined}
+      aria-busy={testing || undefined}
+      onClick={onClick}
+      className={cn("aria-disabled:cursor-default aria-disabled:opacity-50", touch)}
+    >
+      {testing ? <OrbitMark busy tone="mono" className="size-3.5" /> : null}
+      {testing ? "Testing" : "Test"}
+    </Button>
+  );
+}
+
+/** Where a failing tool gets fixed: the README steps for its server side, or its own settings. */
+export function FixLink({ tool, className: placement }: { tool: ToolView; className?: string }) {
+  const className = cn("text-muted-foreground hover:text-foreground", touch, placement);
+  if (tool.docsHref) {
+    return (
+      <Button asChild variant="ghost" size="xs" className={className}>
+        <a href={tool.docsHref} target="_blank" rel="noreferrer">Setup instructions</a>
+      </Button>
+    );
+  }
+  if (!tool.configureHref) return null;
+  return (
+    <Button asChild variant="ghost" size="xs" className={className}>
+      <Link href={tool.configureHref}>Configure</Link>
+    </Button>
+  );
+}
