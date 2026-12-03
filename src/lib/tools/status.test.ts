@@ -160,7 +160,7 @@ test("toolSetup reads the server sandbox switch when the input leaves it out", (
 const at = (ms: number) => new Date(Date.UTC(2026, 10, 28, 12, 0, 0, ms));
 
 function row(patch: Partial<StatusRow> = {}): StatusRow {
-  return { userId: admin.id, toolId: "web_search", lastOkAt: null, lastFailedAt: null, lastError: null, ...patch };
+  return { userId: admin.id, toolId: "web_search", lastOkAt: null, lastFailedAt: null, lastError: null, limitReason: null, ...patch };
 }
 
 const ready = input({
@@ -206,21 +206,31 @@ test("a tool that is not set up shows Off whatever its saved timestamps say", ()
   assert.equal("health" in view, false, "no saved outcome sits beside Off for a place to read");
   const failing = toolView("github", off, row({ toolId: "github", lastFailedAt: at(6), lastError: "GitHub rejected the token." }), member);
   assert.deepEqual(failing.status, { state: "off" });
-  const memory = toolView("memory", off, row({ toolId: "memory", lastFailedAt: at(6), lastError: "Ollama is unreachable" }), member);
+  const memory = toolView("memory", off, row({ toolId: "memory", lastOkAt: at(5), limitReason: "no-embeddings" }), admin);
   assert.deepEqual(memory.status, { state: "off" });
+  assert.equal(memory.docsHref, null, "a Memory that is off has no setup instructions");
   assert.deepEqual(toolView("run_code", off, undefined, admin).status, { state: "off" });
 });
 
-test("Memory whose embeddings failed shows Failing with Ollama's reason, and only admins get the setup instructions", () => {
-  const failed = row({ toolId: "memory", lastOkAt: at(1), lastFailedAt: at(2), lastError: "Ollama is unreachable" });
-  const forAdmin = toolView("memory", ready, failed, admin);
-  assert.deepEqual(forAdmin.status, { state: "failing", lastGoodAt: at(1).toISOString(), failedAt: at(2).toISOString(), error: "Ollama is unreachable" });
-  assert.equal(forAdmin.canTest, true, "a failing tool can be tested again");
-  assert.equal(forAdmin.docsHref, "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings");
-  const forMember = toolView("memory", ready, failed, member);
+test("Memory without embeddings reads Text search only, keeps Test, and only admins get the setup instructions", () => {
+  const limited = row({ toolId: "memory", lastOkAt: at(1), limitReason: "no-embeddings" });
+  const forAdmin = toolView("memory", ready, limited, admin);
+  assert.deepEqual(forAdmin.status, { state: "limited", reason: "no-embeddings", lastGoodAt: at(1).toISOString() });
+  assert.equal(forAdmin.canTest, true, "Test asks Ollama again");
+  assert.match(forAdmin.docsHref ?? "", /\/README\.md#memory-embeddings$/);
+  const forMember = toolView("memory", ready, limited, member);
   assert.deepEqual(forMember.status, forAdmin.status);
   assert.equal(forMember.docsHref, null, "a member cannot change the server's Ollama");
+  assert.deepEqual(toolView("memory", ready, row({ toolId: "memory", limitReason: "no-embeddings" }), admin).status, { state: "limited", reason: "no-embeddings", lastGoodAt: null });
   for (const id of ["web_search", "run_code", "github", "render_ui"] as const) assert.equal(toolView(id, ready, undefined, admin).docsHref, null, id);
+});
+
+test("a storage failure outranks Text search only, and neither it nor a working Memory gets the setup instructions", () => {
+  const failed = row({ toolId: "memory", lastOkAt: at(1), lastFailedAt: at(2), lastError: "Memory storage is unavailable.", limitReason: "no-embeddings" });
+  const view = toolView("memory", ready, failed, admin);
+  assert.deepEqual(view.status, { state: "failing", lastGoodAt: at(1).toISOString(), failedAt: at(2).toISOString(), error: "Memory storage is unavailable." });
+  assert.equal(view.docsHref, null, "the Ollama steps do not fix storage");
+  assert.equal(toolView("memory", ready, row({ toolId: "memory", lastOkAt: at(3) }), admin).docsHref, null);
 });
 
 test("Generated UI is always On, never testable, and never switchable", () => {

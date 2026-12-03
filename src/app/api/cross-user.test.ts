@@ -373,13 +373,8 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
   let providerCalls = 0;
   const turns: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(url, init);
-    // A turn gives the model memory only while Ollama embeds the question, so the embed call gets one vector per input.
-    if (new URL(request.url).pathname === "/api/embed") {
-      const { input } = await request.json() as { input: unknown[] };
-      return Response.json({ embeddings: input.map(() => Array.from({ length: 768 }, (_, index) => (index === 0 ? 1 : 0))) });
-    }
     providerCalls++;
+    const request = new Request(url, init);
     assert.equal(request.headers.has("cookie"), false);
     if (new URL(request.url).pathname.endsWith("/models")) {
       return Response.json({ data: [{ id: memberModel }] });

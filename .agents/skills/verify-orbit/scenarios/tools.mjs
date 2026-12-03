@@ -15,7 +15,7 @@ const serverState = path.join(verifyDir, "server.json");
 const proofFile = path.join(verifyDir, "evidence", "tools", "provider-requests.jsonl");
 
 const TOOL_IDS = ["web_search", "run_code", "github", "memory", "render_ui"];
-const STATUS_WORDS = ["Working", "Failing", "Not tested", "Off", "On"];
+const STATUS_WORDS = ["Working", "Failing", "Not tested", "Off", "On", "Text search only"];
 const TAVILY_KEY = "test-tavily-key-not-real";
 const PROVIDER_KEY = "test-key-not-real";
 const CLOSED_URL = "http://127.0.0.1:9";
@@ -307,7 +307,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     );
     step("GitHub shows Off with Set up to /settings#github", isDeepStrictEqual(start.github, { status: "Off", test: 0, setUp: "/settings#github" }), JSON.stringify(start.github));
     // Memory health survives earlier scenarios' remember calls, since no setting change clears it.
-    step("Memory shows Test and no Set up", start.memory.test === 1 && start.memory.setUp === null && ["Not tested", "Working"].includes(start.memory.status), JSON.stringify(start.memory));
+    step("Memory shows Test and no Set up", start.memory.test === 1 && start.memory.setUp === null && ["Not tested", "Working", "Text search only"].includes(start.memory.status), JSON.stringify(start.memory));
     step("Generated UI shows On with no Test", isDeepStrictEqual(start.render_ui, { status: "On", test: 0, setUp: null }), JSON.stringify(start.render_ui));
     await shot("page");
 
@@ -389,12 +389,15 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     const { memories } = await readJson(`${origin}/api/memories`);
     const remembered = await pressTest(page, "memory");
     const memoryLine = await lineOf(page, "memory", "status");
-    const memoryStatus = await statusBecomes(page, "memory", "Working");
+    // Without Ollama, Memory passes on full-text search and reads Text search only, which tool-availability checks.
+    const memoryState = (await remembered.json().catch(() => null))?.tool?.status?.state;
+    const memoryWord = memoryState === "limited" ? "Text search only" : "Working";
+    const memoryStatus = await statusBecomes(page, "memory", memoryWord);
     const count = /^(\d+) (memory|memories) · /.exec(memoryLine);
     step(
-      "Test on Memory shows Working and the saved memory count",
-      remembered.status() === 200 && memoryStatus === "Working" && Number(count?.[1]) === memories.length && count?.[2] === (memories.length === 1 ? "memory" : "memories"),
-      `status ${remembered.status()}, row ${memoryStatus}, line ${JSON.stringify(memoryLine)}, saved ${memories.length}`,
+      "Test on Memory shows the saved memory count, and Working, or Text search only while Ollama is down",
+      remembered.status() === 200 && ["working", "limited"].includes(memoryState) && memoryStatus === memoryWord && Number(count?.[1]) === memories.length && count?.[2] === (memories.length === 1 ? "memory" : "memories"),
+      `status ${remembered.status()}, state ${memoryState}, row ${memoryStatus}, line ${JSON.stringify(memoryLine)}, saved ${memories.length}`,
     );
 
     // --- Failure without secrets -------------------------------------------------------------------

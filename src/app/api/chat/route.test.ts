@@ -25,6 +25,7 @@ import { BASE_URL_AAD, encryptSecret } from "@/lib/secrets";
 import { getInstance, saveInstance } from "@/lib/instance-settings";
 import { getGithub, saveGithub } from "@/lib/user-github";
 import { clearGithubToolCache } from "@/lib/tools/github";
+import { loadToolContext, recordToolCall, toolViewFor } from "@/lib/tools/status";
 import { parseViewer } from "@/lib/policy";
 import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
@@ -1450,7 +1451,6 @@ test("the text projection clips on a Unicode boundary under the combined allowan
 });
 
 test("file expansion stays out of title and recall input and leaves saved assistant tool parts intact", async (t) => {
-  ollamaAnswers(t);
   const text = "[text] orbitquerycomet";
   const fileMarker = "orbitattachmentmeteor";
   const textNote = saveMemory(USER_ID, { text: "orbitquerycomet is a recall fixture", kind: "fact", source: "user" });
@@ -1554,7 +1554,7 @@ async function turnWith(body: Record<string, unknown>) {
   return { status: response.status, text, sent: sent[0] };
 }
 
-// A turn gives the model memory only while Ollama embeds the question, so a test of memory in a turn uses a working stand-in.
+// Points the route at an Ollama stand-in that embeds, for a test that must tell another cause from Ollama being down.
 function ollamaAnswers(t: TestContext) {
   assert.ok(answering, "the Ollama stand-in is running");
   const before = process.env.ORBIT_OLLAMA_URL;
@@ -1568,8 +1568,7 @@ const toolNames = (body?: OpenAiBody) => (body?.tools ?? []).map((entry) => entr
 const systemOf = (body?: OpenAiBody) => body?.messages?.find((message) => message.role === "system")?.content;
 const disabledColumn = (chatId: string) => getDb().$client.prepare("select disabled_tools from chats where id = ?").pluck().get(chatId);
 
-test("a draft's first send saves its disabled tools and leaves those tools and their instructions out of the reply", async (t) => {
-  ollamaAnswers(t);
+test("a draft's first send saves its disabled tools and leaves those tools and their instructions out of the reply", async () => {
   const all = await turnWith({ id: "c-tools-default", messages: [userMessage("c-tools-default-u1", "[text] hello")] });
   assert.equal(all.status, 200);
   assert.deepEqual(toolNames(all.sent).filter((name) => !name.startsWith("github_")), ["forget", "remember", "render_ui", "web_search"]);
@@ -1592,8 +1591,7 @@ test("a draft send that lists Generated UI or an unknown tool is refused and lea
   }
 });
 
-test("a saved chat takes its disabled tools from the database and ignores the request's list", async (t) => {
-  ollamaAnswers(t);
+test("a saved chat takes its disabled tools from the database and ignores the request's list", async () => {
   const chatId = "c-tools-saved";
   assert.equal((await turnWith({ id: chatId, messages: [userMessage(`${chatId}-u1`, "[text] first")] })).status, 200);
   messages.setChatDisabledTools(chatId, USER_ID, ["web_search"]);
@@ -1606,8 +1604,7 @@ test("a saved chat takes its disabled tools from the database and ignores the re
   assert.equal(disabledColumn(chatId), '["web_search"]', "the request's list changed nothing");
 });
 
-test("Memory off skips recall, the memory tools, and the memory instruction", async (t) => {
-  ollamaAnswers(t);
+test("Memory off skips recall, the memory tools, and the memory instruction", async () => {
   const note = saveMemory(USER_ID, { text: "I prefer jasmine tea", kind: "preference", source: "user" });
   const lastUsed = () => getDb().$client.prepare("select last_used_at from memories where id = ?").pluck().get(note.id);
   try {
@@ -1625,6 +1622,53 @@ test("Memory off skips recall, the memory tools, and the memory instruction", as
     assert.equal(String(systemOf(off.sent)).includes(REMEMBER_INSTRUCTIONS), false);
   } finally {
     getDb().$client.prepare("delete from memories where id = ?").run(note.id);
+  }
+});
+
+const memoryToolsOf = (body?: OpenAiBody) => toolNames(body).filter((name) => ["remember", "forget"].includes(name));
+const clearMemoryStatus = () => getDb().$client.prepare("delete from tool_status where user_id = ? and tool_id = 'memory'").run(USER_ID);
+
+test("with Ollama down a turn keeps memory on full-text search, and Memory reads Text search only", async () => {
+  // This file points ORBIT_OLLAMA_URL at a closed port, so Ollama cannot embed the question.
+  const note = saveMemory(USER_ID, { text: "I prefer oolong tea", kind: "preference", source: "user" });
+  try {
+    const down = await turnWith({ id: "c-memory-text-only", messages: [userMessage("c-memory-text-only-u1", "[text] Which tea do I prefer?")] });
+    assert.equal(down.status, 200);
+    assert.deepEqual(memoryToolsOf(down.sent), ["forget", "remember"]);
+    assert.equal(String(systemOf(down.sent)).includes(REMEMBER_INSTRUCTIONS), true);
+    assert.match(JSON.stringify(down.sent?.messages), /I prefer oolong tea/, "full-text search recalled the note");
+    assert.notEqual(getMemory(USER_ID, note.id)?.lastUsedAt ?? null, null);
+    assert.equal(toolViewFor(viewer, "memory").status.state, "limited");
+  } finally {
+    getDb().$client.prepare("delete from memories where id = ?").run(note.id);
+    clearMemoryStatus();
+  }
+});
+
+test("a turn leaves memory out while Memory's last call failed on storage, and takes it back after a good call", async (t) => {
+  // Ollama embeds here, so only the stored failure can leave memory out.
+  ollamaAnswers(t);
+  const note = saveMemory(USER_ID, { text: "I prefer rooibos tea", kind: "preference", source: "user" });
+  const context = loadToolContext(USER_ID);
+  try {
+    recordToolCall(context, "memory", { ok: false, error: "Memory storage is unavailable." });
+    assert.equal(toolViewFor(viewer, "memory").status.state, "failing");
+    const failing = await turnWith({ id: "c-memory-failing", messages: [userMessage("c-memory-failing-u1", "[text] Which tea do I prefer?")] });
+    assert.equal(failing.status, 200);
+    assert.deepEqual(memoryToolsOf(failing.sent), []);
+    assert.equal(String(systemOf(failing.sent)).includes(REMEMBER_INSTRUCTIONS), false);
+    assert.doesNotMatch(JSON.stringify(failing.sent?.messages), /Saved notes follow|rooibos/);
+    assert.equal(getMemory(USER_ID, note.id)?.lastUsedAt ?? null, null, "recall did not run");
+
+    // A Test that passes records a good call.
+    recordToolCall(context, "memory", { ok: true });
+    const back = await turnWith({ id: "c-memory-back", messages: [userMessage("c-memory-back-u1", "[text] Which tea do I prefer?")] });
+    assert.equal(back.status, 200);
+    assert.deepEqual(memoryToolsOf(back.sent), ["forget", "remember"]);
+    assert.match(JSON.stringify(back.sent?.messages), /I prefer rooibos tea/);
+  } finally {
+    getDb().$client.prepare("delete from memories where id = ?").run(note.id);
+    clearMemoryStatus();
   }
 });
 
@@ -1654,27 +1698,19 @@ test("a chat whose earlier reply searched the web continues with Web search off"
 });
 
 // An Ollama stand-in that holds every embed request until released, so a test sees which requests are open at once.
-// Released requests get one vector per input, so the turn keeps memory.
 async function startGatedOllama() {
   let arrivals = 0;
   const open = new Set<() => void>();
   let released = false;
-  const vector = Array.from({ length: 768 }, (_, index) => (index === 0 ? 1 : 0));
   const server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (chunk) => {
-      body += chunk;
-    });
-    req.on("end", () => {
-      arrivals += 1;
-      const { input = [] } = JSON.parse(body || "{}") as { input?: unknown[] };
-      const answer = () => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ embeddings: input.map(() => vector) }));
-      if (released) answer();
-      else {
-        open.add(answer);
-        res.on("close", () => open.delete(answer));
-      }
-    });
+    req.resume();
+    arrivals += 1;
+    const answer = () => res.writeHead(503).end();
+    if (released) answer();
+    else {
+      open.add(answer);
+      res.on("close", () => open.delete(answer));
+    }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {

@@ -22,6 +22,7 @@ import { sandboxImages } from "../sandbox/images";
 import { sandboxDocker, type runCode } from "../sandbox/run";
 import { saveGithub } from "../user-github";
 import { resetToolCheckRateLimit, runToolCheck } from "./checks";
+import { loadToolContext, recordToolCall, toolViewFor } from "./status";
 import { searchSearxng, type SearchBackends } from "./search";
 
 process.env.ORBIT_GITHUB_MCP_FIXTURE = "1";
@@ -329,12 +330,26 @@ test("testing Memory counts the account's memories while Ollama answers", async 
   assertPassed(await runToolCheck(account, "memory", live()), "1 memory");
 });
 
-test("testing Memory with Ollama down fails with Ollama's reason, since a chat leaves memory out then", async (t) => {
+test("testing Memory with Ollama down passes on full-text search, and Memory reads Text search only until a Test reaches Ollama", async (t) => {
   setEnv(t, "ORBIT_OLLAMA_URL", CLOSED_URL);
   const account = freshUser();
   saveMemory(account.id, { text: "I prefer green tea", kind: "preference", source: "user" });
-  assertFailed(await runToolCheck(account, "memory", live()), "Ollama is unreachable");
-  assert.equal(statusRow(account.id, "memory")?.lastError, "Ollama is unreachable");
+  saveMemory(account.id, { text: "I deploy to Fly.io", kind: "fact", source: "user" });
+  const down = await runToolCheck(account, "memory", live());
+  assert.equal(down.ok, true, JSON.stringify(down));
+  assert.equal(down.ok && down.summary, "2 memories");
+  const status = down.tool.status;
+  assert.equal(status.state, "limited", JSON.stringify(status));
+  assert.equal(status.state === "limited" && status.reason, "no-embeddings");
+  assert.equal(status.state === "limited" && status.lastGoodAt, new Date(statusRow(account.id, "memory")?.lastOkAt ?? 0).toISOString(), "the passing Test is the last good call");
+  assert.equal(statusRow(account.id, "memory")?.lastError, null, "Ollama being down is not a failure");
+
+  // A memory call proves storage, not Ollama, so it leaves Text search only in place.
+  recordToolCall(loadToolContext(account.id), "memory", { ok: true });
+  assert.equal(toolViewFor(account, "memory").status.state, "limited");
+
+  process.env.ORBIT_OLLAMA_URL = ollama.url;
+  assertPassed(await runToolCheck(account, "memory", live()), "2 memories");
 });
 
 test("testing Memory asks Ollama again instead of trusting a cached failure", async () => {

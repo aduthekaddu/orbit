@@ -17,7 +17,7 @@ const START: Record<ToolView["id"], ToolView> = {
   web_search: { id: "web_search", label: "Web search", scope: "instance", setup: { state: "missing", configure: "admin" }, status: { state: "off" }, canTest: false, toggleable: true, configureHref: "/admin#search", docsHref: null },
   run_code: { id: "run_code", label: "Code sandbox", scope: "instance", setup: { state: "server-off" }, status: { state: "off" }, canTest: false, toggleable: true, configureHref: null, docsHref: null },
   github: { id: "github", label: "GitHub", scope: "personal", setup: { state: "missing", configure: "self" }, status: { state: "off" }, canTest: false, toggleable: true, configureHref: "/settings#github", docsHref: null },
-  memory: { id: "memory", label: "Memory", scope: "personal", setup: { state: "ready" }, status: { state: "untested" }, canTest: true, toggleable: true, configureHref: "/settings#memory", docsHref: "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings" },
+  memory: { id: "memory", label: "Memory", scope: "personal", setup: { state: "ready" }, status: { state: "untested" }, canTest: true, toggleable: true, configureHref: "/settings#memory", docsHref: null },
   render_ui: { id: "render_ui", label: "Generated UI", scope: "built-in", setup: { state: "ready" }, status: { state: "ready" }, canTest: false, toggleable: false, configureHref: null, docsHref: null },
 };
 const ALL = Object.values(START);
@@ -26,6 +26,9 @@ const readySearch: ToolView = { ...START.web_search, setup: { state: "ready" }, 
 const working = (tool: ToolView, lastGoodAt = AT): ToolView => ({ ...tool, status: { state: "working", lastGoodAt } });
 const failing = (tool: ToolView, error: string): ToolView => ({ ...tool, status: { state: "failing", lastGoodAt: null, failedAt: AT, error } });
 const readyGithub: ToolView = { ...START.github, setup: { state: "ready" }, status: { state: "untested" }, canTest: true };
+const SETUP_DOCS = "https://docs.orbit.test/README.md#memory-embeddings";
+// Memory whose questions Ollama could not embed, as an admin sees it.
+const textOnly: ToolView = { ...START.memory, status: { state: "limited", reason: "no-embeddings", lastGoodAt: AT }, docsHref: SETUP_DOCS };
 
 const WEB_SCHEMA = {
   type: "object",
@@ -132,7 +135,7 @@ function testButton(row: string) {
   return found[0];
 }
 
-const STATUS_WORDS = ["Working", "Failing", "Not tested", "Off", "On"];
+const STATUS_WORDS = ["Working", "Failing", "Not tested", "Off", "On", "Text search only"];
 const statusWords = (html: string) => STATUS_WORDS.filter((word) => new RegExp(`(^|[^A-Za-z])${word}($|[^A-Za-z])`).test(textOf(html, " ")));
 const isDisabled = (element: string) => attr(element, "disabled") !== null;
 
@@ -206,15 +209,24 @@ test("each row's button names the tool and shows exactly one status word", () =>
   }
 });
 
-test("the status dot is positive for Working and On, destructive for Failing, and muted for Off and Not tested", () => {
+test("the status dot is positive for Working and On, destructive for Failing, warning for Text search only, and muted for Off and Not tested", () => {
+  const dots = { positive: /\bbg-positive\b/, destructive: /\bbg-destructive\b/, warning: /\bbg-warning\b/, muted: /\bbg-muted-foreground\/60\b/ };
+  const tonesOf = (html: string, id: ToolView["id"]) => Object.entries(dots).filter(([, pattern]) => pattern.test(expandButton(rowOf(html, id)))).map(([name]) => name);
   const html = paintPage([working(readySearch), START.run_code, failing(readyGithub, "GitHub rejected the token."), START.memory, START.render_ui]);
-  const dots = { positive: /\bbg-positive\b/, destructive: /\bbg-destructive\b/, muted: /\bbg-muted-foreground\/60\b/ };
   const expected: Record<ToolView["id"], keyof typeof dots> = { web_search: "positive", run_code: "muted", github: "destructive", memory: "muted", render_ui: "positive" };
-  for (const [id, tone] of Object.entries(expected)) {
-    const button = expandButton(rowOf(html, id));
-    const tones = Object.entries(dots).filter(([, pattern]) => pattern.test(button)).map(([name]) => name);
-    assert.deepEqual(tones, [tone], `${id} dot`);
-  }
+  for (const [id, tone] of Object.entries(expected)) assert.deepEqual(tonesOf(html, id as ToolView["id"]), [tone], `${id} dot`);
+  assert.deepEqual(tonesOf(paintPage([textOnly]), "memory"), ["warning"]);
+});
+
+test("Memory without embeddings reads Text search only, with Test and Setup instructions and no alert", () => {
+  const row = rowOf(paintPage([textOnly]), "memory");
+  assert.deepEqual(statusWords(expandButton(row)), ["Text search only"]);
+  assert.equal(named(buttons(row), "Test").length, 1);
+  assert.deepEqual(named(links(row), "Setup instructions").map((link) => attr(link, "href")), [SETUP_DOCS]);
+  assert.deepEqual(withRole(row, "alert"), []);
+  const forMember = rowOf(paintPage([{ ...textOnly, docsHref: null }]), "memory");
+  assert.deepEqual(named(links(forMember), "Setup instructions"), [], "a member cannot change the server's Ollama");
+  assert.deepEqual(named(links(forMember), "Configure"), [], "Memory's settings do not bring embeddings back");
 });
 
 test("a row offers Test when it can test, Set up when it is off and has a place to set it up, and nothing otherwise", () => {

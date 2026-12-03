@@ -4,11 +4,9 @@ This recipe checks the `/tools` page, the **Test** buttons, and the per-chat too
 
 ## Run
 
-From the repo root, after `npm run build`. If port `3210` runs a live instance, export `ORBIT_VERIFY_PORT=3230` first and keep it through `cleanup`. The Memory steps need a mock Ollama, because a chat gets memory only while Ollama embeds.
+From the repo root, after `npm run build`. If port `3210` runs a live instance, export `ORBIT_VERIFY_PORT=3230` first and keep it through `cleanup`.
 
 ```sh
-node scripts/qa/mock-ollama.mjs   # prints mock-ollama port=<n>; leave it running
-export ORBIT_OLLAMA_URL=http://127.0.0.1:<n>
 node .agents/skills/verify-orbit/verify.mjs launch --mock
 node .agents/skills/verify-orbit/verify.mjs doctor
 node .agents/skills/verify-orbit/verify.mjs browse tools
@@ -24,7 +22,7 @@ Read `.verify/evidence/tools/summary.txt`. Every line must be `PASS`.
 - `GET /tools` returns 200 with 5 rows. On a build without the page this is the first line, and it fails with status 404.
 - On a fresh sandbox at 1280 by 800, **Web search** shows `Off` with **Set up** to `/admin#search`. **Code sandbox** shows `Off` with no **Set up** while `ORBIT_SANDBOX` is unset. **GitHub** shows `Off` with **Set up** to `/settings#github`. **Memory** shows **Test**. **Generated UI** shows `On` with no **Test**. **Set up** lands on the Search card and the GitHub card. The sidebar and the command palette both reach **Tools**.
 - After the mock SearXNG URL is saved on `/admin`, **Test** on **Web search** shows `Working`, `3 results · <duration>`, and `now`. A second press right away gets 429 and shows `Wait a moment before testing again.`, and the row stays `Working`.
-- After the mock GitHub token and MCP URL are saved on `/settings`, **Test** on **GitHub** shows `Working` and `octocat` and closes its MCP session. **Test** on **Memory** shows `Working` and the count from `GET /api/memories`. With Ollama down it shows `Failing` and Ollama's error instead, which [Tool availability](tool-availability.md) checks.
+- After the mock GitHub token and MCP URL are saved on `/settings`, **Test** on **GitHub** shows `Working` and `octocat` and closes its MCP session. **Test** on **Memory** shows the count from `GET /api/memories` and `Working`, or `Text search only` while Ollama is down, which [Tool availability](tool-availability.md) checks.
 - Saving `http://127.0.0.1:9` resets **Web search** to `Not tested`. After the rate-limit window from `Retry-After`, **Test** shows `Failing` and `Search is unavailable`. No `/api/tools*` body holds the Tavily key, the GitHub token, the provider key, or either SearXNG URL.
 - Expanding **Web search** shows `web_search`, its description, its JSON Schema, and the search instruction under **System instruction**. The schema on the page deep-equals `function.parameters` for `web_search` in the `[qa:tools] hi` request in `.verify/mock-requests.jsonl`. Expanding **GitHub** lists `github_*` tools, and the MCP fixture has no open session after.
 - In a draft from `/new`, the **+** popover lists Web search, GitHub, and Memory, all on, and never Generated UI. Turning **Web search** off sends no `PATCH /api/chats/*` and changes **+** to `Tools (1 off)` with the sun dot. The first `[qa:tools] hi` reply and its request leave out `web_search`. After reload the switch is still off. A second new chat starts with it on.

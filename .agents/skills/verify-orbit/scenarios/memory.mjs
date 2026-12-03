@@ -415,17 +415,25 @@ export default async function memory({ page, origin, step, shot }) {
   if (ollamaUrl) {
     await page.request.post(`${ollamaUrl}/qa/fail`);
     await page.goto(`${origin}/memory`);
-    const down = await page.getByText(/Ollama/).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    const main = page.locator("main");
+    const down = await main.getByText("Text search only", { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
     await shot("ollama-down");
-    step("the page shows the Ollama error", down && !(await page.locator("main").getByText("Working", { exact: true }).isVisible().catch(() => false)));
+    step(
+      "with Ollama failing, the page shows Memory as Text search only, with no error",
+      down && !(await main.getByText("Working", { exact: true }).isVisible().catch(() => false)) && (await main.getByRole("alert").count()) === 0,
+    );
     await page.request.post(`${ollamaUrl}/qa/ok`);
-    // The page recorded Memory as failing. A Test asks Ollama again, so later scenarios find Memory working.
+    // The page recorded Text search only. A Test asks Ollama again, so later scenarios find Memory working.
     const retested = await page.request.post(`${origin}/api/tools/memory/test`);
     const retestedBody = await retested.json().catch(() => null);
-    step("a Test after Ollama answers again leaves Memory working", retested.status() === 200 && retestedBody?.ok === true, JSON.stringify({ status: retested.status(), body: retestedBody }));
+    step(
+      "a Test after Ollama answers again leaves Memory working",
+      retested.status() === 200 && retestedBody?.ok === true && retestedBody.tool?.status?.state === "working",
+      JSON.stringify({ status: retested.status(), body: retestedBody }),
+    );
   } else {
     await shot("ollama-down");
-    step("the page shows the Ollama error", false, "ORBIT_OLLAMA_URL is unset");
+    step("with Ollama failing, the page shows Memory as Text search only, with no error", false, "ORBIT_OLLAMA_URL is unset");
   }
 
   const deleteSearch = await runSearch("Render");

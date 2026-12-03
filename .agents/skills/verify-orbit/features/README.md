@@ -7,7 +7,6 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - The port set by `ORBIT_VERIFY_PORT` on `127.0.0.1` is free, default `3210`. Export another port if the deployment owns `3210`.
 - Parallel runs on one host, each in its own checkout, need only different `ORBIT_VERIFY_PORT` values. The mock provider and the mock Ollama pick free ports. verify-orbit refuses a port inside the range where the OS picks those free ports: `net.ipv4.ip_local_port_range` on Linux, `net.inet.ip.portrange.first` to `.last` on macOS.
 - `npm run build` has produced `.next`.
-- A chat gets memory only while Ollama embeds its question. For a scenario that saves or recalls a memory, such as one that sends `[qa:remember]`, start `node scripts/qa/mock-ollama.mjs` and launch with its URL in `ORBIT_OLLAMA_URL`, as `scripts/qa/ci-e2e.sh browse` does.
 - Launch with `node .agents/skills/verify-orbit/verify.mjs launch` so the server cwd is `.verify/sandbox` and `data/orbit.db` is created there.
 - Run `node .agents/skills/verify-orbit/verify.mjs doctor` and require `doctor ok` plus the sandbox cwd.
 - Drive only the server this launch started. A server whose cwd is the repo uses the repo database. Do not drive that one from this map.
@@ -62,5 +61,5 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Memory](./memory.md) saves a fact from chat, lists it on `/memory`, and sends it with a later question.
 - [Dreaming](./dreaming.md) reads the day's chats into memory, then a second run leaves the counts unchanged.
 - [Tools](./tools.md) lists each tool's status on `/tools`, runs **Test**, shows the model's tool schemas, and turns tools off per chat from **+** in the composer.
-- [Tool availability](./tool-availability.md) checks that the tools sheet, `/tools`, and `/memory` show the same Memory state, with **Test** and the setup link beside a problem, while Ollama is down and after it answers again.
+- [Tool availability](./tool-availability.md) checks that the tools sheet, `/tools`, and `/memory` show the same Memory state, with **Test** and the setup link beside a problem: `Text search only` while Ollama is down, `Failing` after a storage failure, and `Working` after Ollama answers again.
 - [Public URL](./public.md) checks that Cloudflare Access guards the public URL and that local sign-in still works.
