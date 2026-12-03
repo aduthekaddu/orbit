@@ -369,6 +369,44 @@ Screenshot: `too-long.png`.
 ### refused-send
 
 First, in an empty chat, sends a 60,000 character message that the route refuses with 413. The only prompt leaves, the empty-state composer swaps for the thread's, and the reason must still show after the thread settled and painted. Then sends `[qa:plain]` and a second 60,000 character message that the route refuses with 413. A refusal that saved nothing takes the message off the thread at once and puts its text and files back in the composer with the reason, so no Retry shows. Enter in an empty composer then sends nothing, and a new `[qa:plain]` message gets a reply without a reload. Next it regenerates the reply, gets a 413 on that second branch, sends on the first branch, returns to the second and sends again, then reloads. Then a second tab attaches a file and sends while the first tab streams `[qa:slow]`, gets 409 "A reply is still running.", removes the restored file chip and checks that this deletes its pending upload (`DELETE /api/files/<id>?if=pending`), attaches the file again, waits for that reply to be saved, and sends the same message again with the **Send** button. Each new message must get a reply, saved under that message's own row. Issue #269.
+### composer-draft
+
+Checks that text typed in a chat's composer and not sent comes back. Each check leaves right after typing, before a pause in typing could save it, so only the save on leaving keeps it. In a saved chat it opens Files, then Settings, Tools, Memory and Artifacts, and comes back through the sidebar. It reloads right after typing, and switches between two chats that each hold their own text. It opens **New chat**, types, opens Files, and opens **New chat** again under a new draft id, then reloads. It sends a kept draft in a saved chat and in a new chat, and sends 60,000 characters that the route refuses with 413. Text of only spaces and line breaks is not kept. A second tab on the same chat checks which text wins, and a 375 px phone leaves through the drawer. Then a fixture member, made by `seedMember` with its own copy of the mock connection, signs in on the same browser through `/login`, and signs out. The admin's cookies come back, the fixture account is removed, and the admin signs out. The run ends signed out.
+
+Pass lines:
+
+```
+PASS the draft is back after opening Files
+PASS Send is enabled for the restored draft
+PASS typing after coming back adds to the end of the draft
+PASS the draft is back after opening Settings, Tools, Memory and Artifacts
+PASS the draft is back after a reload
+PASS another chat does not show the first chat's draft
+PASS each chat keeps its own draft across switches
+PASS New chat starts empty while no new-chat draft is kept
+PASS New chat offers the unsent new-chat text again under a new draft id
+PASS the new-chat draft is back after a reload
+PASS a kept draft that is sent is gone after a reload
+PASS a kept new-chat draft that is sent is gone from that chat and from the next New chat
+PASS a refused message stays in the composer after a reload
+PASS a draft of only spaces and line breaks is not kept
+PASS a second tab opens with the kept draft, and the newest text either tab typed is kept
+PASS a send in one tab keeps the newer draft typed in the other tab
+PASS on a 375 px phone the draft is back after Files through the drawer
+PASS another account on this browser gets an empty New chat
+PASS that account's own draft is back after a reload
+PASS Sign out leaves none of that account's drafts on this browser
+PASS the first account's new-chat draft is still there when it comes back
+PASS the fixture account is removed
+PASS this browser keeps the account's drafts before Sign out
+PASS Sign out leaves none of the account's drafts on this browser
+PASS no page errors
+```
+
+The Sign out checks search every `localStorage` and `sessionStorage` value for the typed text, so they do not depend on how drafts are stored.
+
+Screenshots: `back-from-files.png`, `new-chat-draft.png`, `phone-375.png`, `other-account.png`.
+
 ### home-link
 
 Issue #333. Loads `/` as a document, then clicks the `orbit` link in the sidebar at 400 ms latency: from an older chat, from the newest chat, and from a page whose sidebar lists a newer chat. Then it deletes every chat and clicks the link from a draft, which must open a new draft. It records every frame from the click until the target chat shows its composer, and prints a `settled` line with the time and a `requests` line with the RSC requests the click sent.

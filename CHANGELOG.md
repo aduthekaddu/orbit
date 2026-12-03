@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Text you type in a chat and have not sent now stays when you open Files, Settings, Tools, Memory or Artifacts, switch chats, or reload the page. Each chat keeps its own text, and **New chat** keeps one for whichever new chat you open next. Sending clears it, a message the server refuses stays, and **Sign out** removes it. The text is kept only in this browser, and another account signed in here never sees it.
 - Off-screen rows in a long sidebar no longer collapse to zero height or jump out from under the pointer when scrolled into view.
 - Sending the first message in a new chat drops `?new` through the router instead of triggering a full page reload.
 - On a phone, Back with an artifact open over the Share sheet closes only the artifact and leaves the sheet open.
