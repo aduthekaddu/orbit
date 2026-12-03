@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExtern
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
-import { authClient } from "@/lib/auth-client";
 import { homePath, newDraftId } from "@/lib/home-path";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
 import type { Role } from "@/lib/session";
@@ -225,8 +224,8 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
       dispatch({ type: "fail", error: "Could not delete chat" });
       return;
     }
-    // A network failure rejects, and an HTTP error resolves with `error`.
-    const result = await authClient.signOut().catch(() => null);
+    // The auth client loads only for this. A network failure rejects, and an HTTP error resolves with `error`.
+    const result = await import("@/lib/auth-client").then(({ authClient }) => authClient.signOut()).catch(() => null);
     if (!result || result.error) {
       dispatch({ type: "fail", error: "Could not sign out" });
       return;

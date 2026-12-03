@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { ScrollFade } from "@/components/ui/scroll-fade";
 import { catalog } from "@/lib/genui/catalog";
-import { NOTE_PATH } from "@/lib/genui/spec";
+import { NOTE_PATH } from "@/lib/genui/note";
 import { TABLE_ROW_CAP, changeDirection, changeToneOf, formatChange, formatValue, numericColumns, type Cell, type ChangeFormat, type ChangeTone } from "@/lib/genui/format";
 import { cn } from "@/lib/utils";
 

@@ -1,17 +1,17 @@
 "use client";
 
-import { createContext, useContext, useId, useState, useSyncExternalStore, type ReactNode } from "react";
-import Link from "next/link";
+import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 import { z } from "zod";
-import { PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { toolIcon } from "@/components/tools/tool-icon";
-import { Button } from "@/components/ui/button";
+import { PlusIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
 import { useDesktop } from "@/components/use-desktop";
 import { requestJson } from "@/lib/request-json";
-import { cn } from "@/lib/utils";
+import { FeatureBoundary, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
+
+// The tool switches load the first time the + menu opens.
+const toolsPanel = lazyFeature(() => import("./tools-panel").then((module) => module.ToolsPanel));
+preloadAfterFirstUse(toolsPanel.preload);
 
 /** A tool the chat may turn off. Not limited to built-in ids, so Slice 23 can add `mcp:<serverId>` entries. */
 export type AvailableTool = { id: string; label: string };
@@ -34,9 +34,9 @@ type ToolsStore = ReturnType<typeof createToolsStore>;
 
 const savedChat = z.object({ disabledTools: z.array(z.string()) });
 
-const locked = (state: ToolsState) => state.phase === "creating" || state.phase === "checking";
+export const locked = (state: ToolsState) => state.phase === "creating" || state.phase === "checking";
 
-function isOff(state: ToolsState, id: string) {
+export function isOff(state: ToolsState, id: string) {
   return state.pending.get(id) ?? state.inFlight?.get(id) ?? state.committed.has(id);
 }
 
@@ -158,13 +158,13 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
 
 type Tools = { store: ToolsStore; availableTools: AvailableTool[] };
 
-const ToolsContext = createContext<Tools | null>(null);
+export const ToolsContext = createContext<Tools | null>(null);
 
 export function ToolsProvider({ store, availableTools, children }: Tools & { children: ReactNode }) {
   return <ToolsContext.Provider value={{ store, availableTools }}>{children}</ToolsContext.Provider>;
 }
 
-function useToolsState(store: ToolsStore) {
+export function useToolsState(store: ToolsStore) {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
 
@@ -184,6 +184,8 @@ function Trigger({ store, availableTools }: Tools) {
     <button
       type="button"
       data-tools-trigger
+      onPointerEnter={toolsPanel.preload}
+      onFocus={toolsPanel.preload}
       aria-label={offCount > 0 ? `Tools (${offCount} off)` : "Tools"}
       className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:border-border-strong data-[state=open]:text-foreground"
     >
@@ -204,7 +206,9 @@ function Trigger({ store, availableTools }: Tools) {
           data-tools-sheet="popover"
           className="flex max-h-[min(var(--spacing-picker-height),var(--radix-popover-content-available-height))] w-64 flex-col overflow-hidden"
         >
-          <ToolsPanel layout="popover" />
+          <FeatureBoundary>
+            <toolsPanel.Feature layout="popover" />
+          </FeatureBoundary>
         </PopoverContent>
       </Popover>
     );
@@ -214,74 +218,10 @@ function Trigger({ store, availableTools }: Tools) {
       <SheetTrigger asChild>{button}</SheetTrigger>
       <SheetContent data-tools-sheet="sheet">
         <SheetTitle className="border-b px-4 py-3">Tools</SheetTitle>
-        <ToolsPanel layout="sheet" />
+        <FeatureBoundary>
+          <toolsPanel.Feature layout="sheet" />
+        </FeatureBoundary>
       </SheetContent>
     </Sheet>
-  );
-}
-
-export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
-  const tools = useContext(ToolsContext);
-  if (!tools) throw new Error("ToolsPanel needs a ToolsProvider");
-  const { store, availableTools } = tools;
-  const state = useToolsState(store);
-  return (
-    <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
-        {availableTools.length === 0 ? (
-          <p className="px-3 py-3 text-meta text-muted-foreground">No tools available</p>
-        ) : (
-          <ul>
-            {availableTools.map((tool) => (
-              <ToolSwitch
-                key={tool.id}
-                tool={tool}
-                on={!isOff(state, tool.id)}
-                locked={locked(state)}
-                layout={layout}
-                onChange={(on) => store.toggle(tool.id, on)}
-              />
-            ))}
-          </ul>
-        )}
-        {state.failed ? (
-          <div role="alert" className="flex items-center gap-2 px-2 py-1.5 text-meta text-destructive">
-            <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-            Could not save tools.
-          </div>
-        ) : null}
-      </div>
-      <div className="flex justify-end border-t px-2 py-1.5">
-        <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground max-sm:min-h-touch">
-          <Link href="/tools">Tools</Link>
-        </Button>
-      </div>
-    </>
-  );
-}
-
-function ToolSwitch({
-  tool,
-  on,
-  locked,
-  layout,
-  onChange,
-}: {
-  tool: AvailableTool;
-  on: boolean;
-  locked: boolean;
-  layout: "popover" | "sheet";
-  onChange: (on: boolean) => void;
-}) {
-  const id = useId();
-  const Icon = toolIcon(tool.id);
-  return (
-    <li className={cn("flex items-center gap-3 rounded-md px-2", layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch")}>
-      <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
-        <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
-        <span id={`${id}-label`} className="truncate">{tool.label}</span>
-      </label>
-      <Switch id={id} aria-labelledby={`${id}-label`} checked={on} disabled={locked} onCheckedChange={onChange} />
-    </li>
   );
 }

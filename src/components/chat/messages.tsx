@@ -17,13 +17,12 @@ import { cn } from "@/lib/utils";
 import { OrbitMark } from "@/components/orbit-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { IconAction, iconActionClass } from "./icon-action";
-import { MarkdownText } from "./markdown-text";
+import { LazyMarkdownText, LazyRunCard } from "./message-parts";
 import { MessageTextEditor } from "./message-editor";
 import { Reasoning } from "./reasoning";
 import { ReplyEnd } from "./reply-end";
 import { ReplyLabel } from "./reply-label";
 import { useReplyLink } from "./reply-link";
-import { RunCard } from "@/components/tools/run-card";
 import { useChatHandle } from "./chat-handle";
 import { useEditTarget } from "./chat-id";
 import { useReturnFocus } from "./use-return-focus";
@@ -51,7 +50,7 @@ const Pending: EmptyMessagePartComponent = ({ status }) => {
 // row's 24px, so the reply never shrinks for a frame: that would pull a prompt pinned by turnAnchor="top" down.
 const AssistantText: TextMessagePartComponent = ({ status }) => (
   <div className={cn(status.type === "running" && "min-h-6")}>
-    <MarkdownText editable />
+    <LazyMarkdownText editable />
   </div>
 );
 
@@ -61,7 +60,7 @@ const assistantParts: PartComponents = {
   Text: AssistantText,
   Reasoning,
   Empty: Pending,
-  tools: { Override: RunCard },
+  tools: { Override: LazyRunCard },
   data: { by_name: { "reply-end": ReplyEnd, "file-context": FileContextLine } },
 };
 

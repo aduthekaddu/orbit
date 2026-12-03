@@ -6,6 +6,7 @@ import { CheckIcon, CopyIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { artifactKey, artifactKind, isArtifactLanguage } from "@/lib/artifacts/detect";
 import { artifactTitle } from "@/lib/artifacts/title";
 import { useArtifact } from "@/components/artifacts/use-artifact";
+import { preloadArtifactPanel } from "@/components/artifacts/artifact-workspace";
 import { codeBodyStart, replaceCode } from "@/lib/chat-parts";
 import { cn } from "@/lib/utils";
 import { ArtifactCard } from "./artifact-card";
@@ -73,6 +74,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
         version={stored && stored.versions.length > 1 ? stored.number : undefined}
         streaming={Boolean(edit?.streaming)}
         onOpen={() => artifacts.open(key)}
+        onPreload={preloadArtifactPanel}
         onEdit={edit?.enabled ? () => edit.setActive(start) : undefined}
         editRef={editButton}
       />

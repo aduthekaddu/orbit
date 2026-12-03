@@ -154,7 +154,8 @@ function features(device) {
 }
 
 async function slowFirstUse(context, chatId, device, feature, label) {
-  const { step, origin } = context;
+  const { step, origin, shot } = context;
+  const name = label.toLowerCase().replaceAll(" ", "-");
   const { context: browser, tab } = await savedChat(context, chatId, device);
   try {
     const trigger = feature.trigger?.(tab);
@@ -172,6 +173,7 @@ async function slowFirstUse(context, chatId, device, feature, label) {
         { timeoutMs: 5_000, what: `${label} to show its content or a loading state` },
       ).catch((error) => ({ error: error.message }));
       step(`${label}: shows its content or a loading state, never an empty panel`, !state.error, state.error ?? JSON.stringify(state));
+      await shot(`${name}-held`, tab);
       if (handle && !feature.moves) {
         const after = await box(handle);
         step(`${label}: the trigger keeps its place`, after === before, `before ${before}, after ${after}`);
@@ -180,6 +182,7 @@ async function slowFirstUse(context, chatId, device, feature, label) {
       await scripts.release();
     }
     step(`${label}: fills in once its code arrives`, await shows(feature.content(tab)), "content did not show");
+    await shot(`${name}-filled`, tab);
     const works = await feature.works(tab).catch((error) => error.message.split("\n")[0]);
     step(`${label}: works on first use`, works === true, works === false ? "the first action did not take effect" : String(works));
     step(`${label}: no loading state is left`, !(await loading(feature.container(tab)).isVisible()), "the loading status is still on screen");
@@ -188,12 +191,28 @@ async function slowFirstUse(context, chatId, device, feature, label) {
   }
 }
 
+// Code the page asks for on a hover, or in idle time after the first input, has downloaded once an idle callback queued
+// after the warm-up has run and no script is still in flight. Callbacks run in the order they were queued.
+function trackScripts(tab) {
+  const inFlight = new Set();
+  const done = (request) => inFlight.delete(request);
+  tab.on("request", (request) => request.resourceType() === "script" && inFlight.add(request));
+  tab.on("requestfinished", done);
+  tab.on("requestfailed", done);
+  return async () => {
+    await tab.evaluate(() => new Promise((resolve) => requestIdleCallback(() => resolve(), { timeout: 5_000 })));
+    await eventually(() => inFlight.size, (count) => count === 0, { timeoutMs: 15_000, what: "the scripts a warm-up asked for" });
+    await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+  };
+}
+
 async function warmUse(context, chatId, feature, label) {
   const { step } = context;
   const { context: browser, tab } = await savedChat(context, chatId, DESKTOP);
   try {
+    const settled = trackScripts(tab);
     await (feature.warm ? feature.warm(tab) : feature.trigger(tab).hover());
-    await tab.waitForLoadState("networkidle");
+    await settled();
     await tab.evaluate(watchFrames, feature.selector);
     await (feature.open ? feature.open(tab) : feature.trigger(tab).click());
     const filled = await shows(feature.content(tab));

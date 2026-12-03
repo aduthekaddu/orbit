@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseSandboxOwner } from "./owner.mjs";
-import { containerSpec } from "./spec";
+import { containerSpec } from "./container";
 
 const owner = parseSandboxOwner("spec-owner");
 

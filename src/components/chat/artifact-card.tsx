@@ -11,14 +11,15 @@ export const KIND_ICON: Record<ArtifactKind, Icon> = { html: BrowserIcon, svg: F
 
 /**
  * An artifact in the thread: its kind, title, and type, with Open, and Edit when the reply can be edited.
- * `version` is its place in a lineage of several versions.
+ * `version` is its place in a lineage of several versions. `onPreload` starts loading what Open shows.
  */
-export function ArtifactCard({ kind, title, version, streaming, onOpen, onEdit, editRef }: {
+export function ArtifactCard({ kind, title, version, streaming, onOpen, onPreload, onEdit, editRef }: {
   kind: ArtifactKind;
   title: string;
   version?: number;
   streaming: boolean;
   onOpen: (event: MouseEvent<HTMLButtonElement>) => void;
+  onPreload?: () => void;
   onEdit?: () => void;
   editRef?: Ref<HTMLButtonElement>;
 }) {
@@ -45,7 +46,7 @@ export function ArtifactCard({ kind, title, version, streaming, onOpen, onEdit, 
             Edit
           </Button>
         ) : null}
-        <Button variant="outline" size="sm" aria-label={`Open ${title}`} disabled={streaming} onClick={onOpen} className="pointer-coarse:h-11">
+        <Button variant="outline" size="sm" aria-label={`Open ${title}`} disabled={streaming} onClick={onOpen} onPointerEnter={onPreload} onFocus={onPreload} className="pointer-coarse:h-11">
           Open
         </Button>
       </div>

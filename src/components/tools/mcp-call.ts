@@ -1,6 +1,7 @@
 // What an MCP approval card shows and may do, read from the reply as the server sent or stored it. The card never
 // works out a call's state, arguments or destination: the `data-mcp-call` part and the tool part carry them.
-import { isToolUIPart, type UIMessage } from "ai";
+import type { UIMessage } from "ai";
+import { isToolPartType } from "@/lib/chat-parts";
 import type { McpCallView } from "@/lib/mcp/types";
 import { isMcpToolName } from "@/lib/tools/metadata";
 import { mcpCallSchema } from "./mcp-view";
@@ -22,7 +23,8 @@ export type McpCardModel = {
 /** One answer the runtime still needs before the reply can continue. The server reconciles it from its own row. */
 export type PendingAnswer = { approvalId: string; approved: boolean; reason?: string };
 
-const isMcpPart = (part: Part): part is ToolPart => isToolUIPart(part) && isMcpToolName(part.type.startsWith("tool-") ? part.type.slice(5) : "");
+const isToolPart = (part: Part): part is ToolPart => isToolPartType(part.type);
+const isMcpPart = (part: Part): part is ToolPart => isToolPart(part) && isMcpToolName(part.type.startsWith("tool-") ? part.type.slice(5) : "");
 
 function callsOf(message: UIMessage): Map<string, McpCallView> {
   const calls = new Map<string, McpCallView>();
@@ -68,11 +70,11 @@ function continueReady(message: UIMessage): boolean {
  * streams, submits or reconnects, when no Continue is offered.
  */
 export function mcpCardModel(messages: readonly UIMessage[], toolCallId: string, busy: boolean): McpCardModel | null {
-  const index = messages.findIndex((message) => message.parts.some((part) => isToolUIPart(part) && part.toolCallId === toolCallId));
+  const index = messages.findIndex((message) => message.parts.some((part) => isToolPart(part) && part.toolCallId === toolCallId));
   if (index === -1) return null;
   const message = messages[index];
   const call = callsOf(message).get(toolCallId);
-  const part = message.parts.find((candidate): candidate is ToolPart => isToolUIPart(candidate) && candidate.toolCallId === toolCallId);
+  const part = message.parts.find((candidate): candidate is ToolPart => isToolPart(candidate) && candidate.toolCallId === toolCallId);
   if (!call || !part) return null;
   const canDecide = call.state.status === "waiting" && part.state === "approval-requested" && call.approvalId !== undefined
     && approvalIdOf(part) === call.approvalId;

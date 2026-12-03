@@ -13,7 +13,7 @@ import type { PickableConnection } from "@/lib/connections";
 import type { Effort } from "@/lib/effort";
 import type { ModelChoice } from "@/lib/model-choice";
 import { ArtifactProvider } from "@/components/artifacts/use-artifact";
-import { ArtifactWorkspace } from "@/components/artifacts/artifact-panel";
+import { ArtifactWorkspace } from "@/components/artifacts/artifact-workspace";
 import { ChatFilesProvider, createChatFilesStore, type ChatFileMap } from "@/components/files/chat-files";
 import { UploadsProvider } from "@/components/files/draft-attachments";
 import { createUploadAdapter } from "@/components/files/upload-adapter";
@@ -21,6 +21,7 @@ import { orbitCreateMessage } from "@/lib/file-message";
 import { ChatActionsMount } from "./chat-actions";
 import { ChatHandleProvider } from "./chat-handle";
 import { ChatIdProvider } from "./chat-id";
+import { savedParts } from "./message-parts";
 import { dropNewParam } from "./draft-url";
 import { ModelChoiceProvider } from "./model-picker";
 import { createReplyLink, ReplyLink } from "./reply-link";
@@ -132,6 +133,7 @@ export function ChatPanel({
   const { state, recovering } = useSyncExternalStore(link.subscribe, link.getSnapshot, link.getServerSnapshot);
   const rows = useMemo(() => initialHistory.messages.map(({ parentId, message }) => ({ id: message.id, parentId })), [initialHistory]);
   const savedIds = useMemo(() => new Set(rows.map((message) => message.id)), [rows]);
+  const savedMessages = useMemo(() => savedParts(initialHistory.messages), [initialHistory]);
   const headId = focusedHead(rows, initialHistory.headId, focusMessageId);
   const transport = useMemo(() => orbitChatTransport(chatId, {
     editMessageId: () => {
@@ -229,7 +231,7 @@ export function ChatPanel({
                           ready={choice !== null}
                           needsOwnConnection={needsOwnConnection}
                           focusMessageId={focusMessageId}
-                          hasHistory={initialHistory.messages.length > 0}
+                          saved={savedMessages}
                           actions={saved ? <ChatActionsMount chatId={chatId} savedIds={savedIds} /> : null}
                         />
                       </UploadsProvider>
