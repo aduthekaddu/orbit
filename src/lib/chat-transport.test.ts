@@ -4,7 +4,6 @@ import { Chat } from "@ai-sdk/react";
 import { RESUMABLE_STREAM_ID_HEADER as ASSISTANT_UI_STREAM_ID_HEADER } from "@assistant-ui/react-ai-sdk";
 import type { UIMessage } from "ai";
 import { orbitChatTransport } from "./chat-transport";
-import type { TakeBack } from "./send-outcome";
 import { RESUMABLE_STREAM_ID_HEADER } from "./reply-runs";
 import { SERVER_TIME_HEADER } from "./thought-time";
 
@@ -295,7 +294,7 @@ const textOf = (message: UIMessage | undefined) => (message?.parts ?? []).flatMa
 
 // A chat whose turn u0, a0 is saved, wired to Orbit's transport the way ChatPanel wires it: the SDK's onFinish settles
 // the send, and a taken-back prompt leaves the thread for the composer.
-function chatAnswering(answers: Answer[], options: Parameters<typeof orbitChatTransport>[1] = {}, { composerOpen = true } = {}) {
+function chatAnswering(answers: Answer[], options: Parameters<typeof orbitChatTransport>[1] = {}) {
   const bodies: { trigger: string; messages: UIMessage[] }[] = [];
   const transport = orbitChatTransport("c1", {
     api: "http://orbit.test/api/chat",
@@ -311,18 +310,12 @@ function chatAnswering(answers: Answer[], options: Parameters<typeof orbitChatTr
   } as never);
   const chat = new Chat({ transport, messages: savedTurn, onFinish: () => transport.sends?.finish() });
   const composer: { text: string; error: string | null }[] = [];
-  if (composerOpen) {
-    transport.sends?.onTakeBack(({ prompt, error, text }) => {
-      assert.equal(text, textOf(chat.messages.find((message) => message.id === prompt)));
-      composer.push({ text, error });
-      chat.clearError();
-      chat.messages = chat.messages.filter((message) => message.id !== prompt);
-    });
-  }
-  // After the chat closed, a prompt that comes back goes to the stored draft instead.
-  const putBack: TakeBack[] = [];
-  transport.sends?.afterClose((back) => putBack.push(back));
-  return { chat, bodies, composer, putBack };
+  transport.sends?.onTakeBack(({ prompt, error }) => {
+    composer.push({ text: textOf(chat.messages.find((message) => message.id === prompt)), error });
+    chat.clearError();
+    chat.messages = chat.messages.filter((message) => message.id !== prompt);
+  });
+  return { chat, bodies, composer };
 }
 
 const ids = (messages: readonly UIMessage[]) => messages.map((message) => message.id);
@@ -388,7 +381,7 @@ test("Stop before the request leaves takes the prompt back, and the next message
 
 test("Stop after the request left keeps the prompt, since the server may have saved it", async () => {
   const { eventually } = await import("./eventually.mjs");
-  const { chat, bodies, composer, putBack } = chatAnswering([(signal) => new Promise<Response>((_resolve, reject) => {
+  const { chat, bodies, composer } = chatAnswering([(signal) => new Promise<Response>((_resolve, reject) => {
     signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
   })]);
   const sending = chat.sendMessage({ text: "in flight" });
@@ -397,44 +390,6 @@ test("Stop after the request left keeps the prompt, since the server may have sa
   await sending;
   assert.equal(textOf(chat.messages.at(-1)), "in flight");
   assert.deepEqual(composer, []);
-  assert.deepEqual(putBack, [], "the open chat keeps the prompt on its thread");
-});
-
-const unanswered: Answer = (signal) => new Promise<Response>((_resolve, reject) => {
-  signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
-});
-
-test("a send cut off by its chat closing after the request left goes back to the draft as one the server may hold", async () => {
-  const { eventually } = await import("./eventually.mjs");
-  const { chat, bodies, putBack } = chatAnswering([unanswered], {}, { composerOpen: false });
-  const sending = chat.sendMessage({ text: "sent as the chat closed" });
-  await eventually(() => bodies.length, (count) => count === 1, { timeoutMs: 2_000, what: "the request to leave" });
-  await chat.stop();
-  await sending;
-  assert.deepEqual(putBack, [{ saved: "maybe", prompt: bodies[0].messages.at(-1)?.id, text: "sent as the chat closed" }]);
-});
-
-test("a send the server refuses after its chat closed goes back to the draft with its text", async () => {
-  const { chat, putBack } = chatAnswering([savedNothing(413, "Message is too long.")], {}, { composerOpen: false });
-  await chat.sendMessage({ text: "refused after the chat closed" });
-  assert.deepEqual(putBack.map(({ saved, text }) => ({ saved, text })), [{ saved: "no", text: "refused after the chat closed" }]);
-});
-
-test("a send stopped before it left, after its chat closed, goes back to the draft", async () => {
-  const { eventually } = await import("./eventually.mjs");
-  let waiting = false;
-  const { chat, bodies, putBack } = chatAnswering([replied], {
-    beforeSend: () => {
-      waiting = true;
-      return new Promise<void>(() => {});
-    },
-  }, { composerOpen: false });
-  const sending = chat.sendMessage({ text: "never left" });
-  await eventually(() => waiting, Boolean, { timeoutMs: 2_000, what: "the send to wait for the tools save" });
-  await chat.stop();
-  await sending;
-  assert.equal(bodies.length, 0);
-  assert.deepEqual(putBack.map(({ saved, text }) => ({ saved, text })), [{ saved: "no", text: "never left" }]);
 });
 
 test("a refused edit takes its unsaved message back, and the next message sends without it", async () => {

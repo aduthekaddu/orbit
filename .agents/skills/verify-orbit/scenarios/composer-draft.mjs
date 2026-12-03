@@ -9,7 +9,6 @@ const isSend = (response) => response.request().method() === "POST" && new URL(r
 const isSendRequest = (request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/chat";
 const composerOf = (page) => page.getByPlaceholder("Ask anything");
 const describe = (text) => (text.length > 80 ? `${text.length} characters starting ${JSON.stringify(text.slice(0, 40))}` : JSON.stringify(text));
-const TOO_LONG_TO_KEEP = "Too long to keep if you leave";
 
 // What the composer holds once the page has hydrated and painted, so a draft put back on load has had its chance. A tab
 // in the background may not paint, so the page comes to the front, and the wait for paint has a deadline.
@@ -167,7 +166,7 @@ async function renameInSidebar(page, id, title) {
   return (await answered).status();
 }
 
-// The texts this browser still keeps anywhere in the origin's storage.
+// The texts this browser still keeps anywhere in the origin's storage, whatever the keys look like.
 const storedTexts = (page, texts) => page.evaluate((texts) => {
   const values = [];
   for (const area of [localStorage, sessionStorage]) {
@@ -175,6 +174,28 @@ const storedTexts = (page, texts) => page.evaluate((texts) => {
   }
   return texts.filter((text) => values.some((value) => value.includes(text)));
 }, texts);
+
+const copiesStored = (page, text) => page.evaluate((text) => {
+  let copies = 0;
+  for (let index = 0; index < localStorage.length; index += 1) if (localStorage.getItem(localStorage.key(index))?.includes(text)) copies += 1;
+  return copies;
+}, text);
+
+// Waits for the texts to be stored, or for none of them to be, and returns what is stored at the end.
+const storedSoon = (page, texts) => eventually(() => storedTexts(page, texts), (found) => found.length === texts.length, { timeoutMs: 5_000, what: "the text to be saved" }).catch(() => storedTexts(page, texts));
+const goneSoon = (page, texts) => eventually(() => storedTexts(page, texts), (found) => found.length === 0, { timeoutMs: 5_000, what: "the text to be removed" }).catch(() => storedTexts(page, texts));
+
+// Replaces the stored value that holds `text` with one that does not parse. Returns whether one was found.
+const breakStoredDraft = (page, text) => page.evaluate((text) => {
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (key !== null && localStorage.getItem(key)?.includes(text)) {
+      localStorage.setItem(key, "{not json");
+      return true;
+    }
+  }
+  return false;
+}, text);
 
 export default async function composerDraft({ page, origin, step, shot, seedMember, mockUrl }) {
   const stamp = Date.now().toString(36);
@@ -232,18 +253,19 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   const bAgain = await holds(page, draftB);
   step("each chat keeps its own draft across switches", aAgain.ok && bAgain.ok, `A: ${aAgain.detail}; B: ${bAgain.detail}`);
 
-  // 4. One new-chat draft, whatever draft id New chat mints.
+  // 4. The next New chat takes the text of a new chat left before its first message.
   const draftNew = `[qa:plain] new chat draft ${stamp}`;
   const firstDraftId = await newChat(page);
   const newEmpty = await isEmpty(page);
-  step("New chat starts empty while no new-chat draft is kept", newEmpty.ok, newEmpty.detail);
+  step("New chat starts empty while no new chat holds unsent text", newEmpty.ok, newEmpty.detail);
   await typeAndLeave(page, origin, draftNew, "Files");
   const secondDraftId = await newChat(page);
   const offered = await holds(page, draftNew);
-  step("New chat offers the unsent new-chat text again under a new draft id", offered.ok && secondDraftId !== firstDraftId, `${offered.detail}, draft ids ${firstDraftId} then ${secondDraftId}`);
+  const copies = await copiesStored(page, draftNew);
+  step("the next New chat takes the text of the new chat left unsent", offered.ok && secondDraftId !== firstDraftId && copies === 1, `${offered.detail}, chat ids ${firstDraftId} then ${secondDraftId}, stored copies ${copies}`);
   await page.reload();
   const newReloaded = await holds(page, draftNew);
-  step("the new-chat draft is back after a reload", newReloaded.ok, newReloaded.detail);
+  step("that text is back after a reload", newReloaded.ok, newReloaded.detail);
   await shot("new-chat-draft");
 
   // 5. Sending clears the draft. A refused send keeps it.
@@ -262,7 +284,7 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   const savedChatEmpty = await isEmpty(page);
   await newChat(page);
   const nextNewEmpty = await isEmpty(page);
-  step("a kept new-chat draft that is sent is gone from that chat and from the next New chat", keptNew.ok && sentNew.replied && savedChatEmpty.ok && nextNewEmpty.ok, `before the send: ${keptNew.detail}; reply ${sentNew.replied}; saved chat: ${savedChatEmpty.detail}; next New chat: ${nextNewEmpty.detail}`);
+  step("a new chat's draft that is sent is gone from that chat and from the next New chat", keptNew.ok && sentNew.replied && savedChatEmpty.ok && nextNewEmpty.ok, `before the send: ${keptNew.detail}; reply ${sentNew.replied}; saved chat: ${savedChatEmpty.detail}; next New chat: ${nextNewEmpty.detail}`);
 
   // A follow-up typed while the first message of a new chat waits for its answer belongs to the chat that message makes.
   const firstOfChat = `[qa:plain] first message of chat C ${stamp}`;
@@ -273,7 +295,7 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   await composer.press("Enter");
   await firstLeft;
   await composer.fill(followUp);
-  await eventually(() => storedTexts(page, [followUp]), (found) => found.length === 1, { timeoutMs: 5_000, what: "the follow-up saved after a pause in typing" }).catch(() => {});
+  await storedSoon(page, [followUp]);
   await releaseFirst();
   await page.waitForURL((url) => !url.searchParams.has("new"), { timeout: 15_000 }).catch(() => {});
   const firstReplied = await replyTo(page, firstOfChat, 0).catch(() => false);
@@ -292,90 +314,46 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   const refusedReloaded = await holds(page, tooLong);
   step("a refused message stays in the composer after a reload", refused.status === 413 && takenBack.ok && refusedReloaded.ok, `HTTP ${refused.status}, after the refusal: ${takenBack.detail}, after the reload: ${refusedReloaded.detail}`);
 
-  // Over 100,000 characters is more than this browser keeps for one chat, and the composer says so.
-  const overKept = `${draftB} ${"word ".repeat(20_001)}`;
-  await composer.fill(overKept);
-  const refusedOver = await send(page, overKept);
-  const overTakenBack = await holds(page, overKept);
-  const told = await page.getByText(TOO_LONG_TO_KEEP, { exact: true }).isVisible();
-  await shot("too-long-to-keep");
+  const overHundredThousand = `${draftB} ${"word ".repeat(20_001)}`;
+  await composer.fill(overHundredThousand);
+  const refusedLong = await send(page, overHundredThousand);
+  const longBack = await holds(page, overHundredThousand);
   await page.reload();
-  const overReloaded = await isEmpty(page);
-  step("a refused message too long to keep says so, and is not kept after a reload", refusedOver.status === 413 && overTakenBack.ok && told && overReloaded.ok, `HTTP ${refusedOver.status}, after the refusal: ${overTakenBack.detail}, "${TOO_LONG_TO_KEEP}" shown ${told}, after the reload: ${overReloaded.detail}`);
-
-  // Leaving the chat while a send waits for the server's answer.
-  const refusedAway = `${draftB} refused while away ${"word ".repeat(12_000)}`;
-  await composer.fill(refusedAway);
-  const releaseRefused = await holdAnswers(page);
-  const refusedLeft = page.waitForRequest(isSendRequest, { timeout: 15_000 });
-  await composer.press("Enter");
-  await refusedLeft;
-  await leaveFor(page, origin, "Files");
-  await releaseRefused();
-  await openChat(page, origin, chatB);
-  const backAfterRefusal = await holds(page, refusedAway);
-  step("a message the server refused after its chat closed is back in the composer", backAfterRefusal.ok, backAfterRefusal.detail);
-
-  const savedAway = `[qa:plain] saved while away ${stamp}`;
-  await composer.fill(savedAway);
-  const releaseSaved = await holdAnswers(page);
-  const savedLeft = page.waitForRequest(isSendRequest, { timeout: 15_000 });
-  await composer.press("Enter");
-  await savedLeft;
-  await leaveFor(page, origin, "Files");
-  await releaseSaved();
-  await openChat(page, origin, chatB);
-  const inThread = await eventually(() => page.locator("[data-turn-id]").allInnerTexts(), (turns) => turns.some((turn) => turn.includes(savedAway)), { timeoutMs: 15_000, what: "the message in the thread" }).then(() => true, () => false);
-  const notInComposer = await isEmpty(page);
-  step("a message the server saved after its chat closed shows in the thread and not in the composer", inThread && notInComposer.ok, `in the thread ${inThread}; ${notInComposer.detail}`);
+  const longReloaded = await holds(page, overHundredThousand);
+  step("a refused message over 100,000 characters is kept as well", refusedLong.status === 413 && longBack.ok && longReloaded.ok, `HTTP ${refusedLong.status}, after the refusal: ${longBack.detail}, after the reload: ${longReloaded.detail}`);
 
   await composer.fill("   \n  ");
   await page.reload();
   const blankReloaded = await isEmpty(page);
   step("a draft of only spaces and line breaks is not kept", blankReloaded.ok, blankReloaded.detail);
 
-  // Two tabs on one chat.
+  // 6. Two tabs on one chat. Neither tab changes the text in the other's composer, and a reload shows the last save.
   const tabOne = `[qa:plain] typed in tab one ${stamp}`;
+  const tabTwo = `[qa:plain] typed in tab two ${stamp}`;
   await openChat(page, origin, chatA);
   await settled(page);
-  await composer.fill(tabOne);
-  await page.reload();
-  await restoredOrTyped(page, tabOne);
   const second = await page.context().newPage();
   second.on("pageerror", (error) => errors.push(`second tab: ${error.message}`));
   await second.goto(`${origin}/c/${chatA}`);
-  const secondOpened = await holds(second, tabOne);
-  step("a second tab opens with the kept draft", secondOpened.ok, secondOpened.detail);
-
-  const tabTwo = `[qa:plain] typed in tab two ${stamp}`;
-  await composerOf(second).fill(tabTwo);
-  const oneSees = await holds(page, tabTwo);
-  step("text typed in one tab shows in the other tab's composer", oneSees.ok, oneSees.detail);
-
-  const older = `[qa:plain] older edit in tab one ${stamp}`;
-  const newer = `[qa:plain] newer edit in tab two ${stamp}`;
+  await settled(second);
   await whileClockStands(page, async () => {
-    await composer.fill(older);
-    await page.clock.runFor(100);
-    await composerOf(second).fill(newer);
-    await leaveFor(second, origin, "Files");
-    // Tab one's save after a pause in typing comes due after tab two saved the newer edit.
+    await composer.fill(tabOne);
+    await page.clock.runFor(1_000);
+    await composerOf(second).fill(tabTwo);
     await page.clock.runFor(1_000);
   });
+  const oneKeeps = await holds(page, tabOne);
+  const twoKeeps = await holds(second, tabTwo);
+  step("each tab keeps its own text on screen", oneKeeps.ok && twoKeeps.ok, `tab one: ${oneKeeps.detail}; tab two: ${twoKeeps.detail}`);
   await page.reload();
-  const newest = await holds(page, newer);
-  step("an older edit saved late does not replace a newer edit typed in the other tab", newest.ok, newest.detail);
-
-  await openChat(second, origin, chatA);
-  const secondHolds = await holds(second, newer);
-  const sentNewer = await send(page, newer);
-  const secondEmptied = await holds(second, "");
-  await second.reload();
-  const secondReloaded = await isEmpty(second);
-  step("a send in one tab empties the other tab's composer", secondHolds.ok && sentNewer.replied && secondEmptied.ok && secondReloaded.ok, `second tab before the send: ${secondHolds.detail}; reply ${sentNewer.replied}; second tab after the send: ${secondEmptied.detail}; after its reload: ${secondReloaded.detail}`);
+  const lastSaved = await holds(page, tabTwo);
+  step("a reload shows the text saved last", lastSaved.ok, lastSaved.detail);
+  const sentFromOne = await send(page, tabTwo);
+  const twoStill = await holds(second, tabTwo);
+  step("a send in one tab leaves the other tab's text on screen", sentFromOne.replied && twoStill.ok, `reply in tab one ${sentFromOne.replied}; tab two: ${twoStill.detail}`);
   await second.close();
 
-  // A 375 px phone moves through the drawer.
+  // 7. A 375 px phone moves through the drawer.
   const phoneDraft = `[qa:plain] phone draft for B ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`${origin}/c/${chatB}`);
@@ -393,7 +371,50 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   await shot("phone-375");
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  // 6. Another account on the same browser, then Sign out.
+  // 8. A stored value that does not parse, and a browser that refuses storage.
+  await page.reload();
+  await settled(page);
+  const beforeBreak = `[qa:plain] draft whose stored value breaks ${stamp}`;
+  await composer.fill(beforeBreak);
+  const broke = await eventually(() => breakStoredDraft(page, beforeBreak), Boolean, { timeoutMs: 5_000, what: "the draft to be saved" }).catch(() => false);
+  await page.reload();
+  const brokenOpen = await isEmpty(page);
+  const overBroken = `[qa:plain] typed over the broken value ${stamp}`;
+  await composer.fill(overBroken);
+  await page.reload();
+  const overKept = await holds(page, overBroken);
+  step("a stored draft that does not parse opens an empty composer, and the next text is kept", broke && brokenOpen.ok && overKept.ok, `value broken ${broke}; after the reload: ${brokenOpen.detail}; typed again and reloaded: ${overKept.detail}`);
+
+  const blocked = await page.context().newPage();
+  blocked.on("pageerror", (error) => errors.push(`tab without storage: ${error.message}`));
+  await blocked.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+  });
+  await blocked.goto(`${origin}/c/${chatB}`);
+  const withoutStorage = `[qa:plain] typed while storage is refused ${stamp}`;
+  await settled(blocked);
+  const refusal = await blocked.evaluate(() => {
+    try {
+      return typeof window.localStorage;
+    } catch (error) {
+      return error.name;
+    }
+  });
+  await composerOf(blocked).fill(withoutStorage);
+  await leaveFor(blocked, origin, "Files");
+  await openChat(blocked, origin, chatB);
+  await settled(blocked);
+  await composerOf(blocked).fill(withoutStorage);
+  const sentWithout = await send(blocked, withoutStorage);
+  step("with storage refused, the composer still types, leaves and sends", refusal === "SecurityError" && sentWithout.replied, `storage read gives ${refusal}; HTTP ${sentWithout.status}, reply ${sentWithout.replied}`);
+  await blocked.close();
+
+  // 9. Another account on the same browser, then Sign out.
   const adminDraft = `[qa:plain] admin new chat draft ${stamp}`;
   await newChat(page);
   await composer.fill(adminDraft);
@@ -414,6 +435,15 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
     // The member signs in in a second tab. The first tab still shows the admin's New chat, and its cookie is now the member's.
     await page.context().clearCookies();
     await signIn(memberTab, origin, member);
+    const afterSignIn = await goneSoon(memberTab, [adminDraft]);
+    step("the sign-in page removes the drafts this browser kept", afterSignIn.length === 0, `still stored: ${afterSignIn.join(" | ")}`);
+
+    // The first tab's composer still belongs to the admin, so what it saves now goes under the admin.
+    const adminAgain = `${adminDraft} again`;
+    await page.bringToFront();
+    await composer.press("End");
+    await page.keyboard.type(" again");
+    const adminStored = (await storedSoon(page, [adminAgain])).length === 1;
     const asMember = async (pathname, { method = "GET", json } = {}) => {
       const response = await memberTab.request.fetch(origin + pathname, { method, data: json, headers: { origin } });
       return { status: response.status(), text: await response.text() };
@@ -421,7 +451,7 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
     await connectProvider(asMember, { label: "Mock", baseUrl: mockUrl, apiKey: "test-key-not-real", model: "mock-genui" });
     await memberTab.goto(`${origin}/new`);
     const memberEmpty = await isEmpty(memberTab);
-    step("another account on this browser gets an empty New chat", memberEmpty.ok, memberEmpty.detail);
+    step("another account on this browser gets an empty New chat", adminStored && memberEmpty.ok, `the admin's text stored ${adminStored}; the member's New chat: ${memberEmpty.detail}`);
     await shot("other-account", memberTab);
 
     const renamed = await renameInSidebar(page, chatA, `Renamed ${stamp}`);
@@ -429,12 +459,11 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
     const switched = await settled(page);
     step("a tab whose account changed in place drops the other account's text", !switched.includes(adminDraft), `rename answered ${renamed}; first tab's composer holds ${describe(switched)}`);
     const afterSwitch = `[qa:plain] typed after the account changed ${stamp}`;
-    await composer.press("End");
-    await page.keyboard.type(afterSwitch);
-    await eventually(() => storedTexts(page, [afterSwitch]), (found) => found.length === 1, { timeoutMs: 5_000, what: "the text typed after the switch to be saved" }).catch(() => {});
+    await composer.fill(afterSwitch);
+    await storedSoon(page, [afterSwitch]);
     await memberTab.reload();
-    const memberNew = await settled(memberTab);
-    step("text typed after the account changed is not kept with the other account's text", !memberNew.includes(adminDraft), `the member's New chat holds ${describe(memberNew)}`);
+    const memberNew = await holds(memberTab, afterSwitch);
+    step("text typed after the account changed belongs to the new account and comes to its next New chat", memberNew.ok, memberNew.detail);
 
     const memberDraft = `[qa:plain] member draft ${stamp}`;
     await composerOf(memberTab).fill(memberDraft);
@@ -442,14 +471,11 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
     const memberReloaded = await holds(memberTab, memberDraft);
     step("that account's own draft is back after a reload", memberReloaded.ok, memberReloaded.detail);
     await signOut(memberTab);
-    const memberLeft = await storedTexts(memberTab, [memberDraft, afterSwitch]);
-    step("Sign out leaves none of that account's drafts on this browser", memberLeft.length === 0, `still stored: ${memberLeft.join(" | ")}`);
+    const memberLeft = await goneSoon(memberTab, [memberDraft, afterSwitch, adminAgain]);
+    step("after Sign out this browser keeps no draft of either account", memberLeft.length === 0, `still stored: ${memberLeft.join(" | ")}`);
 
     await page.context().clearCookies();
     await page.context().addCookies(adminCookies);
-    await page.goto(`${origin}/new`);
-    const adminBack = await holds(page, adminDraft);
-    step("the first account's new-chat draft is still there when it comes back", adminBack.ok, adminBack.detail);
     step("the fixture account is removed", (await removeMember()) === 200);
   } finally {
     await memberTab.close();
@@ -460,27 +486,34 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
     }
   }
 
-  const adminTexts = [adminDraft, followUp, phoneDraft];
-  const before = await storedTexts(page, adminTexts);
-  step("this browser keeps the account's drafts before Sign out", before.length === adminTexts.length, `stored: ${before.length} of ${adminTexts.length}`);
-  // Another tab of the same account is still saving text when Sign out goes through in this one.
+  // The admin signs out while another tab still waits to save its text.
+  await page.goto(`${origin}/c/${chatA}`);
+  await settled(page);
+  const adminKept = `[qa:plain] admin draft before Sign out ${stamp}`;
+  await composer.fill(adminKept);
+  const keptBefore = (await storedSoon(page, [adminKept])).length === 1;
   const lateTab = await page.context().newPage();
   lateTab.on("pageerror", (error) => errors.push(`late tab: ${error.message}`));
-  await lateTab.goto(`${origin}/c/${chatA}`);
+  await lateTab.goto(`${origin}/c/${chatB}`);
   await settled(lateTab);
   const late = `[qa:plain] typed in another tab as Sign out runs ${stamp}`;
   await page.bringToFront();
   await page.locator("aside").getByRole("button", { name: "Sign out" }).click();
   await signOutButton(page).waitFor({ timeout: 5_000 });
+  let afterSignOut = [];
   await whileClockStands(page, async () => {
     await composerOf(lateTab).fill(late);
     await signOutButton(page).click();
     await page.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
+    afterSignOut = await goneSoon(page, [adminKept]);
+    // The other tab's save after a pause in typing comes due after the sign-in page loaded.
     await page.clock.runFor(1_000);
   });
+  step("Sign out leaves none of the account's drafts on this browser", keptBefore && afterSignOut.length === 0, `kept before Sign out ${keptBefore}; still stored: ${afterSignOut.join(" | ")}`);
+  const lateSaved = await storedTexts(page, [late]);
+  await page.reload();
+  const lateLeft = await goneSoon(page, [late]);
+  step("the sign-in page removes text another tab saved after Sign out", lateLeft.length === 0, `stored after the other tab's save: ${lateSaved.length}; after the sign-in page loaded again: ${lateLeft.length}`);
   await lateTab.close();
-  const after = await storedTexts(page, [...adminTexts, late]);
-  step("Sign out in one tab drops the text another tab was still saving", !after.includes(late), `still stored: ${after.join(" | ")}`);
-  step("Sign out leaves none of the account's drafts on this browser", after.length === 0, `still stored: ${after.join(" | ")}`);
   step("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 }
