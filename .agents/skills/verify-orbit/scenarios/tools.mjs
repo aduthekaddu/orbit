@@ -387,7 +387,8 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     step("the GitHub test closes its MCP session", mcp.openSessions() === 0, `${mcp.openSessions()} open`);
 
     const { memories } = await readJson(`${origin}/api/memories`);
-    const remembered = await pressTest(page, "memory");
+    // A scenario that ran just before may have tested Memory less than 10 seconds ago, which answers 429.
+    const remembered = await eventually(() => pressTest(page, "memory"), (response) => response.status() !== 429, { timeoutMs: 20_000, intervalMs: 1_000, what: "Memory's Test to leave the 10 second window" });
     const memoryLine = await lineOf(page, "memory", "status");
     // Without Ollama, Memory passes on full-text search and reads Text search only, which tool-availability checks.
     const memoryState = (await remembered.json().catch(() => null))?.tool?.status?.state;
