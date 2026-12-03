@@ -13,7 +13,7 @@ import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/u
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { chatLabel, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "@/components/chat/chat-row-menu";
 import { Sidebar } from "@/components/chat/sidebar";
-import type { Role } from "@/lib/session";
+import type { Role, UserId } from "@/lib/session";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, type ChatDeleteEvent } from "./chat-delete";
 import { CommandPalette } from "./command-palette";
@@ -78,6 +78,7 @@ const PAGE_TITLES: Readonly<Record<string, string | undefined>> = { "/settings":
 
 export function AppShell({
   chats,
+  accountId,
   email,
   role,
   initialCollapsed,
@@ -85,6 +86,7 @@ export function AppShell({
   children,
 }: {
   chats: ChatSummary[];
+  accountId: UserId;
   email: string;
   role: Role;
   initialCollapsed: boolean;
@@ -404,6 +406,7 @@ export function AppShell({
   const sidebarProps = {
     chats: visibleChats,
     serverToday: today,
+    accountId,
     email,
     role,
     onNewChat: newChat,

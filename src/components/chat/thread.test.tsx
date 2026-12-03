@@ -5,6 +5,7 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { toRepository, type StoredMessage } from "@/lib/chat-tree";
 import type { PublicConnection } from "@/lib/connections";
+import type { UserId } from "@/lib/policy";
 import { ChatPanel } from "./chat-panel";
 
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "b1" };
@@ -22,6 +23,7 @@ function firstPaint(messages: StoredMessage[]) {
       <PathnameContext.Provider value="/c/c1">
         <SearchParamsContext.Provider value={new URLSearchParams()}>
           <ChatPanel
+            accountId={"user-1" as UserId}
             chatId="c1"
             initialHistory={toRepository(messages, messages.at(-1)?.id ?? null)}
             focusMessageId={null}

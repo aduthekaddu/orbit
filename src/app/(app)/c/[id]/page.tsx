@@ -82,6 +82,7 @@ export default async function ChatPage({
     <div className="min-h-0 flex-1">
       <ChatPanel
         key={`${id}:${focusMessageId ?? ""}`}
+        accountId={session.user.id}
         chatId={id}
         isDraft={isDraft}
         focusMessageId={focusMessageId}

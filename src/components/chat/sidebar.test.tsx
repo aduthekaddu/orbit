@@ -6,6 +6,7 @@ import { renderToString } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import type { UserId } from "@/lib/policy";
 import { Sidebar } from "./sidebar";
 
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "b1" };
@@ -25,6 +26,7 @@ function paint(serverToday: { timeZone: string; day: number } | null) {
           <Sidebar
             chats={chats}
             serverToday={serverToday}
+            accountId={"user-1" as UserId}
             email="reader@orbit.local"
             role="admin"
             onNewChat={() => {}}
