@@ -18,14 +18,14 @@ Orbit grows in slices. A slice is one pull request that ships one user-visible c
 | 12 | [Deploy](12.md) | `feat/deploy` | Shipped in #58 |
 | 13 | [Replies that survive a dropped connection](13.md) | `feat/durable-replies` | Shipped in #256 |
 | 14 | [Reading foundation and appearance](14.md) | `feat/reading-appearance` | Shipped in #261 |
-| 15 | [Widgets and tool cards](15.md) | `feat/widgets-tool-cards` | Planned |
+| 15 | [Widgets and tool cards](15.md) | `feat/widgets-tool-cards` | Shipped in #263 |
 | 16 | [Messages, artifact cards, phone fixes, rename and delete](16.md) | `feat/thread-polish` | Shipped in #273 |
 | 17 | [Model and effort in the chat, plus Anthropic](17.md) | `feat/model-picker` | Shipped in #264 |
 | 18 | [Accounts and hosting modes](18.md) | `feat/accounts`, then `feat/accounts-modes` | Shipped in #279 and #281 |
 | 19 | [Tools page and tools sheet](19.md) | `feat/tools-page` | Shipped in #286 |
-| 20 | [Files](20.md) | `feat/files` | Planned |
+| 20 | [Files](20.md) | `feat/files` | Shipped in #294 |
 | 21 | [Artifacts page](21.md) | `feat/artifacts-page` | Shipped in #287 |
-| 22 | [Share links](22.md) | `feat/share-links` | Planned |
+| 22 | [Share links](22.md) | `feat/share-links` | Shipped in #302 |
 | 23 | [Remote MCP servers](23.md) | `feat/mcp-servers` | Shipped in #293 |
 | 34 | [Skills](34.md) | `feat/skills`, then `feat/skills-zip-and-slash` | Planned |
 | 35 | [Personalization](35.md) | `feat/personalization` | Planned |
