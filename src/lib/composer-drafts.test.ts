@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { MAX_DRAFT_AGE_MS, MAX_DRAFT_CHARS, MAX_DRAFTS, draftsToDrop, parseDraft } from "./composer-drafts";
+import test, { afterEach, beforeEach, describe, mock } from "node:test";
+import { MAX_DRAFT_AGE_MS, MAX_DRAFT_CHARS, MAX_DRAFTS, draftKey, draftsToDrop, openDraft, parseDraft, type DraftSlot } from "./composer-drafts";
+import type { UserId } from "./policy";
 import { LIMITS } from "./route-schema";
 
 const now = Date.UTC(2026, 11, 2);
@@ -48,4 +49,116 @@ test("pruning drops broken, blank and expired drafts, then all but the newest up
 
 test("pruning keeps every draft while fewer than the cap are stored", () => {
   assert.deepEqual(draftsToDrop([{ key: "a", raw: stored("one") }, { key: "b", raw: stored("two", now - 5_000) }], now), []);
+});
+
+test("a draft dated ahead of this browser's clock reads as no draft, and pruning drops it first", () => {
+  const future = Date.UTC(2099, 0, 1);
+  assert.equal(parseDraft(stored("from a broken clock", future), now), null);
+  assert.equal(parseDraft(stored("written before the clock moved back", now + 60_000), now)?.text, "written before the clock moved back");
+  const fresh = Array.from({ length: MAX_DRAFTS }, (_, index) => ({ key: `fresh-${index}`, raw: stored(`draft ${index}`, now - index * 1_000) }));
+  assert.deepEqual(draftsToDrop([...fresh, { key: "future", raw: stored("from a broken clock", future) }], now), ["future"]);
+});
+
+// A browser page in this process: its window, document and localStorage, with this test's clock.
+class MemoryStorage implements Storage {
+  #items = new Map<string, string>();
+  get length() {
+    return this.#items.size;
+  }
+  key(index: number) {
+    return [...this.#items.keys()][index] ?? null;
+  }
+  getItem(key: string) {
+    return this.#items.get(key) ?? null;
+  }
+  setItem(key: string, value: string) {
+    this.#items.set(key, String(value));
+  }
+  removeItem(key: string) {
+    this.#items.delete(key);
+  }
+  clear() {
+    this.#items.clear();
+  }
+}
+
+const account = "user-1" as UserId;
+const chatSlot = (chatId: string): DraftSlot => ({ kind: "chat", chatId });
+let storage = new MemoryStorage();
+const open = (slot: DraftSlot) => openDraft(draftKey(account, slot));
+// What a composer opening this slot now would show.
+const reopen = (slot: DraftSlot) => {
+  const draft = open(slot);
+  draft.close();
+  return draft.text;
+};
+const draftValues = () => Array.from({ length: storage.length }, (_, index) => storage.key(index)!).filter((key) => key.startsWith("orbit-draft:"));
+
+describe("a composer's draft in the browser", () => {
+  beforeEach(() => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now });
+    storage = new MemoryStorage();
+    const page = Object.assign(new EventTarget(), { localStorage: storage, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
+    Object.assign(globalThis, { window: page, document: Object.assign(new EventTarget(), { visibilityState: "visible" }) });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    Reflect.deleteProperty(globalThis, "document");
+    mock.timers.reset();
+  });
+
+  test("the cap holds while one page saves drafts in chat after chat", () => {
+    for (let index = 0; index <= MAX_DRAFTS; index += 1) {
+      const draft = open(chatSlot(`c${index}`));
+      draft.change(`draft ${index}`);
+      mock.timers.tick(1_000);
+      draft.close();
+    }
+    const kept = draftValues();
+    assert.equal(kept.length, MAX_DRAFTS);
+    assert.ok(!kept.includes(draftKey(account, chatSlot("c0"))), "the oldest draft goes first");
+  });
+
+  test("an older edit that saves late does not replace a newer edit from another tab", () => {
+    const one = open(chatSlot("a"));
+    const two = open(chatSlot("a"));
+    one.change("older");
+    mock.timers.tick(100);
+    two.change("newer");
+    two.close();
+    mock.timers.tick(1_000);
+    one.close();
+    assert.equal(reopen(chatSlot("a")), "newer");
+  });
+
+  test("a send clears only the text that tab showed, even when another tab later saved the same words", () => {
+    storage.setItem(draftKey(account, chatSlot("a")), stored("Try again", now - 1_000));
+    const one = open(chatSlot("a"));
+    const two = open(chatSlot("a"));
+    two.change("Something else");
+    mock.timers.tick(1_000);
+    two.change("Try again");
+    mock.timers.tick(1_000);
+    one.change("");
+    mock.timers.tick(1_000);
+    one.close();
+    two.close();
+    assert.equal(reopen(chatSlot("a")), "Try again");
+  });
+
+  test("a save still waiting when another tab signs the account out is dropped, and a composer opened after signing in again saves", async () => {
+    const otherTabModule = "./composer-drafts.ts?tab=other";
+    const otherTab = (await import(otherTabModule)) as typeof import("./composer-drafts");
+    const typing = open(chatSlot("a"));
+    typing.change("typed just before Sign out");
+    otherTab.forgetDrafts(account);
+    mock.timers.tick(1_000);
+    typing.close();
+    assert.equal(reopen(chatSlot("a")), "");
+    assert.deepEqual(draftValues(), []);
+    const again = open(chatSlot("a"));
+    again.change("typed after signing in again");
+    again.close();
+    assert.equal(reopen(chatSlot("a")), "typed after signing in again");
+  });
 });
