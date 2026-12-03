@@ -4,9 +4,11 @@ This recipe checks the `/tools` page, the **Test** buttons, and the per-chat too
 
 ## Run
 
-From the repo root, after `npm run build`. If port `3210` runs a live instance, export `ORBIT_VERIFY_PORT=3230` first and keep it through `cleanup`.
+From the repo root, after `npm run build`. If port `3210` runs a live instance, export `ORBIT_VERIFY_PORT=3230` first and keep it through `cleanup`. The Memory steps need a mock Ollama, because a chat gets memory only while Ollama embeds.
 
 ```sh
+node scripts/qa/mock-ollama.mjs   # prints mock-ollama port=<n>; leave it running
+export ORBIT_OLLAMA_URL=http://127.0.0.1:<n>
 node .agents/skills/verify-orbit/verify.mjs launch --mock
 node .agents/skills/verify-orbit/verify.mjs doctor
 node .agents/skills/verify-orbit/verify.mjs browse tools

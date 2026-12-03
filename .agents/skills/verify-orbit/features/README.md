@@ -7,6 +7,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - The port set by `ORBIT_VERIFY_PORT` on `127.0.0.1` is free, default `3210`. Export another port if the deployment owns `3210`.
 - Parallel runs on one host, each in its own checkout, need only different `ORBIT_VERIFY_PORT` values. The mock provider and the mock Ollama pick free ports. verify-orbit refuses a port inside the range where the OS picks those free ports: `net.ipv4.ip_local_port_range` on Linux, `net.inet.ip.portrange.first` to `.last` on macOS.
 - `npm run build` has produced `.next`.
+- A chat gets memory only while Ollama embeds its question. For a scenario that saves or recalls a memory, such as one that sends `[qa:remember]`, start `node scripts/qa/mock-ollama.mjs` and launch with its URL in `ORBIT_OLLAMA_URL`, as `scripts/qa/ci-e2e.sh browse` does.
 - Launch with `node .agents/skills/verify-orbit/verify.mjs launch` so the server cwd is `.verify/sandbox` and `data/orbit.db` is created there.
 - Run `node .agents/skills/verify-orbit/verify.mjs doctor` and require `doctor ok` plus the sandbox cwd.
 - Drive only the server this launch started. A server whose cwd is the repo uses the repo database. Do not drive that one from this map.

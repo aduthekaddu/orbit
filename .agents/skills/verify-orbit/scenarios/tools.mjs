@@ -663,12 +663,12 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     await newChat();
     await send(page, "[qa:search] orbit", "Orbit guide");
     await page.locator('[data-tool-name="web_search"] [data-tool-status="succeeded"]').last().waitFor({ timeout: 30_000 });
-    const recorded = await eventually(async () => (await apiTool("web_search")).status, (status) => status === "working", { timeoutMs: 5_000, what: "the chat call to mark Web search working" }).catch(() => "not working");
+    const recorded = await eventually(async () => (await apiTool("web_search")).status.state, (state) => state === "working", { timeoutMs: 5_000, what: "the chat call to mark Web search working" }).catch(() => "not working");
     await openTools();
     step(
       "a web_search call in chat turns Web search from Not tested to Working without Test",
-      resetSearch.status === "untested" && recorded === "working" && (await statusOf(page, "web_search")) === "Working" && testRequests.length === testsBefore,
-      `before ${resetSearch.status}, after ${recorded}, Test presses ${testRequests.length - testsBefore}`,
+      resetSearch.status.state === "untested" && recorded === "working" && (await statusOf(page, "web_search")) === "Working" && testRequests.length === testsBefore,
+      `before ${resetSearch.status.state}, after ${recorded}, Test presses ${testRequests.length - testsBefore}`,
     );
 
     // --- Keyboard -------------------------------------------------------------------------------------
