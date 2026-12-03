@@ -230,8 +230,12 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   if (!tools) throw new Error("ToolsPanel needs a ToolsProvider");
   const { store, availableTools } = tools;
   const state = useToolsState(store);
-  // A Test that passes swaps the failing row, and the Test button in it, for the tool's switch, which takes focus.
+  // A Test that changes a tool's state can take its Test button away: Failing turns into a switch, and Text search only
+  // into a bare switch. The switch then takes focus.
   const [focusId, setFocusId] = useState<string | null>(null);
+  const afterTest = (before: ToolView) => (after: ToolView) => {
+    if (after.status.state !== before.status.state && after.status.state !== "failing") setFocusId(before.id);
+  };
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
@@ -241,7 +245,7 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
           <ul>
             {availableTools.map((tool) =>
               tool.view?.status.state === "failing" ? (
-                <FailingTool key={tool.id} view={tool.view} reason={tool.view.status.error} layout={layout} onPassed={() => setFocusId(tool.id)} />
+                <FailingTool key={tool.id} view={tool.view} reason={tool.view.status.error} layout={layout} onTested={afterTest(tool.view)} />
               ) : (
                 <ToolSwitch
                   key={tool.id}
@@ -252,6 +256,7 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
                   onChange={(on) => store.toggle(tool.id, on)}
                   focus={focusId === tool.id}
                   onFocused={() => setFocusId(null)}
+                  onTested={tool.view ? afterTest(tool.view) : undefined}
                 />
               ),
             )}
@@ -275,9 +280,22 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
 
 const rowHeight = (layout: "popover" | "sheet") => (layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch");
 
+/** Test, its own error, and the link that fixes the tool's problem, under the tool's row. */
+function ToolChecks({ view, onTested }: { view: ToolView; onTested?: (after: ToolView) => void }) {
+  const { testing, error, test } = useToolTest(view.id, onTested);
+  return (
+    <>
+      {error ? <Alert text={error} /> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        {view.canTest ? <TestButton testing={testing} onClick={test} /> : null}
+        <FixLink tool={view} />
+      </div>
+    </>
+  );
+}
+
 /** A built-in tool whose last check or call failed: its reason, Test, and the link that fixes it, in place of a switch. */
-function FailingTool({ view, reason, layout, onPassed }: { view: ToolView; reason: string; layout: "popover" | "sheet"; onPassed: () => void }) {
-  const { testing, error, test } = useToolTest(view.id, onPassed);
+function FailingTool({ view, reason, layout, onTested }: { view: ToolView; reason: string; layout: "popover" | "sheet"; onTested: (after: ToolView) => void }) {
   const Icon = toolIcon(view.id);
   return (
     <li className="flex flex-col gap-1.5 rounded-md px-2 pb-2">
@@ -290,11 +308,7 @@ function FailingTool({ view, reason, layout, onPassed }: { view: ToolView; reaso
       </div>
       <div className="flex min-w-0 flex-col gap-1.5 pl-6.5">
         <Alert text={reason} />
-        {error ? <Alert text={error} /> : null}
-        <div className="flex flex-wrap items-center gap-2">
-          {view.canTest ? <TestButton testing={testing} onClick={test} /> : null}
-          <FixLink tool={view} />
-        </div>
+        <ToolChecks view={view} onTested={onTested} />
       </div>
     </li>
   );
@@ -308,6 +322,7 @@ function ToolSwitch({
   onChange,
   focus,
   onFocused,
+  onTested,
 }: {
   tool: AvailableTool;
   on: boolean;
@@ -316,6 +331,7 @@ function ToolSwitch({
   onChange: (on: boolean) => void;
   focus: boolean;
   onFocused: () => void;
+  onTested?: (after: ToolView) => void;
 }) {
   const id = useId();
   const Icon = toolIcon(tool.id);
@@ -325,13 +341,23 @@ function ToolSwitch({
     toggle.current?.focus();
     onFocused();
   }, [focus, onFocused]);
+  // A limited tool still works, so it keeps its switch, with its word, Test, and the setup link under it.
+  const limited = tool.view?.status.state === "limited" ? tool.view : null;
   return (
-    <li className={cn("flex items-center gap-3 rounded-md px-2", rowHeight(layout))}>
-      <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
-        <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
-        <span id={`${id}-label`} className="truncate">{tool.label}</span>
-      </label>
-      <Switch ref={toggle} id={id} aria-labelledby={`${id}-label`} checked={on} disabled={locked} onCheckedChange={onChange} />
+    <li className={cn("flex flex-col rounded-md px-2", limited && "gap-1.5 pb-2")}>
+      <div className={cn("flex items-center gap-3", rowHeight(layout))}>
+        <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
+          <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
+          <span id={`${id}-label`} className="truncate">{tool.label}</span>
+        </label>
+        <Switch ref={toggle} id={id} aria-labelledby={`${id}-label`} checked={on} disabled={locked} onCheckedChange={onChange} />
+      </div>
+      {limited ? (
+        <div className="flex min-w-0 flex-col gap-1.5 pl-6.5">
+          <StatusWord status={limited.status} />
+          <ToolChecks view={limited} onTested={onTested} />
+        </div>
+      ) : null}
     </li>
   );
 }

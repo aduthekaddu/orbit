@@ -9,7 +9,7 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
 import { requestJson } from "@/lib/request-json";
 import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
-import type { ToolCheckResponse, ToolStatus, ToolView } from "@/lib/tools/status";
+import type { ToolCheckResponse, ToolLimit, ToolStatus, ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 
 const configure = z.enum(["admin", "self"]);
@@ -32,6 +32,7 @@ const toolViewSchema: z.ZodType<ToolView> = z.object({
     z.object({ state: z.literal("ready") }),
     z.object({ state: z.literal("untested") }),
     z.object({ state: z.literal("working"), lastGoodAt: z.string() }),
+    z.object({ state: z.literal("limited"), reason: z.enum(["no-embeddings"]), lastGoodAt: z.string().nullable() }),
     z.object({ state: z.literal("failing"), lastGoodAt: z.string().nullable(), failedAt: z.string(), error: z.string() }),
   ]),
   canTest: z.boolean(),
@@ -45,7 +46,7 @@ export const checkSchema: z.ZodType<ToolCheckResponse> = z.discriminatedUnion("o
   z.object({ ok: z.literal(false), ms: z.number(), error: z.string(), tool: toolViewSchema }),
 ]);
 
-const STATUS: Record<ToolStatus["state"], { word: string; dot: string }> = {
+const STATUS: Record<Exclude<ToolStatus["state"], "limited">, { word: string; dot: string }> = {
   working: { word: "Working", dot: "bg-positive" },
   ready: { word: "On", dot: "bg-positive" },
   failing: { word: "Failing", dot: "bg-destructive" },
@@ -53,8 +54,11 @@ const STATUS: Record<ToolStatus["state"], { word: string; dot: string }> = {
   off: { word: "Off", dot: "bg-muted-foreground/60" },
 };
 
+// A limited tool still works, so its word says what is left.
+const LIMITED: Record<ToolLimit, string> = { "no-embeddings": "Text search only" };
+
 export function StatusWord({ status, className }: { status: ToolStatus; className?: string }) {
-  const { word, dot } = STATUS[status.state];
+  const { word, dot } = status.state === "limited" ? { word: LIMITED[status.reason], dot: "bg-warning" } : STATUS[status.state];
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground", className)}>
       <span aria-hidden className={cn("size-1.5 rounded-full", dot)} />
@@ -79,9 +83,9 @@ export function Alert({ text, onRetry }: { text: string; onRetry?: () => void })
 
 /**
  * Runs Test for one tool, then refreshes the page's server data so every place that shows the tool reads the new
- * status. `testing` holds until that data has rendered. `onPassed` runs when the tool passed, before the refresh.
+ * status. `testing` holds until that data has rendered. `onTested` gets the tool as the Test left it, before the refresh.
  */
-export function useToolTest(id: ToolId, onPassed?: () => void) {
+export function useToolTest(id: ToolId, onTested?: (tool: ToolView) => void) {
   const router = useRouter();
   const [request, setRequest] = useState<{ status: "idle" | "pending" } | { status: "failed"; error: string }>({ status: "idle" });
   const [refreshing, startRefresh] = useTransition();
@@ -93,7 +97,7 @@ export function useToolTest(id: ToolId, onPassed?: () => void) {
       parse: checkSchema,
       onOk: (body) => {
         setRequest({ status: "idle" });
-        if (body.ok) onPassed?.();
+        onTested?.(body.tool);
         startRefresh(() => router.refresh());
       },
       onFailed: (failure) => setRequest({ status: "failed", error: (failure.kind === "http" && failure.error) || "Could not test." }),
@@ -121,7 +125,7 @@ export function TestButton({ testing, onClick }: { testing: boolean; onClick: ()
   );
 }
 
-/** Where a failing tool gets fixed: the README steps for its server side, or its own settings. */
+/** The next step beside a problem: the README steps that lift a limit, or the settings of a failing tool. */
 export function FixLink({ tool, className: placement }: { tool: ToolView; className?: string }) {
   const className = cn("text-muted-foreground hover:text-foreground", touch, placement);
   if (tool.docsHref) {
@@ -131,7 +135,7 @@ export function FixLink({ tool, className: placement }: { tool: ToolView; classN
       </Button>
     );
   }
-  if (!tool.configureHref) return null;
+  if (tool.status.state !== "failing" || !tool.configureHref) return null;
   return (
     <Button asChild variant="ghost" size="xs" className={className}>
       <Link href={tool.configureHref}>Configure</Link>

@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import type { UserId } from "../policy";
-import { embedQuery, ollamaStatus, type OllamaStatus } from "./embed";
+import { embedQuery, type OllamaStatus } from "./embed";
 import { getMemory, markUsed, memoryCount, textMatchIds, vectorMatchIds, type Memory } from "./store";
 
 export type Recall = { memory: Memory; score: number; via: "text" | "vector" | "both" };
@@ -66,14 +66,17 @@ export function fuseRanks(textIds: readonly string[], vectorIds: readonly string
     .map(({ id, score, via }) => ({ id, score, via }));
 }
 
-/** What Ollama answered for the query, and a read that returns the closest memories. */
-export type PendingRecall = { embeddings: OllamaStatus; read: () => Recall[] };
+/**
+ * What Ollama answered for the query, or null when an empty query never asked it, and a read that returns the closest
+ * memories. Without Ollama's vector the read uses full-text search alone.
+ */
+export type PendingRecall = { embeddings: OllamaStatus | null; read: () => Recall[] };
 
 // The embedding query is the slow part, so it starts here. `read` reads the current rows and marks them used, so a
 // caller can finish after other setup and still skip a memory deleted in the meantime.
 export async function startRecall(userId: UserId, query: string, k: number): Promise<PendingRecall> {
   const trimmed = query.trim();
-  if (!trimmed || k < 1) return { embeddings: await ollamaStatus(), read: () => [] };
+  if (!trimmed || k < 1) return { embeddings: null, read: () => [] };
   const embedded = await embedQuery(trimmed);
   const embeddings: OllamaStatus = embedded.ok ? { ok: true } : { ok: false, error: embedded.error };
   const read = (): Recall[] => {

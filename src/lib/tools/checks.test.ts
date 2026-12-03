@@ -337,7 +337,7 @@ test("testing Memory with Ollama down passes on full-text search, and Memory rea
   saveMemory(account.id, { text: "I deploy to Fly.io", kind: "fact", source: "user" });
   const down = await runToolCheck(account, "memory", live());
   assert.equal(down.ok, true, JSON.stringify(down));
-  assert.equal(down.ok && down.summary, "2 memories");
+  assert.equal(down.ok && down.summary, "2 memories · Text search only");
   const status = down.tool.status;
   assert.equal(status.state, "limited", JSON.stringify(status));
   assert.equal(status.state === "limited" && status.reason, "no-embeddings");

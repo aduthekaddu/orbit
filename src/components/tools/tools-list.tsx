@@ -182,10 +182,12 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
   const panelId = `${id}panel`;
   const now = useSyncExternalStore(subscribeClock, readClock, noClock);
   const Icon = toolIcon(tool.id);
-  const lastGoodAt = tool.status.state === "working" || tool.status.state === "failing" ? tool.status.lastGoodAt : null;
+  const lastGoodAt = "lastGoodAt" in tool.status ? tool.status.lastGoodAt : null;
   const pending = test.status === "pending";
   const failing = tool.status.state === "failing" ? tool.status : null;
   const error = test.status === "failed" ? test.error : failing?.error ?? null;
+  // The next step beside a failure, or the setup steps beside Text search only.
+  const fix = failing || tool.docsHref ? <FixLink tool={tool} className="-ml-2.5 self-start" /> : null;
   const unreadable = tool.setup.state === "unreadable" ? UNREADABLE[tool.id] : undefined;
 
   let action: ReactNode = null;
@@ -235,11 +237,11 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
           </div>
         ) : null}
       </div>
-      {unreadable || error || failing || test.status === "passed" ? (
+      {unreadable || error || fix || test.status === "passed" ? (
         <div className="-mt-1 flex flex-col gap-1 px-4 pb-3 sm:pr-5 sm:pb-3.5 sm:pl-17.5">
           {unreadable ? <p className="text-meta text-destructive">{unreadable}</p> : null}
           {error ? <Alert text={error} /> : null}
-          {failing ? <FixLink tool={tool} className="-ml-2.5 self-start" /> : null}
+          {fix}
           {test.status === "passed" ? (
             <p role="status" className="num text-meta text-muted-foreground">
               {test.summary} · {formatMs(test.ms)}

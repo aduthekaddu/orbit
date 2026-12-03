@@ -83,8 +83,8 @@ function sourceHref(memory: MemoryItem) {
   return `/c/${memory.sourceChatId}${message}`;
 }
 
-// The status the tools sheet and /tools show for Memory. Test stays beside it in every state, so a Test that passes
-// keeps focus on the button while the reason below it goes away.
+// The status the tools sheet and /tools show for Memory, with the next step beside it. Test stays in every state, so a
+// Test that passes keeps focus on the button.
 function MemoryStatus({ tool }: { tool: ToolView }) {
   const { testing, error, test } = useToolTest(tool.id);
   const failing = tool.status.state === "failing" ? tool.status : null;
@@ -98,9 +98,9 @@ function MemoryStatus({ tool }: { tool: ToolView }) {
             <Link href={tool.configureHref}>Set up</Link>
           </Button>
         ) : null}
+        <FixLink tool={tool} />
       </div>
       {failing ? <Alert text={failing.error} /> : null}
-      {failing ? <FixLink tool={tool} className="-ml-2.5 self-start" /> : null}
       {error ? <Alert text={error} /> : null}
     </div>
   );

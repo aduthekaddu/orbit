@@ -31,6 +31,7 @@ import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
 import { deleteMemory, getMemory, saveMemory } from "@/lib/memory/store";
 import { REMEMBER_INSTRUCTIONS } from "@/lib/memory/recall";
+import { embedPending } from "@/lib/memory/embed";
 import { startMockOllama } from "@/lib/memory/ollama-harness";
 
 const PROVIDER_KEY = "made-up-provider-key-0001";
@@ -1698,6 +1699,8 @@ test("a chat whose earlier reply searched the web continues with Web search off"
 });
 
 // An Ollama stand-in that holds every embed request until released, so a test sees which requests are open at once.
+// A test that counts its requests first awaits embedPending: an earlier turn's queued fill reads ORBIT_OLLAMA_URL when
+// it starts, which can be after the test points that URL here.
 async function startGatedOllama() {
   let arrivals = 0;
   const open = new Set<() => void>();
@@ -1731,6 +1734,7 @@ async function startGatedOllama() {
 }
 
 test("GitHub tool setup and memory recall wait together, not one after the other, before the model request", async (t) => {
+  await embedPending(USER_ID);
   const note = saveMemory(USER_ID, { text: "orbitparallelcomet is a setup fixture", kind: "fact", source: "user" });
   const ollama = await startGatedOllama();
   const previousUrl = process.env.ORBIT_OLLAMA_URL;
@@ -1768,6 +1772,7 @@ test("GitHub tool setup and memory recall wait together, not one after the other
 });
 
 test("a memory deleted while GitHub setup is waiting does not reach the model", async (t) => {
+  await embedPending(USER_ID);
   const note = saveMemory(USER_ID, { text: "orbitdeletedcomet is the planted fixture", kind: "fact", source: "user" });
   const ollama = await startGatedOllama();
   const previousUrl = process.env.ORBIT_OLLAMA_URL;

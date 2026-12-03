@@ -4,8 +4,10 @@ import { z } from "zod";
 import { REDACTED, Redactor } from "../chat-errors";
 import { redactionSecrets } from "../connections";
 import { getDb } from "../db";
+import { DOCS_BASE_URL } from "../docs";
 import { toolStatus } from "../db/schema";
 import { getInstance, type InstanceSettingsRecord } from "../instance-settings";
+import type { OllamaStatus } from "../memory/embed";
 import type { UserId, Viewer } from "../policy";
 import { getMemoryEnabled } from "../preferences";
 import { sandboxEnabled } from "../sandbox/enabled";
@@ -37,15 +39,19 @@ export type ToolSetup =
   | { state: "disabled"; configure: "admin" | "self" }
   | { state: "server-off" };
 
+/** What a working tool runs without: Memory without Ollama's embeddings finds memories by full-text search alone. */
+export type ToolLimit = NonNullable<ToolStatusRow["limitReason"]>;
+
 /**
- * What every place shows for a tool: Off until it is set up, then the outcome of its last check or call. A failure
- * carries its reason, so a tool cannot read as on and failing at once.
+ * What every place shows for a tool: Off until it is set up, then the outcome of its last check or call. Limited works
+ * with less than its full setup. A failure carries its reason, so a tool cannot read as on and failing at once.
  */
 export type ToolStatus =
   | { state: "off" }
   | { state: "ready" }
   | { state: "untested" }
   | { state: "working"; lastGoodAt: string }
+  | { state: "limited"; reason: ToolLimit; lastGoodAt: string | null }
   | { state: "failing"; lastGoodAt: string | null; failedAt: string; error: string };
 
 export type ToolView = {
@@ -57,7 +63,7 @@ export type ToolView = {
   canTest: boolean;
   toggleable: boolean;
   configureHref: string | null;
-  /** The README steps for the server side of a tool, for a viewer who can change the server. */
+  /** The README steps that lift a limit, for a viewer who can change the server. */
   docsHref: string | null;
 };
 
@@ -130,8 +136,9 @@ export function toolSetup(id: ToolId, input: ToolSetupInput): ToolSetup {
   }
 }
 
-const MEMORY_DOCS = "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings";
+const LIMIT_DOCS: Record<ToolLimit, string> = { "no-embeddings": `${DOCS_BASE_URL}README.md#memory-embeddings` };
 
+// The only place a ToolStatus is made, so every place that shows a tool and every turn read the same state.
 function statusFrom(id: ToolId, setup: ToolSetup, row: ToolStatusRow | undefined): ToolStatus {
   if (setup.state !== "ready") return { state: "off" };
   if (!TOOL_CATALOG[id].testable) return { state: "ready" };
@@ -140,6 +147,7 @@ function statusFrom(id: ToolId, setup: ToolSetup, row: ToolStatusRow | undefined
   if (lastFailedAt && (!lastOkAt || lastFailedAt.getTime() >= lastOkAt.getTime())) {
     return { state: "failing", lastGoodAt: lastOkAt?.toISOString() ?? null, failedAt: lastFailedAt.toISOString(), error: row?.lastError ?? TOOL_ERRORS.checkFailed };
   }
+  if (row?.limitReason) return { state: "limited", reason: row.limitReason, lastGoodAt: lastOkAt?.toISOString() ?? null };
   return lastOkAt ? { state: "working", lastGoodAt: lastOkAt.toISOString() } : { state: "untested" };
 }
 
@@ -166,13 +174,13 @@ export function toolView(id: ToolId, input: ToolSetupInput, row: ToolStatusRow |
   const setup: ToolSetup = id === "web_search" && rawSetup.state === "unreadable" && viewer.role !== "admin"
     ? { state: "missing", configure: "admin" }
     : rawSetup;
+  const status = statusFrom(id, rawSetup, row);
   return {
-    id, label, scope, setup,
-    status: statusFrom(id, rawSetup, row),
+    id, label, scope, setup, status,
     canTest: testable && rawSetup.state === "ready",
     toggleable,
     configureHref: configureHref(id, rawSetup, viewer),
-    docsHref: id === "memory" && viewer.role === "admin" ? MEMORY_DOCS : null,
+    docsHref: status.state === "limited" && viewer.role === "admin" ? LIMIT_DOCS[status.reason] : null,
   };
 }
 
@@ -188,9 +196,17 @@ export function listToolViews(viewer: Viewer): ToolView[] {
   return TOOL_IDS.map((id) => toolView(id, context, rows.find((row) => row.toolId === id), viewer));
 }
 
+function statusRow(userId: UserId, id: ToolId) {
+  return getDb().select().from(toolStatus).where(and(eq(toolStatus.userId, userId), eq(toolStatus.toolId, id))).get();
+}
+
 export function toolViewFor(viewer: Viewer, id: ToolId): ToolView {
-  const row = getDb().select().from(toolStatus).where(and(eq(toolStatus.userId, viewer.id), eq(toolStatus.toolId, id))).get();
-  return toolView(id, loadToolContext(viewer.id), row, viewer);
+  return toolView(id, loadToolContext(viewer.id), statusRow(viewer.id, id), viewer);
+}
+
+/** The status every place shows for one of the account's tools, from settings the caller already loaded. */
+export function toolStatusFor(context: ToolContext, id: ToolId): ToolStatus {
+  return statusFrom(id, toolSetup(id, context), statusRow(context.user.id, id));
 }
 
 /** A stored error: a fixed message as it is, anything else without credentials or URLs and capped at 200 characters. */
@@ -219,23 +235,39 @@ function stillSaved(toolId: TestableToolId, used: ToolContext) {
   return then.length === now.length && then.every((value, index) => value === now[index]);
 }
 
+type StatusValues = Partial<Omit<ToolStatusRow, "userId" | "toolId">>;
+
+// The one write behind recordToolCall and recordEmbeddings.
+function saveStatus(used: ToolContext, toolId: TestableToolId, found: () => StatusValues) {
+  try {
+    if (!stillSaved(toolId, used)) return;
+    const values = found();
+    getDb().insert(toolStatus).values({ userId: used.user.id, toolId, ...values })
+      .onConflictDoUpdate({ target: [toolStatus.userId, toolStatus.toolId], set: values }).run();
+  } catch (error) {
+    console.warn("tool status write failed", { tool: toolId, error: error instanceof Error ? error.name : "Error" });
+  }
+}
+
 /**
  * Records the outcome of a call made with the `used` settings for their account. A call whose tool settings changed
  * while it ran records nothing. A write that fails, such as for an account deleted mid-reply, only logs.
  */
 export function recordToolCall(used: ToolContext, toolId: TestableToolId, outcome: ToolCallOutcome, redact?: Redactor) {
-  const userId = used.user.id;
-  try {
-    if (!stillSaved(toolId, used)) return;
+  saveStatus(used, toolId, () => {
     const now = new Date();
-    const values = outcome.ok
+    return outcome.ok
       ? { lastOkAt: now, lastFailedAt: null, lastError: null }
-      : { lastFailedAt: now, lastError: sanitizeToolError(outcome.error, redact ?? savedSecrets(userId)) };
-    getDb().insert(toolStatus).values({ userId, toolId, ...values })
-      .onConflictDoUpdate({ target: [toolStatus.userId, toolStatus.toolId], set: values }).run();
-  } catch (error) {
-    console.warn("tool status write failed", { tool: toolId, error: error instanceof Error ? error.name : "Error" });
-  }
+      : { lastFailedAt: now, lastError: sanitizeToolError(outcome.error, redact ?? savedSecrets(used.user.id)) };
+  });
+}
+
+/**
+ * Records whether Ollama embedded for the account's memory, as a turn's question, a /memory load, or Test found it.
+ * Only this sets or lifts Text search only.
+ */
+export function recordEmbeddings(used: ToolContext, embeddings: OllamaStatus) {
+  saveStatus(used, "memory", () => ({ limitReason: embeddings.ok ? null : "no-embeddings" }));
 }
 
 const failureText = z.object({ error: z.string() });

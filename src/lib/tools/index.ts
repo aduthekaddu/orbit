@@ -14,7 +14,7 @@ import { createSearchTool } from "./search";
 import { openGithubTurn } from "./github";
 import { createForgetTool, createRememberTool, type MemorySource } from "./memory";
 import { createRunCodeTool } from "./run-code";
-import { loadToolContext, recordingTool, recordToolCall, toolSetup, toolView, type ToolInspection } from "./status";
+import { loadToolContext, recordingTool, recordToolCall, toolSetup, toolStatusFor, toolView, type ToolInspection } from "./status";
 import { createStoppedRuns, type StoppedRuns } from "./stopped-runs";
 import { sandboxDocker } from "../sandbox/run";
 
@@ -93,9 +93,12 @@ export function toolsFor(
   }));
 }
 
-/** The tools without one built-in tool's model tools, as a chat that turned it off gets them. */
-export function withoutTool(tools: ToolSet, id: ToolId): ToolSet {
-  return Object.fromEntries(Object.entries(tools).filter(([name]) => toolIdFor(name) !== id));
+/**
+ * The tools a turn leaves out: the ones the chat turned off, and Memory while its last check or call failed, as every
+ * place shows it. Memory that reads Text search only stays in.
+ */
+export function turnDisabledTools(context: ToolContext, chatOff: readonly string[]): readonly string[] {
+  return toolStatusFor(context, "memory").state === "failing" ? [...chatOff, "memory"] : chatOff;
 }
 
 function recorded(tools: ToolSet, context: ToolContext, redact: Redactor): ToolSet {
@@ -134,7 +137,7 @@ export async function inspectTool(id: ToolId, viewer: Viewer, signal?: AbortSign
   const { setup } = toolView(id, context, undefined, viewer);
   const redact = requestRedactor(viewer, context.instance, context.user.github);
   // Turning every other tool off keeps an inspection of Web search from opening GitHub.
-  const disabled = TOGGLEABLE_TOOL_IDS.filter((other) => other !== id);
+  const disabled = turnDisabledTools(context, TOGGLEABLE_TOOL_IDS.filter((other) => other !== id));
   const loaded = await toolsForTurn(context, undefined, undefined, signal, redact, { disabled, record: false });
   try {
     if (id === "github" && loaded.githubError) return { id, setup, instruction: null, tools: [], error: loaded.githubError };

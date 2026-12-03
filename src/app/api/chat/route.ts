@@ -13,9 +13,9 @@ import { mcpNetworkFor } from "@/lib/mcp/policy";
 import { APPROVAL_WAITING, mcpApprovalSecret, savedReplyResponse } from "@/lib/mcp/recovery";
 import { embedPending } from "@/lib/memory/embed";
 import { attachMemoryNotes, quotedMemoryNotes, startRecall } from "@/lib/memory/recall";
-import { toolInstructionFor, toolInstructionsFor, toolsForTurn, withoutTool } from "@/lib/tools";
+import { toolInstructionFor, toolInstructionsFor, toolsForTurn, turnDisabledTools } from "@/lib/tools";
 import { answerStepFor, CHAT_STEP_LIMIT } from "@/lib/tools/answer-step";
-import { recordToolCall } from "@/lib/tools/status";
+import { recordEmbeddings } from "@/lib/tools/status";
 import { createStoppedRuns } from "@/lib/tools/stopped-runs";
 import { connectionApiKey, mayManageConnections, pickableConnection, REENTER } from "@/lib/connections";
 import { EFFORTS, effortCallOptions, effortLevels, effortOutcome, titleCallOptions } from "@/lib/effort";
@@ -306,7 +306,9 @@ export async function POST(request: Request) {
     const disabledTools = !latestChat && draftOff.length > 0
       ? setChatDisabledTools(chat.id, userId, draftOff) ?? []
       : parseDisabledTools(chat.disabledTools);
-    const memoryActive = memory && !disabledTools.includes("memory");
+    const toolContext = { instance, user: { id: userId, memory, github } };
+    const turnOff = turnDisabledTools(toolContext, disabledTools);
+    const memoryActive = memory && !turnOff.includes("memory");
     const caps = cachedCaps(connection.id, choice.model);
     const levels = connection.kind === "anthropic" ? (caps?.efforts ?? null) : effortLevels(connection.kind, caps);
     const adaptiveThinking = connection.kind === "anthropic"
@@ -392,9 +394,8 @@ export async function POST(request: Request) {
     // Memory rows are read and marked used only after setup and the abort check, so a memory deleted or a Stop during setup counts.
     const recalling = memoryActive ? startRecall(userId, textFromParts(lastUser?.parts), 3) : Promise.resolve(null);
     recalling.catch(() => {});
-    const toolContext = { instance, user: { id: userId, memory, github } };
     const loaded = await toolsForTurn(toolContext, stopped, { chatId: chat.id, messageId: lastUser?.id ?? null }, signal, redact, {
-      disabled: disabledTools,
+      disabled: turnOff,
       mcp: {
         network: mcpNetworkFor(instance.hostingMode, session.user.role),
         turn: { userId, chatId: chat.id, replyId: write.id, submissionId: write.prompt.id, redact, regenerationId },
@@ -412,18 +413,17 @@ export async function POST(request: Request) {
         redact.logError("github tools close", message);
       }
     };
+    const tools = loaded.tools;
     const recall = await recalling;
-    // Memory runs on Ollama's embeddings. A turn whose question Ollama could not embed leaves memory out, and the answer is
-    // recorded either way, so the tools sheet, /tools and /memory show what this turn found.
-    if (recall) recordToolCall(toolContext, "memory", recall.embeddings, redact);
-    const readMemories = recall?.embeddings.ok ? recall.read : null;
-    const tools = recall && !readMemories ? withoutTool(loaded.tools, "memory") : loaded.tools;
+    // Recall runs on full-text search when Ollama cannot embed the question. Its answer moves Text search only, so the
+    // tools sheet, /tools and /memory show what this turn found.
+    if (recall?.embeddings) recordEmbeddings(toolContext, recall.embeddings);
     const instructions = [toolInstructionFor("render_ui"), ARTIFACT_INSTRUCTIONS, files ? FILE_INSTRUCTIONS : null, ...toolInstructionsFor(tools).filter((line) => line !== RENDER_UI_SYSTEM)]
       .filter((part) => part !== null)
       .join("\n\n");
     const modelMessages = await convertToModelMessages(stripOrbitTiming(files?.messages ?? uiMessages), { tools });
     signal.throwIfAborted();
-    const notes = quotedMemoryNotes((readMemories?.() ?? []).map((hit) => hit.memory));
+    const notes = quotedMemoryNotes((recall?.read() ?? []).map((hit) => hit.memory));
     const result = streamText({
       model: languageModelFor({ connection, apiKey, model: choice.model, chatId: chat.id, fetch, onDropped: () => { dropped = true; } }),
       instructions,
@@ -472,7 +472,7 @@ export async function POST(request: Request) {
           const interrupted = isAborted || outcome.status !== "completed" || finishReason === "error";
           const toolParts = settleInterruptedParts(interrupted ? await stopped.apply(responseMessage.parts) : responseMessage.parts, interrupted);
           if (replyWasDiscarded(run)) return;
-          if (readMemories) void embedPending(userId);
+          if (memoryActive) void embedPending(userId);
           const settled = interrupted ? settleReasoningTimes(toolParts) : toolParts;
           // Each MCP call is saved with its data part, as its row stands now.
           const parts = mcp ? mcp.withCallParts(settled) : settled;
