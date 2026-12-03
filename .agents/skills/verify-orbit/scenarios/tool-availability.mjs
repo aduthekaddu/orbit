@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
+import * as sqliteVec from "sqlite-vec";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -17,12 +18,17 @@ const CLOSED_URL = "http://127.0.0.1:9";
 const SEARCH_FAILED = "Search is unavailable";
 const TEA = "I prefer green tea";
 const OOLONG = "I keep oolong for Sundays";
+const REFUSED = "I keep jasmine for guests";
 const QUESTION = "[qa:tools] What tea do I prefer?";
 const TITLE_PROMPT = "Write a title of at most six words.";
 const SAVED_NOTES = "Saved notes follow";
 const REMEMBER_INSTRUCTIONS = "Call remember only when";
+const REFUSE_TRIGGER = "qa_tool_availability_refuses_memories";
+const FTS = "memories_fts";
+const FTS_MOVED = "memories_fts_qa_moved";
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 375, height: 812 };
+const WORD_OF = { working: "Working", limited: LIMITED, failing: "Failing", untested: "Not tested" };
 
 const pathOf = (response) => new URL(response.url()).pathname;
 const logSize = () => (fs.existsSync(requestLog) ? fs.readFileSync(requestLog, "utf8").length : 0);
@@ -64,13 +70,14 @@ function observe(scope) {
   }, STATUS_WORDS);
 }
 
-// Memory works on full-text search alone: the same word, Test, and the setup link in every place, and in the sheet a
-// switch that stays on, so it never reads like the ready state.
+// Every place shows a tool's status with Test beside a problem. In the sheet the switch stays, in every state, so the
+// chat can still turn the tool off.
+const switchIn = (seen, place) => seen.switched === (place === "sheet" ? "true" : null);
+// Memory works on full-text search alone: the word, Test, and the setup link, and no alert.
 const limited = (seen, place) =>
-  seen.word === LIMITED && seen.reason === "" && seen.test === 1 && Boolean(seen.setup?.endsWith(SETUP_ANCHOR)) &&
-  seen.switched === (place === "sheet" ? "true" : null);
-// Memory is left out of the chat: Failing with the stored reason, Test, no switch, and no Ollama steps for a storage fault.
-const failing = (seen) => seen.word === "Failing" && seen.reason === STORAGE_FAILED && seen.test === 1 && seen.setup === null && seen.switched === null;
+  seen.word === LIMITED && seen.reason === "" && seen.test === 1 && Boolean(seen.setup?.endsWith(SETUP_ANCHOR)) && switchIn(seen, place);
+// Memory storage failed: Failing with the stored reason and Test, and no Ollama steps for a storage fault.
+const failing = (seen, place) => seen.word === "Failing" && seen.reason === STORAGE_FAILED && seen.test === 1 && seen.setup === null && switchIn(seen, place);
 // Memory works in full: Working on a page, and in the sheet a bare switch that is on.
 const ready = (seen, place) => place === "sheet"
   ? seen.switched === "true" && seen.word === null && seen.test === 0 && seen.setup === null
@@ -87,11 +94,23 @@ function withDb(use) {
   const db = new Database(dbFile, { fileMustExist: true });
   try {
     db.pragma("busy_timeout = 5000");
+    // Renaming the full-text index rewrites every trigger, and one of them names the vector table.
+    sqliteVec.load(db);
     return use(db);
   } finally {
     db.close();
   }
 }
+
+// A browser cannot break SQLite, so the scenario does it to the sandbox database: a trigger that refuses every new
+// memory, as a full disk would, or a full-text index under another name, as a broken index would.
+const refuseMemories = () => withDb((db) => db.exec(`CREATE TRIGGER IF NOT EXISTS ${REFUSE_TRIGGER} BEFORE INSERT ON memories BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`));
+const acceptMemories = () => withDb((db) => db.exec(`DROP TRIGGER IF EXISTS ${REFUSE_TRIGGER}`));
+const tableExists = (db, name) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
+const moveIndex = () => withDb((db) => db.exec(`ALTER TABLE ${FTS} RENAME TO ${FTS_MOVED}`));
+const restoreIndex = () => withDb((db) => {
+  if (tableExists(db, FTS_MOVED) && !tableExists(db, FTS)) db.exec(`ALTER TABLE ${FTS_MOVED} RENAME TO ${FTS}`);
+});
 
 export default async function toolAvailability({ page, origin, step, shot, useProvider }) {
   const ollamaUrl = process.env.ORBIT_OLLAMA_URL;
@@ -105,6 +124,7 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
   const preferences = `${origin}/api/preferences`;
   const contexts = [];
   const chats = [];
+  const created = [];
   const changed = { search: false, memory: false };
 
   const readJson = async (url) => {
@@ -118,10 +138,24 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
   };
   const memoryStatus = async () => (await readJson(`${origin}/api/tools`)).tools.find((tool) => tool.id === "memory")?.status ?? null;
   const memoriesNamed = async (text) => (await readJson(`${origin}/api/memories?q=${encodeURIComponent(text)}`)).memories.filter((memory) => memory.text === text);
+  // The scenario deletes only the memories it made, so it records each one's id as it saves it.
+  const keep = async (text) => {
+    const [memory] = await memoriesNamed(text);
+    if (memory && !created.includes(memory.id)) created.push(memory.id);
+    return memory ?? null;
+  };
+  // A Test of the same tool less than 10 seconds ago answers 429, so this asks until one runs.
+  const testByApi = (id = "memory") => eventually(async () => {
+    const response = await request.post(`${origin}/api/tools/${id}/test`);
+    return { status: response.status(), body: await response.json().catch(() => null) };
+  }, (answer) => answer.status === 200, { timeoutMs: 30_000, intervalMs: 1_000, what: `a Test of ${id} to run` });
 
   const original = { instance: await readJson(adminSettings), memory: (await readJson(preferences)).memory, status: await memoryStatus() };
   // A saved Tavily key never comes back from the server, so the scenario could not put it back.
   if (original.instance.tavilyKeySet) throw new Error("tool-availability needs a sandbox with no saved Tavily key");
+  for (const text of [TEA, OOLONG, REFUSED]) {
+    if ((await memoriesNamed(text)).length > 0) throw new Error(`tool-availability needs a sandbox with no memory "${text}", which it would save and then delete`);
+  }
   const userId = (await readJson(`${origin}/api/auth/get-session`))?.user?.id;
   assert.ok(userId, "the scenario needs a signed-in account");
   // Memory's tool_status row as the scenario found it. The scenario puts it back, so later scenarios start from it.
@@ -132,12 +166,6 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     const columns = Object.keys(savedRow);
     db.prepare(`INSERT INTO tool_status (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...columns.map((column) => savedRow[column]));
   });
-  // What Orbit stores when a memory call fails on storage, such as a remember that SQLite would not save: the reason,
-  // newer than the last good call. Nothing in a browser can break SQLite, so the scenario writes that row.
-  const storageFails = () => withDb((db) => db.prepare(
-    `INSERT INTO tool_status (user_id, tool_id, last_failed_at, last_error) VALUES (?, 'memory', ?, ?)
-     ON CONFLICT (user_id, tool_id) DO UPDATE SET last_failed_at = excluded.last_failed_at, last_error = excluded.last_error`,
-  ).run(userId, Date.now(), STORAGE_FAILED));
 
   const composer = (target) => target.getByPlaceholder("Ask anything", { exact: true });
   const composerReady = (target) => eventually(() => composer(target).isEnabled(), Boolean, { timeoutMs: 15_000, what: "the chat to hydrate" });
@@ -189,12 +217,12 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     return { ok, text };
   }
 
-  // Turns Memory off and then on again from the sheet. Each answer is the PATCH that saved the switch.
-  async function toggleMemory(target, chatId) {
+  // Turns a tool off and then on again from the sheet. Each answer is the PATCH that saved the switch.
+  async function toggleTool(target, chatId, label = "Memory", id = "memory") {
     const toggles = [];
     for (const on of [false, true]) {
       const sheet = await openSheet(target, false);
-      const toggle = itemIn(sheet, "Memory").getByRole("switch");
+      const toggle = itemIn(sheet, label).getByRole("switch");
       if (!(await toggle.count())) {
         toggles.push({ on, error: "no switch" });
         await closeSheet(target, false);
@@ -203,33 +231,48 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
       const saved = target.waitForResponse((response) => response.request().method() === "PATCH" && pathOf(response) === `/api/chats/${chatId}`);
       await toggle.click();
       const answer = await saved;
-      toggles.push({ on, status: answer.status(), disabledTools: (await answer.json()).disabledTools });
+      toggles.push({ on, status: answer.status(), off: (await answer.json()).disabledTools.includes(id) });
       await closeSheet(target, false);
     }
     return toggles;
   }
-  const toggledBoth = (toggles) => toggles.length === 2 && toggles.every((toggle) => toggle.status === 200 && toggle.disabledTools.includes("memory") === !toggle.on);
+  const toggledBoth = (toggles) => toggles.length === 2 && toggles.every((toggle) => toggle.status === 200 && toggle.off === !toggle.on);
 
   // Presses Test until it runs. A check of the same tool less than 10 seconds ago answers 429, and the button stays.
-  async function pressTest(scope, target) {
+  async function pressTest(scope, target, id = "memory") {
     const button = scope.getByRole("button", { name: "Test", exact: true });
-    if (!(await button.count())) return "no Test";
+    if (!(await button.count())) return { status: "no Test", body: null };
     return eventually(async () => {
-      const answered = target.waitForResponse((response) => pathOf(response) === "/api/tools/memory/test" && response.request().method() === "POST", { timeout: 30_000 });
+      const answered = target.waitForResponse((response) => pathOf(response) === `/api/tools/${id}/test` && response.request().method() === "POST", { timeout: 30_000 });
       await button.click();
-      return (await answered).status();
-    }, (status) => status === 200, { timeoutMs: 30_000, intervalMs: 1_000, what: "Test on Memory to run" }).catch((error) => error.message);
+      const response = await answered;
+      return { status: response.status(), body: await response.json().catch(() => null) };
+    }, (answer) => answer.status === 200, { timeoutMs: 30_000, intervalMs: 1_000, what: `Test on ${id} to run` }).catch((error) => ({ status: error.message, body: null }));
   }
 
-  // Where keyboard focus is: the focused control's role and text, and whether it sits in the tools sheet.
+  // Where keyboard focus is: the focused control's role and text, whether it sits in the tools sheet, and the tool row.
   const focused = (target) => target.evaluate(() => {
     const element = document.activeElement;
-    return { role: element?.getAttribute("role") ?? element?.tagName.toLowerCase() ?? null, text: element?.textContent?.trim() ?? "", inSheet: Boolean(element?.closest("[data-tools-sheet]")) };
+    const item = element?.closest("li");
+    return {
+      role: element?.getAttribute("role") ?? element?.tagName.toLowerCase() ?? null,
+      text: element?.textContent?.trim() ?? "",
+      inSheet: Boolean(element?.closest("[data-tools-sheet]")),
+      tool: item?.querySelector("label")?.textContent?.trim() ?? null,
+    };
   });
+  const onTest = (focus, tool) => focus.role === "button" && focus.text === "Test" && focus.inSheet && focus.tool === tool;
 
   // A page that loaded once and only navigated in place keeps this mark. A reload drops it.
   const mark = (target) => target.evaluate(() => { window.__toolAvailability = true; });
   const marked = (target) => target.evaluate(() => window.__toolAvailability === true);
+  // What a browser does when the person switches back to a tab: the page reads hidden, then visible again.
+  const showAgain = (target) => target.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
 
   try {
     await page.setViewportSize(DESKTOP);
@@ -240,17 +283,18 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
       changed.memory = true;
     }
     await ollama("ok");
-    const created = await request.post(`${origin}/api/chats`);
-    assert.equal(created.status(), 201, "create a chat");
-    const chatId = (await created.json()).id;
+    const created201 = await request.post(`${origin}/api/chats`);
+    assert.equal(created201.status(), 201, "create a chat");
+    const chatId = (await created201.json()).id;
     chats.push(chatId);
     await openChat(page, chatId);
     assert.ok((await send(page, `[qa:remember] ${TEA}`, "Saved.")).ok, "save a memory while Ollama answers");
+    assert.ok(await keep(TEA), "the saved memory is listed");
 
     // --- Ollama refuses: memory keeps working on full-text search, and the three places agree -----------
     await ollama("refuse");
     const downSave = await send(page, `[qa:remember] ${OOLONG}`, "Saved.");
-    const oolong = (await memoriesNamed(OOLONG))[0] ?? null;
+    const oolong = await keep(OOLONG);
     step(
       "with Ollama refusing, remember still saves a memory, which waits for its embedding",
       downSave.ok && oolong?.embedded === false,
@@ -271,7 +315,7 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     step("desktop /tools shows the same Text search only state for Memory, with Test and Setup instructions", limited(down.tools, "page"), JSON.stringify(down.tools));
     step("desktop tools sheet shows Memory as Text search only with Test and Setup instructions, and keeps its switch on", limited(down.sheet, "sheet"), JSON.stringify(down.sheet));
 
-    const limitedToggles = await toggleMemory(page, chatId);
+    const limitedToggles = await toggleTool(page, chatId);
     step("while Memory is Text search only, its switch turns it off and on again, and each switch saves", toggledBoth(limitedToggles), JSON.stringify(limitedToggles));
 
     const offset = logSize();
@@ -312,47 +356,70 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     step("at 375px every Test and Setup instructions is at least 44px tall", heights.length === 6 && heights.every((height) => height >= 44), JSON.stringify({ memoryTouch, toolsTouch, sheetTouch }));
     step("/memory and /tools have no horizontal overflow at 375px", memoryFits && toolsFits, JSON.stringify({ memoryFits, toolsFits }));
 
-    // --- A memory call failed on storage: Failing everywhere, and the chat leaves memory out ----------------
-    storageFails();
+    // --- Test in the sheet moves Memory between Text search only and Failing, and focus stays on Test --------
+    await openChat(page, chatId);
+    moveIndex();
+    const brokenSheet = await openSheet(page, false);
+    const broke = await pressTest(itemIn(brokenSheet, "Memory"), page);
+    const brokeSeen = await eventually(() => observe(itemIn(brokenSheet, "Memory")), (seen) => seen.word === "Failing", { timeoutMs: 15_000, what: "Memory to read Failing after Test" })
+      .catch(() => observe(itemIn(brokenSheet, "Memory")));
+    const brokeFocus = await focused(page);
+    await shot("sheet-failing-desktop");
+    step(
+      "with the full-text index gone, Test in the sheet turns Text search only into Failing with its reason, keeps the switch, and keeps focus on Test",
+      broke.status === 200 && broke.body?.ok === false && failing(brokeSeen, "sheet") && onTest(brokeFocus, "Memory"),
+      JSON.stringify({ status: broke.status, error: broke.body?.error, brokeSeen, brokeFocus }),
+    );
+    restoreIndex();
+    const fixed = await pressTest(itemIn(brokenSheet, "Memory"), page);
+    const fixedSeen = await eventually(() => observe(itemIn(brokenSheet, "Memory")), (seen) => seen.word === LIMITED, { timeoutMs: 15_000, what: "Memory to read Text search only after Test" })
+      .catch(() => observe(itemIn(brokenSheet, "Memory")));
+    const fixedFocus = await focused(page);
+    await closeSheet(page, false);
+    step(
+      "with the index back and Ollama still refusing, Test in the sheet turns Failing into Text search only, and focus stays on Test",
+      fixed.status === 200 && fixed.body?.ok === true && limited(fixedSeen, "sheet") && onTest(fixedFocus, "Memory"),
+      JSON.stringify({ status: fixed.status, fixedSeen, fixedFocus }),
+    );
+
+    // --- SQLite refuses new memories: a remember fails, Failing everywhere, and Test keeps it until saving works --
+    refuseMemories();
+    // The mock answers Saved. after any remember result, and the remember line shows the error.
+    const refusedSave = await send(page, `[qa:remember] ${REFUSED}`, "Saved.");
     const broken = {};
     broken.memory = await memoryPage(page);
     broken.tools = await toolsPage(page);
     await openChat(page, chatId);
     broken.sheet = await observe(itemIn(await openSheet(page, false), "Memory"));
-    await shot("sheet-failing-desktop");
     await closeSheet(page, false);
     step(
-      "after a memory call fails on storage, /memory, /tools, and the sheet show Memory as Failing with that reason and Test, and no switch",
-      failing(broken.memory) && failing(broken.tools) && failing(broken.sheet),
-      JSON.stringify(broken),
+      "after a remember fails on storage, /memory, /tools, and the sheet show Memory as Failing with that reason and Test, and the sheet keeps its switch",
+      (await memoriesNamed(REFUSED)).length === 0 && failing(broken.memory, "page") && failing(broken.tools, "page") && failing(broken.sheet, "sheet"),
+      JSON.stringify({ reply: refusedSave.text, broken }),
     );
     const brokenOffset = logSize();
     const brokenReply = await send(page, QUESTION, "tools:");
     const brokenSent = providerRequest(QUESTION, brokenOffset);
     step(
-      "a chat sent while Memory is Failing gets a reply, and its request carries no remember, forget, memory instruction, or saved notes",
-      brokenReply.ok && brokenSent !== null && !brokenSent.tools.includes("remember") && !brokenSent.tools.includes("forget") && !brokenSent.rememberInstructions && !brokenSent.savedNotes,
+      "a chat sent while Memory is Failing still gets remember, forget, the memory instruction, and the saved note, as for any tool that failed",
+      brokenReply.ok && brokenSent !== null && brokenSent.tools.includes("remember") && brokenSent.tools.includes("forget") && brokenSent.rememberInstructions && brokenSent.recalled,
       JSON.stringify({ reply: brokenReply.text, sent: brokenSent }),
     );
-    await openChat(page, chatId);
-    const brokenSheet = await openSheet(page, false);
-    const repaired = await pressTest(itemIn(brokenSheet, "Memory"), page);
-    const repairedSeen = await eventually(() => observe(itemIn(brokenSheet, "Memory")), (seen) => seen.word !== "Failing", { timeoutMs: 15_000, what: "Memory to leave Failing after Test" })
-      .catch(() => observe(itemIn(brokenSheet, "Memory")));
-    const repairedFocus = await focused(page);
-    await closeSheet(page, false);
+    const stillRefused = await testByApi().catch((error) => ({ status: error.message, body: null }));
+    acceptMemories();
+    const accepted = await testByApi().catch((error) => ({ status: error.message, body: null }));
     step(
-      "Test in the sheet, with storage working and Ollama still refusing, turns Failing into Text search only with the switch back, and focus moves to that switch",
-      repaired === 200 && limited(repairedSeen, "sheet") && repairedFocus.role === "switch" && repairedFocus.inSheet,
-      JSON.stringify({ repaired, repairedSeen, repairedFocus }),
+      "Test keeps Failing while SQLite refuses new memories, and reads Text search only once it saves them again",
+      stillRefused.body?.ok === false && stillRefused.body.tool?.status?.state === "failing" && stillRefused.body.error === STORAGE_FAILED &&
+        accepted.body?.ok === true && accepted.body.tool?.status?.state === "limited",
+      JSON.stringify({ stillRefused: stillRefused.body ?? stillRefused.status, accepted: accepted.body ?? accepted.status }),
     );
 
-    // --- Another tool with the same rule: a Web search whose test failed --------------------------
+    // --- Another tool with the same rule: a Web search whose test failed keeps its switch and its place in the chat --
     const closed = await request.put(adminSettings, { data: { searxngUrl: CLOSED_URL } });
     assert.equal(closed.status(), 200, "save a closed SearXNG URL");
     changed.search = true;
-    const searched = await request.post(`${origin}/api/tools/web_search/test`);
-    const searchBody = await searched.json();
+    const searched = await testByApi("web_search");
     await openChat(page, chatId);
     const searchSheet = await openSheet(page, false);
     const search = itemIn(searchSheet, "Web search");
@@ -361,16 +428,61 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     const configureHref = (await configure.count()) ? await configure.getAttribute("href") : null;
     await shot("sheet-web-search-failing");
     await closeSheet(page, false);
+    const searchOffset = logSize();
+    const searchReply = await send(page, QUESTION, "tools:");
+    const offered = providerRequest(QUESTION, searchOffset);
+    const searchToggles = await toggleTool(page, chatId, "Web search", "web_search");
     step(
-      "after a failed Web search test the sheet shows Web search as Failing with its reason, Test, and Configure, and no switch",
-      searchBody.ok === false && searchSeen.word === "Failing" && searchSeen.reason === SEARCH_FAILED && searchSeen.test === 1 && searchSeen.switched === null && configureHref === "/admin#search",
-      JSON.stringify({ test: searchBody.error ?? searchBody, searchSeen, configureHref }),
+      "after a failed Web search Test the sheet keeps its switch on with Failing, its reason, Test, and Configure, a chat still offers web_search, and the switch turns it off and on",
+      searched.body?.ok === false && searchSeen.word === "Failing" && searchSeen.reason === SEARCH_FAILED && searchSeen.test === 1 && searchSeen.switched === "true" &&
+        configureHref === "/admin#search" && searchReply.ok && offered?.tools.includes("web_search") === true && toggledBoth(searchToggles),
+      JSON.stringify({ test: searched.body?.error ?? searched.status, searchSeen, configureHref, offered: offered?.tools ?? null, searchToggles }),
     );
     const restored = await request.put(adminSettings, { data: { searxngUrl: original.instance.searxngUrl } });
     assert.equal(restored.status(), 200, "restore the SearXNG URL");
     changed.search = false;
 
+    // --- A slow Ollama: Test and the pages after it agree, because every question to Ollama waits the same time --
+    await ollama("slow");
+    await memoryPage(page);
+    const slowTest = await pressTest(page.locator("main"), page);
+    await page.locator("main").getByRole("button", { name: "Test", exact: true }).waitFor({ timeout: 15_000 }).catch(() => {});
+    const slowAfterTest = await observe(page.locator("main"));
+    const slowReloaded = await memoryPage(page);
+    await ollama("ok");
+    const slowWord = WORD_OF[slowTest.body?.tool?.status?.state] ?? null;
+    step(
+      "with Ollama answering in 1.5 seconds, Test on /memory, the page after that Test, and the page after a reload show the same state",
+      slowTest.status === 200 && slowWord !== null && slowAfterTest.word === slowWord && slowReloaded.word === slowWord,
+      JSON.stringify({ test: slowTest.body?.summary ?? slowTest.status, slowWord, slowAfterTest: slowAfterTest.word, slowReloaded: slowReloaded.word }),
+    );
+
+    // --- Two tabs: Test on /memory reaches /tools in another tab when that tab is shown again -------------------
+    await ollama("refuse");
+    await testByApi();
+    const other = await page.context().newPage();
+    await other.setViewportSize(DESKTOP);
+    const tabsBefore = { tools: await toolsPage(page), memory: await memoryPage(other) };
+    await mark(page);
+    await ollama("ok");
+    const tabTest = await pressTest(other.locator("main"), other);
+    const memoryTab = await eventually(() => observe(other.locator("main")), (seen) => ready(seen, "page"), { timeoutMs: 15_000, what: "/memory to show Working after Test" })
+      .catch(() => observe(other.locator("main")));
+    await page.bringToFront();
+    await showAgain(page);
+    const toolsTab = await eventually(() => observe(memoryRow(page)), (seen) => ready(seen, "page"), { timeoutMs: 15_000, what: "the /tools tab to show Working once shown" })
+      .catch(() => observe(memoryRow(page)));
+    const toolsTabStayed = await marked(page);
+    await other.close();
+    step(
+      "with /tools and /memory open in two tabs, Test on /memory shows in the /tools tab once that tab is shown again, with no reload",
+      limited(tabsBefore.tools, "page") && limited(tabsBefore.memory, "page") && tabTest.status === 200 && ready(memoryTab, "page") && ready(toolsTab, "page") && toolsTabStayed,
+      JSON.stringify({ tabsBefore, tabTest: tabTest.status, memoryTab, toolsTab, toolsTabStayed }),
+    );
+
     // --- Ollama answers again: Test in the sheet, then every place without a reload ---------------
+    await ollama("refuse");
+    await testByApi();
     await ollama("ok");
     await openChat(page, chatId);
     await mark(page);
@@ -382,8 +494,8 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     await shot("sheet-ready-desktop");
     step(
       "after Ollama answers, Test in the sheet turns Text search only into a bare switch that is on, and focus moves to that switch",
-      tested === 200 && ready(turnedOn, "sheet") && switchFocus.role === "switch" && switchFocus.inSheet,
-      JSON.stringify({ tested, turnedOn, switchFocus }),
+      tested.status === 200 && ready(turnedOn, "sheet") && switchFocus.role === "switch" && switchFocus.inSheet && switchFocus.tool === "Memory",
+      JSON.stringify({ tested: tested.status, turnedOn, switchFocus }),
     );
 
     await retest.getByRole("link", { name: "Tools", exact: true }).click();
@@ -414,18 +526,19 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
 
     // --- At 375px: Test on /memory recovers the page in place, and the other places agree --------
     await ollama("refuse");
+    await testByApi();
     const phoneAgain = await memoryPage(phone);
     await mark(phone);
     await ollama("ok");
     const phoneTested = await pressTest(phone.locator("main"), phone);
     const phoneUp = await eventually(() => observe(phone.locator("main")), (seen) => ready(seen, "page"), { timeoutMs: 15_000, what: "/memory to show Working after Test" }).catch(() => observe(phone.locator("main")));
     const phoneStayed = await marked(phone);
-    const testFocus = await focused(phone);
+    const testFocus = await phone.evaluate(() => ({ role: document.activeElement?.tagName.toLowerCase(), text: document.activeElement?.textContent?.trim() }));
     await shot("memory-ready-375", phone);
     step(
       "at 375px Test on /memory turns Text search only into Working with no reload, and focus stays on Test",
-      limited(phoneAgain, "page") && phoneTested === 200 && ready(phoneUp, "page") && phoneStayed && testFocus.role === "button" && testFocus.text === "Test",
-      JSON.stringify({ phoneAgain, phoneTested, phoneUp, phoneStayed, testFocus }),
+      limited(phoneAgain, "page") && phoneTested.status === 200 && ready(phoneUp, "page") && phoneStayed && testFocus.role === "button" && testFocus.text === "Test",
+      JSON.stringify({ phoneAgain, phoneTested: phoneTested.status, phoneUp, phoneStayed, testFocus }),
     );
     const phoneTools = await toolsPage(phone);
     await shot("tools-ready-375", phone);
@@ -436,30 +549,54 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     step("at 375px /tools and the tools sheet show Memory as ready", ready(phoneTools, "page") && ready(phoneSheetUp, "sheet"), JSON.stringify({ phoneTools, phoneSheetUp }));
 
     // --- Test on /tools reaches a chat that Back restores from the router's cache ----------------
-    // A status change the tab did not ask for leaves that cached chat as it was, so each Test refreshes server data.
+    // First without Test: the server's state changes, Back restores the chat as the tab last saw it, from the cache.
     await ollama("refuse");
-    await memoryPage(page);
+    await testByApi();
     await openChat(page, chatId);
     const cachedBefore = await observe(itemIn(await openSheet(page, false), "Memory"));
     await closeSheet(page, false);
+    const chatFetches = [];
+    page.on("request", (sent) => {
+      if (new URL(sent.url()).pathname === `/c/${chatId}` && sent.headers().rsc === "1") chatFetches.push(sent.url());
+    });
     await page.getByRole("link", { name: "Tools", exact: true }).click();
     await page.waitForURL(`${origin}/tools`);
+    await memoryRow(page).waitFor();
     await ollama("ok");
+    await testByApi();
+    const fetchesBeforeBack = chatFetches.length;
+    await page.goBack();
+    await page.waitForURL(`${origin}/c/${chatId}`);
+    await composerReady(page);
+    const cachedStale = await observe(itemIn(await openSheet(page, false), "Memory"));
+    await closeSheet(page, false);
+    const fetchedOnBack = chatFetches.length - fetchesBeforeBack;
+    // Then with Test on /tools: its refresh reaches the chat that Back restores.
+    await ollama("refuse");
+    await testByApi();
+    await page.getByRole("link", { name: "Tools", exact: true }).click();
+    await page.waitForURL(`${origin}/tools`);
+    await eventually(() => observe(memoryRow(page)), (seen) => limited(seen, "page"), { timeoutMs: 10_000, what: "/tools to show Text search only" }).catch(() => {});
+    await ollama("ok");
+    const refreshed = page.waitForResponse((response) => pathOf(response) === "/tools" && response.request().headers().rsc === "1", { timeout: 30_000 }).then(() => true, () => false);
     const toolsTested = await pressTest(memoryRow(page), page);
+    const toolsRefreshed = await refreshed;
+    const toolsAfterTest = await eventually(() => observe(memoryRow(page)), (seen) => ready(seen, "page"), { timeoutMs: 10_000, what: "/tools to show Working after Test" }).catch(() => observe(memoryRow(page)));
     await page.goBack();
     await page.waitForURL(`${origin}/c/${chatId}`);
     await composerReady(page);
     const cachedAfter = await observe(itemIn(await openSheet(page, false), "Memory"));
     await closeSheet(page, false);
     step(
-      "Test on /tools, then Back to the chat, shows Memory as a bare switch again",
-      limited(cachedBefore, "sheet") && toolsTested === 200 && ready(cachedAfter, "sheet"),
-      JSON.stringify({ cachedBefore, toolsTested, cachedAfter }),
+      "Back restores a chat from the router's cache, so it keeps the old state after a change it did not ask for, and Test on /tools refreshes that cached chat",
+      limited(cachedBefore, "sheet") && fetchedOnBack === 0 && limited(cachedStale, "sheet") &&
+        toolsTested.status === 200 && toolsRefreshed && ready(toolsAfterTest, "page") && ready(cachedAfter, "sheet"),
+      JSON.stringify({ cachedBefore, fetchedOnBack, cachedStale, toolsTested: toolsTested.status, toolsRefreshed, toolsAfterTest, cachedAfter }),
     );
 
     // --- With Memory ready, the switch works as before -------------------------------------------
     await openChat(page, chatId);
-    const readyToggles = await toggleMemory(page, chatId);
+    const readyToggles = await toggleTool(page, chatId);
     const nextOffset = logSize();
     const nextReply = await send(page, QUESTION, "tools:");
     const next = providerRequest(QUESTION, nextOffset);
@@ -469,19 +606,23 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
       JSON.stringify({ readyToggles, nextReply: nextReply.text, next }),
     );
   } finally {
+    acceptMemories();
+    restoreIndex();
     await request.post(`${ollamaUrl}/qa/ok`).catch(() => {});
     if (changed.search) await request.put(adminSettings, { data: { searxngUrl: original.instance.searxngUrl } }).catch(() => {});
     if (changed.memory) await request.patch(preferences, { data: { memory: original.memory } }).catch(() => {});
     for (const id of chats) await request.delete(`${origin}/api/chats/${id}`).catch(() => {});
-    for (const text of [TEA, OOLONG]) {
-      for (const memory of await memoriesNamed(text).catch(() => [])) await request.delete(`${origin}/api/memories/${memory.id}`).catch(() => {});
-    }
+    for (const id of created) await request.delete(`${origin}/api/memories/${id}`).catch(() => {});
     for (const context of contexts) await context.close().catch(() => {});
+    restoreSavedRow();
+    // A Test with Ollama answering leaves what the server saw as the scenario found it.
+    await testByApi().catch(() => {});
     restoreSavedRow();
     const after = { instance: await readJson(adminSettings), memory: (await readJson(preferences)).memory, status: await memoryStatus() };
     step(
-      "the scenario leaves the search URL, the Memory switch, and Memory's status as it found them",
-      after.instance.searxngUrl === original.instance.searxngUrl && after.memory === original.memory && JSON.stringify(after.status) === JSON.stringify(original.status),
+      "the scenario leaves the search URL, the Memory switch, Memory's status, and the database as it found them",
+      after.instance.searxngUrl === original.instance.searxngUrl && after.memory === original.memory && JSON.stringify(after.status) === JSON.stringify(original.status) &&
+        withDb((db) => tableExists(db, FTS) && !db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(REFUSE_TRIGGER)),
       JSON.stringify({ searxngUrl: after.instance.searxngUrl, memory: after.memory, status: after.status, before: original.status }),
     );
   }

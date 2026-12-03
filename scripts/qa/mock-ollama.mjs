@@ -2,6 +2,8 @@ import http from "node:http";
 
 let mode = "ok";
 const received = [];
+// In slow mode every answer takes this long: longer than Orbit waits for a question's vector, shorter than a batch.
+const SLOW_MS = 1_500;
 
 function hash(text) {
   let value = 2166136261;
@@ -58,6 +60,11 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204).end();
     return;
   }
+  if (req.method === "POST" && req.url === "/qa/slow") {
+    mode = "slow";
+    res.writeHead(204).end();
+    return;
+  }
   if (req.method === "GET" && req.url === "/qa/received") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(received));
@@ -89,6 +96,7 @@ const server = http.createServer(async (req, res) => {
     }
     const input = body.input;
     const texts = Array.isArray(input) ? input : [input];
+    if (mode === "slow") await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
     received.push(...texts.map((text) => String(text ?? "")));
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ embeddings: texts.map((text) => vector(String(text ?? ""))) }));

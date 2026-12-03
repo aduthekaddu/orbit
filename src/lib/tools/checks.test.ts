@@ -14,8 +14,8 @@ import { getDb } from "../db";
 import { user } from "../db/schema";
 import { eventually } from "../eventually.mjs";
 import { saveInstance } from "../instance-settings";
-import { ollamaStatus } from "../memory/embed";
-import { saveMemory } from "../memory/store";
+import { QUERY_EMBED_TIMEOUT_MS } from "../memory/embed";
+import { listMemories, saveMemory } from "../memory/store";
 import { parseViewer, type Viewer } from "../policy";
 import { savePreferences } from "../preferences";
 import { sandboxImages } from "../sandbox/images";
@@ -50,7 +50,7 @@ const IMAGE_MISSING = `Sandbox image is missing. Run docker pull ${sandboxImages
 
 let mcp: MockMcp;
 let searxng: MockSearxng;
-let ollama: { url: string; mode: "ok" | "fail"; close: () => Promise<void> };
+let ollama: { url: string; mode: "ok" | "fail" | "hang"; close: () => Promise<void> };
 let users = 0;
 const restoreEnv = Object.fromEntries(["ORBIT_OLLAMA_URL", "ORBIT_SANDBOX", "DOCKER_HOST"].map((name) => [name, process.env[name]]));
 
@@ -76,14 +76,16 @@ function close(server: http.Server) {
   });
 }
 
-// An Ollama stand-in on one fixed URL, so a cached failure for that URL can go stale.
+// An Ollama stand-in on one fixed URL, so what the server saw of that URL carries from one check to the next. In
+// hang mode it never answers.
 async function startOllama() {
-  const state = { mode: "ok" as "ok" | "fail" };
+  const state = { mode: "ok" as "ok" | "fail" | "hang" };
   const server = http.createServer((request, response) => {
     if (request.method !== "POST" || request.url !== "/api/embed") {
       response.writeHead(404).end();
       return;
     }
+    if (state.mode === "hang") return;
     let raw = "";
     request.on("data", (chunk) => (raw += chunk));
     request.on("end", () => {
@@ -101,7 +103,7 @@ async function startOllama() {
   return {
     url,
     get mode() { return state.mode; },
-    set mode(value: "ok" | "fail") { state.mode = value; },
+    set mode(value: "ok" | "fail" | "hang") { state.mode = value; },
     close: () => close(server),
   };
 }
@@ -330,8 +332,11 @@ test("testing Memory counts the account's memories while Ollama answers", async 
   assertPassed(await runToolCheck(account, "memory", live()), "1 memory");
 });
 
-test("testing Memory with Ollama down passes on full-text search, and Memory reads Text search only until a Test reaches Ollama", async (t) => {
-  setEnv(t, "ORBIT_OLLAMA_URL", CLOSED_URL);
+test("with Ollama down, Test on Memory passes on full-text search, and Memory reads Text search only until a Test reaches Ollama", async (t) => {
+  ollama.mode = "fail";
+  t.after(() => {
+    ollama.mode = "ok";
+  });
   const account = freshUser();
   saveMemory(account.id, { text: "I prefer green tea", kind: "preference", source: "user" });
   saveMemory(account.id, { text: "I deploy to Fly.io", kind: "fact", source: "user" });
@@ -348,20 +353,50 @@ test("testing Memory with Ollama down passes on full-text search, and Memory rea
   recordToolCall(loadToolContext(account.id), "memory", { ok: true });
   assert.equal(toolViewFor(account, "memory").status.state, "limited");
 
-  process.env.ORBIT_OLLAMA_URL = ollama.url;
+  ollama.mode = "ok";
   assertPassed(await runToolCheck(account, "memory", live()), "2 memories");
 });
 
-test("testing Memory asks Ollama again instead of trusting a cached failure", async () => {
+test("one account's Test after Ollama recovers clears Text search only for every account", async (t) => {
+  ollama.mode = "fail";
+  t.after(() => {
+    ollama.mode = "ok";
+  });
+  const [tester, other] = [freshUser(), freshUser()];
+  for (const account of [tester, other]) {
+    const down = await runToolCheck(account, "memory", live());
+    assert.equal(down.tool.status.state, "limited", JSON.stringify(down));
+  }
+  ollama.mode = "ok";
+  resetToolCheckRateLimit();
+  assertPassed(await runToolCheck(tester, "memory", live()), "0 memories");
+  assert.equal(toolViewFor(other, "memory").status.state, "working", "the other account reads the same Ollama");
+});
+
+test("Test on Memory asks Ollama again instead of trusting what the server saw", async () => {
   ollama.mode = "fail";
   try {
-    assert.equal((await ollamaStatus()).ok, false);
+    const account = freshUser();
+    assert.equal((await runToolCheck(account, "memory", live())).tool.status.state, "limited");
     ollama.mode = "ok";
-    assert.equal((await ollamaStatus()).ok, false, "the failure is still cached for this URL");
-    assertPassed(await runToolCheck(freshUser(), "memory", live()), "0 memories");
+    assert.equal(toolViewFor(account, "memory").status.state, "limited", "the failure is what the server saw last");
+    resetToolCheckRateLimit();
+    assertPassed(await runToolCheck(account, "memory", live()), "0 memories");
   } finally {
     ollama.mode = "ok";
   }
+});
+
+test("Test on Memory gives up on a hung Ollama after the 1 second a chat turn waits, and reads Text search only", async (t) => {
+  ollama.mode = "hang";
+  t.after(() => {
+    ollama.mode = "ok";
+  });
+  const started = Date.now();
+  const response = await runToolCheck(freshUser(), "memory", live());
+  const elapsed = Date.now() - started;
+  assert.equal(response.ok && response.summary, "0 memories · Text search only", JSON.stringify(response));
+  assert.ok(elapsed < QUERY_EMBED_TIMEOUT_MS + 700, `Test waited ${elapsed} ms for Ollama`);
 });
 
 test("a Memory storage failure answers Memory storage is unavailable", async () => {
@@ -370,9 +405,24 @@ test("a Memory storage failure answers Memory storage is unavailable", async () 
     throw Object.assign(new Error("database disk image is malformed"), { code: "SQLITE_CORRUPT" });
   };
   assertFailed(await runToolCheck(account, "memory", live(), { memoryCount: broken }), "Memory storage is unavailable.");
-  resetToolCheckRateLimit();
-  assertFailed(await runToolCheck(account, "memory", live(), { textMatchIds: broken }), "Memory storage is unavailable.");
   assert.equal(statusRow(account.id, "memory")?.lastError, "Memory storage is unavailable.");
+});
+
+test("Test on Memory saves a memory and deletes it again inside a rolled-back transaction, so it fails while SQLite refuses new memories", async (t) => {
+  const account = freshUser();
+  saveMemory(account.id, { text: "I prefer green tea", kind: "preference", source: "user" });
+  // What a remember that SQLite would not save records.
+  recordToolCall(loadToolContext(account.id), "memory", { ok: false, error: "Memory storage is unavailable." });
+  sqlite.exec("CREATE TRIGGER checks_refuse_memories BEFORE INSERT ON memories BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+  t.after(() => sqlite.exec("DROP TRIGGER IF EXISTS checks_refuse_memories"));
+  assertFailed(await runToolCheck(account, "memory", live()), "Memory storage is unavailable.");
+  assert.equal(toolViewFor(account, "memory").status.state, "failing", "a Test that cannot save keeps the failure");
+
+  sqlite.exec("DROP TRIGGER checks_refuse_memories");
+  resetToolCheckRateLimit();
+  assertPassed(await runToolCheck(account, "memory", live()), "1 memory");
+  assert.deepEqual(listMemories(account.id).map((memory) => memory.text), ["I prefer green tea"], "the check left no memory behind");
+  assert.deepEqual(listMemories(account.id, "storage").map((memory) => memory.text), [], "nor a full-text entry");
 });
 
 type TestRoute = typeof import("@/app/api/tools/[id]/test/route");

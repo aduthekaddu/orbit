@@ -64,7 +64,7 @@ test("a chat saved before the upgrade keeps its row and gets every tool turned o
   assert.equal(db.prepare("SELECT disabled_tools FROM chats WHERE id = 'new-chat'").pluck().get(), "[]");
 });
 
-test("tool_status keeps one row per account and tool, with nullable times, error, and limit", () => {
+test("tool_status keeps one row per account and tool, with nullable times and error", () => {
   const columns = (db.pragma("table_info(tool_status)") as { name: string; notnull: number; pk: number }[])
     .map(({ name, notnull, pk }) => ({ name, notnull, pk }));
   assert.deepEqual(columns, [
@@ -73,7 +73,6 @@ test("tool_status keeps one row per account and tool, with nullable times, error
     { name: "last_ok_at", notnull: 0, pk: 0 },
     { name: "last_failed_at", notnull: 0, pk: 0 },
     { name: "last_error", notnull: 0, pk: 0 },
-    { name: "limit_reason", notnull: 0, pk: 0 },
   ]);
   db.prepare("INSERT INTO tool_status (user_id, tool_id, last_ok_at) VALUES ('admin', 'web_search', 10)").run();
   assert.throws(() => db.prepare("INSERT INTO tool_status (user_id, tool_id, last_failed_at) VALUES ('admin', 'web_search', 11)").run(), /UNIQUE|PRIMARY KEY/);

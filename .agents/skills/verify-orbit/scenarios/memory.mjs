@@ -413,27 +413,36 @@ export default async function memory({ page, origin, step, shot }) {
   await page.unroute("**/api/memories/*");
 
   if (ollamaUrl) {
+    const main = page.locator("main");
+    // Presses Test on /memory until a check runs: one less than 10 seconds after the last answers 429.
+    const pressTest = () => eventually(async () => {
+      const answered = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/tools/memory/test" && res.request().method() === "POST", { timeout: 30_000 });
+      await main.getByRole("button", { name: "Test", exact: true }).click();
+      return (await answered).status();
+    }, (status) => status === 200, { timeoutMs: 30_000, intervalMs: 1_000, what: "Test on Memory to run" }).catch((error) => error.message);
+    const shows = (word) => main.getByText(word, { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
     await page.request.post(`${ollamaUrl}/qa/fail`);
     await page.goto(`${origin}/memory`);
-    const main = page.locator("main");
-    const down = await main.getByText("Text search only", { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    // The page shows what the server last saw of Ollama. Test asks it again.
+    const downTest = await pressTest();
+    const down = await shows("Text search only");
     await shot("ollama-down");
     step(
-      "with Ollama failing, the page shows Memory as Text search only, with no error",
-      down && !(await main.getByText("Working", { exact: true }).isVisible().catch(() => false)) && (await main.getByRole("alert").count()) === 0,
+      "with Ollama failing, Test on /memory shows Memory as Text search only, with no error",
+      downTest === 200 && down && !(await main.getByText("Working", { exact: true }).isVisible().catch(() => false)) && (await main.getByRole("alert").count()) === 0,
+      `Test ${downTest}`,
     );
     await page.request.post(`${ollamaUrl}/qa/ok`);
-    // The page recorded Text search only. A Test asks Ollama again, so later scenarios find Memory working.
-    const retested = await page.request.post(`${origin}/api/tools/memory/test`);
-    const retestedBody = await retested.json().catch(() => null);
+    const upTest = await pressTest();
+    const up = await shows("Working");
     step(
-      "a Test after Ollama answers again leaves Memory working",
-      retested.status() === 200 && retestedBody?.ok === true && retestedBody.tool?.status?.state === "working",
-      JSON.stringify({ status: retested.status(), body: retestedBody }),
+      "after Ollama answers again, Test on /memory shows Memory as Working, so later scenarios find it working",
+      upTest === 200 && up && !(await main.getByText("Text search only", { exact: true }).isVisible().catch(() => false)),
+      `Test ${upTest}`,
     );
   } else {
     await shot("ollama-down");
-    step("with Ollama failing, the page shows Memory as Text search only, with no error", false, "ORBIT_OLLAMA_URL is unset");
+    step("with Ollama failing, Test on /memory shows Memory as Text search only, with no error", false, "ORBIT_OLLAMA_URL is unset");
   }
 
   const deleteSearch = await runSearch("Render");

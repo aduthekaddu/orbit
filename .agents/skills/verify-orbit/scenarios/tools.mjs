@@ -387,18 +387,21 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     step("the GitHub test closes its MCP session", mcp.openSessions() === 0, `${mcp.openSessions()} open`);
 
     const { memories } = await readJson(`${origin}/api/memories`);
+    // The scenario sets the mock Ollama to answer, so the row must read Working whatever the Test says.
+    // tool-availability checks Text search only with Ollama down.
+    const ollamaUrl = process.env.ORBIT_OLLAMA_URL;
+    if (ollamaUrl) assert.equal((await request.post(`${ollamaUrl}/qa/ok`)).status(), 204, "mock Ollama answers");
     // A scenario that ran just before may have tested Memory less than 10 seconds ago, which answers 429.
     const remembered = await eventually(() => pressTest(page, "memory"), (response) => response.status() !== 429, { timeoutMs: 20_000, intervalMs: 1_000, what: "Memory's Test to leave the 10 second window" });
     const memoryLine = await lineOf(page, "memory", "status");
-    // Without Ollama, Memory passes on full-text search and reads Text search only, which tool-availability checks.
-    const memoryState = (await remembered.json().catch(() => null))?.tool?.status?.state;
-    const memoryWord = memoryState === "limited" ? "Text search only" : "Working";
-    const memoryStatus = await statusBecomes(page, "memory", memoryWord);
-    const count = /^(\d+) (memory|memories) · /.exec(memoryLine);
+    const memoryStatus = await statusBecomes(page, "memory", "Working");
+    const count = /^(\d+) (memory|memories) · \d/.exec(memoryLine);
     step(
-      "Test on Memory shows the saved memory count, and Working, or Text search only while Ollama is down",
-      remembered.status() === 200 && ["working", "limited"].includes(memoryState) && memoryStatus === memoryWord && Number(count?.[1]) === memories.length && count?.[2] === (memories.length === 1 ? "memory" : "memories"),
-      `status ${remembered.status()}, state ${memoryState}, row ${memoryStatus}, line ${JSON.stringify(memoryLine)}, saved ${memories.length}`,
+      "Test on Memory, with the mock Ollama answering, shows Working and the saved memory count",
+      Boolean(ollamaUrl) && remembered.status() === 200 && memoryStatus === "Working" && Number(count?.[1]) === memories.length && count?.[2] === (memories.length === 1 ? "memory" : "memories"),
+      ollamaUrl
+        ? `status ${remembered.status()}, row ${memoryStatus}, line ${JSON.stringify(memoryLine)}, saved ${memories.length}`
+        : "ORBIT_OLLAMA_URL is unset, so the scenario cannot know what Ollama answers. Launch with the mock Ollama, as scripts/qa/ci-e2e.sh browse does.",
     );
 
     // --- Failure without secrets -------------------------------------------------------------------

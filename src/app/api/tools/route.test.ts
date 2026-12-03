@@ -131,12 +131,9 @@ test("GET /api/tools lists the five tools in order without connecting to GitHub"
     id: "render_ui",
     label: "Generated UI",
     scope: "built-in",
-    setup: { state: "ready" },
     status: { state: "ready" },
-    canTest: false,
     toggleable: false,
     configureHref: null,
-    docsHref: null,
   });
   assert.deepEqual(answer.body.tools[2].status, { state: "untested" }, "a saved GitHub token is ready but untested");
 });
@@ -158,19 +155,16 @@ test("GET /api/tools/github shows a member's own empty GitHub setup, not the adm
   assert.equal(mcp.requests.length, seen);
 });
 
-test("GET /api/tools/memory says Memory is not sent to the model while its last call failed, as a chat leaves it out", async () => {
+test("GET /api/tools/memory shows remember and forget while Memory's last call failed, as a chat still sends them", async () => {
   signIn(member);
   const sent = async () => (await inspect("memory")).body.tools.map((tool: { name: string }) => tool.name).sort();
   assert.deepEqual(await sent(), ["forget", "remember"]);
   sqlite.prepare("INSERT INTO tool_status (user_id, tool_id, last_failed_at, last_error) VALUES (?, 'memory', ?, ?)").run(member.id, Date.now(), "Memory storage is unavailable.");
   try {
-    const failing = await inspect("memory");
-    assert.equal(failing.status, 200);
-    assert.deepEqual({ tools: failing.body.tools, instruction: failing.body.instruction }, { tools: [], instruction: null });
+    assert.deepEqual(await sent(), ["forget", "remember"]);
   } finally {
     sqlite.prepare("DELETE FROM tool_status WHERE user_id = ? AND tool_id = 'memory'").run(member.id);
   }
-  assert.deepEqual(await sent(), ["forget", "remember"]);
 });
 
 test("POST /api/tools/[id]/test refuses Generated UI with 400 and an unknown id with 404", async () => {

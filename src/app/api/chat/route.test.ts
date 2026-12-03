@@ -1646,8 +1646,7 @@ test("with Ollama down a turn keeps memory on full-text search, and Memory reads
   }
 });
 
-test("a turn leaves memory out while Memory's last call failed on storage, and takes it back after a good call", async (t) => {
-  // Ollama embeds here, so only the stored failure can leave memory out.
+test("a turn keeps memory while Memory's last call failed on storage, as it keeps every tool that failed", async (t) => {
   ollamaAnswers(t);
   const note = saveMemory(USER_ID, { text: "I prefer rooibos tea", kind: "preference", source: "user" });
   const context = loadToolContext(USER_ID);
@@ -1656,17 +1655,9 @@ test("a turn leaves memory out while Memory's last call failed on storage, and t
     assert.equal(toolViewFor(viewer, "memory").status.state, "failing");
     const failing = await turnWith({ id: "c-memory-failing", messages: [userMessage("c-memory-failing-u1", "[text] Which tea do I prefer?")] });
     assert.equal(failing.status, 200);
-    assert.deepEqual(memoryToolsOf(failing.sent), []);
-    assert.equal(String(systemOf(failing.sent)).includes(REMEMBER_INSTRUCTIONS), false);
-    assert.doesNotMatch(JSON.stringify(failing.sent?.messages), /Saved notes follow|rooibos/);
-    assert.equal(getMemory(USER_ID, note.id)?.lastUsedAt ?? null, null, "recall did not run");
-
-    // A Test that passes records a good call.
-    recordToolCall(context, "memory", { ok: true });
-    const back = await turnWith({ id: "c-memory-back", messages: [userMessage("c-memory-back-u1", "[text] Which tea do I prefer?")] });
-    assert.equal(back.status, 200);
-    assert.deepEqual(memoryToolsOf(back.sent), ["forget", "remember"]);
-    assert.match(JSON.stringify(back.sent?.messages), /I prefer rooibos tea/);
+    assert.deepEqual(memoryToolsOf(failing.sent), ["forget", "remember"]);
+    assert.equal(String(systemOf(failing.sent)).includes(REMEMBER_INSTRUCTIONS), true);
+    assert.match(JSON.stringify(failing.sent?.messages), /I prefer rooibos tea/, "recall still runs");
   } finally {
     getDb().$client.prepare("delete from memories where id = ?").run(note.id);
     clearMemoryStatus();
