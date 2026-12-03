@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import { authClient } from "@/lib/auth-client";
 import { AUTH_REDIRECT_RESET_MS, authSubmitTransition, runAuthSubmit, type AuthResult } from "@/lib/auth-submit";
+import { forgetDrafts } from "@/lib/composer-drafts";
 import { idleSubmit } from "@/lib/submit-state";
 import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
@@ -59,6 +60,10 @@ function useAuthSubmit(fallbackError: string) {
 
 export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
   const { submit, run, onFieldChange } = useAuthSubmit("Could not sign in");
+  // No account's unsent text stays on a browser that shows the sign-in page, also text another tab saved after Sign out.
+  useEffect(() => {
+    forgetDrafts();
+  }, []);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

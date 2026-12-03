@@ -8,7 +8,7 @@ import { authClient } from "@/lib/auth-client";
 import { forgetDrafts } from "@/lib/composer-drafts";
 import { homePath, newDraftId } from "@/lib/home-path";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
-import type { Role, UserId } from "@/lib/session";
+import type { Role } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -30,7 +30,6 @@ const footerLinkClass =
 export function Sidebar({
   chats,
   serverToday,
-  accountId,
   email,
   role,
   onNewChat,
@@ -45,7 +44,6 @@ export function Sidebar({
   chats: ChatSummary[];
   /** The reader's day in the server render, or null when the server does not know the reader's zone. */
   serverToday: Today | null;
-  accountId: UserId;
   email: string;
   role: Role;
   onNewChat: () => void;
@@ -203,14 +201,14 @@ export function Sidebar({
             {email.charAt(0)}
           </span>
           <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{email}</span>
-          <SignOut accountId={accountId} beforeSignOut={beforeSignOut} />
+          <SignOut beforeSignOut={beforeSignOut} />
         </div>
       </div>
     </div>
   );
 }
 
-function SignOut({ accountId, beforeSignOut }: { accountId: UserId; beforeSignOut: () => Promise<boolean> }) {
+function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [tip, setTip] = useState(false);
@@ -234,7 +232,7 @@ function SignOut({ accountId, beforeSignOut }: { accountId: UserId; beforeSignOu
       dispatch({ type: "fail", error: "Could not sign out" });
       return;
     }
-    forgetDrafts(accountId);
+    forgetDrafts();
     dispatch({ type: "succeed" });
     router.push("/login");
     router.refresh();

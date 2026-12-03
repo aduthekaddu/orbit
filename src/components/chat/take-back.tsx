@@ -52,12 +52,13 @@ export function useTakeBack() {
   const sends = taking?.sends;
   const setReason = taking?.setReason;
   useAuiEvent("composer.send", () => setReason?.(""));
-  useLayoutEffect(() => sends?.onTakeBack(({ prompt, replaces, error, text }) => {
+  useLayoutEffect(() => sends?.onTakeBack(({ prompt, replaces, error }) => {
     const thread = aui.thread();
     const message = thread.getState().messages.find((candidate) => candidate.id === prompt);
     if (!message) return;
     chat()?.clearError();
     if (replaces === null || !returnToBranch(thread, prompt, replaces)) void thread.deleteMessage(prompt);
+    const text = message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
     const composer = aui.composer();
     const typed = composer.getState().text;
     composer.setText(typed ? `${text}\n\n${typed}` : text);

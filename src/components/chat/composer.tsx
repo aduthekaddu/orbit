@@ -5,7 +5,6 @@ import Link from "next/link";
 import { AuiIf, ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowUpIcon, StopIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { MAX_DRAFT_CHARS } from "@/lib/composer-drafts";
 import { composerKeyAction } from "@/lib/composer-keys";
 import { cn } from "@/lib/utils";
 import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
@@ -34,7 +33,6 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
   const files = useComposerFiles();
   const aui = useAui();
   const refused = useTakeBack();
-  const tooLongToKeep = useAuiState((state) => state.composer.text.length > MAX_DRAFT_CHARS);
   const running = useAuiState((state) => state.thread.isRunning) || reconnecting || stopping;
   const input = useRef<HTMLTextAreaElement | null>(null);
   const setInput = useCallback((element: HTMLTextAreaElement | null) => {
@@ -62,7 +60,6 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
       {needsOwnConnection && <p className="px-4 pt-3 text-sm text-muted-foreground">Connect your own provider to keep chatting.</p>}
       {files.notice ? <p role="alert" className="px-4 pt-3 text-meta text-destructive">{files.notice}</p> : null}
       {refused ? <p role="alert" className="px-4 pt-3 text-meta text-destructive">{refused}</p> : null}
-      {tooLongToKeep ? <p role="status" className="px-4 pt-3 text-meta text-destructive">Too long to keep if you leave</p> : null}
       <DraftAttachments files={files} />
       <ComposerPrimitive.Input
         ref={setInput}
