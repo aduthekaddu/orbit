@@ -26,10 +26,8 @@ export function ollamaBaseUrl(): string {
   return (readEnv("ORBIT_OLLAMA_URL") ?? "http://127.0.0.1:11434").replace(/\/+$/, "");
 }
 
-const TIMED_OUT = "Ollama timed out";
-
 function embedError(error: unknown): string {
-  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return TIMED_OUT;
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return "Ollama timed out";
   return "Ollama is unreachable";
 }
 
@@ -97,13 +95,13 @@ function lastSeen(url: string): Seen | null {
 }
 
 // Every question to Ollama goes through here and waits the same time. Its answer replaces what the server saw unless
-// a question asked later has answered already. With `twice`, a timeout asks once more before it counts.
+// a question asked later has answered already. With `twice`, a failed question asks once more before it counts.
 async function ask(text: string, options: { signal?: AbortSignal; twice?: boolean } = {}): Promise<EmbedResult> {
   const { signal, twice } = options;
   const url = ollamaBaseUrl();
   let askedAt = Date.now();
   let result = await embed([text], "query", QUERY_EMBED_TIMEOUT_MS, signal);
-  if (twice && !result.ok && result.error === TIMED_OUT && !signal?.aborted) {
+  if (twice && !result.ok && !signal?.aborted) {
     askedAt = Date.now();
     result = await embed([text], "query", QUERY_EMBED_TIMEOUT_MS, signal);
   }
@@ -114,7 +112,7 @@ async function ask(text: string, options: { signal?: AbortSignal; twice?: boolea
   return result;
 }
 
-// A probe runs beside page loads, which can hold the event loop past the deadline, so a timeout asks a second time.
+// A probe runs beside page loads, which can hold the event loop past the deadline, so a failure asks a second time.
 function probe(url: string): Promise<boolean> {
   if (seen.probe?.url === url) return seen.probe.answer;
   const answer = ask("orbit", { twice: true }).then((result) => result.ok).finally(() => {
