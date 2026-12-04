@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { NotePencilIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
 import { z } from "zod";
+import { forgetOtherAccounts } from "@/lib/composer-drafts";
 import { requestJson } from "@/lib/request-json";
 import { LIMITS } from "@/lib/route-schema";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,7 @@ import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/u
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { chatLabel, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "@/components/chat/chat-row-menu";
 import { Sidebar } from "@/components/chat/sidebar";
-import type { Role } from "@/lib/session";
+import type { Role, UserId } from "@/lib/session";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, type ChatDeleteEvent } from "./chat-delete";
 import { CommandPalette } from "./command-palette";
@@ -78,6 +79,7 @@ const PAGE_TITLES: Readonly<Record<string, string | undefined>> = { "/settings":
 
 export function AppShell({
   chats,
+  accountId,
   email,
   role,
   initialCollapsed,
@@ -85,6 +87,7 @@ export function AppShell({
   children,
 }: {
   chats: ChatSummary[];
+  accountId: UserId;
   email: string;
   role: Role;
   initialCollapsed: boolean;
@@ -94,6 +97,8 @@ export function AppShell({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  // Another account's unsent text does not stay on a browser this account signed in to.
+  useEffect(() => forgetOtherAccounts(accountId), [accountId]);
   // `animate` turns on at the first toggle, so the server-rendered state never slides on load.
   const [sidebar, setSidebar] = useState({ collapsed: initialCollapsed, animate: false });
   const [drawerOpen, setDrawerOpen] = useState(false);

@@ -131,9 +131,21 @@ export function openDraft(account: UserId, chatId: string, beforeFirstSend: () =
   };
 }
 
-/** Removes every draft this browser keeps, for every account. Sign out and the sign-in page call it. */
+/** Removes every draft this browser keeps, for every account. Sign out calls it. */
 export function forgetDrafts() {
   withStorage((storage) => {
     for (const key of keysStartingWith(storage, PREFIX)) storage.removeItem(key);
+  }, undefined);
+}
+
+/**
+ * Removes the drafts of every account but this one. The signed-in app calls it when it opens for an account, so the
+ * next person on a shared browser finds no one else's text, and the same person keeps theirs after a session ends.
+ */
+export function forgetOtherAccounts(account: UserId) {
+  withStorage((storage) => {
+    for (const key of keysStartingWith(storage, PREFIX)) {
+      if (!key.startsWith(draftKey(account, "")) && key !== newChatKey(account)) storage.removeItem(key);
+    }
   }, undefined);
 }
