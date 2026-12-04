@@ -429,7 +429,7 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
       if (spec.route === "tools" && spec.method === "GET") {
         assert.deepEqual(body.tools.map((tool: { id: string }) => tool.id), ["web_search", "run_code", "github", "memory", "render_ui"], label);
         const search = body.tools[0];
-        assert.deepEqual({ status: search.status, health: search.health, configureHref: search.configureHref }, { status: "untested", health: { state: "untested" }, configureHref: null }, label);
+        assert.deepEqual({ status: search.status, configureHref: search.configureHref }, { status: { state: "untested" }, configureHref: null }, label);
       }
       if (spec.route === "mcp/servers" && spec.method === "POST") assert.equal(sqlite.prepare("SELECT user_id FROM mcp_servers WHERE id = ?").pluck().get(body.id), member, label);
       if (spec.route.startsWith("mcp/")) assert.equal(JSON.stringify(body).includes(adminMcpServer), false, `${label} names the admin server`);

@@ -131,14 +131,11 @@ test("GET /api/tools lists the five tools in order without connecting to GitHub"
     id: "render_ui",
     label: "Generated UI",
     scope: "built-in",
-    setup: { state: "ready" },
-    health: { state: "untested" },
-    status: "ready",
-    canTest: false,
+    status: { state: "ready" },
     toggleable: false,
     configureHref: null,
   });
-  assert.equal(answer.body.tools[2].status, "untested", "a saved GitHub token is ready but untested");
+  assert.deepEqual(answer.body.tools[2].status, { state: "untested" }, "a saved GitHub token is ready but untested");
 });
 
 test("GET /api/tools/[id] answers 404 for an unknown or oversized id", async () => {
@@ -156,6 +153,18 @@ test("GET /api/tools/github shows a member's own empty GitHub setup, not the adm
   assert.equal(answer.status, 200);
   assert.deepEqual(answer.body, { id: "github", setup: { state: "missing", configure: "self" }, instruction: null, tools: [] });
   assert.equal(mcp.requests.length, seen);
+});
+
+test("GET /api/tools/memory shows remember and forget while Memory's last call failed, as a chat still sends them", async () => {
+  signIn(member);
+  const sent = async () => (await inspect("memory")).body.tools.map((tool: { name: string }) => tool.name).sort();
+  assert.deepEqual(await sent(), ["forget", "remember"]);
+  sqlite.prepare("INSERT INTO tool_status (user_id, tool_id, last_failed_at, last_error) VALUES (?, 'memory', ?, ?)").run(member.id, Date.now(), "Memory storage is unavailable.");
+  try {
+    assert.deepEqual(await sent(), ["forget", "remember"]);
+  } finally {
+    sqlite.prepare("DELETE FROM tool_status WHERE user_id = ? AND tool_id = 'memory'").run(member.id);
+  }
 });
 
 test("POST /api/tools/[id]/test refuses Generated UI with 400 and an unknown id with 404", async () => {
@@ -183,13 +192,13 @@ test("a failing backend answers 200 with ok false and the row it updated, then a
   assert.equal(failed.body.error, "Search is unavailable");
   assert.equal(typeof failed.body.ms, "number");
   assert.equal(failed.body.tool.id, "web_search");
-  assert.equal(failed.body.tool.status, "failing");
+  assert.equal(failed.body.tool.status.state, "failing");
   const again = await press("web_search");
   assert.equal(again.status, 429);
   assert.deepEqual(again.body, { error: "Wait a moment before testing again." });
   assert.ok(Number(again.retryAfter) >= 1, `Retry-After ${again.retryAfter}`);
   const listed = await list();
-  assert.equal(listed.body.tools[0].status, "failing", "the 429 left the stored status alone");
+  assert.equal(listed.body.tools[0].status.state, "failing", "the 429 left the stored status alone");
 });
 
 test("a test the client abandons answers 499 and records nothing", async () => {
@@ -209,7 +218,7 @@ test("Check in Settings records GitHub status for the saved token and leaves it 
   const recorded = githubRow(admin.id);
   assert.ok(recorded?.lastOkAt, "a check of the saved token is recorded");
   assert.equal(recorded.lastFailedAt, null);
-  assert.equal((await list()).body.tools[2].status, "working");
+  assert.equal((await list()).body.tools[2].status.state, "working");
 
   const draft = await check({ token: DRAFT_TOKEN });
   assert.deepEqual(draft.body, { ok: false, error: "GitHub rejected the token." });

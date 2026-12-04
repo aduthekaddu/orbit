@@ -14,7 +14,7 @@ import { createSearchTool } from "./search";
 import { openGithubTurn } from "./github";
 import { createForgetTool, createRememberTool, type MemorySource } from "./memory";
 import { createRunCodeTool } from "./run-code";
-import { loadToolContext, recordingTool, recordToolCall, toolSetup, toolView, type ToolInspection } from "./status";
+import { loadToolContext, recordingTool, recordToolCall, toolSetup, viewerSetup, type ToolInspection } from "./status";
 import { createStoppedRuns, type StoppedRuns } from "./stopped-runs";
 import { sandboxDocker } from "../sandbox/run";
 
@@ -76,6 +76,8 @@ export function toolInstructionsFor(tools: ToolSet): string[] {
   return Object.keys(tools).some(isMcpToolName) ? [...builtIn, MCP_INSTRUCTION] : builtIn;
 }
 
+// The one rule for every tool in a turn: set up, and not turned off in the chat. A tool whose last check or call failed
+// stays in, as its switch stays in the tools sheet, so a later call can show it works again.
 function toolOn(id: ToolId, context: ToolContext, disabled: readonly string[] = []) {
   return toolSetup(id, context).state === "ready" && !(TOOL_CATALOG[id].toggleable && disabled.includes(id));
 }
@@ -126,7 +128,7 @@ export async function toolsForTurn(
 /** The tool definitions and instruction the model gets for one tool, built the way a chat turn builds them. */
 export async function inspectTool(id: ToolId, viewer: Viewer, signal?: AbortSignal): Promise<ToolInspection> {
   const context = loadToolContext(viewer.id);
-  const { setup } = toolView(id, context, undefined, viewer);
+  const setup = viewerSetup(id, context, viewer);
   const redact = requestRedactor(viewer, context.instance, context.user.github);
   // Turning every other tool off keeps an inspection of Web search from opening GitHub.
   const disabled = TOGGLEABLE_TOOL_IDS.filter((other) => other !== id);
