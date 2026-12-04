@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { afterEach, beforeEach, describe, mock } from "node:test";
-import { MAX_DRAFTS, forgetDrafts, openDraft } from "./composer-drafts";
+import { MAX_DRAFTS, forgetDrafts, forgetOtherAccounts, openDraft } from "./composer-drafts";
 import type { UserId } from "./policy";
 
 // The browser flows (leaving, reload, New chat, Sign out, two tabs) are checked in Chrome by verify-orbit's
@@ -271,6 +271,21 @@ describe("a composer's draft in this browser", () => {
     mock.timers.tick(5_000);
     draft.close();
     assert.equal(reopen(alice, "c1"), "fits");
+  });
+
+  test("when an account's app opens, every other account's drafts go and its own stay", () => {
+    save(alice, "c1", "alice's draft");
+    save(alice, "d1", "alice's new chat", neverSent);
+    save(bob, "c2", "bob's draft");
+    save(bob, "d2", "bob's new chat", neverSent);
+    storage.setItem("orbit-unrelated", "kept");
+    forgetOtherAccounts(alice);
+    assert.equal(copiesOf("bob's"), 0);
+    assert.equal(reopen(alice, "c1"), "alice's draft");
+    const next = openDraft(alice, "d3", neverSent);
+    assert.equal(next.adopt(), "alice's new chat");
+    next.close();
+    assert.equal(storage.getItem("orbit-unrelated"), "kept");
   });
 
   test("forgetting drafts removes every account's drafts and leaves other values alone", () => {

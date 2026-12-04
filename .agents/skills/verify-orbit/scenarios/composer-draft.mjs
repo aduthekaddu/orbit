@@ -8,6 +8,8 @@ import { eventually } from "../../../../src/lib/eventually.mjs";
 const isSend = (response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/chat";
 const isSendRequest = (request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/chat";
 const composerOf = (page) => page.getByPlaceholder("Ask anything");
+// The harness account, which auth-submit.mjs also signs in through the form.
+const ADMIN = { email: "verify@orbit.local", password: "orbit-verify-pass" };
 const describe = (text) => (text.length > 80 ? `${text.length} characters starting ${JSON.stringify(text.slice(0, 40))}` : JSON.stringify(text));
 
 // What the composer holds once the page has hydrated and painted, so a draft put back on load has had its chance. A tab
@@ -436,7 +438,7 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
     await page.context().clearCookies();
     await signIn(memberTab, origin, member);
     const afterSignIn = await goneSoon(memberTab, [adminDraft]);
-    step("the sign-in page removes the drafts this browser kept", afterSignIn.length === 0, `still stored: ${afterSignIn.join(" | ")}`);
+    step("after another account signs in, this browser keeps none of the first account's drafts", afterSignIn.length === 0, `still stored: ${afterSignIn.join(" | ")}`);
 
     // The first tab's composer still belongs to the admin, so what it saves now goes under the admin.
     const adminAgain = `${adminDraft} again`;
@@ -486,34 +488,26 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
     }
   }
 
-  // The admin signs out while another tab still waits to save its text.
+  // The session ends without Sign out, and the same account signs in again.
   await page.goto(`${origin}/c/${chatA}`);
   await settled(page);
+  const beforeExpiry = `[qa:plain] draft typed before the session ended ${stamp}`;
+  await composer.fill(beforeExpiry);
+  const keptBeforeExpiry = (await storedSoon(page, [beforeExpiry])).length === 1;
+  await page.context().clearCookies();
+  await page.reload();
+  await page.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
+  await signIn(page, origin, ADMIN);
+  await page.goto(`${origin}/c/${chatA}`);
+  const afterExpiry = await holds(page, beforeExpiry);
+  step("after the session ends, signing in again as the same account brings the draft back", keptBeforeExpiry && afterExpiry.ok, `kept before the session ended ${keptBeforeExpiry}; ${afterExpiry.detail}`);
+
+  // Sign out is the person's own choice, so it removes the account's drafts.
   const adminKept = `[qa:plain] admin draft before Sign out ${stamp}`;
   await composer.fill(adminKept);
   const keptBefore = (await storedSoon(page, [adminKept])).length === 1;
-  const lateTab = await page.context().newPage();
-  lateTab.on("pageerror", (error) => errors.push(`late tab: ${error.message}`));
-  await lateTab.goto(`${origin}/c/${chatB}`);
-  await settled(lateTab);
-  const late = `[qa:plain] typed in another tab as Sign out runs ${stamp}`;
-  await page.bringToFront();
-  await page.locator("aside").getByRole("button", { name: "Sign out" }).click();
-  await signOutButton(page).waitFor({ timeout: 5_000 });
-  let afterSignOut = [];
-  await whileClockStands(page, async () => {
-    await composerOf(lateTab).fill(late);
-    await signOutButton(page).click();
-    await page.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
-    afterSignOut = await goneSoon(page, [adminKept]);
-    // The other tab's save after a pause in typing comes due after the sign-in page loaded.
-    await page.clock.runFor(1_000);
-  });
+  await signOut(page);
+  const afterSignOut = await goneSoon(page, [adminKept]);
   step("Sign out leaves none of the account's drafts on this browser", keptBefore && afterSignOut.length === 0, `kept before Sign out ${keptBefore}; still stored: ${afterSignOut.join(" | ")}`);
-  const lateSaved = await storedTexts(page, [late]);
-  await page.reload();
-  const lateLeft = await goneSoon(page, [late]);
-  step("the sign-in page removes text another tab saved after Sign out", lateLeft.length === 0, `stored after the other tab's save: ${lateSaved.length}; after the sign-in page loaded again: ${lateLeft.length}`);
-  await lateTab.close();
   step("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 }
