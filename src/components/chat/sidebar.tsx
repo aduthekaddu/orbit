@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
 import { authClient } from "@/lib/auth-client";
+import { forgetDrafts } from "@/lib/composer-drafts";
 import { homePath, newDraftId } from "@/lib/home-path";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
 import type { Role } from "@/lib/session";
@@ -231,6 +232,7 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
       dispatch({ type: "fail", error: "Could not sign out" });
       return;
     }
+    forgetDrafts();
     dispatch({ type: "succeed" });
     router.push("/login");
     router.refresh();
