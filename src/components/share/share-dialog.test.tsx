@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ChatShare, SharePreview } from "@/lib/share/contract";
 import { shareTransition, startShare, type ShareEvent, type ShareFlow } from "./share-flow";
-import { ShareFlowView } from "./share-dialog";
+import { ShareFlowView } from "./share-view";
 
 const published = Date.UTC(2026, 0, 2, 3, 4, 5);
 const day = 86_400_000;

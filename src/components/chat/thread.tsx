@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ThreadPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowDownIcon } from "@phosphor-icons/react";
-import { Figure } from "@/components/figure";
+import { LazyFigure } from "@/components/lazy-figure";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Composer } from "./composer";
 import { BranchFocus } from "./branch-picker";
+import { useSavedPartsReady, type SavedParts } from "./message-parts";
 import { MessageList, useMessageWindow } from "./message-window";
 import { ThreadMap } from "./thread-map";
 
@@ -32,18 +33,23 @@ function anchorClamp() {
 }
 
 // The runtime loads saved messages in an effect after hydration, and its isLoading turns false once before that load
-// starts, so until the first message arrives the layout follows what the server saw: saved messages or none.
+// starts, so until the first message arrives the layout follows what the server saw: saved messages or none. Saved
+// messages also wait for the code that draws them.
 type ThreadView = "empty" | "loading" | "messages";
 
-export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, actions = null }: {
+export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actions = null }: {
   ready: boolean;
   needsOwnConnection: boolean;
   focusMessageId?: string | null;
-  hasHistory: boolean;
+  /** What the chat's saved messages need drawn, or "none" for a chat with none. */
+  saved: SavedParts;
   /** The saved chat's actions. They render in the header, or over the thread's top edge when the header is hidden. */
   actions?: ReactNode;
 }) {
-  const view = useAuiState((state): ThreadView => (state.thread.messages.length > 0 ? "messages" : hasHistory ? "loading" : "empty"));
+  const hasHistory = saved !== "none";
+  const partsReady = useSavedPartsReady(saved);
+  const loaded = useAuiState((state): ThreadView => (state.thread.messages.length > 0 ? "messages" : hasHistory ? "loading" : "empty"));
+  const view = loaded === "messages" && !partsReady ? "loading" : loaded;
   // Saved messages open at the bottom, except a ?m= search hit, which centers. A chat that started empty skips that
   // first scroll: its first prompt is already at the top, and assistant-ui never anchors the first message, so the
   // scroll would follow the first reply down. Fixed at mount: hasHistory turns true when the finished reply
@@ -162,7 +168,7 @@ function EmptyState() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center pb-[12vh]">
       <div className="w-64 max-w-[70%]">
-        <Figure name="dish" />
+        <LazyFigure name="dish" />
       </div>
       <div className="mt-8 w-full max-w-chat animate-rise">
         <Composer ready inputRef={input} />

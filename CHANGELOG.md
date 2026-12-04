@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- A chat downloads much less code before you can read and type: a new chat 592 KB of script instead of 929 KB, a saved chat 666 KB. **Share**, the artifact panel, **Files**, the model picker, the **+** tools menu and the command palette load the rest the first time you open them, or as soon as you point at them, and open at once with a loading state while it arrives. (#310)
 - Off-screen rows in a long sidebar no longer collapse to zero height or jump out from under the pointer when scrolled into view.
 - Sending the first message in a new chat drops `?new` through the router instead of triggering a full page reload.
 - On a phone, Back with an artifact open over the Share sheet closes only the artifact and leaves the sheet open.

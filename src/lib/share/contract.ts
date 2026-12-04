@@ -1,5 +1,5 @@
 import type { Spec } from "@json-render/core";
-import { NOTE_PATH } from "../genui/spec";
+import { NOTE_PATH } from "../genui/note";
 import { z } from "zod";
 
 export const SHARE_EXPIRIES = ["never", "1d", "7d", "30d"] as const;
