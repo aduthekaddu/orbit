@@ -191,18 +191,32 @@ async function slowFirstUse(context, chatId, device, feature, label) {
   }
 }
 
-// Code the page asks for on a hover, or in idle time after the first input, has downloaded once an idle callback queued
-// after the warm-up has run and no script is still in flight. Callbacks run in the order they were queued.
+// A warm-up's downloads are done once a whole idle period passes with no script starting or in flight. Code can load
+// in steps, each after the one before, so one quiet moment between steps is not enough.
 function trackScripts(tab) {
+  let started = 0;
   const inFlight = new Set();
   const done = (request) => inFlight.delete(request);
-  tab.on("request", (request) => request.resourceType() === "script" && inFlight.add(request));
+  tab.on("request", (request) => {
+    if (request.resourceType() !== "script") return;
+    started += 1;
+    inFlight.add(request);
+  });
   tab.on("requestfinished", done);
   tab.on("requestfailed", done);
+  const idle = () => tab.evaluate(() => new Promise((resolve) => requestIdleCallback(() => resolve(), { timeout: 5_000 })));
   return async () => {
-    await tab.evaluate(() => new Promise((resolve) => requestIdleCallback(() => resolve(), { timeout: 5_000 })));
-    await eventually(() => inFlight.size, (count) => count === 0, { timeoutMs: 15_000, what: "the scripts a warm-up asked for" });
-    await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+    await eventually(
+      async () => {
+        const before = started;
+        await idle();
+        await eventually(() => inFlight.size, (count) => count === 0, { timeoutMs: 15_000, what: "the scripts a warm-up asked for" });
+        await idle();
+        return started === before && inFlight.size === 0;
+      },
+      Boolean,
+      { timeoutMs: 30_000, what: "an idle period with no script loading" },
+    );
   };
 }
 

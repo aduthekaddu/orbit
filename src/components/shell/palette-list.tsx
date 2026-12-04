@@ -59,10 +59,13 @@ const ChatItem = memo(function ChatItem({ chat, onPick }: { chat: ChatSummary; o
 });
 
 /** The palette's commands, chats and message search. The shell around it keeps the search text and the dialog. */
-export function PaletteList({ open, search, onSearch, chats, role, hiddenChatIds, run }: {
+export function PaletteList({ open, search, onSearch, enterQueued, onEnterHandled, chats, role, hiddenChatIds, run }: {
   open: boolean;
   search: string;
   onSearch: (search: string) => void;
+  /** Enter was pressed in the plain search field the palette showed while this list downloaded. */
+  enterQueued: boolean;
+  onEnterHandled: () => void;
   chats: ChatSummary[];
   role: Role;
   hiddenChatIds: ReadonlySet<string>;
@@ -82,6 +85,16 @@ export function PaletteList({ open, search, onSearch, chats, role, hiddenChatIds
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
   }, []);
+
+  // That Enter picks the top row, as it would have, once the list has drawn and selected it. cmdk reads Enter on its root.
+  useEffect(() => {
+    if (!enterQueued) return;
+    const frame = requestAnimationFrame(() => {
+      onEnterHandled();
+      input.current?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [enterQueued, onEnterHandled]);
 
   useEffect(() => {
     if (!open) return;

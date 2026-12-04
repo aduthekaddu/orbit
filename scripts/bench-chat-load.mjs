@@ -278,8 +278,9 @@ async function browser() {
               await waitFor(page, ["composerUsable", "messagesShown"], 120_000);
               await page.waitForLoadState("networkidle");
               if (mode === "preloaded") {
+                const settled = trackScripts(page);
                 await feature.warm(page);
-                await page.waitForLoadState("networkidle");
+                await settled();
               }
               rows.push(await timeOpen(page, feature));
               await context.close();
@@ -330,6 +331,32 @@ function openFeatures() {
       content: `${dialog} [cmdk-input]`,
     },
   ];
+}
+
+// A warm-up's downloads are done once a whole idle period passes with no script starting or in flight. networkidle
+// cannot tell: it resolves at once on a page that was already idle, and code can load in steps.
+function trackScripts(page) {
+  let started = 0;
+  const inFlight = new Set();
+  const done = (request) => inFlight.delete(request);
+  page.on("request", (request) => {
+    if (request.resourceType() !== "script") return;
+    started += 1;
+    inFlight.add(request);
+  });
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  const idle = () => page.evaluate(() => new Promise((resolve) => requestIdleCallback(() => resolve(), { timeout: 5_000 })));
+  return async () => {
+    for (let round = 0; round < 50; round += 1) {
+      const before = started;
+      await idle();
+      while (inFlight.size > 0) await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+      await idle();
+      if (started === before && inFlight.size === 0) return;
+    }
+    throw new Error("the warm-up kept loading scripts");
+  };
 }
 
 // From the input event to the first animation frame that shows the container, and then its content.

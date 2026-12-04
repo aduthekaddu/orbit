@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, lazy, Suspense, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { Component, lazy, Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,9 +51,23 @@ export function lazyFeature<P extends object>(load: () => Promise<ComponentType<
   }
   return {
     Feature,
-    preload: () => void start().catch(() => {}),
+    preload: (): Promise<void> => start().then(() => {}, () => {}),
     useSettled: () => useSyncExternalStore(subscribe, () => settled, () => true),
   };
+}
+
+/**
+ * A popover focuses its first control as it opens. Content whose code arrives later finds the focus on the popover
+ * itself, so it takes it, as the popover would have given it. Attach the ref to any element inside the content.
+ */
+export function useOpeningFocus<T extends HTMLElement>(enabled: boolean) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const popover = ref.current?.closest<HTMLElement>('[role="dialog"]');
+    if (!enabled || !popover || document.activeElement !== popover) return;
+    popover.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus();
+  }, [enabled]);
+  return ref;
 }
 
 /** What a feature shows in its open container while its code downloads. */
@@ -98,7 +112,9 @@ class LoadFailure extends Component<{ onRetry: () => void; children: ReactNode }
 }
 
 const FIRST_USE = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
-const afterFirstUse = new Set<() => void>();
+type Preload = () => Promise<void>;
+const firstAfterUse = new Set<Preload>();
+const laterAfterUse = new Set<Preload>();
 let used = false;
 
 function runWhenIdle(run: () => void) {
@@ -109,22 +125,25 @@ function runWhenIdle(run: () => void) {
 function firstUse() {
   used = true;
   for (const type of FIRST_USE) window.removeEventListener(type, firstUse, true);
-  runWhenIdle(() => {
-    for (const preload of afterFirstUse) preload();
-    afterFirstUse.clear();
-  });
+  const first = [...firstAfterUse];
+  const later = [...laterAfterUse];
+  firstAfterUse.clear();
+  laterAfterUse.clear();
+  runWhenIdle(() => void Promise.all(first.map((preload) => preload())).then(() => runWhenIdle(() => later.forEach((preload) => void preload()))));
 }
 
 /**
- * Downloads a feature's code in idle time once the reader first moves the pointer, touches, scrolls with a wheel or
- * presses a key, so a later click rarely waits, while a page that is only read downloads nothing more.
+ * Downloads a feature's code once the reader first moves the pointer, touches, scrolls with a wheel or presses a key,
+ * so a later click rarely waits, while a page that is only read downloads nothing more. It starts in idle time, never
+ * inside the input. `first` code, which the next reply needs, downloads before the rest, so the rest does not slow that
+ * reply down.
  */
-export function preloadAfterFirstUse(preload: () => void) {
+export function preloadAfterFirstUse(preload: Preload, { first = false } = {}) {
   if (typeof window === "undefined") return;
   if (used) {
-    runWhenIdle(preload);
+    runWhenIdle(() => void preload());
     return;
   }
-  if (afterFirstUse.size === 0) for (const type of FIRST_USE) window.addEventListener(type, firstUse, { capture: true, passive: true });
-  afterFirstUse.add(preload);
+  if (firstAfterUse.size === 0 && laterAfterUse.size === 0) for (const type of FIRST_USE) window.addEventListener(type, firstUse, { capture: true, passive: true });
+  (first ? firstAfterUse : laterAfterUse).add(preload);
 }

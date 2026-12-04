@@ -316,6 +316,8 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     await page.keyboard.press("Control+K");
     const palette = page.getByRole("dialog", { name: "Command palette" });
     await palette.waitFor();
+    // The palette opens at once and its list follows when its code arrives.
+    await palette.getByRole("option", { name: "Tools", exact: true }).waitFor({ timeout: 10_000 }).catch(() => {});
     const paletteTools = await palette.getByRole("option", { name: "Tools", exact: true }).count();
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
@@ -564,6 +566,9 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     const againTurn = await sentTurn("[qa:tools] again", offset);
     const againReply = page.locator('[data-message-role="assistant"]').filter({ hasText: /^tools:/ }).last();
     await againReply.waitFor({ timeout: 30_000 });
+    // The reply's text can draw a moment after the run ends, while its code arrives, so wait for the whole list.
+    const lastTool = [...againTurn.tools].sort().at(-1) ?? "";
+    await eventually(() => againReply.innerText(), (text) => text.includes(lastTool), { timeoutMs: 30_000, what: "the reply to list every tool" }).catch(() => {});
     await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
     const againTools = replyTools(await againReply.innerText());
     evidence.push({ check: "after a lost first send, Memory off", ...againTurn, reply: againTools });
@@ -777,8 +782,8 @@ export default async function tools({ page, origin, step, shot, useProvider, see
       await composerReady(phone);
       await trigger(phone).tap();
       const sheet = phone.locator('[data-tools-sheet="sheet"]');
-      await sheet.waitFor();
-      await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+      await sheet.locator("li").first().waitFor();
+      await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished)));
       const sheetRows = await sheet.locator("li").evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().height)));
       const sheetLink = await sheet.getByRole("link", { name: "Tools", exact: true }).isVisible();
       step(

@@ -1,15 +1,17 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ChatSummary } from "@/components/chat/chat-row-menu";
 import { FeatureBoundary, FeatureLoading, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
 import type { Role } from "@/lib/session";
 
-// The list, its search and cmdk load the first time the palette opens, or once the page is first used.
+// The list, its search and cmdk load the first time the palette opens, or once the page is first used. It opens from
+// the keyboard, where no hover starts the download first, so what is typed before the list arrives is kept.
 const paletteList = lazyFeature(() => import("./palette-list").then((module) => module.PaletteList));
 preloadAfterFirstUse(paletteList.preload);
+export const preloadPalette = paletteList.preload;
 
 export const searchField = "h-12 flex-1 bg-transparent text-field outline-none placeholder:text-muted-foreground";
 
@@ -39,15 +41,20 @@ export function CommandPalette({
   /** Opens a picked page. The palette has closed by then. */
   onPick: (href: string) => void;
 }) {
-  // The search text lives here, so what is typed while the list's code downloads is kept.
+  // The search text lives here, so what is typed while the list's code downloads is kept, and so is an Enter.
   const [search, setSearch] = useState("");
+  const [enterQueued, setEnterQueued] = useState(false);
+  const clearEnter = useCallback(() => setEnterQueued(false), []);
 
   // The search clears as the palette opens. Clearing it as the palette closes would put every row back while it fades,
   // in the frame that should show a pick's wait.
   const [shown, setShown] = useState(open);
   if (open !== shown) {
     setShown(open);
-    if (open) setSearch("");
+    if (open) {
+      setSearch("");
+      setEnterQueued(false);
+    }
   }
 
   // Every chat item gets this same function. It calls the latest props, which an item reads only from its events.
@@ -63,7 +70,19 @@ export function CommandPalette({
   const loading = (
     <>
       <SearchRow>
-        <input data-autofocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Search" className={searchField} />
+        <input
+          data-autofocus
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            setEnterQueued(true);
+          }}
+          placeholder="Search"
+          aria-label="Search"
+          className={searchField}
+        />
       </SearchRow>
       <FeatureLoading />
     </>
@@ -77,7 +96,17 @@ export function CommandPalette({
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <FeatureBoundary loading={loading}>
-          <paletteList.Feature open={open} search={search} onSearch={setSearch} chats={chats} role={role} hiddenChatIds={hiddenChatIds} run={run} />
+          <paletteList.Feature
+            open={open}
+            search={search}
+            onSearch={setSearch}
+            enterQueued={enterQueued}
+            onEnterHandled={clearEnter}
+            chats={chats}
+            role={role}
+            hiddenChatIds={hiddenChatIds}
+            run={run}
+          />
         </FeatureBoundary>
       </DialogContent>
     </Dialog>

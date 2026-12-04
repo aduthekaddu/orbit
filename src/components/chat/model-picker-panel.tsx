@@ -15,6 +15,7 @@ import type { ListedModel } from "@/lib/model-list";
 import { SEARCH_AFTER_ROWS, shownModels, switchModel, type ModelList } from "@/lib/model-picker";
 import type { Loaded } from "@/lib/request-json";
 import { cn } from "@/lib/utils";
+import { useOpeningFocus } from "@/components/lazy-feature";
 import { choiceLevels, usePicker, type Layout } from "./model-picker";
 
 export function PickerPanel({ layout }: { layout: Layout }) {
@@ -26,6 +27,7 @@ export function PickerPanel({ layout }: { layout: Layout }) {
     return count + (list ? shownModels(list).length : 0);
   }, 0);
   const levels = choiceLevels(picker);
+  const panel = useOpeningFocus<HTMLDivElement>(layout === "popover");
 
   return (
     <>
@@ -46,7 +48,7 @@ export function PickerPanel({ layout }: { layout: Layout }) {
           </div>
         </div>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
+      <div ref={panel} className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
         {connections.length === 0 ? (
           <div className="flex justify-center p-3">
             {canManageConnections ? (

@@ -9,7 +9,7 @@ import { FeatureBoundary, lazyFeature, preloadAfterFirstUse } from "@/components
 // tool cards with their widgets. A new chat ships neither until the reader starts using the page.
 const markdown = lazyFeature(() => import("./markdown-text").then((module) => module.MarkdownText));
 const toolCards = lazyFeature(() => import("@/components/tools/run-card").then((module) => module.RunCard));
-preloadAfterFirstUse(markdown.preload);
+preloadAfterFirstUse(markdown.preload, { first: true });
 preloadAfterFirstUse(toolCards.preload);
 
 /** Keeps the 24px of the Thinking row while a part's code downloads, so a prompt pinned above it never moves. */
@@ -53,8 +53,8 @@ export function useSavedPartsReady(parts: SavedParts) {
   // Asked for while the page hydrates rather than in an effect after it, so the download starts sooner. Asking twice
   // starts one download.
   if (typeof window !== "undefined" && parts !== "none") {
-    markdown.preload();
-    if (parts === "tools") toolCards.preload();
+    void markdown.preload();
+    if (parts === "tools") void toolCards.preload();
   }
   const text = markdown.useSettled();
   const tools = toolCards.useSettled();
