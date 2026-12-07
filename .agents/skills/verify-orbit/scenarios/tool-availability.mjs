@@ -110,8 +110,24 @@ const tableExists = (db, name) => db.prepare("SELECT 1 FROM sqlite_master WHERE 
 const moveIndex = () => withDb((db) => db.exec(`ALTER TABLE ${FTS} RENAME TO ${FTS_MOVED}`));
 // Without its vector table, saving still works, but a delete, the memory list, and the vector search fail.
 const vectorRows = () => withDb((db) => tableExists(db, "memories_vec") ? db.prepare("SELECT rowid AS id, user_id, hex(embedding) AS embedding FROM memories_vec ORDER BY rowid").all() : []);
-const dropVectors = () => withDb((db) => db.exec("DROP TABLE IF EXISTS memories_vec"));
-const restoreVectors = () => withDb((db) => db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS memories_vec USING vec0(user_id text partition key, embedding float[768])"));
+// The rows and the definition the scenario found, so it puts back the vectors of memories that were there before it.
+let heldVectors = null;
+const dropVectors = () => withDb((db) => {
+  if (tableExists(db, "memories_vec")) {
+    heldVectors = {
+      sql: db.prepare("SELECT sql FROM sqlite_master WHERE name = 'memories_vec'").pluck().get(),
+      rows: db.prepare("SELECT rowid AS id, user_id, embedding FROM memories_vec").all(),
+    };
+  }
+  db.exec("DROP TABLE IF EXISTS memories_vec");
+});
+const restoreVectors = () => withDb((db) => {
+  db.exec(heldVectors?.sql ?? "CREATE VIRTUAL TABLE IF NOT EXISTS memories_vec USING vec0(user_id text partition key, embedding float[768])");
+  if (!heldVectors) return;
+  const insert = db.prepare("INSERT INTO memories_vec (rowid, user_id, embedding) VALUES (?, ?, ?)");
+  for (const row of heldVectors.rows) insert.run(BigInt(row.id), row.user_id, row.embedding);
+  heldVectors = null;
+});
 const restoreIndex = () => withDb((db) => {
   if (tableExists(db, FTS_MOVED) && !tableExists(db, FTS)) db.exec(`ALTER TABLE ${FTS_MOVED} RENAME TO ${FTS}`);
 });
