@@ -1,135 +1,57 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useAuiState } from "@assistant-ui/react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ShareNetworkIcon } from "@phosphor-icons/react";
-import { useLatestRequest } from "@/lib/request-json";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
-import { useDesktop } from "@/components/use-desktop";
-import { asksBeforeClose, shareTransition, startShare, visibleNotice, type ShareLeaf } from "./share-flow";
-import { requestLink, requestPreview, requestPublish, requestRevoke } from "./share-requests";
-import { useNowUntil } from "./use-now-until";
+import { FeatureLoading, LoadFailureAlert, lazyFeature } from "@/components/lazy-feature";
+import { ShareFrame, shareView } from "./share-frame";
 
-// The link panel and the preview, with its markdown renderer, load when Share first opens. The session that sends the
-// requests is here, so the link loads while that code downloads and a write survives the toolbar moving.
-const shareView = lazyFeature(() => import("./share-view").then((module) => module.ShareFlowView));
+// One share session: its state machine, its requests and the checks on their answers. A chat that is never shared
+// never loads them. The dialog's frame is the page's own code, so a click shows the dialog at once while the session
+// downloads, and the frame stays mounted when the session arrives, so a phone's sheet keeps its one history entry.
+const shareSession = lazyFeature(() => import("./share-session").then((module) => module.ShareSession));
 
-function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
-  return kind === "saved" && id !== null ? { kind, id } : { kind: kind === "saved" ? "unsaved" : kind };
+function preloadShare() {
+  void shareSession.preload();
+  void shareView.preload();
 }
 
-/**
- * One share session. It renders its own dialog or sheet and outlives a close, so closing never cancels a write and a
- * resize between dialog and sheet keeps its state. The link loads once, the preview follows the branch on screen while
- * open, and each request runs on entering its state.
- */
-function ShareSession({ chatId, savedIds, open, onOpenChange, onReopen, trigger }: {
+type SlotProps = {
   chatId: string;
   savedIds: ReadonlySet<string>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onReopen: (reopen: boolean) => void;
   trigger: RefObject<HTMLButtonElement | null>;
-}) {
-  const desktop = useDesktop();
-  const lastId = useAuiState((state) => state.thread.messages.at(-1)?.id ?? null);
-  const running = useAuiState((state) => state.thread.isRunning);
-  const leafKind: ShareLeaf["kind"] = running ? "running" : lastId !== null && savedIds.has(lastId) ? "saved" : "unsaved";
-  const leafId = leafKind === "saved" ? lastId : null;
-  const [state, dispatch] = useReducer(shareTransition, leafOf(leafKind, leafId), startShare);
-  const linkRequest = useLatestRequest();
-  const previewRequest = useLatestRequest();
-  const writeRequest = useLatestRequest();
-  const now = useNowUntil(state.link.status === "ready" ? [state.link.share?.expiresAt ?? null] : []);
+};
 
-  useEffect(() => dispatch({ type: "leaf", leaf: leafOf(leafKind, leafId) }), [leafKind, leafId]);
-
-  const { link, candidate, pending, notice } = state;
-  const writing = pending?.kind === "publish" || pending?.kind === "stop";
-  const refused = notice?.kind === "failed" || notice?.kind === "publish-changed" ? notice : null;
-  const refusalDrawn = refused === null || visibleNotice(state) === refused;
-  const shownRefusal = useRef<typeof refused>(null);
-  // A write that is sending, or one refused while the dialog was closed, must be on screen at the next open.
-  useEffect(() => {
-    if (open && refusalDrawn) shownRefusal.current = refused;
-    onReopen(writing || (refused !== null && refused !== shownRefusal.current));
-  }, [open, writing, refused, refusalDrawn, onReopen]);
-
-  useEffect(() => {
-    if (link.status !== "loading") return;
-    void requestLink(chatId, linkRequest(), {
-      onOk: (link) => dispatch({ type: "link-loaded", ...link }),
-      onFailed: () => dispatch({ type: "link-failed" }),
-    });
-  }, [link, chatId, linkRequest]);
-
-  useEffect(() => {
-    if (!open || candidate.status !== "loading") return;
-    const { leafId: previewed } = candidate;
-    void requestPreview(chatId, previewed, previewRequest(), {
-      onOk: (preview) => dispatch({ type: "preview-loaded", leafId: previewed, preview }),
-      onFailed: (failure) => dispatch({ type: "preview-failed", leafId: previewed, tooLarge: failure.kind === "http" && failure.status === 413 }),
-    });
-  }, [open, candidate, chatId, previewRequest]);
-
-  useEffect(() => {
-    if (pending?.kind === "publish") {
-      void requestPublish(chatId, pending.input, writeRequest(), {
-        onOk: (link) => dispatch({ type: "published", ...link }),
-        onFailed: (failure) => {
-          if (failure.kind === "http" && failure.status === 412) return dispatch({ type: "link-changed" });
-          if (failure.kind === "http" && failure.status === 409) return dispatch({ type: "publish-changed" });
-          dispatch({ type: "publish-failed", error: failure.kind === "http" ? failure.error : null });
-        },
-      });
-    } else if (pending?.kind === "stop") {
-      void requestRevoke(chatId, pending.revision, writeRequest(), {
-        onOk: () => dispatch({ type: "stopped" }),
-        onFailed: (failure) => dispatch(failure.kind === "http" && failure.status === 412
-          ? { type: "link-changed" }
-          : { type: "stop-failed", error: failure.kind === "http" ? failure.error : null }),
-      });
-    }
-  }, [pending, chatId, writeRequest]);
-
-  const restoreFocus = (event: Event) => {
-    event.preventDefault();
-    trigger.current?.focus();
-  };
-  const changeOpen = (next: boolean) => {
-    if (!next && asksBeforeClose(state)) dispatch({ type: "close" });
-    else onOpenChange(next);
-  };
-  const view = (
-    <FeatureBoundary loading={<FeatureLoading className="min-h-0 flex-1 px-4 sm:px-6" />}>
-      <shareView.Feature state={state} dispatch={dispatch} now={now} onClose={() => onOpenChange(false)} />
-    </FeatureBoundary>
-  );
-  return desktop ? (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent
-        aria-describedby={undefined}
-        onCloseAutoFocus={restoreFocus}
-        className="flex h-share-dialog-height flex-col gap-0 p-0 sm:max-w-[min(var(--container-share-dialog),calc(100%-var(--spacing)*8))]"
-      >
-        <div className="flex shrink-0 items-center px-6 pt-5 pb-4">
-          <DialogTitle className="pr-8">Share chat</DialogTitle>
-        </div>
-        {view}
-      </DialogContent>
-    </Dialog>
-  ) : (
-    <Sheet open={open} onOpenChange={changeOpen}>
-      <SheetContent onCloseAutoFocus={restoreFocus} className="h-sheet-height">
-        <div className="flex shrink-0 items-center px-4 pt-4 pb-3">
-          <SheetTitle>Share chat</SheetTitle>
-        </div>
-        {view}
-      </SheetContent>
-    </Sheet>
+/** The frame of one share session, with the session's code once it has arrived and a loading state or Retry until then. */
+function ShareSlot({ chatId, savedIds, open, onOpenChange, onReopen, trigger }: SlotProps) {
+  const ready = shareSession.useReady();
+  const settled = shareSession.useSettled();
+  // The session draws the view here once its code has arrived. `contents` leaves the view a direct child of the dialog.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const requestOpenChange = useRef<((open: boolean) => void) | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => shareSession.ensure(), []);
+  return (
+    <>
+      {ready ? <shareSession.Feature chatId={chatId} savedIds={savedIds} open={open} onOpenChange={onOpenChange} onReopen={onReopen} slot={slot} requestOpenChange={requestOpenChange} /> : null}
+      <ShareFrame open={open} onOpenChange={(next) => (requestOpenChange.current ?? onOpenChange)(next)} trigger={trigger}>
+        <div ref={setSlot} className="contents" />
+        {ready ? null : settled && !retrying ? (
+          <LoadFailureAlert
+            onRetry={() => {
+              setRetrying(true);
+              void shareView.preload();
+              void shareSession.preload().then(() => setRetrying(false));
+            }}
+          />
+        ) : (
+          <FeatureLoading className="min-h-0 flex-1 px-4 sm:px-6" />
+        )}
+      </ShareFrame>
+    </>
   );
 }
 
@@ -154,8 +76,8 @@ export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): {
       aria-label="Share"
       aria-haspopup="dialog"
       aria-expanded={open}
-      onPointerEnter={shareView.preload}
-      onFocus={shareView.preload}
+      onPointerEnter={preloadShare}
+      onFocus={preloadShare}
       onClick={() => {
         if (!reopen.current) setSession((count) => count + 1);
         setOpen(true);
@@ -167,6 +89,6 @@ export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): {
   );
   return {
     button,
-    session: session > 0 ? <ShareSession key={session} chatId={chatId} savedIds={savedIds} open={open} onOpenChange={setOpen} onReopen={onReopen} trigger={trigger} /> : null,
+    session: session > 0 ? <ShareSlot key={session} chatId={chatId} savedIds={savedIds} open={open} onOpenChange={setOpen} onReopen={onReopen} trigger={trigger} /> : null,
   };
 }

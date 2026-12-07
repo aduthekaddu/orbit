@@ -23,8 +23,8 @@ export function lazyFeature<P extends object>(load: () => Promise<ComponentType<
   let failed = false;
   let settled = false;
   const listeners = new Set<() => void>();
+  // Also after a Retry succeeds, so `useReady` turns true when the code arrives late.
   const settle = () => {
-    if (settled) return;
     settled = true;
     for (const listener of listeners) listener();
   };
@@ -122,21 +122,25 @@ class LoadFailure extends Component<{ onRetry: () => void; chrome: ReactNode; ch
     return (
       <>
         {this.props.chrome}
-        <div role="alert" className="flex items-center gap-3 p-4 text-sm text-destructive">
-          <span className="min-w-0 flex-1">Could not load</span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              error.retry();
-              this.props.onRetry();
-            }}
-            className="pointer-coarse:h-11"
-          >
-            Retry
-          </Button>
-        </div>
+        <LoadFailureAlert
+          onRetry={() => {
+            error.retry();
+            this.props.onRetry();
+          }}
+        />
       </>
     );
   }
+}
+
+/** What a container shows in place of a feature whose code did not download. */
+export function LoadFailureAlert({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex items-center gap-3 p-4 text-sm text-destructive">
+      <span className="min-w-0 flex-1">Could not load</span>
+      <Button variant="outline" size="sm" onClick={onRetry} className="pointer-coarse:h-11">
+        Retry
+      </Button>
+    </div>
+  );
 }
