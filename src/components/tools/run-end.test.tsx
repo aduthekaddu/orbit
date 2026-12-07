@@ -6,11 +6,13 @@ import { restoreStoppedRuns } from "@/lib/chat-stopped-runs";
 import { settleInterruptedParts } from "@/lib/genui/spec";
 import { searchWeb } from "@/lib/tools/search";
 import { preloadMcpCard, preloadRenderUi, RunCard } from "./run-card";
+import { preloadGithubOutput } from "./tool-line";
 
 // A render_ui widget and an MCP card load on demand. A card is painted as the page paints it once that code is in.
 before(async () => {
   await preloadRenderUi();
   await preloadMcpCard();
+  await preloadGithubOutput();
 });
 
 type Part =

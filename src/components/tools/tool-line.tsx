@@ -9,9 +9,14 @@ import { summaryFor, type LineKind } from "@/lib/tools/metadata";
 import type { ToolRunEnd } from "@/lib/tools/run-status";
 import { parseSearchRun, type SearchRun } from "@/lib/tools/search-output";
 import { cn } from "@/lib/utils";
+import { FeatureBoundary, lazyFeature, PartLoading } from "@/components/lazy-feature";
 import { GenericOutput } from "./generic-output";
-import { GithubOutput } from "./github-output";
 import { DomainTile, SearchResults } from "./search-results";
+
+// The body of a GitHub line, with its link reading, loads when a GitHub tool first runs. The line, its status and its
+// summary are drawn without it, and the body sits closed under the line.
+const githubOutput = lazyFeature(() => import("./github-output").then((module) => module.GithubOutput));
+export const preloadGithubOutput = githubOutput.preload;
 
 const icons: Record<LineKind, Icon> = {
   search: MagnifyingGlassIcon,
@@ -39,7 +44,11 @@ function bodyFor(kind: LineKind, props: ToolCallMessagePartProps, end: ToolRunEn
     case "search":
       return end.status === "succeeded" && search.state === "found" && search.results.length === 0 ? null : <SearchResults run={search} />;
     case "github":
-      return <GithubOutput output={props.result} input={props.args} />;
+      return (
+        <FeatureBoundary loading={<PartLoading />}>
+          <githubOutput.Feature output={props.result} input={props.args} />
+        </FeatureBoundary>
+      );
     case "memory": {
       if (end.status === "failed") return <Failure text={textField(props.result, "error") || "The memory was not changed"} />;
       const saved = savedText(props, end);

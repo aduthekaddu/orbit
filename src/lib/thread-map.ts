@@ -54,3 +54,6 @@ export function shortcutTarget(event: ShortcutKey, current: number, count: numbe
   if (count <= 0) return null;
   return Math.max(0, Math.min(count - 1, current + (event.key === "ArrowUp" ? -1 : 1)));
 }
+
+/** A thread needs this many prompts before it gets a map. */
+export const MIN_TURNS = 3;

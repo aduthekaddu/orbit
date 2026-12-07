@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ThreadPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowDownIcon } from "@phosphor-icons/react";
 import { LazyFigure } from "@/components/lazy-figure";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
+import { MIN_TURNS, turnsFromKey, turnsKey } from "@/lib/thread-map";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,7 +13,6 @@ import { Composer } from "./composer";
 import { BranchFocus } from "./branch-picker";
 import { useSavedPartsReady, type SavedParts } from "./message-parts";
 import { MessageList, useMessageWindow } from "./message-window";
-import { ThreadMap } from "./thread-map";
 
 const STARTERS = [
   { label: "Make a table", prompt: "Make a table comparing " },
@@ -35,6 +36,21 @@ function anchorClamp() {
 // The runtime loads saved messages in an effect after hydration, and its isLoading turns false once before that load
 // starts, so until the first message arrives the layout follows what the server saw: saved messages or none. Saved
 // messages also wait for the code that draws them.
+// The prompt rail, its list and its shortcuts load once a thread has enough prompts to need them. A new chat does not
+// download them for its first prompts, and the rail is out of the thread's flow, so it moves nothing when it arrives.
+const threadMap = lazyFeature(() => import("./thread-map").then((module) => module.ThreadMap));
+
+function LazyThreadMap(props: { viewport: RefObject<HTMLElement | null>; stripSlot: HTMLElement | null; reveal: (messageId: string) => void }) {
+  const key = useAuiState((state) => turnsKey(state.thread.messages));
+  const mapped = useMemo(() => turnsFromKey(key).length >= MIN_TURNS, [key]);
+  if (!mapped) return null;
+  return (
+    <FeatureBoundary loading={null}>
+      <threadMap.Feature {...props} />
+    </FeatureBoundary>
+  );
+}
+
 type ThreadView = "empty" | "loading" | "messages";
 
 export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actions = null }: {
@@ -135,7 +151,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
             </>
           )}
         </ThreadPrimitive.Viewport>
-        {view === "messages" ? <ThreadMap viewport={viewport} stripSlot={promptsSlot} reveal={messageWindow.reveal} /> : null}
+        {view === "messages" ? <LazyThreadMap viewport={viewport} stripSlot={promptsSlot} reveal={messageWindow.reveal} /> : null}
         {actions}
       </ThreadPrimitive.Root>
     </TooltipProvider>
