@@ -1,8 +1,8 @@
 import type Docker from "dockerode";
 import { Redactor } from "../chat-errors";
 import { redactionSecrets } from "../connections";
-import { ollamaStatus } from "../memory/embed";
-import { memoryCount, textMatchIdsOrThrow } from "../memory/store";
+import { checkEmbeddings } from "../memory/embed";
+import { checkMemoryStorage, memoryCount } from "../memory/store";
 import type { UserId, Viewer } from "../policy";
 import { runCode, sandboxDocker } from "../sandbox/run";
 import { checkGithub } from "./github";
@@ -18,16 +18,12 @@ export type ToolCheckDeps = {
   runCode: typeof runCode;
   docker: () => Docker;
   memoryCount: (userId: UserId) => number;
-  /** Must throw when memories_fts is broken. */
-  textMatchIds: (userId: UserId, query: string, limit: number) => string[];
-  ollamaStatus: typeof ollamaStatus;
 };
 
-const defaults: ToolCheckDeps = { runCode, docker: sandboxDocker, memoryCount, textMatchIds: textMatchIdsOrThrow, ollamaStatus };
+const defaults: ToolCheckDeps = { runCode, docker: sandboxDocker, memoryCount };
 
 const CHECK_MS = 15_000;
 const WAIT_MS = 10_000;
-const OLLAMA_MS = 3_000;
 
 type Context = ReturnType<typeof loadToolContext>;
 type Check = { ok: true; summary: string } | { ok: false; error: string };
@@ -66,11 +62,12 @@ const checks: Record<TestableToolId, (context: Context, signal: AbortSignal, dep
     const checked = await checkGithub(user.id, user.github, {}, signal, redactionSecrets(user.id));
     return checked.ok ? { ok: true, summary: checked.login } : { ok: false, error: checked.error };
   },
+  // Storage alone makes Memory work, on full-text search. Ollama's answer, which runToolCheck reads from the status, decides only whether it reads Text search only.
   memory: async ({ user }, signal, deps) => {
     const count = deps.memoryCount(user.id);
-    deps.textMatchIds(user.id, "orbit", 1);
-    const ollama = await deps.ollamaStatus(OLLAMA_MS, { fresh: true, signal });
-    return { ok: true, summary: counted(count, "memory", "memories") + (ollama.ok ? "" : " · Text search only") };
+    checkMemoryStorage(user.id);
+    await checkEmbeddings(signal);
+    return { ok: true, summary: counted(count, "memory", "memories") };
   },
 };
 
@@ -97,7 +94,8 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
   const ms = Math.round(performance.now() - started);
   if (check.ok) {
     recordToolCall(context, id, { ok: true }, redact);
-    return { ok: true, ms, summary: check.summary, tool: toolViewFor(viewer, id) };
+    const tool = toolViewFor(viewer, id);
+    return { ok: true, ms, summary: tool.status.state === "limited" ? `${check.summary} · Text search only` : check.summary, tool };
   }
   const error = sanitizeToolError(check.error, redact);
   recordToolCall(context, id, { ok: false, error }, redact);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { useInBrowser } from "@/components/browser-date";
+import { Alert, canTest, FixLink, StatusWord, TestButton, useRefreshWhenShown, useToolTest } from "@/components/tools/tool-status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,7 @@ import { memoryWriteError } from "./save-error";
 import { isMemorySearchPending, visibleMemories } from "./visible-memories";
 import type { DreamStatus } from "@/lib/memory/dream";
 import { requestJson, useLoaded } from "@/lib/request-json";
+import type { ToolView } from "@/lib/tools/status";
 
 type MemoryKind = "fact" | "preference" | "summary";
 
@@ -81,16 +83,42 @@ function sourceHref(memory: MemoryItem) {
   return `/c/${memory.sourceChatId}${message}`;
 }
 
+// The status the tools sheet and /tools show for Memory, with the next step beside it. Test stays in every state, so a
+// Test that passes keeps focus on the button.
+function MemoryStatus({ tool }: { tool: ToolView }) {
+  const { testing, error, test } = useToolTest(tool.id);
+  const failing = tool.status.state === "failing" ? tool.status : null;
+  return (
+    <div className="mb-4 flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <StatusWord status={tool.status} />
+        {canTest(tool.status) ? <TestButton testing={testing} onClick={test} /> : null}
+        {tool.status.state === "off" && tool.configureHref ? (
+          <Button asChild variant="outline" size="xs" className="max-sm:min-h-touch">
+            <Link href={tool.configureHref}>Set up</Link>
+          </Button>
+        ) : null}
+        <FixLink tool={tool} />
+      </div>
+      {failing ? <Alert text={failing.error} /> : null}
+      {error ? <Alert text={error} /> : null}
+    </div>
+  );
+}
+
 export function MemoryList({
   initial,
-  embeddings,
+  unreadable,
+  tool,
   dreamStatus,
 }: {
   initial: MemoryItem[];
-  embeddings: { ok: true } | { ok: false; error: string } | null;
+  unreadable: boolean;
+  tool: ToolView;
   dreamStatus: DreamStatus;
 }) {
   const router = useRouter();
+  useRefreshWhenShown();
   const inBrowser = useInBrowser();
   const [query, setQuery] = useState("");
   const [search, loadSearch, reloadSearch, resetSearch] = useLoaded<{ query: string; rows: MemoryItem[] }>({ status: "idle" });
@@ -188,9 +216,8 @@ export function MemoryList({
           {inBrowser ? dreamLine(dreamStatus) : "\u00a0"}
         </p>
       )}
-      {embeddings && (
-        <p className={embeddings.ok ? "mb-4 text-sm text-positive" : "mb-4 text-sm text-destructive"}>{embeddings.ok ? "Embeddings on" : embeddings.error}</p>
-      )}
+      <MemoryStatus tool={tool} />
+      {unreadable ? <Alert text="Could not read memories." /> : null}
       <Input
         aria-label="Search"
         placeholder="Search"
