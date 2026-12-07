@@ -100,7 +100,7 @@ export function rewriteClasses(text, report, edges = { start: false, end: false 
   }
   if (removedRing) {
     for (const token of tokens) {
-      if (token.utility === "outline-none" && !token.variants) out.set(token.index, "");
+      if ((token.utility === "outline-none" || token.utility === "outline-hidden") && (!token.variants || pairs.includes(token.variants))) out.set(token.index, "");
       else if (token.variants === "focus-visible:" && token.utility === "border-ring") {
         out.set(token.index, "");
         count("border-ring");

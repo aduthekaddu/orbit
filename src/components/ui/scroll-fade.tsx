@@ -70,8 +70,9 @@ export function ScrollFade({
         role={scrollerLabel ? "region" : undefined}
         aria-label={scrollerLabel}
         tabIndex={scrollerLabel ? 0 : undefined}
-        // A scroller sits inside clipped ancestors, so its focus outline is drawn inside it.
-        className={cn(axis === "x" ? "overflow-x-auto" : "overflow-y-auto", "scrollbar-thin", scrollerLabel && "focus-visible:outline-offset-[-2px]", scrollerClassName)}
+        // A scroller sits inside clipped ancestors, and Chrome lets Tab reach one even with no label, so its focus
+        // outline is drawn inside it.
+        className={cn(axis === "x" ? "overflow-x-auto" : "overflow-y-auto", "scrollbar-thin focus-visible:outline-offset-[-2px]", scrollerClassName)}
       >
         {children}
       </div>

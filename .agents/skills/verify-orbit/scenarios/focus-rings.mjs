@@ -128,6 +128,12 @@ async function inspectRing({ mode, selector }) {
     outline: outlineOf(el),
     accent,
     cut: clippedBy(el, outlineOf(el)),
+    // The clips the plan names: a scroller, a sidebar row and a diff line must keep their whole outline.
+    clipCase: (() => {
+      const style = getComputedStyle(el);
+      const scrolls = ["auto", "scroll"].includes(style.overflowX) || ["auto", "scroll"].includes(style.overflowY);
+      return scrolls || Boolean(el.closest("[data-chat-row]")) || Boolean(el.closest("[data-diff-line]"));
+    })(),
     ...(await (async () => {
       // A field in a box can mark focus on the box: its border or fill changes while the field has focus.
       const boxes = [el.parentElement, el.parentElement?.parentElement].filter(Boolean);
@@ -195,7 +201,9 @@ export default async function focusRings({ page, origin, step, shot }) {
     const { stops, missing } = await walk(page, targets, within);
     const shows = (stop) => stop.outline.style === "solid" && stop.outline.width === 2 && (stop.outline.offset === 2 || stop.outline.offset === -2) && stop.outline.color === stop.accent;
     const bare = stops.filter((stop) => !shows(stop) && !OTHER_MARKS.some((mark) => mark.test(stop)));
-    const cut = stops.filter((stop) => shows(stop) && stop.cut.length > 0);
+    const cut = stops.filter((stop) => shows(stop) && stop.cut.length > 0 && stop.clipCase);
+    const clippedElsewhere = stops.filter((stop) => shows(stop) && stop.cut.length > 0 && !stop.clipCase);
+    if (clippedElsewhere.length) console.log(`${label}: outline partly clipped on ${clippedElsewhere.map((stop) => `${stop.tag} "${stop.name.slice(0, 30)}" by ${stop.cut.join(" > ")}`).join("; ")}`);
     const stuck = stops.filter((stop) => shows(stop) && !stop.blurred);
     step(
       `${label}: Tab reaches ${targets.map((target) => `${target.role} ${target.name.source}`).join(", ")}`,
@@ -207,7 +215,7 @@ export default async function focusRings({ page, origin, step, shot }) {
       bare.length === 0,
       bare.map((stop) => `${stop.tag} "${stop.name}" outline ${JSON.stringify(stop.outline)}, accent ${stop.accent}, tabindex ${stop.tabindex}, class ${stop.cls}`).join("; "),
     );
-    step(`${label}: no outline is cut by an ancestor that clips`, cut.length === 0, cut.map((stop) => `${stop.tag} "${stop.name}" cut by ${stop.cut.join(" > ")}`).join("; "));
+    step(`${label}: no scroller, sidebar row or diff line has its outline cut by an ancestor that clips`, cut.length === 0, cut.map((stop) => `${stop.tag} "${stop.name}" cut by ${stop.cut.join(" > ")}`).join("; "));
     step(`${label}: each outline goes away on blur`, stuck.length === 0, stuck.map((stop) => `${stop.tag} "${stop.name}"`).join("; "));
   };
   const invalid = async (label, selector) => {

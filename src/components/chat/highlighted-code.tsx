@@ -31,8 +31,10 @@ export function HighlightedCode({ code, language, wrapped = false, standalone = 
         <ScrollFade
           axis="x"
           fade="var(--bg-sunken)"
-          className={cn(capped && "overflow-hidden")}
-          style={capped ? { maxHeight: `calc(${COLLAPSED_LINES} * 1.5rem + 0.75rem)` } : undefined}
+          // Capped, the scroller itself shrinks to the cap, so its inside focus outline is not cut off at the fold.
+          className={cn(capped && "flex flex-col overflow-hidden")}
+          scrollerClassName={cn(capped && "overflow-y-hidden")}
+          style={capped ? { maxHeight: `calc(${COLLAPSED_LINES} * var(--text-code--line-height) + 0.75rem)` } : undefined}
         >
           <Highlight code={source} language={language} theme={orbitCodeTheme}>
             {({ tokens, getLineProps, getTokenProps }) => (

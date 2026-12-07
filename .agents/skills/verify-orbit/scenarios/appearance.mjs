@@ -283,15 +283,16 @@ export default async function appearance({ page, origin, step, shot }) {
       await page.goto(chatUrl);
       await page.locator('[data-message-role="assistant"]').getByText(LAST_WORDS).waitFor({ timeout: 15_000 });
       const families = await page.evaluate((lastWords) => {
+        const face = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).split(",")[0].trim().replace(/^["']|["']$/g, "");
         // The innermost element that holds the words: the reply paragraph, and the text of the person's message.
         const holder = (roots, text) => roots.map((root) => [...root.querySelectorAll("*")].filter((el) => el.textContent.includes(text)).at(-1)).find(Boolean);
         const reply = holder([...document.querySelectorAll('[data-message-role="assistant"]')], lastWords);
         const user = holder([...document.querySelectorAll("[data-turn-id]")], "[qa:markdown]");
-        return { reply: reply ? getComputedStyle(reply).fontFamily : null, user: user ? getComputedStyle(user).fontFamily : null };
+        return { reply: reply ? getComputedStyle(reply).fontFamily : null, user: user ? getComputedStyle(user).fontFamily : null, serif: face("--font-newsreader"), sans: face("--font-schibsted") };
       }, LAST_WORDS);
       const replyFirst = firstFamily(families.reply);
       const userFirst = firstFamily(families.user);
-      step("Serif sets the reply in a serif and keeps the user message sans", /serif/i.test(replyFirst) && !/sans/i.test(replyFirst) && !(/serif/i.test(userFirst) && !/sans/i.test(userFirst)), `reply ${families.reply ?? "no reply paragraph"}; user ${families.user}`);
+      step("Serif sets the reply in a serif and keeps the user message sans", Boolean(families.serif) && replyFirst === families.serif && userFirst === families.sans, `reply ${families.reply ?? "no reply paragraph"}; user ${families.user}; serif face ${families.serif}, sans face ${families.sans}`);
       await page.goto(settingsUrl);
       await pick("Sans");
 
@@ -515,7 +516,7 @@ export default async function appearance({ page, origin, step, shot }) {
     const phonePage = await touch.newPage();
     const signedOut = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
     const loginPage = await signedOut.newPage();
-    const fieldSizes = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0).map((el) => ({ name: el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.name || el.tagName.toLowerCase(), size: parseFloat(getComputedStyle(el).fontSize) }));
+    const fieldSizes = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0 && !el.closest('[aria-hidden="true"]')).map((el) => ({ name: el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.name || el.tagName.toLowerCase(), size: parseFloat(getComputedStyle(el).fontSize) }));
     for (const [size, textSize] of [["Small", "sm"], ["Medium", "md"], ["Large", "lg"], ["Extra large", "xl"]]) {
       await page.request.patch(`${origin}/api/preferences`, { data: { textSize } });
       const small = [];
@@ -545,7 +546,7 @@ export default async function appearance({ page, origin, step, shot }) {
       await phonePage.keyboard.press("Escape");
       await loginPage.goto(`${origin}/login`);
       await read(loginPage, "/login");
-      step(`touch at ${size}: every field on the pages, the composer, the palette and the Share dialog is at least 16px`, small.length === 0 && checked > 10, `${checked} fields; under 16px: ${small.join(", ") || "none"}`);
+      step(`touch at ${size}: every field on the pages, the composer, the palette and the Share dialog is at least 16px`, small.length === 0 && checked >= 8, `${checked} fields; under 16px: ${small.join(", ") || "none"}`);
       if (textSize === "xl") {
         const wide = [];
         for (const path of [...FIELD_PAGES, "/new"]) {

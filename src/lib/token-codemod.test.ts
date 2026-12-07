@@ -19,6 +19,8 @@ const CASES: [string, string, "js" | "css"][] = [
   ['"bg-surface-raised bg-surface-sunken/50 bg-canvas text-positive bg-positive text-negative"', '"bg-card bg-sunken/50 bg-sunken text-success bg-success text-destructive"', "js"],
   ['"outline-none focus-visible:ring-focus focus-visible:ring-ring/50 text-sm"', '"text-sm"', "js"],
   ['"has-focus-visible:ring-focus has-focus-visible:ring-ring/25 outline-none rounded-md"', '"rounded-md"', "js"],
+  ['"sr-only focus:not-sr-only focus:outline-none focus:ring-focus focus:ring-ring/50"', '"sr-only focus:not-sr-only"', "js"],
+  ['"rounded-md focus-visible:outline-hidden focus-visible:ring-focus focus-visible:ring-ring/50"', '"rounded-md"', "js"],
   ['"focus-visible:ring-focus focus-visible:ring-ring/50 focus-visible:ring-inset outline-none"', '"focus-visible:outline-offset-[-2px]"', "js"],
   ['"border focus-visible:border-ring outline-none focus-visible:ring-focus focus-visible:ring-ring/50 aria-invalid:ring-destructive/20"', '"border aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-destructive"', "js"],
   ['"transition-colors duration-150 ease-orbit"', '"transition-colors duration-150 ease-out"', "js"],
