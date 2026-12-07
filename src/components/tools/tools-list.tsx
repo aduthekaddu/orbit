@@ -1,49 +1,20 @@
 "use client";
 
-import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
-import { CaretRightIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import { SyntaxHighlighter } from "@/components/chat/code-block";
 import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { nextReload, requestJson, type Loaded, type RequestFailure } from "@/lib/request-json";
 import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
-import type { ToolCheckResponse, ToolInspection, ToolView } from "@/lib/tools/status";
+import type { ToolInspection, ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 import { toolIcon } from "./tool-icon";
-
-const configure = z.enum(["admin", "self"]);
-
-const setupSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("ready") }),
-  z.object({ state: z.literal("missing"), configure }),
-  z.object({ state: z.literal("unreadable"), configure }),
-  z.object({ state: z.literal("disabled"), configure }),
-  z.object({ state: z.literal("server-off") }),
-]);
-
-const toolViewSchema: z.ZodType<ToolView> = z.object({
-  id: z.enum(TOOL_IDS),
-  label: z.string(),
-  scope: z.enum(["instance", "personal", "built-in"]),
-  setup: setupSchema,
-  health: z.discriminatedUnion("state", [
-    z.object({ state: z.literal("untested") }),
-    z.object({ state: z.literal("working"), lastGoodAt: z.string() }),
-    z.object({ state: z.literal("failing"), lastGoodAt: z.string().nullable(), failedAt: z.string(), error: z.string() }),
-  ]),
-  status: z.enum(["off", "ready", "untested", "working", "failing"]),
-  canTest: z.boolean(),
-  toggleable: z.boolean(),
-  configureHref: z.string().nullable(),
-});
-
-const checkSchema: z.ZodType<ToolCheckResponse> = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), ms: z.number(), summary: z.string(), tool: toolViewSchema }),
-  z.object({ ok: z.literal(false), ms: z.number(), error: z.string(), tool: toolViewSchema }),
-]);
+import { Alert, canTest, checkSchema, FixLink, setupSchema, StatusWord, toolListSchema } from "./tool-status";
 
 const inspectionSchema: z.ZodType<ToolInspection> = z.object({
   id: z.enum(TOOL_IDS),
@@ -69,17 +40,46 @@ const failureText = (failure: RequestFailure, fallback: string) => (failure.kind
 const needsLoad = (details: Loaded<ToolInspection>) =>
   details.status === "idle" || details.status === "failed" || (details.status === "done" && details.data.error !== undefined);
 
-/** The /tools rows. `toggle`, `test`, and `retry` each settle once their request has. */
-export function createToolsList(initial: ToolView[]) {
+// What a status says and when, so a view that differs from another one is a later look at the tool.
+const stampOf = ({ status }: ToolView) =>
+  [status.state, "setup" in status ? status.setup.state : "", "lastGoodAt" in status ? status.lastGoodAt : "", "failedAt" in status ? status.failedAt : ""].join("|");
+
+/**
+ * The /tools rows. `toggle`, `test`, and `retry` each settle once their request has. `onTested` runs after a Test
+ * answers, so the page can refresh what other places show. `adopt` and `refresh` take the views of a later read and drop a
+ * Test result they replace. A read takes its place in line when it is asked, a render or a Test result when it arrives,
+ * and an answer older than what the rows show is ignored.
+ */
+export function createToolsList(initial: ToolView[], onTested?: () => void) {
   let rows: readonly ToolRow[] = initial.map((tool) => ({ tool, open: false, details: { status: "idle" }, test: { status: "idle" } }));
   const listeners = new Set<() => void>();
   const loads = new Map<ToolId, AbortController>();
+  let issued = 0;
+  let shown = 0;
+  let readFailed = false;
 
   const rowOf = (id: ToolId) => rows.find((row) => row.tool.id === id);
 
+  function notify() {
+    for (const listener of listeners) listener();
+  }
+
   function update(id: ToolId, change: (row: ToolRow) => ToolRow) {
     rows = rows.map((row) => (row.tool.id === id ? change(row) : row));
-    for (const listener of listeners) listener();
+    notify();
+  }
+
+  function show(order: number, views: ToolView[]) {
+    if (order < shown) return;
+    shown = order;
+    for (const view of views) {
+      const row = rowOf(view.id);
+      if (!row || row.tool === view) continue;
+      // A Test result older than the status shown no longer says what the row shows.
+      const older = stampOf(row.tool) !== stampOf(view);
+      update(view.id, (current) => ({ ...current, tool: view, test: older && current.test.status !== "pending" ? { status: "idle" } : current.test }));
+      reloadAfter(view.id, row.tool, view);
+    }
   }
 
   function load(id: ToolId, from: (details: Loaded<ToolInspection>) => Loaded<ToolInspection> = () => ({ status: "pending" })) {
@@ -94,9 +94,10 @@ export function createToolsList(initial: ToolView[]) {
     });
   }
 
-  // A Test that moves the tool's setup or health can change what the model gets, so the definitions load again.
+  // A status that moves, a setup included, can change what the model gets, so the definitions load again.
   function reloadAfter(id: ToolId, before: ToolView, after: ToolView) {
-    if (before.setup.state === after.setup.state && before.health.state === after.health.state) return;
+    const state = ({ status }: ToolView) => (status.state === "off" ? `off:${status.setup.state}` : status.state);
+    if (state(before) === state(after)) return;
     if (rowOf(id)?.open) {
       void load(id, nextReload);
       return;
@@ -113,6 +114,7 @@ export function createToolsList(initial: ToolView[]) {
       };
     },
     getSnapshot: () => rows,
+    getReadFailed: () => readFailed,
     async toggle(id: ToolId) {
       const row = rowOf(id);
       if (!row) return;
@@ -126,17 +128,40 @@ export function createToolsList(initial: ToolView[]) {
       await requestJson(`/api/tools/${id}/test`, { method: "POST" }, {
         parse: checkSchema,
         onOk: (body) => {
+          shown = ++issued;
           update(id, (current) => ({
             ...current,
             tool: body.tool,
             test: body.ok ? { status: "passed", summary: body.summary, ms: body.ms } : { status: "failed", error: body.error },
           }));
           reloadAfter(id, row.tool, body.tool);
+          onTested?.();
         },
         onFailed: (failure) => update(id, (current) => ({ ...current, test: { status: "failed", error: failureText(failure, "Could not test.") } })),
       });
     },
     retry: (id: ToolId) => load(id),
+    adopt(views: ToolView[]) {
+      show(++issued, views);
+    },
+    /** Reads the tools' status again, as when the tab is shown. */
+    refresh() {
+      const order = ++issued;
+      return requestJson("/api/tools", {}, {
+        parse: toolListSchema,
+        onOk: (views) => {
+          if (order < shown) return;
+          readFailed = false;
+          show(order, views);
+          notify();
+        },
+        onFailed: () => {
+          if (order < shown) return;
+          readFailed = true;
+          notify();
+        },
+      });
+    },
   };
 }
 
@@ -181,43 +206,35 @@ export function formatMs(ms: number) {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
-const STATUS: Record<ToolView["status"], { word: string; dot: string }> = {
-  working: { word: "Working", dot: "bg-positive" },
-  ready: { word: "On", dot: "bg-positive" },
-  failing: { word: "Failing", dot: "bg-destructive" },
-  untested: { word: "Not tested", dot: "bg-muted-foreground/60" },
-  off: { word: "Off", dot: "bg-muted-foreground/60" },
-};
-
 const UNREADABLE: Partial<Record<ToolId, string>> = { web_search: "Key unreadable", github: "Token unreadable" };
-
-export function Alert({ text, onRetry }: { text: string; onRetry?: () => void }) {
-  return (
-    <div role="alert" className={cn("flex min-w-0 gap-1.5 text-meta text-destructive", onRetry ? "items-center" : "items-start")}>
-      <WarningCircleIcon weight="regular" className={cn("size-3.5 shrink-0", !onRetry && "mt-0.75")} />
-      <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
-      {onRetry ? (
-        <Button variant="outline" size="xs" className="max-sm:min-h-touch" onClick={onRetry}>
-          Retry
-        </Button>
-      ) : null}
-    </div>
-  );
-}
 
 export function ToolsListView({ list }: { list: ToolsListStore }) {
   const rows = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot);
+  const readFailed = useSyncExternalStore(list.subscribe, list.getReadFailed, list.getReadFailed);
   return (
-    <ul className="divide-y rounded-xl border bg-card shadow-card">
-      {rows.map((row) => (
-        <ToolRowItem key={row.tool.id} row={row} list={list} />
-      ))}
-    </ul>
+    <>
+      {readFailed ? <Alert text="Could not read tools." /> : null}
+      <ul className="divide-y rounded-xl border bg-card shadow-card">
+        {rows.map((row) => (
+          <ToolRowItem key={row.tool.id} row={row} list={list} />
+        ))}
+      </ul>
+    </>
   );
 }
 
 export function ToolsList({ initial }: { initial: ToolView[] }) {
-  const [list] = useState(() => createToolsList(initial));
+  const router = useRouter();
+  const [list] = useState(() => createToolsList(initial, () => router.refresh()));
+  useEffect(() => list.adopt(initial), [list, initial]);
+  // A Test in another tab shows here once this tab is shown again.
+  useEffect(() => {
+    const shown = () => {
+      if (document.visibilityState === "visible") void list.refresh();
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [list]);
   return <ToolsListView list={list} />;
 }
 
@@ -228,21 +245,24 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
   const panelId = `${id}panel`;
   const now = useSyncExternalStore(subscribeClock, readClock, noClock);
   const Icon = toolIcon(tool.id);
-  const status = STATUS[tool.status];
-  const lastGoodAt = tool.health.state === "untested" ? null : tool.health.lastGoodAt;
+  const lastGoodAt = "lastGoodAt" in tool.status ? tool.status.lastGoodAt : null;
   const pending = test.status === "pending";
-  const error = test.status === "failed" ? test.error : tool.health.state === "failing" ? tool.health.error : null;
-  const unreadable = tool.setup.state === "unreadable" ? UNREADABLE[tool.id] : undefined;
+  const failing = tool.status.state === "failing" ? tool.status : null;
+  const error = test.status === "failed" ? test.error : failing?.error ?? null;
+  // The next step beside a failure, or the setup steps beside Text search only.
+  const fix = failing || tool.status.state === "limited" ? <FixLink tool={tool} className="-ml-2.5 self-start" /> : null;
+  const off = tool.status.state === "off" ? tool.status : null;
+  const unreadable = off?.setup.state === "unreadable" ? UNREADABLE[tool.id] : undefined;
 
   let action: ReactNode = null;
-  if (tool.canTest) {
+  if (canTest(tool.status)) {
     action = (
       <Button variant="outline" size="sm" aria-disabled={pending || undefined} aria-busy={pending || undefined} onClick={() => void list.test(tool.id)} className="ml-auto aria-disabled:cursor-default aria-disabled:opacity-50 max-sm:min-h-touch">
         {pending ? <OrbitMark busy tone="mono" className="size-3.5" /> : null}
         {pending ? "Testing" : "Test"}
       </Button>
     );
-  } else if (tool.setup.state !== "ready" && tool.configureHref) {
+  } else if (off && tool.configureHref) {
     action = (
       <Button asChild variant="outline" size="sm" className="ml-auto max-sm:min-h-touch">
         <Link href={tool.configureHref}>Set up</Link>
@@ -272,10 +292,7 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
           />
           <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-sm font-medium text-foreground">{tool.label}</span>
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground max-sm:ml-auto">
-            <span aria-hidden className={cn("size-1.5 rounded-full", status.dot)} />
-            {status.word}
-          </span>
+          <StatusWord status={tool.status} className="max-sm:ml-auto" />
         </button>
         {time || action ? (
           <div className="flex shrink-0 items-center gap-3">
@@ -284,10 +301,11 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
           </div>
         ) : null}
       </div>
-      {unreadable || error || test.status === "passed" ? (
+      {unreadable || error || fix || test.status === "passed" ? (
         <div className="-mt-1 flex flex-col gap-1 px-4 pb-3 sm:pr-5 sm:pb-3.5 sm:pl-17.5">
           {unreadable ? <p className="text-meta text-destructive">{unreadable}</p> : null}
           {error ? <Alert text={error} /> : null}
+          {fix}
           {test.status === "passed" ? (
             <p role="status" className="num text-meta text-muted-foreground">
               {test.summary} · {formatMs(test.ms)}
@@ -314,7 +332,7 @@ function ToolDetails({ row, list }: { row: ToolRow; list: ToolsListStore }) {
       </div>
     );
   }
-  const configureLink = tool.setup.state === "ready" && tool.configureHref ? (
+  const configureLink = tool.status.state !== "off" && tool.configureHref ? (
     <div className="flex justify-end">
       <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground max-sm:min-h-touch">
         <Link href={tool.configureHref}>Configure</Link>

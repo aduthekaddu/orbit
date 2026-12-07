@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   DEFAULT_APPEARANCE,
   appearanceAttributes,
+  appearanceSchema,
   colorSchemeFor,
   nextPatch,
   parseAppearance,
@@ -36,6 +37,19 @@ test("parseAppearance keeps known values and falls back per field", () => {
   });
   assert.deepEqual(parseAppearance(undefined), DEFAULT_APPEARANCE);
   assert.deepEqual(parseAppearance("dark"), DEFAULT_APPEARANCE);
+});
+
+test("parseAppearance reads a new accent name as the nearest old accent and keeps the old names", () => {
+  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"], ["sun", "sun"], ["sky", "sky"], ["rose", "rose"], ["sand", "sand"], ["violet", "sun"], ["toString", "sun"]]) {
+    assert.equal(parseAppearance({ accent: stored }).accent, shown, stored);
+  }
+});
+
+test("appearanceSchema reads a new accent name as the nearest old accent and still rejects other names", () => {
+  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"], ["rose", "rose"]]) {
+    assert.equal(appearanceSchema.parse({ ...DEFAULT_APPEARANCE, accent: stored }).accent, shown, stored);
+  }
+  assert.equal(appearanceSchema.safeParse({ ...DEFAULT_APPEARANCE, accent: "violet" }).success, false);
 });
 
 test("themeColorFor gives one color per fixed theme and two media entries for system", () => {

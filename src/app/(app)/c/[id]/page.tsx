@@ -74,8 +74,8 @@ export default async function ChatPage({
   }
   const availableTools = [
     ...listToolViews(session.user)
-      .filter((tool) => tool.setup.state === "ready" && tool.toggleable)
-      .map((tool) => ({ id: tool.id, label: tool.label })),
+      .filter((tool) => tool.status.state !== "off" && tool.toggleable)
+      .map((tool) => ({ id: tool.id, label: tool.label, view: tool })),
     ...mcpSheetTools(listServerViews(session.user.id)),
   ];
   return (

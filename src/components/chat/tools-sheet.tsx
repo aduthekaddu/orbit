@@ -6,7 +6,9 @@ import { PlusIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
+import { toolListSchema } from "@/components/tools/tool-status";
 import { requestJson } from "@/lib/request-json";
+import type { ToolView } from "@/lib/tools/status";
 import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -14,8 +16,11 @@ import { cn } from "@/lib/utils";
 // The tool switches load the first time the + menu opens.
 const toolsPanel = lazyFeature(() => import("./tools-panel").then((module) => module.ToolsPanel));
 
-/** A tool the chat may turn off. Not limited to built-in ids, so Slice 23 can add `mcp:<serverId>` entries. */
-export type AvailableTool = { id: string; label: string };
+/**
+ * A tool the chat may turn off. Not limited to built-in ids, so Slice 23 can add `mcp:<serverId>` entries. A built-in
+ * tool carries its view, so the sheet shows the status /tools shows. An MCP server is listed only while it works.
+ */
+export type AvailableTool = { id: string; label: string; view?: ToolView };
 
 type ToolsState = {
   // draft: no chats row yet, so a switch changes only `committed`. creating: the first send is making the row, so the
@@ -31,7 +36,48 @@ type ToolsState = {
   failed: boolean;
 };
 
-type ToolsStore = ReturnType<typeof createToolsStore>;
+export type ToolsStore = ReturnType<typeof createToolsStore>;
+
+type ToolViews = { byId: ReadonlyMap<string, ToolView>; failed: boolean };
+
+/**
+ * The tools' status as the server reads it now, kept for as long as the chat is open, since the sheet that shows it
+ * mounts and unmounts. A read takes its place in line when it is asked, and a Test result when it arrives, and an answer
+ * older than what is shown is ignored, so a slow read cannot bring back a status a Test already changed.
+ */
+function createToolViews() {
+  let views: ToolViews = { byId: new Map(), failed: false };
+  let issued = 0;
+  let shown = 0;
+  const listeners = new Set<() => void>();
+  function show(order: number, change: (current: ToolViews) => ToolViews) {
+    if (order < shown) return;
+    shown = order;
+    views = change(views);
+    for (const listener of listeners) listener();
+  }
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => views,
+    refresh() {
+      const order = ++issued;
+      return requestJson("/api/tools", {}, {
+        parse: toolListSchema,
+        onOk: (list) => show(order, () => ({ byId: new Map(list.map((view) => [view.id, view])), failed: false })),
+        onFailed: () => show(order, (current) => ({ ...current, failed: true })),
+      });
+    },
+    /** A Test's answer, which is newer than every read asked before it arrived. */
+    tested(view: ToolView) {
+      show(++issued, (current) => ({ byId: new Map(current.byId).set(view.id, view), failed: false }));
+    },
+  };
+}
 
 const savedChat = z.object({ disabledTools: z.array(z.string()) });
 
@@ -56,6 +102,7 @@ function switches(changes: ReadonlyMap<string, boolean>) {
 export function createToolsStore({ chatId, initialDisabledTools, draft }: { chatId: string; initialDisabledTools: readonly string[]; draft: boolean }) {
   let state: ToolsState = { phase: draft ? "draft" : "saved", committed: new Set(initialDisabledTools), inFlight: null, pending: new Map(), failed: false };
   const listeners = new Set<() => void>();
+  const views = createToolViews();
   let flushes: (() => void)[] = [];
   const url = `/api/chats/${encodeURIComponent(chatId)}`;
 
@@ -154,6 +201,7 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
       });
     },
     chatCreated,
+    views,
   };
 }
 

@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { githubSave } from "../../../../scripts/qa/settings-save.mjs";
 
@@ -417,6 +418,52 @@ export default async function appearance({ page, origin, step, shot }) {
     for (const [label, data] of [["{}", {}], ['{"theme":"neon"}', { theme: "neon" }], ['{"colour":"red"}', { colour: "red" }], ["invalid JSON", "{not json"]]) {
       const response = await page.request.patch(`${origin}/api/preferences`, { data, headers: { "content-type": "application/json" } });
       step(`PATCH ${label} answers 400`, response.status() === 400, `status ${response.status()}`);
+    }
+    // A row stored with a new accent name shows the nearest old accent: in the server HTML, in the route, and in the section.
+    for (const [stored, shown, option] of [["pear", "sun", "Sun"], ["cobalt", "sky", "Sky"], ["ink", "sand", "Sand"], ["rose", "rose", "Rose"]]) {
+      const answer = await page.request.patch(`${origin}/api/preferences`, { data: { accent: stored } });
+      const answerBody = await answer.json().catch(() => null);
+      const accentHead = await rawHead(page.request, chatUrl);
+      const attribute = /\sdata-accent="([^"]*)"/.exec(accentHead.tag)?.[1];
+      const readBack = await (await page.request.get(`${origin}/api/preferences`)).json().catch(() => null);
+      step(
+        `a row stored as ${stored} shows ${shown} in the server HTML and the route`,
+        answer.status() === 200 && answerBody?.accent === shown && readBack?.accent === shown && attribute === shown,
+        `PATCH ${answer.status()} answered ${JSON.stringify(answerBody)}, GET ${JSON.stringify(readBack)}, raw <html> data-accent ${attribute}`,
+      );
+      if (hasSection) {
+        await page.goto(settingsUrl);
+        await section(page).waitFor({ timeout: 10_000 });
+        const checkedOption = await radio(page, option).getAttribute("aria-checked");
+        step(`a row stored as ${stored} checks ${option} in the Accent row`, checkedOption === "true", `${option} aria-checked ${checkedOption}`);
+      }
+    }
+    // Saving another choice from the section sends only that choice, and the stored new name stays as it was.
+    if (hasSection) {
+      await page.request.patch(`${origin}/api/preferences`, { data: { accent: "ink" } });
+      await page.goto(settingsUrl);
+      await section(page).waitFor({ timeout: 10_000 });
+      const sent = [];
+      const record = (request) => {
+        if (request.url().endsWith("/api/preferences") && request.method() === "PATCH") sent.push(request.postData());
+      };
+      page.on("request", record);
+      const themeStatus = await pick("Light");
+      page.off("request", record);
+      const userId = (await (await page.request.get(`${origin}/api/auth/get-session`)).json())?.user?.id;
+      const db = new Database(".verify/sandbox/data/orbit.db", { readonly: true, fileMustExist: true, timeout: 5_000 });
+      let rawAccent;
+      try {
+        rawAccent = db.prepare("SELECT accent FROM user_preferences WHERE user_id = ?").get(userId)?.accent;
+      } finally {
+        db.close();
+      }
+      const sandChecked = await radio(page, "Sand").getAttribute("aria-checked");
+      step(
+        "choosing Light with ink stored sends only the theme and keeps ink in the row",
+        themeStatus === 200 && sent.length === 1 && sent[0] === JSON.stringify({ theme: "light" }) && rawAccent === "ink" && sandChecked === "true",
+        `PATCH ${themeStatus}, bodies ${JSON.stringify(sent)}, stored accent ${rawAccent}, Sand aria-checked ${sandChecked}`,
+      );
     }
     const stranger = await browser.newContext();
     const anonymousPatch = await stranger.request.patch(`${origin}/api/preferences`, { data: { theme: "light" } });

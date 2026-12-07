@@ -8,13 +8,20 @@ export const CHAT_WIDTHS = ["normal", "wide"] as const;
 export const ACCENTS = ["sun", "sky", "rose", "sand"] as const;
 
 export type Theme = (typeof THEMES)[number];
+type Accent = (typeof ACCENTS)[number];
+
+// Names slice 24 introduces, each shown as its nearest old accent until the new look ships. A row stores either form.
+const NEW_ACCENTS = { pear: "sun", cobalt: "sky", ink: "sand" } as const satisfies Record<string, Accent>;
+type NewAccent = keyof typeof NEW_ACCENTS;
+export const ACCEPTED_ACCENTS = [...ACCENTS, ...(Object.keys(NEW_ACCENTS) as NewAccent[])] as const;
+export type AcceptedAccent = (typeof ACCEPTED_ACCENTS)[number];
 
 export type Appearance = {
   theme: Theme;
   textSize: (typeof TEXT_SIZES)[number];
   replyFont: (typeof REPLY_FONTS)[number];
   chatWidth: (typeof CHAT_WIDTHS)[number];
-  accent: (typeof ACCENTS)[number];
+  accent: Accent;
 };
 
 export type AppearancePatch = Partial<Appearance>;
@@ -50,13 +57,17 @@ export const appearanceSchema = z.object({
   textSize: z.enum(TEXT_SIZES),
   replyFont: z.enum(REPLY_FONTS),
   chatWidth: z.enum(CHAT_WIDTHS),
-  accent: z.enum(ACCENTS),
+  accent: z.preprocess(readAccent, z.enum(ACCENTS)),
 });
+
+function readAccent(value: unknown): unknown {
+  return typeof value === "string" && Object.hasOwn(NEW_ACCENTS, value) ? NEW_ACCENTS[value as NewAccent] : value;
+}
 
 export function parseAppearance(row: unknown): Appearance {
   const source = typeof row === "object" && row !== null ? (row as Record<string, unknown>) : {};
   const pick = <K extends keyof Appearance>(key: K): Appearance[K] => {
-    const value = source[key];
+    const value = key === "accent" ? readAccent(source[key]) : source[key];
     return (FIELDS[key] as readonly unknown[]).includes(value) ? (value as Appearance[K]) : DEFAULT_APPEARANCE[key];
   };
   return {

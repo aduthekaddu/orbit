@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { eventually } from "@/lib/eventually.mjs";
+import type { ToolView } from "@/lib/tools/status";
 import { ToolsPanel } from "./tools-panel";
 import { createToolsStore, ToolsProvider, ToolsTrigger, type AvailableTool } from "./tools-sheet";
 
@@ -150,6 +151,37 @@ function assertPatch(request: Sent, switches: Switches) {
   assert.deepEqual({ path: request.path, method: request.method }, { path: "/api/chats/chat-1", method: "PATCH" });
   assert.deepEqual(request.body, switches, "the PATCH carries only the switches that changed");
 }
+
+// --- Status ---------------------------------------------------------------------------------------
+
+const MEMORY_SINCE = "2026-11-28T10:00:00.000Z";
+const memoryView = (status: ToolView["status"]) =>
+  ({ id: "memory", label: "Memory", scope: "personal", toggleable: true, configureHref: "/settings#memory", status }) as ToolView;
+const textOnly = memoryView({ state: "limited", reason: "no-embeddings", lastGoodAt: MEMORY_SINCE, docsHref: null });
+const workingNow = memoryView({ state: "working", lastGoodAt: MEMORY_SINCE });
+const memoryOnly = (view: ToolView): AvailableTool[] => [{ id: "memory", label: "Memory", view }];
+
+test("a Test that finishes after the sheet closed and reopened shows in the sheet, and the read the reopened sheet asked first cannot undo it", async () => {
+  // Holds each read of GET /api/tools until the test answers it.
+  const reads: ((response: Response) => void)[] = [];
+  globalThis.fetch = () => new Promise<Response>((resolve) => reads.push(resolve));
+  const store = saved();
+  const asked = store.views.refresh();
+  await eventually(() => reads.length, (count) => count === 1, { timeoutMs: 2_000, what: "the reopened sheet's read" });
+  assert.match(textOf(paintPanel(store, memoryOnly(textOnly))), /Text search only/, "before the Test, the sheet shows Text search only");
+  // The Test pressed in the closed sheet finishes. The store, not that sheet, holds its result.
+  store.views.tested(workingNow);
+  assert.doesNotMatch(textOf(paintPanel(store, memoryOnly(textOnly))), /Text search only/, "a sheet that mounts now shows the Test's result");
+  reads[0](Response.json({ tools: [textOnly] }));
+  await asked;
+  assert.doesNotMatch(textOf(paintPanel(store, memoryOnly(textOnly))), /Text search only/, "the older read does not undo it");
+  // A read asked after the Test is newer and replaces it.
+  const later = store.views.refresh();
+  await eventually(() => reads.length, (count) => count === 2, { timeoutMs: 2_000, what: "a later read" });
+  reads[1](Response.json({ tools: [textOnly] }));
+  await later;
+  assert.match(textOf(paintPanel(store, memoryOnly(workingNow))), /Text search only/);
+});
 
 // --- Panel ----------------------------------------------------------------------------------------
 
