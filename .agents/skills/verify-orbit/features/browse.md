@@ -369,6 +369,53 @@ Screenshot: `too-long.png`.
 ### refused-send
 
 First, in an empty chat, sends a 60,000 character message that the route refuses with 413. The only prompt leaves, the empty-state composer swaps for the thread's, and the reason must still show after the thread settled and painted. Then sends `[qa:plain]` and a second 60,000 character message that the route refuses with 413. A refusal that saved nothing takes the message off the thread at once and puts its text and files back in the composer with the reason, so no Retry shows. Enter in an empty composer then sends nothing, and a new `[qa:plain]` message gets a reply without a reload. Next it regenerates the reply, gets a 413 on that second branch, sends on the first branch, returns to the second and sends again, then reloads. Then a second tab attaches a file and sends while the first tab streams `[qa:slow]`, gets 409 "A reply is still running.", removes the restored file chip and checks that this deletes its pending upload (`DELETE /api/files/<id>?if=pending`), attaches the file again, waits for that reply to be saved, and sends the same message again with the **Send** button. Each new message must get a reply, saved under that message's own row. Issue #269.
+### composer-draft
+
+Checks that text typed in a chat's composer and not sent comes back. Each check that leaves right after typing does so while the browser's clock stands still (Playwright's `page.clock`, shared by every tab), so the save after a pause in typing cannot run and only the save on leaving keeps the text. In a saved chat it opens Files, then Settings, Tools, Memory and Artifacts, and comes back through the sidebar. It reloads right after typing, and switches between two chats that each hold their own text. It opens **New chat**, types, opens Files, and opens **New chat** again under a new chat id, which must show the text, with a copy in each chat (two stored copies), and keep it after a reload. It sends a kept draft in a saved chat and in a new chat. In a new chat it holds the server's answer to the first message, types a follow-up, then lets the answer through and reloads the saved chat. It sends a first message the server refuses with 413, opens Files, and the next **New chat** must hold it. It sends 60,000 characters and then over 100,000, which the route refuses with 413, and reloads after each. Text of only spaces and line breaks is not kept. A second tab on the same chat checks that each tab keeps its own text when the other saves, that a reload shows the text saved last, and that a send in one tab leaves the other tab's text alone. A new chat open in two tabs is saved by a send in one. The other tab, refreshed in place by a rename, keeps text typed after that in its chat, and **New chat** does not take it. A 375 px phone leaves through the drawer. It replaces a stored draft with a value that does not parse and reloads, and a tab whose `localStorage` throws types, leaves and sends. Then a fixture member, made by `seedMember` with its own copy of the mock connection, signs in on the same browser in a second tab while the first still shows the admin's New chat. Once the member's app opens, the admin's draft must be gone from storage, and text the first tab saves after that goes under the admin. A rename in the first tab's sidebar answers 404 and refreshes that page in place for the member. The member signs out, the admin's cookies come back, and the fixture account is removed. Last, the admin's session ends without Sign out (its cookies are cleared), the admin signs in again through the form and must find the draft in chat A, and then signs out, which, with the clock standing still after typing, must leave none of the admin's drafts, also the text typed just before. The run ends signed out. Before each composer read the tab comes to the front and waits two painted frames, with a 5 second deadline.
+
+Pass lines:
+
+```
+PASS the draft is back after opening Files
+PASS Send is enabled for the restored draft
+PASS typing after coming back adds to the end of the draft
+PASS the draft is back after opening Settings, Tools, Memory and Artifacts
+PASS the draft is back after a reload
+PASS another chat does not show the first chat's draft
+PASS each chat keeps its own draft across switches
+PASS New chat starts empty while no new chat holds unsent text
+PASS the next New chat offers the text of the new chat left unsent, which keeps its own copy
+PASS that text is back after a reload
+PASS a kept draft that is sent is gone after a reload
+PASS a new chat's draft that is sent is gone from that chat and from the next New chat
+PASS a follow-up typed before the first reply stays with its chat, not with New chat
+PASS a new chat's first message that the server refused comes back in the next New chat
+PASS a refused message stays in the composer after a reload
+PASS a refused message over 100,000 characters is kept as well
+PASS a draft of only spaces and line breaks is not kept
+PASS each tab keeps its own text on screen
+PASS a reload shows the text saved last
+PASS a send in one tab leaves the other tab's text on screen
+PASS text typed in a chat saved from another tab stays with that chat, and New chat does not take it
+PASS on a 375 px phone the draft is back after Files through the drawer
+PASS a stored draft that does not parse opens an empty composer, and the next text is kept
+PASS with storage refused, the composer still types, leaves and sends
+PASS after another account signs in, this browser keeps none of the first account's drafts
+PASS another account on this browser gets an empty New chat
+PASS a tab whose account changed in place drops the other account's text
+PASS text typed after the account changed belongs to the new account and comes to its next New chat
+PASS that account's own draft is back after a reload
+PASS after Sign out this browser keeps no draft of either account
+PASS the fixture account is removed
+PASS after the session ends, signing in again as the same account brings the draft back
+PASS Sign out leaves none of the account's drafts on this browser, also text typed just before it
+PASS no page errors
+```
+
+The storage checks search every `localStorage` and `sessionStorage` value for the typed text, so they do not depend on how drafts are stored.
+
+Screenshots: `back-from-files.png`, `new-chat-draft.png`, `phone-375.png`, `other-account.png`.
+
 ### home-link
 
 Issue #333. Loads `/` as a document, then clicks the `orbit` link in the sidebar at 400 ms latency: from an older chat, from the newest chat, and from a page whose sidebar lists a newer chat. Then it deletes every chat and clicks the link from a draft, which must open a new draft. It records every frame from the click until the target chat shows its composer, and prints a `settled` line with the time and a `requests` line with the RSC requests the click sent.
