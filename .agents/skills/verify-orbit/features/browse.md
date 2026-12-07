@@ -516,22 +516,38 @@ Screenshots: `rest.png`, `first-prompt-copy-focused.png`, `failed.png`, `reply-s
 
 Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It first adds 300 older chats to the account, so the sidebar is as long as a long-used account's, and removes them at the end. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion and once on a desktop. Each navigation prints a `measure` line with its times.
 
-The cue check is about order, not speed, because a fixed number of milliseconds fails on a shared runner that has a slow patch (#462: 101, 106 and 111 ms against 100). Each tap holds the page's navigation request with a Playwright route until the cue shows, so the server cannot answer first. A tap passes "a cue shows at once, before the server answers" when two things hold. The cue is on screen in the first task after the tap's `click` (or the key press, for the desktop palette), which only the tap's own handler can do. It also shows within 5 seconds while the request is held, which a cue that waits for the server never does. The `measure` line still reports the cue's time from the tap and from the click, the next-task result and the held result. The click is the page's start, because the pointer events before it come from the input pipeline: on one run Playwright's touch took 3 to 153 ms to reach the click.
+Issue #462. A fixed 100 ms from the first pointer event failed by 1 to 11 ms on a loaded CI runner with no product change. That clock ran through the test tool's input dispatch and through every wait behind another task or process. So each cue step has two lines, one for order and one for speed.
 
-The time limit stays for the phone's drawer link rows: Settings, Tools, Artifacts, Files, Memory, Admin, each chat row back, the home link, Settings again, reduced motion Settings and the chat to delete. One step passes when the fastest of their 16 cues, timed from the click, is within 100 ms. A slow patch lifts some taps, and a cost that grows with the 300 chats lifts all of them. New chat, the palette picks and the delete have no time limit, because one tap each cannot tell a slow patch from a slow cue. The two steps that close the drawer for a link to the open page use the same hold and no longer compare against 400 ms.
+**Order: "a cue shows before the server answers".** Each tap names the navigation request it needs, an RSC request matched by its pathname, and a Playwright route holds that request. The route is scoped to that request, set up for the run and removed when it ends, and the hold ends in a `finally`. The step passes when all of this holds:
+
+- Before the tap the cue's target is on screen and does not show the cue yet. The row is the one in the Chats drawer, found by its dialog name, not the first dialog, which the palette can be. Visible means drawn: not hidden, not transparent, a box in the viewport.
+- The first frame after the click (or the key press, for the desktop palette) shows the cue. A frame from before the click never counts. The cue is the tapped row's `aria-busy` with a fill it did not have before the tap, or, for Delete, the drawer's orbit mark.
+- The expected request was held, and the cue was sampled while it was held. The scenario holds for up to 10 s for the frame, the cue and the request, apart from how long the cue took.
+
+Each failure says which part failed: the target was not on screen, the cue was already showing, no frames were produced, no request was held (with the paths it did see), a request that no tap needs was sent, a held request could not be released or failed, or the first frame showed no cue. The two taps on a link to the open page check the drawer, not a fill: the drawer must be off screen while the request is still held.
+
+**Speed: "the cue's main-thread work is within the limit".** The work is the main thread's own time from the start of processing the click or key press to the end of the rendering update that shows the cue. It is the Event Timing entry's processing time (`processingStart` to `processingEnd`) plus the first frame's callbacks and rendering update, timed to a message task posted from that frame. The time an event waits for its turn, the wait for the next frame and the browser's presentation are outside it. The page runs a fixed workload under the same throttle just before each tap (a numeric loop and 300 rows built, styled and laid out, median of nine runs), and the limit is 100 ms times that calibration over the calibration of the reference machine, 28 ms for the phone page and 16 ms for the desktop page. The reference is the development host with a load average under 2. The two taps on a link to the open page are held to 400 ms in the same terms, which is what they were held to before. A tap that finishes in under 16 ms has no Event Timing entry and passes.
+
+A drawer link row is judged with the others: more than half of the phone's drawer link taps (the six destinations, each chat row back, the home link, Settings again, reduced motion Settings and each chat to delete, 18 in all) must be within the limit. New chat, each palette pick, Delete and the three desktop taps are single actions, so each takes the fastest of three taps: contention only adds time, so the fastest tap is the cost. The three chats to delete are seeded for this, and the picks alternate between Settings and a chat so each one leaves the page the other opened.
+
+The palette picks and Delete take more than the limit on main (about 130 and 165 ms at the reference, issue #466), so their speed lines fail until that is fixed.
+
+Each `measure` line prints the work (processing and render), its limit and calibration, the first frame, the held request and the time from the first pointer event, which is reported and not checked.
 
 Pass lines include:
 
 ```
-PASS phone Settings: a cue shows at once, before the server answers
+PASS phone Settings: a cue shows before the server answers
 PASS phone Settings: the cue stays until the page arrives
 PASS phone Settings: the old page never shows alone
 PASS phone Settings: nothing shifts
-PASS phone link to the open page closes the drawer before the server answers
+PASS phone link to the open page: the drawer closes before the server answers
+PASS phone link to the open page: the tap's main-thread work is within the limit
 PASS phone second tap on a waiting row sends no second navigation
 PASS phone reduced motion runs no animation of 20 ms or more
-PASS phone drawer links: the fastest of 16 cues shows within 100 ms of the click
-PASS desktop Settings: a cue shows at once, before the server answers
+PASS phone drawer links: most of the 18 taps have main-thread work within the limit
+PASS desktop Settings: a cue shows before the server answers
+PASS desktop Settings: the cue's main-thread work is within the limit
 ```
 
 Issue #334 adds three more ways to leave a page on the same phone. It taps **New chat** in the drawer, picks Settings and then a chat in the palette opened from the drawer's Search, and deletes the open chat from its row menu. Before that delete it deletes the same chat once and taps **Undo** in the drawer while the draft is on its way, and checks that the wait ends on the chat. The cue for the delete is the drawer's busy orbit mark, because the row leaves at once, and that check has no "nothing shifts" line, because the rows under it move up. The desktop run also clicks **New chat** and picks Files in the palette with Ctrl+K and Enter. The phone run's error check skips 404s for `/favicon.ico`, because a navigation through `/new` drops the icon link (#384).
@@ -539,8 +555,8 @@ Issue #334 adds three more ways to leave a page on the same phone. It taps **New
 ```
 PASS phone New chat: the cue stays until the page arrives
 PASS phone palette Settings: the old page never shows alone
-PASS phone delete the open chat: a cue shows at once, before the server answers
-PASS desktop palette Files: a cue shows at once, before the server answers
+PASS phone delete the open chat: a cue shows before the server answers
+PASS desktop palette Files: a cue shows before the server answers
 ```
 
 The home link has no "cue stays until the page arrives" line. `/` redirects, and Next shows an empty page before it follows the redirect (#333).

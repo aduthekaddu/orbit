@@ -81,7 +81,6 @@ const ALLOWED: { file: string; count: number; reason: string }[] = [
   { file: ".agents/skills/verify-orbit/scenarios/artifact-navigation.mjs", count: 1, reason: "Waits 1.5 s after blocked iframe navigation to verify no request reaches the probe and no frame navigates." },
   { file: ".agents/skills/verify-orbit/scenarios/sign-out.mjs", count: 1, reason: "Waits 500 ms after a failed sign-out request to verify the page does not navigate away." },
   { file: ".agents/skills/verify-orbit/scenarios/thread-map.mjs", count: 1, reason: "Waits 700 ms after Alt+Up in the composer to verify focus does not leave the textarea." },
-  { file: ".agents/skills/verify-orbit/scenarios/sidebar-navigation.mjs", count: 1, reason: "A zero-delay timer in the page probe reads the cue in the first task after a tap's click. That order is the behavior under test, not a wait for state." },
   { file: "src/lib/memory/dream.test.ts", count: 1, reason: "A startup watchdog that rejects when the mock provider never prints its port; the wait itself is the stdout event. PRs 169, 180, 181 and 198 also edit this file." },
   { file: "src/lib/db/migration-lock.test.ts", count: 1, reason: "A watchdog that kills a hung child process after 30 s; the tests wait on the child's output with eventually." },
   { file: "src/lib/db/open.test.ts", count: 1, reason: "A watchdog that kills a hung child process after 45 s; the tests wait on the child's exit." },
