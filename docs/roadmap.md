@@ -33,15 +33,25 @@ Orbit is a self-hosted chat app, shaped like ChatGPT or Claude, that runs on you
 | 12 | [Deploy](slices/12.md) | Reach Orbit from anywhere behind Cloudflare Access. | Shipped in #58 |
 | 13 | [Replies that survive a dropped connection](slices/13.md) | A reply keeps generating and saving when the phone drops the connection, and thinking shows a timer. | Shipped in #256 |
 | 14 | [Reading foundation and appearance](slices/14.md) | Larger text, a narrower reading column, dark, dim, light, and system themes, and settings for text size, font, and width. | Shipped in #261 |
-| 15 | [Widgets and tool cards](slices/15.md) | Generated UI and tool results read as part of the reply, with real color and formatted numbers. | Planned |
+| 15 | [Widgets and tool cards](slices/15.md) | Generated UI and tool results read as part of the reply, with real color and formatted numbers. | Shipped in #263 |
 | 16 | [Messages, artifact cards, phone fixes, rename and delete](slices/16.md) | Long messages collapse, artifacts get a card and a themed preview, phone layouts stop clipping, and chats can be renamed and deleted. | Shipped in #273 |
 | 17 | [Model and effort in the chat, plus Anthropic](slices/17.md) | Pick the model and effort for each chat from the composer. Add an Anthropic key. | Shipped in #264 |
 | 18 | [Accounts and hosting modes](slices/18.md) | Host Orbit for yourself, a team, or other people, with invites and per-user data. | Shipped in #279 and #281 |
 | 19 | [Tools page and tools sheet](slices/19.md) | Test every tool from one page, and switch tools on or off for a chat. | Shipped in #286 |
-| 20 | [Files](slices/20.md) | Attach files to a chat, and find, download, or delete them later. | Planned |
+| 20 | [Files](slices/20.md) | Attach files to a chat, and find, download, or delete them later. | Shipped in #294 |
 | 21 | [Artifacts page](slices/21.md) | Find, rename, download, and compare versions of every artifact. | Shipped in #287 |
-| 22 | [Share links](slices/22.md) | Share a read-only snapshot of a chat, then update or revoke it. | Planned |
+| 22 | [Share links](slices/22.md) | Share a read-only snapshot of a chat, then update or revoke it. | Shipped in #302 |
 | 23 | [Remote MCP servers](slices/23.md) | Connect outside tool servers, and approve each tool before it runs. | Shipped in #293 |
+| 34 | [Skills](slices/34.md) | Install your own skills from a GitHub repository or a ZIP file. The model loads a skill when a task matches, and `/` forces one. | Planned |
+| 35 | [Personalization](slices/35.md) | Custom instructions and response styles that apply to every new reply, with a switch to turn them off and a per-chat style. | Planned |
+| 36 | [Pin and archive chats, then Projects](slices/36.md) | Pin and archive chats. Then group chats, files and standing instructions in a project. | Planned |
+| 37 | [Deep research](slices/37.md) | The model reads full web pages and cites them with numbered sources. Research mode runs many steps in the background and writes a cited report. | Planned |
+| 38 | [Model council](slices/38.md) | Ask two to four models the same question and read one synthesis from a chair model, with each model's progress and full answer one click away. | Planned |
+| 39 | [Learn step by step](slices/39.md) | A study mode that teaches one step at a time with figures and quizzes, shows an outline, and ends with flashcards. | Planned |
+| 40 | [Past chats](slices/40.md) | The model can search and read your earlier chats, and `@` attaches a chat to a message. | Planned |
+| 41 | [Tasks and automations](slices/41.md) | Prompts that run on a schedule with no browser open, with results in the task's own chat. The model can propose a task for you to approve. | Planned |
+| 42 | [Reuse saved files, and documents you can keep editing](slices/42.md) | Attach a saved file to another chat, edit Markdown documents in the artifact panel, and let the model patch an artifact instead of rewriting it. | Planned |
+| 44 | [Temporary chat, a context meter, and compaction of long chats](slices/44.md) | A chat that leaves no trace, a meter for how full the model's context is, and compaction of long chats. | Planned |
 
 Between slices 2 and 3, two pull requests shipped without a slice number: the design system (#3) and inline editing (#5).
 
@@ -60,7 +70,8 @@ Between slices 2 and 3, two pull requests shipped without a slice number: the de
 | Artifacts | Shipped in #18 |
 | Smart titles and full-text search | Shipped in #19 |
 | A first-run hint for ⌘K | Not planned. The project avoids helper text. |
-| Projects, styles, and personas | Not planned yet |
+| Projects and styles | Planned in slices 36 and 35 |
+| Personas | Not planned yet |
 
 ## Later
 
@@ -69,4 +80,3 @@ These items have no slice yet:
 - Write tools for GitHub, behind an approval step in the chat.
 - Live output from the code sandbox while it runs.
 - Checking the Cloudflare Access token inside Orbit.
-- Projects that group chats with shared context.

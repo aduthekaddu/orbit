@@ -15,6 +15,7 @@ import { ChatFilesProvider, createChatFilesStore, type ChatFileMap } from "@/com
 import { toRepository, type StoredMessage } from "@/lib/chat-tree";
 import type { PublicConnection } from "@/lib/connections";
 import type { ModelChoice } from "@/lib/model-choice";
+import type { UserId } from "@/lib/policy";
 import { ChatPanel } from "./chat-panel";
 import { Thread } from "./thread";
 
@@ -32,7 +33,7 @@ function firstPaint(messages: StoredMessage[], liveReplyId?: string, choice: Mod
     <AppRouterContext.Provider value={router}>
       <PathnameContext.Provider value="/c/c1">
         <SearchParamsContext.Provider value={new URLSearchParams()}>
-          <ChatPanel chatId="c1" initialHistory={toRepository(messages, messages.at(-1)?.id ?? null)} focusMessageId={null} choice={choice} connections={connections} canManageConnections liveReplyId={liveReplyId} />
+          <ChatPanel accountId={"user-1" as UserId} chatId="c1" initialHistory={toRepository(messages, messages.at(-1)?.id ?? null)} focusMessageId={null} choice={choice} connections={connections} canManageConnections liveReplyId={liveReplyId} />
         </SearchParamsContext.Provider>
       </PathnameContext.Provider>
     </AppRouterContext.Provider>,

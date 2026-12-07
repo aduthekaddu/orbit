@@ -18,15 +18,25 @@ Orbit grows in slices. A slice is one pull request that ships one user-visible c
 | 12 | [Deploy](12.md) | `feat/deploy` | Shipped in #58 |
 | 13 | [Replies that survive a dropped connection](13.md) | `feat/durable-replies` | Shipped in #256 |
 | 14 | [Reading foundation and appearance](14.md) | `feat/reading-appearance` | Shipped in #261 |
-| 15 | [Widgets and tool cards](15.md) | `feat/widgets-tool-cards` | Planned |
+| 15 | [Widgets and tool cards](15.md) | `feat/widgets-tool-cards` | Shipped in #263 |
 | 16 | [Messages, artifact cards, phone fixes, rename and delete](16.md) | `feat/thread-polish` | Shipped in #273 |
 | 17 | [Model and effort in the chat, plus Anthropic](17.md) | `feat/model-picker` | Shipped in #264 |
 | 18 | [Accounts and hosting modes](18.md) | `feat/accounts`, then `feat/accounts-modes` | Shipped in #279 and #281 |
 | 19 | [Tools page and tools sheet](19.md) | `feat/tools-page` | Shipped in #286 |
-| 20 | [Files](20.md) | `feat/files` | Planned |
+| 20 | [Files](20.md) | `feat/files` | Shipped in #294 |
 | 21 | [Artifacts page](21.md) | `feat/artifacts-page` | Shipped in #287 |
-| 22 | [Share links](22.md) | `feat/share-links` | Planned |
+| 22 | [Share links](22.md) | `feat/share-links` | Shipped in #302 |
 | 23 | [Remote MCP servers](23.md) | `feat/mcp-servers` | Shipped in #293 |
+| 34 | [Skills](34.md) | `feat/skills`, then `feat/skills-zip-and-slash` | Planned |
+| 35 | [Personalization](35.md) | `feat/personalization` | Planned |
+| 36 | [Pin and archive chats, then Projects](36.md) | `feat/pin-archive-chats`, then `feat/projects` | Planned |
+| 37 | [Deep research](37.md) | `feat/fetch-url-citations`, then `feat/deep-research` | Planned |
+| 38 | [Model council](38.md) | `feat/model-council` | Planned |
+| 39 | [Learn step by step](39.md) | `feat/learn-mode`, then `feat/learn-outline` | Planned |
+| 40 | [Past chats](40.md) | `feat/past-chats-tools`, then `feat/past-chats-mentions` | Planned |
+| 41 | [Tasks and automations](41.md) | `feat/tasks-core`, then `feat/tasks-chat-tool` | Planned |
+| 42 | [Reuse saved files, and documents you can keep editing](42.md) | `feat/reuse-saved-files`, then `feat/markdown-documents`, then `feat/artifact-patch` | Planned |
+| 44 | [Temporary chat, a context meter, and compaction of long chats](44.md) | `feat/temporary-chat`, then `feat/context-compaction` | Planned |
 
 The design system and inline editing shipped between slices, in #3 and #5.
 
@@ -37,6 +47,8 @@ Slice 3 comes first because it adds the browser drive to verify-orbit, and every
 Slices 13 to 23 come from the [v1 plan](../design/v1-plan.md). Slice 13 can ship any time. Slice 14 comes first among the UI slices because 15 and 16 build on its type scale and themes, and 17 adds columns to its `user_preferences` table. Slice 17 creates `provider_connections`, which slice 18 shares or keeps private by hosting mode. Slice 18 comes before files, artifacts, sharing, and tool servers, so each new table has an owner from its first row. Slice 22 needs the `artifacts` table from slice 21 and the chat toolbar from slice 20. Slice 23 builds on the Tools page from slice 19, and it needs the hosting modes and the network guard from 18b, the second part of slice 18.
 
 Slices 20 and 23 both start their migrations at `0024`. Rebase the PR that lands second onto `main` and regenerate its unpublished migrations with `npm run db:generate`. Keep the migrations already on `main`. Test the upgrade with data from the first slice before merging the second.
+
+Slices 24 to 33 are reserved for the redesign, which includes the generative UI catalog. Slices 34 to 44 are plans written against `main` as it stands today. Numbers 43 and 45 are unassigned. Each slice with two or three parts ships its parts in order, and each part is one pull request. Slice 39 needs the catalog components `Choice`, `Quiz`, and `Steps`, so it merges after the catalog slice. Slices 37, 38, and 41 use catalog components only when they exist. Slice 35 adds `buildChatInstructions` in `src/lib/chat-prompt.ts`. Slices 34 and 36 plug into it when 35 has merged, and append to the inline list in `src/app/api/chat/route.ts` when it has not. Part 36a (pin and archive) comes before part 36b (Projects). Slice 40 includes the archived chats from 36a. Slice 44 keeps temporary chats out of SQLite, so slice 40 needs nothing from it. Slices 37, 38, and 41 run server-owned replies through `src/lib/reply-runs.ts`. Slices 37 and 40 each add a built-in tool row, so the one that merges second updates the tool counts in the tests the other changed. No slice from 34 to 44 fixes a migration number. Each one runs `npm run db:generate` on current `main` and takes the next free number, which is `0031` today. Rebase the pull request that lands second, drop its unpublished migration files, and regenerate them.
 
 ## Build a slice in three turns
 

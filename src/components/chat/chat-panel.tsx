@@ -12,6 +12,7 @@ import type { StoredChatArtifact } from "@/lib/artifacts/store";
 import type { PickableConnection } from "@/lib/connections";
 import type { Effort } from "@/lib/effort";
 import type { ModelChoice } from "@/lib/model-choice";
+import type { UserId } from "@/lib/policy";
 import { ArtifactProvider } from "@/components/artifacts/use-artifact";
 import { ArtifactWorkspace } from "@/components/artifacts/artifact-workspace";
 import { ChatFilesProvider, createChatFilesStore, type ChatFileMap } from "@/components/files/chat-files";
@@ -22,6 +23,7 @@ import { ChatActionsMount } from "./chat-actions";
 import { ChatHandleProvider } from "./chat-handle";
 import { ChatIdProvider } from "./chat-id";
 import { savedParts } from "./message-parts";
+import { ComposerDraft } from "./composer-draft";
 import { dropNewParam } from "./draft-url";
 import { ModelChoiceProvider } from "./model-picker";
 import { createReplyLink, ReplyLink } from "./reply-link";
@@ -38,6 +40,7 @@ const NO_ARTIFACTS: Record<string, StoredChatArtifact> = {};
 const NO_FILES: ChatFileMap = {};
 
 export function ChatPanel({
+  accountId,
   chatId,
   isDraft = false,
   initialHistory,
@@ -54,6 +57,8 @@ export function ChatPanel({
   availableTools = NO_TOOLS,
   initialDisabledTools = NONE_OFF,
 }: {
+  /** The signed-in account, which owns the composer's stored drafts. */
+  accountId: UserId;
   chatId: string;
   /** `/c/<id>?new` with no chats row yet. The first send creates the row. */
   isDraft?: boolean;
@@ -121,6 +126,9 @@ export function ChatPanel({
   useEffect(() => {
     if (!isDraft) setSaved(true);
   }, [isDraft]);
+  // From a send's start until its outcome, the composer's draft stays with the chat. A refusal that saved nothing puts
+  // the text back after this ends, and the next New chat can then start with it.
+  const sending = useRef(false);
   // A first send that lost its reply id still saved the row, which the refresh after it finds.
   useEffect(() => {
     if (!isDraft) tools.chatCreated(initialDisabledTools);
@@ -194,6 +202,7 @@ export function ChatPanel({
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     // The SDK calls onFinish after an error or an abort too, so a refused first send unlocks the switches.
     onFinish: ({ message, messages, isAbort, isDisconnect }) => {
+      sending.current = false;
       transport.sends.finish();
       tools.sendFinished();
       link.finish({ isAbort, isDisconnect, messages });
@@ -209,6 +218,7 @@ export function ChatPanel({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
+      <ComposerDraft accountId={accountId} chatId={chatId} saved={saved || !isDraft} sending={sending} />
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
         <ReplyLink link={link} historyLoaded={historyLoaded} history={initialHistory} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
           <LastWrittenBranches thread={runtime.thread} rows={rows} headId={headId} live={liveReplyId !== null} />

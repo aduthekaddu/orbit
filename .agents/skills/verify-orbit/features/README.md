@@ -45,6 +45,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, the empty chat, sign out, the thread map shortcut, and focus when each dialog opens.
 - [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, the Settings status rows while they check, the empty chat, sign out, and the thread map shortcut.
 - [Browse](./browse.md) also checks the chat page's script budget (`script-budget`) and that each feature whose code loads on first open still opens at once and works on a slow load (`lazy-features`).
+- [Composer drafts](./browse.md#composer-draft) keep text typed and not sent across other pages, reloads, chat switches and New chat, keep each tab's own text, keep one account's text from another, keep it when a session ends, and clear it on send, Sign out and when another account signs in.
 - [Thread polish](./thread-polish.md) checks draft chats, rename and delete with undo, the sidebar footer, the message fold, streaming position, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the dream status.
 
 - [Branching](./branching.md) keeps edited prompts and regenerated answers, switches versions, and restores the last written branch.
