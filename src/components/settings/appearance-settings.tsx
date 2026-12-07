@@ -37,7 +37,7 @@ const TEXT_SIZE_OPTIONS: Option<"textSize">[] = [
 
 const REPLY_FONT_OPTIONS: Option<"replyFont">[] = [
   { value: "sans", label: "Sans", content: <span className="font-sans">Sans</span> },
-  { value: "serif", label: "Serif", content: <span className="font-serif text-[1.0625em]">Serif</span> },
+  { value: "serif", label: "Serif", content: <span className="font-(family-name:--font-newsreader) text-[1.0625em]">Serif</span> },
 ];
 
 const CHAT_WIDTH_OPTIONS: Option<"chatWidth">[] = [
@@ -45,13 +45,12 @@ const CHAT_WIDTH_OPTIONS: Option<"chatWidth">[] = [
   { value: "wide", label: "Wide" },
 ];
 
-const swatch = (color: string) => <span aria-hidden className={cn("size-4 rounded-full shadow-[inset_0_0_0_1px_var(--border)]", color)} />;
+const swatch = (color: string) => <span aria-hidden className={cn("size-4 rounded-full shadow-[inset_0_0_0_1px_var(--line)]", color)} />;
 
 const ACCENT_OPTIONS: Option<"accent">[] = [
-  { value: "sun", label: "Sun", content: swatch("bg-(--accent-preset-sun)") },
-  { value: "sky", label: "Sky", content: swatch("bg-(--accent-preset-sky)") },
-  { value: "rose", label: "Rose", content: swatch("bg-(--accent-preset-rose)") },
-  { value: "sand", label: "Sand", content: swatch("bg-(--accent-preset-sand)") },
+  { value: "pear", label: "Pear", content: swatch("bg-(--accent-preset-pear)") },
+  { value: "cobalt", label: "Cobalt", content: swatch("bg-(--accent-preset-cobalt)") },
+  { value: "ink", label: "Ink", content: swatch("bg-(--accent-preset-ink)") },
 ];
 
 export function AppearanceSettings({ initial }: { initial: Appearance }) {

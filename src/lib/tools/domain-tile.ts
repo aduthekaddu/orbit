@@ -15,7 +15,7 @@ function hash(text: string) {
   return value >>> 0;
 }
 
-/** A search result's tile, computed locally so the browser fetches no favicon. The tone picks one of `--chart-1` to `--chart-5`. */
+/** A search result's tile, computed locally so the browser fetches no favicon. The tone picks one of `--data-1` to `--data-5`. */
 export function domainTile(url: string): DomainTile {
   const host = hostOf(url);
   const letter = (/[\p{L}\p{N}]/u.exec(host)?.[0] ?? "?").toUpperCase();

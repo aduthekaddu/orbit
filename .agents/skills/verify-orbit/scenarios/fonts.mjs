@@ -91,11 +91,14 @@ export default async function fonts({ page, origin, step, shot }) {
     const transfersMarkdown = await tab.evaluate(fontTransfers);
     await first0.close();
 
-    // 2. Preload links in the raw HTML.
-    const html = await (await page.request.get(`${origin}/c/${plain}`)).text();
-    const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*as="font"[^>]*>/g)].map((match) => /href="([^"]+)"/.exec(match[0])?.[1]);
-    console.log(`preload links: ${preloads.join(", ") || "none"}`);
-    step("the raw HTML preloads at most the two Schibsted Grotesk files", preloads.length >= 1 && preloads.length <= 2, preloads.join(", ") || "no font preload");
+    // 2. Font preloads, in the raw HTML or in the response's Link header.
+    const raw = await page.request.get(`${origin}/c/${plain}`);
+    const html = await raw.text();
+    const inHtml = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map((match) => match[0]).filter((tag) => /as="font"/.test(tag)).map((tag) => /href="([^"]+)"/.exec(tag)?.[1]);
+    const inHeader = (raw.headers().link ?? "").split(/,\s*(?=<)/).filter((entry) => /as="?font/.test(entry)).map((entry) => /<([^>]+)>/.exec(entry)?.[1]);
+    const preloads = [...new Set([...inHtml, ...inHeader])].map((href) => href.split("/").pop());
+    console.log(`preload links: ${preloads.join(", ") || "none"} (html ${inHtml.length}, Link header ${inHeader.length})`);
+    step("the page preloads Schibsted Grotesk and no other face", preloads.length >= 1 && preloads.length <= 2 && preloads.every((file) => /schibsted/i.test(file)), preloads.join(", ") || "no font preload");
 
     // 3. Font bytes from a cold cache, by kind of chat.
     const measure = async (id, data) => {
@@ -115,7 +118,12 @@ export default async function fonts({ page, origin, step, shot }) {
     const serif = await measure(plain, { replyFont: "serif" });
     report("serif reply", serif);
     await prefs({ replyFont: "sans" });
-    step("a code block and the serif reply each load their font only when used", transfersMarkdown.length > plainFonts.length && serif.length === plainFonts.length + 1, `files: default ${plainFonts.length}, with code ${transfersMarkdown.length}, serif ${serif.length}`);
+    const has = (rows, face) => rows.some((row) => face.test(row.file));
+    step(
+      "a chat loads Schibsted Grotesk, code loads Commit Mono, and only the serif reply loads Newsreader",
+      has(plainFonts, /schibsted/i) && !has(plainFonts, /newsreader/i) && has(transfersMarkdown, /commit_?mono/i) && has(serif, /newsreader/i),
+      `default ${plainFonts.map((row) => row.file).join(", ")}; code ${transfersMarkdown.map((row) => row.file).join(", ")}; serif ${serif.map((row) => row.file).join(", ")}`,
+    );
 
     // 4. Fallback faces carry the metric overrides that keep the swap from moving text.
     const sheets = await page.evaluate(async () => {
@@ -145,8 +153,19 @@ export default async function fonts({ page, origin, step, shot }) {
       await view.goto(`${origin}${path}`, { waitUntil: "domcontentloaded" });
       if (label === "chat") await view.locator('[data-message-role="assistant"]').getByText(LAST_WORDS).waitFor({ timeout: 20_000 });
       else await view.getByRole("radiogroup").first().waitFor({ timeout: 20_000 });
+      // Hydration can still move rows while the fonts are held, so the held boxes are read once they stop moving.
+      let last = "";
+      const held = await eventually(
+        async () => {
+          const read = await view.evaluate(landmarks);
+          const same = JSON.stringify(read) === last;
+          last = JSON.stringify(read);
+          return { read, same };
+        },
+        (value) => value.same,
+        { timeoutMs: 10_000, what: "the landmarks to stop moving with the fonts held", intervalMs: 250 },
+      ).then((value) => value.read, () => view.evaluate(landmarks));
       const shiftBefore = await view.evaluate(() => window.__shift);
-      const held = await view.evaluate(landmarks);
       release.resolve();
       await view.evaluate(() => document.fonts.ready);
       await view.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

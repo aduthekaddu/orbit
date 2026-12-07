@@ -484,12 +484,17 @@ export default async function widgets({ page, origin, step, shot }) {
     measure(`(a) huge render_ui height ${view.name}: ${Math.round(read.height)}px (${read.bodyRows} body rows)`);
     step(`${label}: huge shows ${ROW_CAP} body rows`, read.wrapper && read.bodyRows === ROW_CAP, `${read.wrapper ? "" : "no [data-genui-table]; "}${read.bodyRows} body rows`);
     if (view.width === 390) step(`${label}: huge is under 900px tall`, read.height < 900, `${Math.round(read.height)}px`);
-    const fade = await eventually(
-      () => root.evaluate(readHuge, helperSource),
-      (now) => now.scroller !== null && now.scroller.scrollWidth > now.scroller.clientWidth && now.endFade?.opacity === "1",
-      { timeoutMs: 2_000, what: "the table to scroll sideways under a right fade" },
-    ).then(() => "", (error) => error.message.replace(/^.*Last value read: /s, "").slice(0, 300));
-    step(`${label}: the table scrolls sideways under a right fade`, fade === "", `scroller ${JSON.stringify(read.scroller)}, end fade ${JSON.stringify(read.endFade)}`);
+    // The 736px column fits the table at 1440; a narrower view scrolls it sideways under a right fade.
+    if (read.scroller && read.scroller.scrollWidth <= read.scroller.clientWidth) {
+      step(`${label}: the table fits the column and shows no right fade`, read.endFade?.opacity !== "1", `scroller ${JSON.stringify(read.scroller)}, end fade ${JSON.stringify(read.endFade)}`);
+    } else {
+      const fade = await eventually(
+        () => root.evaluate(readHuge, helperSource),
+        (now) => now.scroller !== null && now.scroller.scrollWidth > now.scroller.clientWidth && now.endFade?.opacity === "1",
+        { timeoutMs: 2_000, what: "the table to scroll sideways under a right fade" },
+      ).then(() => "", (error) => error.message.replace(/^.*Last value read: /s, "").slice(0, 300));
+      step(`${label}: the table scrolls sideways under a right fade`, fade === "", `scroller ${JSON.stringify(read.scroller)}, end fade ${JSON.stringify(read.endFade)}`);
+    }
     step(`${label}: the header row has a fill apart from the surface`, read.headerRaised, `header ${read.headerBackground}, surface ${read.surfaceBackground}`);
     const right = (values) => values.length > 0 && values.every((value) => value === "right");
     step(`${label}: Score and Budget cells are right-aligned and Team cells are not`, right(read.align.Score) && right(read.align.Budget) && read.align.Team.length > 0 && !read.align.Team.includes("right"), JSON.stringify(read.align));

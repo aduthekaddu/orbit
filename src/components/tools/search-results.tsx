@@ -9,9 +9,9 @@ export function DomainTile({ url, className }: { url: string; className?: string
     <span
       data-tile
       aria-hidden
-      style={{ "--tile": `var(--chart-${tone})` } as React.CSSProperties}
+      style={{ "--tile": `var(--data-${tone})` } as React.CSSProperties}
       className={cn(
-        "flex shrink-0 items-center justify-center bg-[color-mix(in_oklab,var(--tile)_20%,var(--background))] font-semibold text-[color-mix(in_oklab,var(--tile)_65%,var(--foreground))]",
+        "flex shrink-0 items-center justify-center bg-[color-mix(in_oklab,var(--tile)_20%,var(--bg-page))] font-semibold text-[color-mix(in_oklab,var(--tile)_50%,var(--ink))]",
         className,
       )}
     >

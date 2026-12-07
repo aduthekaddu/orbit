@@ -1,130 +1,219 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/*
+ * Fallback faces sized to the web fonts, so text keeps its lines while a font loads. The overrides are the ones
+ * next/font computes for these files against Arial and Times New Roman (adjustFontFallback); the sources add the
+ * metric-compatible Liberation and Croscore fonts, because Linux and ChromeOS have no Arial for local() to find.
+ */
+@font-face {
+  font-family: "Schibsted Grotesk Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Arimo");
+  ascent-override: 92.54%;
+  descent-override: 24.43%;
+  line-gap-override: 0%;
+  size-adjust: 105.53%;
+}
+
+/* Commit Mono's own ascent, descent and line gap (900, 200 and 0 of 1000), so a code line keeps its height. */
+@font-face {
+  font-family: "Commit Mono Fallback";
+  src: local("Menlo"), local("DejaVu Sans Mono"), local("Liberation Mono"), local("Courier New");
+  ascent-override: 90%;
+  descent-override: 20%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Newsreader Fallback";
+  src: local("Times New Roman"), local("Liberation Serif"), local("Tinos");
+  ascent-override: 73.61%;
+  descent-override: 26.54%;
+  line-gap-override: 0%;
+  size-adjust: 99.84%;
+}
+
+/*
+ * Orbit's tokens, from the core prototype (proto/core/tokens.css and css/base.css). Dark is the default. A color that
+ * differs by scheme is light-dark(light, dark), so the computed color-scheme alone decides it, and System follows the
+ * OS with no script. What cannot be a color sits in the light set: :root[data-theme="light"] and, under a light OS,
+ * :root[data-theme="system"]. Lengths are rem at a 16px root, because the text size setting scales the root.
+ */
 :root {
   color-scheme: dark;
+  --smoothing: antialiased;
 
-  /* Brand primitives */
-  --orbit-bg: light-dark(#f7f6f2, #0b0c0f);
-  --orbit-surface: light-dark(#fdfdfb, #131418);
-  --orbit-border: light-dark(#e2e0d9, #23252b);
-  --orbit-text: light-dark(#1c1d21, #ecebe6);
-  --orbit-muted: light-dark(#63646b, #8c8d94);
-  --orbit-ivory: light-dark(#1c1d21, #f1ece1);
-  --orbit-sun: var(--accent-preset-sun);
+  /* Surfaces and ink */
+  --bg-page: light-dark(#f7f6f2, #1c1b19);
+  --bg-sidebar: light-dark(#efede7, #171614);
+  --bg-raised: light-dark(#ffffff, #262422);
+  --bg-sunken: light-dark(#f0eee8, #151412);
+  --scrim: light-dark(rgb(32 31 28 / 0.32), rgb(10 10 9 / 0.56));
+  --ink: light-dark(#201f1c, #eeece6);
+  --ink-2: light-dark(#57544d, #aaa69d);
+  --ink-3: light-dark(#6e6b64, #8d8b82);
+  --ink-on-accent: light-dark(#ffffff, #1c1b19);
+  --ink-on-ink: light-dark(#f7f6f2, #1c1b19);
 
-  --accent-preset-sun: light-dark(#c85a1c, #ff9e5e);
-  --accent-preset-sky: light-dark(#1a72a6, #5ec8f2);
-  --accent-preset-rose: light-dark(#c23b5f, #ff7d9c);
-  --accent-preset-sand: light-dark(#8a6a2e, #dcc08e);
+  /* Lines and fills: the ink at a share */
+  --line: light-dark(color-mix(in srgb, var(--ink) 11%, transparent), color-mix(in srgb, var(--ink) 9%, transparent));
+  --line-strong: light-dark(color-mix(in srgb, var(--ink) 17%, transparent), color-mix(in srgb, var(--ink) 14%, transparent));
+  --line-focus: light-dark(color-mix(in srgb, var(--ink) 26%, transparent), color-mix(in srgb, var(--ink) 22%, transparent));
+  --fill-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --fill-selected: color-mix(in srgb, var(--ink) 7.5%, transparent);
+  --fill-press: color-mix(in srgb, var(--ink) 10%, transparent);
+  --fill-disabled: color-mix(in srgb, var(--ink) 12%, transparent);
+  --switch-off: light-dark(color-mix(in srgb, var(--ink) 16%, transparent), color-mix(in srgb, var(--ink) 18%, transparent));
+  --switch-knob-off: light-dark(#ffffff, color-mix(in srgb, var(--ink) 72%, var(--bg-raised)));
+  --seg-track: color-mix(in srgb, var(--ink) 6%, transparent);
+  --seg-thumb: light-dark(#ffffff, color-mix(in srgb, var(--ink) 13%, var(--bg-page)));
 
-  /* shadcn/ui semantic tokens */
-  --background: var(--orbit-bg);
-  --foreground: var(--orbit-text);
-  --card: var(--orbit-surface);
-  --card-foreground: var(--orbit-text);
-  --popover: light-dark(#ffffff, #18191e);
-  --popover-foreground: var(--orbit-text);
-  --primary: var(--orbit-ivory);
-  --primary-foreground: light-dark(#fbfaf7, #0b0c0f);
-  --secondary: light-dark(#efeee9, #1a1b20);
-  --secondary-foreground: var(--orbit-text);
-  --muted: light-dark(#efeee9, #1a1b20);
-  --muted-foreground: var(--orbit-muted);
-  --accent: light-dark(#ebeae4, #1e1f25);
-  --accent-foreground: var(--orbit-text);
-  --destructive: var(--negative);
-  --border: var(--orbit-border);
-  --input: var(--orbit-border);
-  --ring: var(--orbit-sun);
-  --sun: var(--orbit-sun);
-  --overlay: light-dark(rgb(28 26 20 / 0.32), rgb(0 0 0 / 0.75));
+  /* Accent: Pear by default. A preset keeps its name so a swatch shows it whatever the chosen accent is. */
+  --accent-preset-pear: light-dark(#566f12, #c8dc6c);
+  --accent-preset-cobalt: light-dark(#2456d3, #8ab4ff);
+  --accent-preset-ink: light-dark(#201f1c, #eeece6);
+  --accent: var(--accent-preset-pear);
+  --accent-hover: color-mix(in oklab, var(--accent) 86%, var(--ink));
+  --accent-press: color-mix(in oklab, var(--accent) 86%, var(--bg-page));
+  --accent-soft: light-dark(color-mix(in srgb, var(--accent) 40%, transparent), color-mix(in srgb, var(--accent) 45%, transparent));
 
-  /* orbit extensions */
-  --canvas: light-dark(#eeede7, #07080a);
-  --surface-sunken: light-dark(#f1f0eb, #0e0f12);
-  --surface-raised: light-dark(#ffffff, #1d1e24);
-  --border-strong: light-dark(#cdcac1, #33353d);
-  --positive: light-dark(#18794a, #4fd18b);
-  --negative: light-dark(#c3322b, #ff6259);
-  --warning: light-dark(#8a5c00, #f2cf4a);
-  --info: light-dark(#0b6a9c, #5ec8f2);
-  --skeleton: light-dark(#ebeae4, #1a1b20);
-  --skeleton-highlight: light-dark(#f6f5f1, #282a31);
-  --shadow-highlight: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.03));
-  --shadow-drop: light-dark(rgb(40 34 20 / 0.07), rgb(0 0 0 / 0.35));
-  --shadow-far: light-dark(rgb(40 34 20 / 0.16), rgb(0 0 0 / 0.75));
-  --shadow-near: light-dark(rgb(40 34 20 / 0.08), rgb(0 0 0 / 0.5));
+  /* Status (only for status) and data (figures only) */
+  --status-error: light-dark(#b5312a, #f0766a);
+  --status-warning: light-dark(#a86a00, #e6b450);
+  --status-success: light-dark(#2f8a4f, #6cc28a);
+  --data-1: light-dark(#2a78d6, #3987e5);
+  --data-2: light-dark(#eb6834, #d95926);
+  --data-3: light-dark(#1baf7a, #199e70);
+  --data-4: light-dark(#eda100, #c98500);
+  --data-5: light-dark(#e87ba4, #d55181);
+  --syn-keyword: light-dark(color-mix(in oklab, var(--data-1) 70%, var(--ink)), color-mix(in oklab, var(--data-1) 62%, var(--ink)));
+  --syn-string: light-dark(color-mix(in oklab, var(--data-3) 55%, var(--ink)), color-mix(in oklab, var(--data-3) 62%, var(--ink)));
+  --syn-number: color-mix(in oklab, var(--data-2) 62%, var(--ink));
+  --syn-function: var(--ink);
+  --syn-comment: var(--ink-3);
 
-  /* Data visualisation */
-  --chart-1: light-dark(#cf5f22, #ff9e5e);
-  --chart-2: light-dark(#1f88bd, #5ec8f2);
-  --chart-3: light-dark(#23905a, #3dd68c);
-  --chart-4: light-dark(#a88000, #f2cf4a);
-  --chart-5: light-dark(#cc4589, #ff7ab6);
+  /* Shadows: floating layers only. Dark here, light in the light set. */
+  --shadow-float:
+    inset 0 0.5px 0 0 rgb(255 255 255 / 0.07), inset 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.72),
+    0 4px 10px -2px rgb(0 0 0 / 0.32), 0 18px 36px -10px rgb(0 0 0 / 0.5);
+  --shadow-tooltip: inset 0 0.5px 0 0 rgb(255 255 255 / 0.07), 0 0 0 0.5px rgb(0 0 0 / 0.72), 0 2px 6px -1px rgb(0 0 0 / 0.36), 0 8px 18px -6px rgb(0 0 0 / 0.42);
+  --seg-thumb-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.3);
 
-  /* Syntax highlighting */
-  --syntax-keyword: light-dark(#ad4316, #ff9e5e);
-  --syntax-string: light-dark(#1d7444, #7ee0a8);
-  --syntax-number: light-dark(#8f5d00, #f2cf4a);
-  --syntax-function: light-dark(#1b6698, #7cc8f8);
-  --syntax-comment: light-dark(#85868d, #5d5f68);
-  --syntax-punctuation: light-dark(#5c5d64, #8c8d94);
-  --syntax-builtin: light-dark(#a8336f, #ff9ec4);
-  --syntax-class: light-dark(#85590a, #f5d58a);
-  --syntax-operator: light-dark(#45464d, #c9c8c2);
+  /* Type: the reading face follows the reply font setting */
+  --font-read: var(--font-schibsted), "Schibsted Grotesk Fallback", ui-sans-serif, system-ui, sans-serif;
 
-  /* Hairline figures. Plates are filled, so the plate must match the surface the figure sits on. */
-  --hairline-plate: var(--background);
-  --hairline-hi: var(--orbit-text);
-  --hairline-edge: var(--orbit-muted);
-  --hairline-mid: color-mix(in oklab, var(--orbit-muted) 55%, var(--orbit-bg));
-  --hairline-lo: var(--orbit-border);
+  /* Layout and shape */
+  --col-w: 46rem;
+  --figure-w: 55rem;
+  --sidebar-w: 16.5rem;
+  --rail-w: 3.5rem;
+  --sidebar-pad: 0.5rem;
+  --row-h: 2.25rem;
+  --row-pad: 0.625rem;
+  --header-h: 3.25rem;
+  --composer-gap: 1.25rem;
+  --gutter: 2rem;
+  --gap-para: 0.875rem;
+  --gap-li: 0.375rem;
+  --r-6: 0.375rem;
+  --r-8: 0.5rem;
+  --r-12: 0.75rem;
+  --r-16: 1rem;
+  --r-tail: 0.375rem;
+  --radius: var(--r-12);
+  /* How far the focus outline reaches past a control: 2px wide, 2px out. */
+  --focus-reach: 0.25rem;
+
+  /* Motion */
+  --dur-1: 80ms;
+  --dur-2: 120ms;
+  --dur-3: 160ms;
+  --dur-3-out: 110ms;
+  --dur-4: 220ms;
+  --dur-5: 320ms;
+  --dur-6: 520ms;
+  --dur-snap: 290ms;
+  --dur-word: 140ms;
+  --dur-settle: 300ms;
+  --dur-shimmer: 1.6s;
+  --delay-tooltip: 400ms;
+  --warm-tooltip: 300ms;
+  --delay-card: 150ms;
+  --hold-copied: 1.5s;
+  --delay-edge-fade: 400ms;
+  --stagger: 30ms;
+  --stagger-trace: 60ms;
+  --press-scale: 0.98;
+
+  /* Hairline figures, until the slices that remove them (26, 27, 31, 32). A plate must match its surface. */
+  --hairline-plate: var(--bg-page);
+  --hairline-hi: var(--ink);
+  --hairline-edge: var(--ink-2);
+  --hairline-mid: color-mix(in oklab, var(--ink-2) 55%, var(--bg-page));
+  --hairline-lo: var(--line-strong);
   --hairline-stroke: 0.9;
 
-  --chat-column: 34rem;
-  --reply-font: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  /* Old names, each an alias of a new token until its last reader moves (deleted in the commit that removes it). */
+  --background: var(--bg-page);
+  --foreground: var(--ink);
+  --card: var(--bg-raised);
+  --popover: var(--bg-raised);
+  --primary-foreground: var(--ink-on-ink);
+  --border: var(--line);
+  --sun: var(--accent);
+  --canvas: var(--bg-sunken);
+  --surface-sunken: var(--bg-sunken);
+  --chart-1: var(--data-1);
+  --chart-2: var(--data-2);
+  --chart-3: var(--data-3);
+  --chart-4: var(--data-4);
+  --chart-5: var(--data-5);
+  --syntax-keyword: var(--syn-keyword);
+  --syntax-string: var(--syn-string);
+  --syntax-number: var(--syn-number);
+  --syntax-function: var(--syn-function);
+  --syntax-comment: var(--syn-comment);
+  --syntax-punctuation: var(--ink-2);
+  --syntax-operator: var(--ink-2);
+  --syntax-builtin: var(--syn-function);
+  --syntax-class: var(--syn-function);
+  --font-geist-sans: var(--font-schibsted);
+}
 
-  --radius: 0.625rem;
+:root[data-theme="dim"] {
+  --bg-page: #262523;
+  --bg-sidebar: #211f1e;
+  --bg-raised: #302e2c;
+  --bg-sunken: #1f1e1c;
+  --scrim: rgb(14 13 12 / 0.5);
+  --ink-2: #aba79e;
+  --ink-3: #97958c;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
+  --smoothing: auto;
+  --shadow-float: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 6px -2px rgb(32 31 28 / 0.1), 0 16px 32px -10px rgb(32 31 28 / 0.18);
+  --shadow-tooltip: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 5px -1px rgb(32 31 28 / 0.1), 0 8px 16px -6px rgb(32 31 28 / 0.14);
+  --seg-thumb-shadow: 0 0 0 0.5px rgb(32 31 28 / 0.14), 0 1px 2px rgb(32 31 28 / 0.12);
 }
 
-:root[data-theme="system"] {
-  color-scheme: light dark;
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --smoothing: auto;
+    --shadow-float: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 6px -2px rgb(32 31 28 / 0.1), 0 16px 32px -10px rgb(32 31 28 / 0.18);
+    --shadow-tooltip: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 5px -1px rgb(32 31 28 / 0.1), 0 8px 16px -6px rgb(32 31 28 / 0.14);
+    --seg-thumb-shadow: 0 0 0 0.5px rgb(32 31 28 / 0.14), 0 1px 2px rgb(32 31 28 / 0.12);
+  }
 }
 
-:root[data-theme="dim"] {
-  --orbit-bg: #1c1d22;
-  --orbit-surface: #232429;
-  --orbit-border: #34363d;
-  --orbit-muted: #a0a1a8;
-  --popover: #292a30;
-  --secondary: #26272d;
-  --muted: #26272d;
-  --accent: #2c2d33;
-  --canvas: #16171b;
-  --surface-sunken: #18191d;
-  --surface-raised: #2f3036;
-  --border-strong: #45474f;
-  --skeleton: #26272d;
-  --skeleton-highlight: #33353c;
-  --syntax-comment: #767780;
-  --overlay: rgb(0 0 0 / 0.6);
+:root[data-accent="cobalt"] {
+  --accent: var(--accent-preset-cobalt);
 }
 
-:root[data-accent="sky"] {
-  --orbit-sun: var(--accent-preset-sky);
-}
-
-:root[data-accent="rose"] {
-  --orbit-sun: var(--accent-preset-rose);
-}
-
-:root[data-accent="sand"] {
-  --orbit-sun: var(--accent-preset-sand);
+:root[data-accent="ink"] {
+  --accent: var(--accent-preset-ink);
 }
 
 :root[data-text-size="sm"] {
@@ -140,65 +229,111 @@
 }
 
 :root[data-chat-width="wide"] {
-  --chat-column: 48rem;
+  --col-w: 52.5rem;
+  --figure-w: 60rem;
 }
 
 :root[data-reply-font="serif"] {
-  --reply-font: var(--font-source-serif), ui-serif, Georgia, serif;
+  --font-read: var(--font-newsreader), "Newsreader Fallback", ui-serif, Georgia, serif;
+}
+
+/* A phone keeps 16px sides; a narrow window with a mouse keeps 28px for a scrollbar, a row's hang and its outline. */
+@media (width <= 720px) {
+  :root {
+    --gutter: 1rem;
+  }
+}
+
+@media (width <= 720px) and (pointer: fine) {
+  :root {
+    --gutter: 1.75rem;
+  }
+}
+
+/* Touch, on a phone width or a coarse pointer: 40px rows. */
+@media (width <= 720px), (pointer: coarse) {
+  :root {
+    --row-h: 2.5rem;
+  }
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-sun: var(--sun);
-  --color-overlay: var(--overlay);
+  --color-background: var(--bg-page);
+  --color-foreground: var(--ink);
+  --color-card: var(--bg-raised);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--bg-raised);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--ink-on-ink);
+  --color-secondary: var(--fill-hover);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--fill-hover);
+  --color-muted-foreground: var(--ink-2);
+  --color-tertiary: var(--ink-3);
+  --color-destructive: var(--status-error);
+  --color-warning: var(--status-warning);
+  --color-success: var(--status-success);
+  --color-border: var(--line);
+  --color-border-strong: var(--line-strong);
+  --color-input: var(--line);
+  --color-overlay: var(--scrim);
+  --color-sidebar: var(--bg-sidebar);
+  --color-sunken: var(--bg-sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fill-hover: var(--fill-hover);
+  --color-fill-selected: var(--fill-selected);
+  --color-fill-press: var(--fill-press);
+  --color-fill-disabled: var(--fill-disabled);
+  --color-brand: var(--accent);
+  --color-on-brand: var(--ink-on-accent);
+  --color-data-1: var(--data-1);
+  --color-data-2: var(--data-2);
+  --color-data-3: var(--data-3);
+  --color-data-4: var(--data-4);
+  --color-data-5: var(--data-5);
 
-  --color-canvas: var(--canvas);
-  --color-surface-sunken: var(--surface-sunken);
-  --color-surface-raised: var(--surface-raised);
-  --color-border-strong: var(--border-strong);
-  --color-positive: var(--positive);
-  --color-negative: var(--negative);
-  --color-warning: var(--warning);
-  --color-info: var(--info);
-  --color-skeleton: var(--skeleton);
+  /* Old color names, aliases until the codemod moves their readers. */
+  --color-accent: var(--fill-selected);
+  --color-accent-foreground: var(--ink);
+  --color-ring: var(--accent);
+  --color-sun: var(--accent);
+  --color-canvas: var(--bg-sunken);
+  --color-surface-sunken: var(--bg-sunken);
+  --color-surface-raised: var(--bg-raised);
+  --color-positive: var(--status-success);
+  --color-negative: var(--status-error);
+  --color-info: var(--ink-2);
 
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
+  --radius-sm: var(--r-6);
+  --radius-md: var(--r-8);
+  --radius-lg: var(--r-12);
+  --radius-xl: var(--r-16);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-schibsted), "Schibsted Grotesk Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-commit-mono), "Commit Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-reply: var(--font-read);
+  --font-serif: var(--font-read);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
-  --font-reply: var(--reply-font);
+  --container-chat: var(--col-w);
+  --container-figure: var(--figure-w);
+}
 
-  --container-chat: var(--chat-column);
+@theme static {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out-strong: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.3, 0.64, 1);
+  /* A critically damped spring that settles in 288ms (the prototype's --spring-snap). */
+  --ease-snap: linear(0, 0.0573, 0.1798, 0.32, 0.4542, 0.5719, 0.6701, 0.7492, 0.8114, 0.8594, 0.896, 0.9235, 0.9441, 0.9593, 0.9705, 0.9787, 0.9847, 0.989, 0.9921, 0.9944, 0.996, 0.9971, 0.998, 0.9986, 1);
+  --ease-orbit: var(--ease-out);
 }
 
 @theme {
+  --default-transition-timing-function: var(--ease-out);
+
   --container-page: 42.5rem;
   --spacing-tool-content: 15rem;
   --spacing-picker: 24rem;
@@ -214,39 +349,58 @@
   --spacing-touch: max(2.75rem, 44px);
   --ring-width-focus: 3px;
 
+  --font-weight-ui: 450;
+  --font-weight-ui-strong: 550;
+  --font-weight-label: 500;
+  --font-weight-read: 400;
+  --font-weight-read-bold: 620;
+  --font-weight-heading: 650;
+  --font-weight-title: 600;
+
+  --text-meta: max(0.78125rem, 12px);
+  --text-meta--line-height: 1rem;
   --text-prose: 1rem;
-  --text-prose--line-height: 1.65;
-  /* iOS Safari zooms the page on focus when an input's font size is under 16px. */
-  --text-field: max(1rem, 16px);
+  --text-prose--line-height: 1.625rem;
+  --text-person: 0.96875rem;
+  --text-person--line-height: 1.5rem;
+  --text-field: 0.96875rem;
   --text-field--line-height: 1.5rem;
-  --text-code: 0.875rem;
-  --text-code--line-height: 1.5rem;
-  --text-meta: max(0.8125rem, 13px);
-  --text-meta--line-height: 1.25rem;
-  --text-h1: 1.5rem;
-  --text-h1--line-height: 1.3;
-  --text-h2: 1.25rem;
-  --text-h2--line-height: 1.35;
-  --text-h3: 1.125rem;
-  --text-h3--line-height: 1.4;
-  --text-h4: 1.0625rem;
-  --text-h4--line-height: 1.45;
+  --text-activity: 0.875rem;
+  --text-activity--line-height: 1.375rem;
+  --text-cell: 0.90625rem;
+  --text-cell--line-height: 1.375rem;
+  --text-title: 0.90625rem;
+  --text-title--line-height: 1.25rem;
+  --text-wordmark: 1rem;
+  --text-wordmark--line-height: 1.25rem;
+  --text-code: 0.84375rem;
+  --text-code--line-height: 1.3125rem;
+  --text-h1: 1.375rem;
+  --text-h1--line-height: 1.75rem;
+  --text-h1--letter-spacing: -0.012em;
+  --text-h1--font-weight: 650;
+  --text-h2: 1.1875rem;
+  --text-h2--line-height: 1.625rem;
+  --text-h2--letter-spacing: -0.012em;
+  --text-h2--font-weight: 650;
+  --text-h3: 1.03125rem;
+  --text-h3--line-height: 1.5rem;
+  --text-h3--font-weight: 650;
+  --text-h4: 1.03125rem;
+  --text-h4--line-height: 1.5rem;
   --text-h5: 1rem;
-  --text-h5--line-height: 1.5;
+  --text-h5--line-height: 1.625rem;
   --text-h6: 1rem;
-  --text-h6--line-height: 1.5;
-  --text-2xs: 0.6875rem;
+  --text-h6--line-height: 1.625rem;
+  --text-2xs: 0.71875rem;
   --text-2xs--line-height: 1rem;
 
-  --shadow-card: inset 0 1px 0 0 var(--shadow-highlight), 0 1px 2px 0 var(--shadow-drop);
-  --shadow-float: 0 24px 64px -16px var(--shadow-far), 0 2px 8px -2px var(--shadow-near);
+  --shadow-card: 0 0 #0000;
 
-  --ease-orbit: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --default-transition-timing-function: var(--ease-orbit);
-
-  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-shimmer: shimmer var(--dur-shimmer) linear infinite;
+  --animate-shimmer-text: shimmer-text var(--dur-shimmer) linear infinite;
   --animate-pulse-ring: pulse-ring 1.8s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
-  --animate-rise: rise 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-rise: rise var(--dur-4) var(--ease-out) both;
   /*
    * The mark's satellite: two sine-eased axes a quarter period apart trace the
    * ring's 10 x 4 ellipse, so it runs on plain transforms in every browser.
@@ -262,6 +416,15 @@
     }
     100% {
       background-position: -50% 0;
+    }
+  }
+
+  @keyframes shimmer-text {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
     }
   }
 
@@ -317,23 +480,87 @@
   }
 }
 
+/* A field is at least 16px on a touch screen at every text size, so iOS Safari does not zoom the page on focus. */
+@media (pointer: coarse) {
+  :root {
+    --text-field: max(1rem, 16px);
+  }
+}
+
+/*
+ * Reduced motion: no travel and no scale, fades of 80ms stay, and loops stop. tw-animate-css builds its enter and exit
+ * keyframes from the --tw-enter-* and --tw-exit-* variables, so a menu or dialog only fades.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-2: 80ms;
+    --dur-3: 80ms;
+    --dur-3-out: 80ms;
+    --dur-4: 80ms;
+    --dur-5: 80ms;
+    --dur-6: 80ms;
+    --dur-snap: 0ms;
+    --stagger: 0ms;
+    --stagger-trace: 0ms;
+    --press-scale: 1;
+    --animate-shimmer: none;
+    --animate-shimmer-text: none;
+    --animate-pulse-ring: none;
+    --animate-orbit-x: none;
+    --animate-orbit-y: none;
+    --animate-orbit-z: none;
+  }
+
+  *,
+  ::before,
+  ::after {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-exit-rotate: 0 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A theme or accent change repaints everything at once; transitions would smear it. */
+:root.theme-switching *,
+:root.theme-switching *::before,
+:root.theme-switching *::after {
+  transition: none !important;
+}
+
+@utility shadow-float {
+  box-shadow: var(--shadow-float);
+}
+
+@utility shadow-tooltip {
+  box-shadow: var(--shadow-tooltip);
+}
+
 @utility shimmer {
-  background-color: var(--skeleton);
-  background-image: linear-gradient(
-    100deg,
-    transparent 30%,
-    var(--skeleton-highlight) 50%,
-    transparent 70%
-  );
+  background-color: var(--fill-hover);
+  background-image: linear-gradient(100deg, transparent 30%, var(--fill-selected) 50%, transparent 70%);
   background-size: 200% 100%;
   background-repeat: no-repeat;
   animation: var(--animate-shimmer);
 }
 
+/* The running activity label's light: the text is the mask, the accent mixed with the ink moves across it. */
+@utility shimmer-text {
+  color: transparent;
+  background: linear-gradient(100deg, transparent 0 38%, color-mix(in oklab, var(--accent) 78%, var(--ink)) 50%, transparent 62% 100%) no-repeat;
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: var(--animate-shimmer-text);
+}
+
 @utility num {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
 }
 
 @utility scrollbar-none {
@@ -345,16 +572,32 @@
 
 @utility scrollbar-thin {
   scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink) 20%, transparent) transparent;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
 
   body {
-    @apply bg-background font-sans text-foreground antialiased;
+    @apply bg-background font-sans text-sm font-ui text-foreground;
+    font-synthesis: none;
+    font-kerning: normal;
+    text-rendering: optimizeLegibility;
+    interpolate-size: allow-keywords;
+    -webkit-font-smoothing: var(--smoothing);
+  }
+
+  /* Keyboard focus: a 2px accent outline, 2px from the control. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    color: var(--ink);
   }
 
   /* Touch needs a 44px hit area; grow it without changing what the control looks like. */
@@ -369,20 +612,6 @@
     }
     :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) {
       min-height: 44px;
-    }
-  }
-
-  ::selection {
-    background-color: color-mix(in oklab, var(--primary) 35%, transparent);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    ::before,
-    ::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
     }
   }
 }

@@ -129,12 +129,12 @@ test("clicks on other fields while a save is out go together in one follow-up sa
     select({ theme: "dim" }),
     select({ textSize: "lg" }),
     select({ replyFont: "serif" }),
-    select({ accent: "sky" }),
+    select({ accent: "cobalt" }),
     "server-ok",
     "server-ok",
   ]);
-  assert.deepEqual(sent, [{ theme: "dim" }, { textSize: "lg", replyFont: "serif", accent: "sky" }]);
-  assert.deepEqual(server, { theme: "dim", textSize: "lg", replyFont: "serif", chatWidth: "normal", accent: "sky" });
+  assert.deepEqual(sent, [{ theme: "dim" }, { textSize: "lg", replyFont: "serif", accent: "cobalt" }]);
+  assert.deepEqual(server, { theme: "dim", textSize: "lg", replyFont: "serif", chatWidth: "normal", accent: "cobalt" });
   assert.deepEqual(queue.committed, server);
 });
 
@@ -162,15 +162,15 @@ test("a failed save puts back only what it carried and keeps earlier saves", () 
 });
 
 test("the next click clears the error", () => {
-  const { queue } = run(DEFAULT_APPEARANCE, [select({ theme: "light" }), "server-fail", select({ accent: "rose" })]);
+  const { queue } = run(DEFAULT_APPEARANCE, [select({ theme: "light" }), "server-fail", select({ accent: "ink" })]);
   assert.equal(queue.error, null);
-  assert.deepEqual(queue.inFlight, { accent: "rose" });
+  assert.deepEqual(queue.inFlight, { accent: "ink" });
 });
 
 test("a save keeps another tab's change to a field this card did not touch", () => {
-  const server = { ...DEFAULT_APPEARANCE, accent: "sand" as const };
+  const server = { ...DEFAULT_APPEARANCE, accent: "ink" as const };
   const { queue } = run(DEFAULT_APPEARANCE, [select({ theme: "light" }), "server-ok"], server);
-  assert.deepEqual(shownAppearance(queue), { ...DEFAULT_APPEARANCE, theme: "light", accent: "sand" });
+  assert.deepEqual(shownAppearance(queue), { ...DEFAULT_APPEARANCE, theme: "light", accent: "ink" });
 });
 
 test("a click made while a save is out still goes out when that save fails", () => {
@@ -186,11 +186,11 @@ test("the server's appearance after a refresh replaces the saved state under any
   queue = reduceSaveQueue(queue, { type: "synced", appearance: { ...DEFAULT_APPEARANCE, theme: "light" } });
   assert.deepEqual(shownAppearance(queue), { ...DEFAULT_APPEARANCE, theme: "light" });
 
-  let busy = reduceSaveQueue(saveQueue(DEFAULT_APPEARANCE), { type: "select", patch: { accent: "rose" } });
+  let busy = reduceSaveQueue(saveQueue(DEFAULT_APPEARANCE), { type: "select", patch: { accent: "ink" } });
   busy = reduceSaveQueue(busy, { type: "send" });
   busy = reduceSaveQueue(busy, { type: "synced", appearance: { ...DEFAULT_APPEARANCE, theme: "dim" } });
-  assert.deepEqual(shownAppearance(busy), { ...DEFAULT_APPEARANCE, theme: "dim", accent: "rose" });
-  assert.deepEqual(busy.inFlight, { accent: "rose" });
+  assert.deepEqual(shownAppearance(busy), { ...DEFAULT_APPEARANCE, theme: "dim", accent: "ink" });
+  assert.deepEqual(busy.inFlight, { accent: "ink" });
 
   const same = saveQueue(DEFAULT_APPEARANCE);
   assert.equal(reduceSaveQueue(same, { type: "synced", appearance: { ...DEFAULT_APPEARANCE } }), same);

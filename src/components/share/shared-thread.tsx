@@ -81,7 +81,7 @@ function ReplyText({ text, messageId, textOrdinal, cards, onOpen }: {
     pre: ({ node }) => <CodeBlock node={node} cardFor={(index) => cards.get(artifactKey(messageId, textOrdinal, index))} onOpen={onOpen} />,
   }), [cards, messageId, textOrdinal, onOpen]);
   return (
-    <div className="font-reply text-prose break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+    <div className="font-reply font-read text-prose break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0">
       <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>{text}</Markdown>
     </div>
   );

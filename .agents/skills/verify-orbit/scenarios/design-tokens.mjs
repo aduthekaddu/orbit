@@ -359,21 +359,27 @@ export default async function designTokens({ page, origin, step, shot }) {
       }).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)}`), OLD_CURVE);
       oldCurve.push(...found.map((name) => `${path} ${name}`));
     }
-    step("no element runs on the old ease-orbit curve", oldCurve.length === 0, oldCurve.slice(0, 6).join("; "));
+    step("no element runs on the old cubic-bezier(0.2, 0.7, 0.2, 1) curve", oldCurve.length === 0, oldCurve.slice(0, 6).join("; "));
+    // Each switch is recorded from its click until three frames later, after the previous save has settled, so a
+    // refresh from an earlier save is not counted. The radio is clicked from script, so the pointer's hover is not either.
     await page.goto(`${origin}/settings`);
     await page.evaluate(() => {
       window.__colorRuns = [];
       document.addEventListener("transitionrun", (event) => {
-        if (/color/.test(event.propertyName)) window.__colorRuns.push(`${event.propertyName} on ${event.target.tagName.toLowerCase()}`);
+        if (window.__recording && /color/.test(event.propertyName)) window.__colorRuns.push(`${event.propertyName} on ${event.target.tagName.toLowerCase()} ${event.target.textContent.trim().slice(0, 20)}`);
       }, true);
     });
     const region = page.getByRole("region", { name: "Appearance" });
+    await page.mouse.move(0, 0);
+    const runs = [];
     for (const name of ["Light", "Dim", "Dark"]) {
-      await region.getByRole("radio", { name, exact: true }).click();
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await page.evaluate(() => { window.__colorRuns = []; window.__recording = true; });
+      await region.getByRole("radio", { name, exact: true }).evaluate((radio) => radio.click());
       await page.waitForFunction((theme) => document.documentElement.getAttribute("data-theme") === theme, name.toLowerCase(), { timeout: 5_000 });
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+      runs.push(...(await page.evaluate(() => { window.__recording = false; return window.__colorRuns; })).map((run) => `${name}: ${run}`));
     }
-    const runs = await page.evaluate(() => window.__colorRuns);
     step("switching the theme starts no color transition", runs.length === 0, runs.slice(0, 6).join("; "));
   } finally {
     await page.emulateMedia({ colorScheme: null, forcedColors: null }).catch(() => {});

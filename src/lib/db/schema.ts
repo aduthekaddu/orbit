@@ -308,6 +308,8 @@ export const userPreferences = sqliteTable("user_preferences", {
   textSize: text("text_size").notNull().default("md"),
   replyFont: text("reply_font").notNull().default("sans"),
   chatWidth: text("chat_width").notNull().default("normal"),
+  // 'sun' is an accent name from before slice 24a; reads map it to 'pear'. Changing the default would make drizzle-kit
+  // rebuild the table, which a migration must not do.
   accent: text("accent").notNull().default("sun"),
   defaultConnectionId: text("default_connection_id").references(() => providerConnections.id, { onDelete: "set null" }),
   defaultModel: text("default_model"),

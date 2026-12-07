@@ -59,7 +59,8 @@ test("the floating shadows read their variable, so the light set can change them
 test("no var() names an undefined property and no property reads itself", async () => {
   const css = await build();
   const defined = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]));
-  const undefinedNames = [...new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((match) => match[1]))].filter(
+  // A var() with a fallback is safe when its property is undefined; Tailwind's preflight reads several that way.
+  const undefinedNames = [...new Set([...css.matchAll(/var\((--[\w-]+)\)/g)].map((match) => match[1]))].filter(
     (name) => !defined.has(name) && !ALLOWED_UNDEFINED.some((allowed) => allowed.test(name)),
   );
   assert.deepEqual(undefinedNames, []);
