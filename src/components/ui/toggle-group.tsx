@@ -19,7 +19,8 @@ type ToggleGroupProps = Omit<ToggleGroupPrimitive.ToggleGroupSingleProps, "type"
 /**
  * The prototype's segmented control (proto/core/css/base.css .seg): a track with one thumb under the checked item. The
  * thumb moves by its column and row, set from the checked index, so nothing is measured. A click glides it on the
- * spring; a key moves it at once.
+ * spring; a key moves it at once. Its tertiary edge gives the checked state 3:1 against the track, which the
+ * prototype's fill and shadow alone do not.
  */
 function ToggleGroup({ className, style, children, columns, value, defaultValue, onValueChange, onKeyDownCapture, onPointerDownCapture, ...props }: ToggleGroupProps) {
   const [uncontrolled, setUncontrolled] = React.useState(defaultValue ?? "");
@@ -63,7 +64,7 @@ function ToggleGroup({ className, style, children, columns, value, defaultValue,
         <span
           aria-hidden
           data-slot="toggle-group-thumb"
-          className="pointer-events-none absolute top-0.5 left-0.5 -z-10 h-[calc((100%-0.25rem)/var(--rows))] w-[calc((100%-0.25rem)/var(--cols))] rounded-sm bg-(--seg-thumb) [box-shadow:var(--seg-thumb-shadow)] [translate:calc(var(--col)*100%)_calc(var(--row)*100%)] transition-[translate] duration-(--dur-snap) ease-snap group-data-[disabled]/toggle-group:opacity-50 in-data-[input=keyboard]:transition-none"
+          className="pointer-events-none absolute top-0.5 left-0.5 -z-10 h-[calc((100%-0.25rem)/var(--rows))] w-[calc((100%-0.25rem)/var(--cols))] rounded-sm border border-tertiary bg-(--seg-thumb) [box-shadow:var(--seg-thumb-shadow)] [translate:calc(var(--col)*100%)_calc(var(--row)*100%)] transition-[translate] duration-(--dur-snap) ease-snap group-data-[disabled]/toggle-group:opacity-50 in-data-[input=keyboard]:transition-none"
         />
       ) : null}
       <MovedByKey.Provider value={movedByKey}>{children}</MovedByKey.Provider>

@@ -9,7 +9,7 @@ const neutral =
   "bg-fill-hover text-foreground inset-ring inset-ring-line hover:not-disabled:not-aria-disabled:bg-fill-press disabled:text-tertiary aria-disabled:text-tertiary";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm font-label whitespace-nowrap select-none transition-press active:not-disabled:not-aria-disabled:scale-(--press-scale) disabled:cursor-default aria-disabled:cursor-default [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm font-label whitespace-nowrap select-none transition-press motion-safe:active:not-disabled:not-aria-disabled:scale-(--press-scale) disabled:cursor-default aria-disabled:cursor-default [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
