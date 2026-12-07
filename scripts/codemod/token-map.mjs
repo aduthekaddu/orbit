@@ -54,7 +54,15 @@ export function parseToken(token) {
   let rest = token.slice(last);
   const important = rest.startsWith("!") ? "!" : rest.endsWith("!") ? "!" : "";
   rest = rest.replace(/^!|!$/g, "");
-  const opacity = /\/[\w.[\]%-]+$/.test(rest) && !rest.includes("[") ? rest.slice(rest.lastIndexOf("/")) : "";
+  // An opacity is the part after the last slash outside brackets and parentheses: `/50`, `/[35%]`, `/(--o)`.
+  let slash = -1;
+  depth = 0;
+  for (let i = 0; i < rest.length; i += 1) {
+    if (rest[i] === "[" || rest[i] === "(") depth += 1;
+    else if (rest[i] === "]" || rest[i] === ")") depth -= 1;
+    else if (rest[i] === "/" && depth === 0) slash = i;
+  }
+  const opacity = slash > 0 && /^\/(?:[\w.%-]+|\[[^\]]+\]|\([^)]+\))$/.test(rest.slice(slash)) ? rest.slice(slash) : "";
   const utility = opacity ? rest.slice(0, -opacity.length) : rest;
   return { variants, important, utility, opacity, chain: variants.split(":").filter(Boolean) };
 }
@@ -80,11 +88,11 @@ export function rewriteClasses(text, report, edges = { start: false, end: false 
   // Focus rings: a `ring-focus` and `ring-ring/N` pair under one focus variant goes, with a bare outline-none, a
   // border-ring and the ring's inset, which becomes an inside outline.
   const ringVariants = new Set(tokens.filter((token) => !fragment(token) && token.utility === "ring-focus" && token.chain.length && FOCUS_RING_VARIANT.test(token.chain.at(-1))).map((token) => token.variants));
-  const pairs = [...ringVariants].filter((variants) => tokens.some((token) => token.variants === variants && token.utility === "ring-ring"));
+  const pairs = [...ringVariants].filter((variants) => tokens.some((token) => token.variants === variants && token.utility === "ring-ring" && !fragment(token)));
   let removedRing = false;
   for (const variants of pairs) {
     for (const token of tokens) {
-      if (token.variants !== variants) continue;
+      if (token.variants !== variants || fragment(token)) continue;
       if (token.utility === "ring-focus" || token.utility === "ring-ring") {
         out.set(token.index, "");
         count(token.utility);
@@ -130,7 +138,18 @@ export function rewriteClasses(text, report, edges = { start: false, end: false 
       report.unmapped.push(token.raw);
       continue;
     }
-    if (utility === "bg-accent") {
+    const arbitrary = color && /^\[var\(--(accent|sun)\)\]$/.exec(color.name);
+    if (arbitrary) {
+      // The old hover fill was --accent and the old brand was --sun; the new --accent is the brand, so an exact arbitrary
+      // value moves to the utility that means what it meant. No rule outputs `[var(--accent)]`, so a second run finds none.
+      if (arbitrary[1] === "sun") {
+        count(`${color.prefix}-[var(--sun)]`);
+        out.set(token.index, build({ ...token, utility: `${color.prefix}-brand` }));
+      } else if (color.prefix === "bg") {
+        count("bg-[var(--accent)]");
+        out.set(token.index, build({ ...token, utility: token.chain.some((variant) => HOVER.test(variant)) ? "bg-fill-hover" : "bg-fill-selected" }));
+      } else report.unmapped.push(token.raw);
+    } else if (utility === "bg-accent") {
       count("bg-accent");
       out.set(token.index, build({ ...token, utility: token.chain.some((variant) => HOVER.test(variant)) ? "bg-fill-hover" : "bg-fill-selected" }));
     } else if (Object.hasOwn(RENAMED_UTILITIES, utility)) {
@@ -253,6 +272,17 @@ function* stringParts(source) {
   yield* code(0, false);
 }
 
+// Bare words that are classes on their own. A string is a class list when at least half its words look like classes
+// (a hyphen, colon, bracket or slash, or one of these), or it is one word. "Type num to continue" is a sentence.
+const BARE_CLASSES = new Set(["flex", "grid", "block", "inline", "hidden", "contents", "relative", "absolute", "fixed", "sticky", "static", "border", "rounded", "shadow", "truncate", "uppercase", "lowercase", "capitalize", "italic", "underline", "transition", "container", "group", "peer", "ring", "outline", "resize", "grow", "shrink", "visible", "invisible", "isolate", "antialiased", "num", "grayscale", "blur", "filter", "table", "inset", "touch"]);
+function readsAsClasses(text, edges) {
+  if (edges.start || edges.end) return true;
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return true;
+  const classy = words.filter((word) => /[-:[\]/]/.test(word) || BARE_CLASSES.has(word));
+  return classy.length * 2 >= words.length && !words.some((word) => /[.,;!?]$/.test(word));
+}
+
 export function rewriteSource(source, kind) {
   const report = { counts: new Map(), unmapped: [], addedBorders: 0 };
   const unmapped = [];
@@ -261,7 +291,7 @@ export function rewriteSource(source, kind) {
   const visit = (from, to, edges, classes) => {
     const before = report.unmapped.length;
     const text = source.slice(from, to);
-    const rewritten = rewriteVariables(classes ? rewriteClasses(text, report, edges) : text, report);
+    const rewritten = rewriteVariables(classes && (kind === "css" || readsAsClasses(text, edges)) ? rewriteClasses(text, report, edges) : text, report);
     for (const token of report.unmapped.slice(before)) unmapped.push({ line: lineAt(from), token });
     if (rewritten !== text) edits.push({ from, to, text: rewritten });
   };

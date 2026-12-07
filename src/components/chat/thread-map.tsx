@@ -302,7 +302,7 @@ function PromptList({
             onClick={() => onPick(index)}
             aria-current={index === current ? "location" : undefined}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none transition-colors duration-150 ease-out hover:bg-fill-hover focus-visible:bg-fill-selected",
+              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-fill-hover focus-visible:bg-fill-selected focus-visible:outline-offset-[-2px]",
               index === current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
               rowClassName,
             )}

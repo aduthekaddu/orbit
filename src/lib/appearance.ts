@@ -85,12 +85,19 @@ export function appearanceAttributes(appearance: Appearance): Record<`data-${str
   return Object.fromEntries(KEYS.map((key) => [ATTRIBUTES[key], appearance[key]]));
 }
 
+// The newest change on each root. A frame callback from an older change leaves the class for the newer change to remove.
+const latestSwitch = new WeakMap<HTMLElement, number>();
+
 export function applyAppearance(appearance: Appearance, root: HTMLElement = document.documentElement) {
   // A theme or accent change repaints every surface at once; color transitions would smear it, so globals.css turns
-  // them off while <html> has theme-switching, for one frame.
+  // them off while <html> has theme-switching, until the frame after the newest change.
   if (root.getAttribute("data-theme") !== appearance.theme || root.getAttribute("data-accent") !== appearance.accent) {
+    const mark = (latestSwitch.get(root) ?? 0) + 1;
+    latestSwitch.set(root, mark);
     root.classList?.add("theme-switching");
-    globalThis.requestAnimationFrame?.(() => requestAnimationFrame(() => root.classList.remove("theme-switching")));
+    globalThis.requestAnimationFrame?.(() => requestAnimationFrame(() => {
+      if (latestSwitch.get(root) === mark) root.classList.remove("theme-switching");
+    }));
   }
   for (const [name, value] of Object.entries(appearanceAttributes(appearance))) {
     if (root.getAttribute(name) !== value) root.setAttribute(name, value);

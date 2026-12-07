@@ -15,7 +15,7 @@ import { rewriteSource } from "./token-map.mjs";
 const ROOTS = ["src", ".agents/skills/verify-orbit", "scripts"];
 const EXTENSIONS = new Set([".ts", ".tsx", ".mjs", ".js", ".css"]);
 const SKIPPED = [/^src\/vendor\//, /^docs\//, /(^|\/)node_modules\//, /^scripts\/codemod\//, /^src\/app\/globals\.css$/, /^src\/lib\/artifacts\/document\.ts$/, /^src\/lib\/(token-codemod|legacy-names|focus-ring|motion-ease)\.test\.ts$/];
-const HAND_EDITED = [/\.test\.tsx?$/, /^\.agents\/skills\/verify-orbit\/scenarios\//];
+const HAND_EDITED = [/\.test\.[mc]?[jt]sx?$/, /^\.agents\/skills\/verify-orbit\/scenarios\//];
 
 const [mode, ...given] = process.argv.slice(2);
 if (mode !== "--check" && mode !== "--write") {

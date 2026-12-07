@@ -272,7 +272,7 @@ function ModelRow({ model, current, layout, onPick }: { model: ListedModel; curr
       aria-describedby={badgesId}
       onClick={onPick}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors duration-150 ease-out hover:bg-fill-hover focus-visible:bg-fill-selected",
+        "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-150 ease-out hover:bg-fill-hover focus-visible:bg-fill-selected focus-visible:outline-offset-[-2px]",
         layout === "sheet" ? "min-h-touch" : "min-h-8",
       )}
     >

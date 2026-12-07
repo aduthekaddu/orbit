@@ -89,7 +89,7 @@ function SheetActions({ label, active, onChoose, choose, run, noteInput }: {
             else closeNow(() => choose(action));
           }}
           className={cn(
-            "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-fill-hover focus-visible:bg-fill-selected",
+            "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-fill-hover focus-visible:bg-fill-selected focus-visible:outline-offset-[-2px]",
             className,
           )}
         >
