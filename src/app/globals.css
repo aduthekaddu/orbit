@@ -184,6 +184,8 @@
   --switch-knob-off: light-dark(#ffffff, color-mix(in srgb, var(--ink) 72%, var(--bg-raised)));
   --seg-track: color-mix(in srgb, var(--ink) 6%, transparent);
   --seg-thumb: light-dark(#ffffff, color-mix(in srgb, var(--ink) 13%, var(--bg-page)));
+  /* The quietest ink-hue line that reads 3.05 to 3.3:1 on the page and the raised surface (WCAG 1.4.11 for the checked state). */
+  --seg-thumb-edge: light-dark(#8e8d89, #72706c);
 
   /* Accent: Pear by default. A preset keeps its name so a swatch shows it whatever the chosen accent is. */
   --accent-preset-pear: light-dark(#566f12, #c8dc6c);
@@ -280,6 +282,7 @@
   --scrim: rgb(14 13 12 / 0.5);
   --ink-2: #aba79e;
   --ink-3: #97958c;
+  --seg-thumb-edge: #7a7875;
 }
 
 :root[data-theme="light"] {
@@ -287,7 +290,7 @@
   --smoothing: auto;
   --shadow-float: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 6px -2px rgb(32 31 28 / 0.1), 0 16px 32px -10px rgb(32 31 28 / 0.18);
   --shadow-tooltip: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 5px -1px rgb(32 31 28 / 0.1), 0 8px 16px -6px rgb(32 31 28 / 0.14);
-  --seg-thumb-shadow: 0 0 0 0.5px rgb(32 31 28 / 0.14), 0 1px 2px rgb(32 31 28 / 0.12);
+  --seg-thumb-shadow: 0 1px 2px rgb(32 31 28 / 0.12);
 }
 
 @media (prefers-color-scheme: light) {
@@ -296,7 +299,7 @@
     --smoothing: auto;
     --shadow-float: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 6px -2px rgb(32 31 28 / 0.1), 0 16px 32px -10px rgb(32 31 28 / 0.18);
     --shadow-tooltip: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 5px -1px rgb(32 31 28 / 0.1), 0 8px 16px -6px rgb(32 31 28 / 0.14);
-    --seg-thumb-shadow: 0 0 0 0.5px rgb(32 31 28 / 0.14), 0 1px 2px rgb(32 31 28 / 0.12);
+    --seg-thumb-shadow: 0 1px 2px rgb(32 31 28 / 0.12);
   }
 }
 
@@ -642,7 +645,7 @@
  * utilities win.
  */
 @layer components {
-  /* Placed by --col and --row from the checked index; a tertiary edge gives the checked state 3:1 against the track. */
+  /* Placed by --col and --row from the checked index; --seg-thumb-edge gives the checked state 3:1 against the surface. */
   [data-slot="toggle-group-thumb"] {
     position: absolute;
     top: 0.125rem;
@@ -650,7 +653,7 @@
     z-index: -10;
     width: calc((100% - 0.25rem) / var(--cols, 1));
     height: calc((100% - 0.25rem) / var(--rows, 1));
-    border: 1px solid var(--ink-3);
+    border: 1px solid var(--seg-thumb-edge);
     border-radius: var(--r-6);
     background-color: var(--seg-thumb);
     box-shadow: var(--seg-thumb-shadow);
