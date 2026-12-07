@@ -9,7 +9,8 @@ import { eventually } from "../eventually.mjs";
 import { sandboxImages } from "./images";
 import { OWNER_LABEL, ownedSandboxFilter, parseSandboxOwner, sandboxLabels, sandboxOwner, type SandboxOwner } from "./owner.mjs";
 import { killedForMemory, runCode, runCodeToEnd, watchOomEvents } from "./run";
-import { containerSpec, type RunCodeInput, type RunCodeOutput } from "./spec";
+import { containerSpec } from "./container";
+import type { RunCodeInput, RunCodeOutput } from "./spec";
 import { removeStaleSandboxes } from "./sweep";
 
 // The child prints its container's id, then passes on the program's own stdout.

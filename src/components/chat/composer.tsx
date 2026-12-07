@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
 import { DraftLeavesUndoFocus } from "@/components/shell/undo-toast";
 import { ModelChip } from "./model-picker";
+import { preloadReplyCode } from "./message-parts";
 import { useReplyLink } from "./reply-link";
 import { useTakeBack } from "./take-back";
 import { ToolsTrigger } from "./tools-sheet";
@@ -34,6 +35,11 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
   const aui = useAui();
   const refused = useTakeBack();
   const running = useAuiState((state) => state.thread.isRunning) || reconnecting || stopping;
+  // The reply to a message being written needs this code, so it downloads while the reader types, not before.
+  const writing = useAuiState((state) => state.composer.text.length > 0);
+  useEffect(() => {
+    if (writing) void preloadReplyCode();
+  }, [writing]);
   const input = useRef<HTMLTextAreaElement | null>(null);
   const setInput = useCallback((element: HTMLTextAreaElement | null) => {
     input.current = element;

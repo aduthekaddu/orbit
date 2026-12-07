@@ -6,7 +6,8 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { eventually } from "@/lib/eventually.mjs";
 import type { ToolView } from "@/lib/tools/status";
-import { createToolsStore, ToolsPanel, ToolsProvider, ToolsTrigger, type AvailableTool } from "./tools-sheet";
+import { ToolsPanel } from "./tools-panel";
+import { createToolsStore, ToolsProvider, ToolsTrigger, type AvailableTool } from "./tools-sheet";
 
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "b1" };
 type ToolsStore = ReturnType<typeof createToolsStore>;

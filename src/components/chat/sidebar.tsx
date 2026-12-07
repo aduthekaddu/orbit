@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExtern
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
-import { authClient } from "@/lib/auth-client";
 import { forgetDrafts } from "@/lib/composer-drafts";
 import { homePath, newDraftId } from "@/lib/home-path";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
@@ -17,6 +16,7 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
 import { subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd } from "@/components/shell/shortcuts";
+import { preloadPalette } from "@/components/shell/command-palette";
 import { ChatRow, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "./chat-row-menu";
 
 // Hydration reuses the server's day, so the first browser render matches the server HTML.
@@ -134,6 +134,8 @@ export function Sidebar({
       <button
         type="button"
         onClick={onSearch}
+        onPointerEnter={preloadPalette}
+        onFocus={preloadPalette}
         className="mx-2 flex h-8 pointer-coarse:h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-surface-sunken pr-1.5 pl-2.5 text-sm text-muted-foreground transition-colors outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
       >
         <MagnifyingGlassIcon weight="regular" className="size-3.5" />
@@ -226,8 +228,8 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
       dispatch({ type: "fail", error: "Could not delete chat" });
       return;
     }
-    // A network failure rejects, and an HTTP error resolves with `error`.
-    const result = await authClient.signOut().catch(() => null);
+    // The auth client loads only for this. A network failure rejects, and an HTTP error resolves with `error`.
+    const result = await import("@/lib/auth-client").then(({ authClient }) => authClient.signOut()).catch(() => null);
     if (!result || result.error) {
       dispatch({ type: "fail", error: "Could not sign out" });
       return;

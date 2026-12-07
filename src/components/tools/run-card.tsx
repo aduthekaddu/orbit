@@ -1,15 +1,23 @@
 "use client";
 
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
-import { useRunResultUnloaded } from "@/components/chat/stopped-run-sync";
-import { OrbitMark } from "@/components/orbit-mark";
-import { RenderUiPart } from "@/components/genui/render-ui";
-import { runCodeInputSchema } from "@/lib/sandbox/spec";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
 import { cardFor, isMcpToolName, titleFor } from "@/lib/tools/metadata";
 import { toolCallRunEnd, type ToolRunEnd, type ToolRunStatus } from "@/lib/tools/run-status";
+import { useRunResultUnloaded } from "@/components/chat/stopped-run-sync";
+import { OrbitMark } from "@/components/orbit-mark";
+import { runCodeInputSchema } from "@/lib/sandbox/spec";
 import { CodeRun } from "./code-run";
-import { McpRunCard } from "./mcp-call-card";
 import { ToolLine } from "./tool-line";
+
+// A search, memory or code run card draws from the page's own code. The widget a render_ui call draws brings json-render with
+// it, and an MCP call's card its approval and review code, so those load on demand. Until they arrive the row still shows the tool's name and its status.
+const renderUi = lazyFeature(() => import("@/components/genui/render-ui").then((module) => module.RenderUiPart));
+const mcpCard = lazyFeature(() => import("./mcp-call-card").then((module) => module.McpRunCard));
+export const preloadRenderUi = renderUi.preload;
+export const preloadMcpCard = mcpCard.preload;
+export const ensureRenderUi = renderUi.ensure;
+export const useRenderUiSettled = renderUi.useSettled;
 
 const statusLabels: Record<ToolRunStatus, string> = {
   running: "Running", succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled",
@@ -18,6 +26,16 @@ const statusLabels: Record<ToolRunStatus, string> = {
 const statusColors: Record<ToolRunStatus, string> = {
   running: "text-muted-foreground", succeeded: "text-positive", failed: "text-destructive", cancelled: "text-muted-foreground",
 };
+
+/** The name and status of a tool whose card is still downloading, in the line a card's own status uses. */
+function RowLoading({ props, end }: { props: ToolCallMessagePartProps; end: ToolRunEnd }) {
+  return (
+    <div data-tool-name={props.toolName} data-tool-status={end.status} data-tool-loading="" role="status" className="my-3 flex h-6 min-w-0 items-center gap-2 text-meta first:mt-0">
+      <span className="min-w-0 truncate font-medium">{titleFor(props.toolName)}</span>
+      <span className={`ml-auto shrink-0 ${statusColors[end.status]}`}>{statusLabels[end.status]}</span>
+    </div>
+  );
+}
 
 const languageLabels = { python: "Python", javascript: "JavaScript" };
 const RESULT_UNLOADED = { error: "Could not load output" };
@@ -44,11 +62,21 @@ function CodeCard({ props, end }: { props: ToolCallMessagePartProps; end: ToolRu
 
 export function RunCard(props: ToolCallMessagePartProps) {
   const end = toolCallRunEnd(props);
-  if (isMcpToolName(props.toolName)) return <McpRunCard props={props} end={end} />;
+  if (isMcpToolName(props.toolName)) {
+    return (
+      <FeatureBoundary loading={<RowLoading props={props} end={end} />} chrome={<RowLoading props={props} end={end} />}>
+        <mcpCard.Feature props={props} end={end} />
+      </FeatureBoundary>
+    );
+  }
   const kind = cardFor(props.toolName);
   switch (kind) {
     case "genui":
-      return <RenderUiPart {...props} />;
+      return (
+        <FeatureBoundary loading={<RowLoading props={props} end={end} />} chrome={<RowLoading props={props} end={end} />}>
+          <renderUi.Feature {...props} />
+        </FeatureBoundary>
+      );
     case "code":
       return <CodeCard props={props} end={end} />;
     default:

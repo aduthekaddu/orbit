@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ThreadPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowDownIcon } from "@phosphor-icons/react";
-import { Figure } from "@/components/figure";
+import { LazyFigure } from "@/components/lazy-figure";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
+import { MIN_TURNS, turnsFromKey, turnsKey } from "@/lib/thread-map";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Composer } from "./composer";
 import { BranchFocus } from "./branch-picker";
+import { useSavedPartsReady, type SavedParts } from "./message-parts";
 import { MessageList, useMessageWindow } from "./message-window";
-import { ThreadMap } from "./thread-map";
 
 const STARTERS = [
   { label: "Make a table", prompt: "Make a table comparing " },
@@ -32,18 +34,41 @@ function anchorClamp() {
 }
 
 // The runtime loads saved messages in an effect after hydration, and its isLoading turns false once before that load
-// starts, so until the first message arrives the layout follows what the server saw: saved messages or none.
+// starts, so until the first message arrives the layout follows what the server saw: saved messages or none. Saved
+// messages also wait for the code that draws them.
+// The prompt rail, its list and its shortcuts load once a thread has enough prompts to need them. A new chat does not
+// download them for its first prompts, and the rail is out of the thread's flow, so it moves nothing when it arrives.
+const threadMap = lazyFeature(() => import("./thread-map").then((module) => module.ThreadMap));
+
+function LazyThreadMap(props: { viewport: RefObject<HTMLElement | null>; stripSlot: HTMLElement | null; reveal: (messageId: string) => void }) {
+  const key = useAuiState((state) => turnsKey(state.thread.messages));
+  const mapped = useMemo(() => turnsFromKey(key).length >= MIN_TURNS, [key]);
+  if (!mapped) return null;
+  return (
+    <FeatureBoundary loading={null}>
+      <threadMap.Feature {...props} />
+    </FeatureBoundary>
+  );
+}
+
 type ThreadView = "empty" | "loading" | "messages";
 
-export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, actions = null }: {
+export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actions = null }: {
   ready: boolean;
   needsOwnConnection: boolean;
   focusMessageId?: string | null;
-  hasHistory: boolean;
+  /** What the chat's saved messages need drawn, or "none" for a chat with none. */
+  saved: SavedParts;
   /** The saved chat's actions. They render in the header, or over the thread's top edge when the header is hidden. */
   actions?: ReactNode;
 }) {
-  const view = useAuiState((state): ThreadView => (state.thread.messages.length > 0 ? "messages" : hasHistory ? "loading" : "empty"));
+  const hasHistory = saved !== "none";
+  const partsReady = useSavedPartsReady(saved);
+  const loaded = useAuiState((state): ThreadView => (state.thread.messages.length > 0 ? "messages" : hasHistory ? "loading" : "empty"));
+  // Only a chat that opened with saved messages waits for their code. A message on screen is never swapped for the
+  // skeleton: a chat that started empty shows its first prompt at once, and its reply's parts load in place.
+  const [waitsForParts] = useState(hasHistory);
+  const view = loaded === "messages" && waitsForParts && !partsReady ? "loading" : loaded;
   // Saved messages open at the bottom, except a ?m= search hit, which centers. A chat that started empty skips that
   // first scroll: its first prompt is already at the top, and assistant-ui never anchors the first message, so the
   // scroll would follow the first reply down. Fixed at mount: hasHistory turns true when the finished reply
@@ -126,7 +151,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
             </>
           )}
         </ThreadPrimitive.Viewport>
-        {view === "messages" ? <ThreadMap viewport={viewport} stripSlot={promptsSlot} reveal={messageWindow.reveal} /> : null}
+        {view === "messages" ? <LazyThreadMap viewport={viewport} stripSlot={promptsSlot} reveal={messageWindow.reveal} /> : null}
         {actions}
       </ThreadPrimitive.Root>
     </TooltipProvider>
@@ -162,7 +187,7 @@ function EmptyState() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center pb-[12vh]">
       <div className="w-64 max-w-[70%]">
-        <Figure name="dish" />
+        <LazyFigure name="dish" />
       </div>
       <div className="mt-8 w-full max-w-chat animate-rise">
         <Composer ready inputRef={input} />
