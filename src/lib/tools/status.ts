@@ -5,7 +5,9 @@ import { REDACTED, Redactor } from "../chat-errors";
 import { redactionSecrets } from "../connections";
 import { getDb } from "../db";
 import { toolStatus } from "../db/schema";
+import { docsUrl } from "../docs";
 import { getInstance, type InstanceSettingsRecord } from "../instance-settings";
+import { embeddingsSeen } from "../memory/embed";
 import type { UserId, Viewer } from "../policy";
 import { getMemoryEnabled } from "../preferences";
 import { sandboxEnabled } from "../sandbox/enabled";
@@ -37,24 +39,32 @@ export type ToolSetup =
   | { state: "disabled"; configure: "admin" | "self" }
   | { state: "server-off" };
 
+/** The outcome of an account's last check or call of a tool. */
 export type ToolHealth =
   | { state: "untested" }
   | { state: "working"; lastGoodAt: string }
   | { state: "failing"; lastGoodAt: string | null; failedAt: string; error: string };
 
-export type ToolStatus = "off" | "ready" | "untested" | "working" | "failing";
+/** A tool that is not set up, with what is missing. */
+export type ToolOff = { state: "off"; setup: Exclude<ToolSetup, { state: "ready" }> };
 
-export type ToolView = {
-  id: ToolId;
-  label: string;
-  scope: ToolScope;
-  setup: ToolSetup;
-  health: ToolHealth;
-  status: ToolStatus;
-  canTest: boolean;
-  toggleable: boolean;
-  configureHref: string | null;
-};
+/**
+ * Memory while the server last saw Ollama fail to embed: it finds memories by full-text search alone. `docsHref` is
+ * the README's Ollama steps, for an admin, who can change the server.
+ */
+export type MemoryLimited = { state: "limited"; reason: "no-embeddings"; lastGoodAt: string | null; docsHref: string | null };
+
+/** What every place shows for a tool. A failure carries its reason, so a tool cannot read as on and failing at once. */
+export type ToolStatus = ToolOff | { state: "ready" } | ToolHealth | MemoryLimited;
+
+type ToolViewBase = { label: string; scope: ToolScope; configureHref: string | null };
+
+/** One tool as every place shows it. Only Generated UI reads On and has no switch, and only Memory can read Text search only. */
+export type ToolView = ToolViewBase & (
+  | { id: "render_ui"; toggleable: false; status: { state: "ready" } }
+  | { id: "web_search" | "run_code" | "github"; toggleable: true; status: ToolOff | ToolHealth }
+  | { id: "memory"; toggleable: true; status: ToolOff | ToolHealth | MemoryLimited }
+);
 
 export type ModelToolSchema = {
   name: string;
@@ -125,11 +135,27 @@ export function toolSetup(id: ToolId, input: ToolSetupInput): ToolSetup {
   }
 }
 
-function toolHealth(row: ToolStatusRow | undefined): ToolHealth {
+/** The setup a viewer may see: a member cannot fix the instance key, so its state stays an admin detail, as in POST /api/chat. */
+export function viewerSetup(id: ToolId, input: ToolSetupInput, viewer: Pick<Viewer, "role">): ToolSetup {
+  const setup = toolSetup(id, input);
+  return id === "web_search" && setup.state === "unreadable" && viewer.role !== "admin" ? { state: "missing", configure: "admin" } : setup;
+}
+
+/**
+ * The only place a ToolStatus is made, so every place that shows a tool reads the same state. `embeds` is whether the
+ * server last saw Ollama embed, or null before anything asked. A failure outranks Text search only.
+ */
+function statusFrom(id: ToolId, setup: ToolSetup, row: ToolStatusRow | undefined, embeds: boolean | null, viewer: Pick<Viewer, "role">): ToolStatus {
+  if (setup.state !== "ready") return { state: "off", setup };
+  if (!TOOL_CATALOG[id].testable) return { state: "ready" };
   const lastOkAt = row?.lastOkAt ?? null;
   const lastFailedAt = row?.lastFailedAt ?? null;
   if (lastFailedAt && (!lastOkAt || lastFailedAt.getTime() >= lastOkAt.getTime())) {
     return { state: "failing", lastGoodAt: lastOkAt?.toISOString() ?? null, failedAt: lastFailedAt.toISOString(), error: row?.lastError ?? TOOL_ERRORS.checkFailed };
+  }
+  if (id === "memory" && embeds === false) {
+    const docsHref = viewer.role === "admin" ? docsUrl("README.md#memory-embeddings") : null;
+    return { state: "limited", reason: "no-embeddings", lastGoodAt: lastOkAt?.toISOString() ?? null, docsHref };
   }
   return lastOkAt ? { state: "working", lastGoodAt: lastOkAt.toISOString() } : { state: "untested" };
 }
@@ -150,16 +176,16 @@ function configureHref(id: ToolId, setup: ToolSetup, viewer: Pick<Viewer, "role"
   }
 }
 
-export function toolView(id: ToolId, input: ToolSetupInput, row: ToolStatusRow | undefined, viewer: Pick<Viewer, "role">): ToolView {
-  const { label, scope, testable, toggleable } = TOOL_CATALOG[id];
-  const rawSetup = toolSetup(id, input);
-  // A member cannot fix the instance key, so the key's state stays an admin detail, as in POST /api/chat.
-  const setup: ToolSetup = id === "web_search" && rawSetup.state === "unreadable" && viewer.role !== "admin"
-    ? { state: "missing", configure: "admin" }
-    : rawSetup;
-  const health = testable ? toolHealth(row) : { state: "untested" as const };
-  const status: ToolStatus = rawSetup.state !== "ready" ? "off" : testable ? health.state : "ready";
-  return { id, label, scope, setup, health, status, canTest: testable && rawSetup.state === "ready", toggleable, configureHref: configureHref(id, rawSetup, viewer) };
+export function toolView(id: ToolId, input: ToolSetupInput, row: ToolStatusRow | undefined, viewer: Pick<Viewer, "role">, embeds: boolean | null = null): ToolView {
+  const { label, scope, toggleable } = TOOL_CATALOG[id];
+  const status = statusFrom(id, viewerSetup(id, input, viewer), row, embeds, viewer);
+  // statusFrom gives On only to the tool that is not testable and Text search only to Memory alone.
+  return { id, label, scope, toggleable, configureHref: configureHref(id, toolSetup(id, input), viewer), status } as ToolView;
+}
+
+// Only an account with Memory on reads what the server saw of Ollama, since only Memory's status uses it.
+function embedsFor(input: ToolSetupInput): boolean | null {
+  return input.user.memory ? embeddingsSeen() : null;
 }
 
 /** What every tool reads for one account: the instance, the account's GitHub settings, and its memory switch. */
@@ -167,16 +193,21 @@ export function loadToolContext(userId: UserId) {
   return { instance: getInstance(), user: { id: userId, memory: getMemoryEnabled(userId), github: getGithub(userId) } };
 }
 
-/** The viewer's tools in page order. Reads SQLite only; it never opens GitHub MCP or calls a backend. */
+/**
+ * The viewer's tools in page order, from SQLite and what the server last saw of Ollama. It never waits on a backend
+ * and never opens GitHub MCP.
+ */
 export function listToolViews(viewer: Viewer): ToolView[] {
   const context = loadToolContext(viewer.id);
   const rows = getDb().select().from(toolStatus).where(eq(toolStatus.userId, viewer.id)).all();
-  return TOOL_IDS.map((id) => toolView(id, context, rows.find((row) => row.toolId === id), viewer));
+  const embeds = embedsFor(context);
+  return TOOL_IDS.map((id) => toolView(id, context, rows.find((row) => row.toolId === id), viewer, embeds));
 }
 
 export function toolViewFor(viewer: Viewer, id: ToolId): ToolView {
+  const context = loadToolContext(viewer.id);
   const row = getDb().select().from(toolStatus).where(and(eq(toolStatus.userId, viewer.id), eq(toolStatus.toolId, id))).get();
-  return toolView(id, loadToolContext(viewer.id), row, viewer);
+  return toolView(id, context, row, viewer, id === "memory" ? embedsFor(context) : null);
 }
 
 /** A stored error: a fixed message as it is, anything else without credentials or URLs and capped at 200 characters. */

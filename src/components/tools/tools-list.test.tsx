@@ -6,6 +6,7 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { eventually } from "@/lib/eventually.mjs";
 import type { ToolCheckResponse, ToolInspection, ToolView } from "@/lib/tools/status";
+import { checkSchema, movesFocus } from "./tool-status";
 import { createToolsList, relativeTime, ToolsList, ToolsListView } from "./tools-list";
 
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "b1" };
@@ -13,19 +14,22 @@ const AT = "2026-11-28T10:00:00.000Z";
 type ToolsListStore = ReturnType<typeof createToolsList>;
 
 // One view per tool as `/tools` shows it to an admin on a fresh Personal instance with ORBIT_SANDBOX unset.
-const START: Record<ToolView["id"], ToolView> = {
-  web_search: { id: "web_search", label: "Web search", scope: "instance", setup: { state: "missing", configure: "admin" }, health: { state: "untested" }, status: "off", canTest: false, toggleable: true, configureHref: "/admin#search" },
-  run_code: { id: "run_code", label: "Code sandbox", scope: "instance", setup: { state: "server-off" }, health: { state: "untested" }, status: "off", canTest: false, toggleable: true, configureHref: null },
-  github: { id: "github", label: "GitHub", scope: "personal", setup: { state: "missing", configure: "self" }, health: { state: "untested" }, status: "off", canTest: false, toggleable: true, configureHref: "/settings#github" },
-  memory: { id: "memory", label: "Memory", scope: "personal", setup: { state: "ready" }, health: { state: "untested" }, status: "untested", canTest: true, toggleable: true, configureHref: "/settings#memory" },
-  render_ui: { id: "render_ui", label: "Generated UI", scope: "built-in", setup: { state: "ready" }, health: { state: "untested" }, status: "ready", canTest: false, toggleable: false, configureHref: null },
-};
-const ALL = Object.values(START);
+const START = {
+  web_search: { id: "web_search", label: "Web search", scope: "instance", status: { state: "off", setup: { state: "missing", configure: "admin" } }, toggleable: true, configureHref: "/admin#search" },
+  run_code: { id: "run_code", label: "Code sandbox", scope: "instance", status: { state: "off", setup: { state: "server-off" } }, toggleable: true, configureHref: null },
+  github: { id: "github", label: "GitHub", scope: "personal", status: { state: "off", setup: { state: "missing", configure: "self" } }, toggleable: true, configureHref: "/settings#github" },
+  memory: { id: "memory", label: "Memory", scope: "personal", status: { state: "untested" }, toggleable: true, configureHref: "/settings#memory" },
+  render_ui: { id: "render_ui", label: "Generated UI", scope: "built-in", status: { state: "ready" }, toggleable: false, configureHref: null },
+} satisfies Record<ToolView["id"], ToolView>;
+const ALL: ToolView[] = Object.values(START);
 
-const readySearch: ToolView = { ...START.web_search, setup: { state: "ready" }, status: "untested", canTest: true };
-const working = (tool: ToolView, lastGoodAt = AT): ToolView => ({ ...tool, health: { state: "working", lastGoodAt }, status: "working" });
-const failing = (tool: ToolView, error: string): ToolView => ({ ...tool, health: { state: "failing", lastGoodAt: null, failedAt: AT, error }, status: "failing" });
-const readyGithub: ToolView = { ...START.github, setup: { state: "ready" }, status: "untested", canTest: true };
+const readySearch: ToolView = { ...START.web_search, status: { state: "untested" } };
+const working = (tool: ToolView, lastGoodAt = AT) => ({ ...tool, status: { state: "working", lastGoodAt } }) as ToolView;
+const failing = (tool: ToolView, error: string) => ({ ...tool, status: { state: "failing", lastGoodAt: null, failedAt: AT, error } }) as ToolView;
+const readyGithub: ToolView = { ...START.github, status: { state: "untested" } };
+const SETUP_DOCS = "https://docs.orbit.test/README.md#memory-embeddings";
+// Memory whose questions Ollama could not embed, as an admin sees it.
+const textOnly: ToolView = { ...START.memory, status: { state: "limited", reason: "no-embeddings", lastGoodAt: AT, docsHref: SETUP_DOCS } };
 
 const WEB_SCHEMA = {
   type: "object",
@@ -132,7 +136,7 @@ function testButton(row: string) {
   return found[0];
 }
 
-const STATUS_WORDS = ["Working", "Failing", "Not tested", "Off", "On"];
+const STATUS_WORDS = ["Working", "Failing", "Not tested", "Off", "On", "Text search only"];
 const statusWords = (html: string) => STATUS_WORDS.filter((word) => new RegExp(`(^|[^A-Za-z])${word}($|[^A-Za-z])`).test(textOf(html, " ")));
 const isDisabled = (element: string) => attr(element, "disabled") !== null;
 
@@ -206,15 +210,37 @@ test("each row's button names the tool and shows exactly one status word", () =>
   }
 });
 
-test("the status dot is positive for Working and On, destructive for Failing, and muted for Off and Not tested", () => {
+test("the status dot is positive for Working and On, destructive for Failing, warning for Text search only, and muted for Off and Not tested", () => {
+  const dots = { positive: /\bbg-positive\b/, destructive: /\bbg-destructive\b/, warning: /\bbg-warning\b/, muted: /\bbg-muted-foreground\/60\b/ };
+  const tonesOf = (html: string, id: ToolView["id"]) => Object.entries(dots).filter(([, pattern]) => pattern.test(expandButton(rowOf(html, id)))).map(([name]) => name);
   const html = paintPage([working(readySearch), START.run_code, failing(readyGithub, "GitHub rejected the token."), START.memory, START.render_ui]);
-  const dots = { positive: /\bbg-positive\b/, destructive: /\bbg-destructive\b/, muted: /\bbg-muted-foreground\/60\b/ };
   const expected: Record<ToolView["id"], keyof typeof dots> = { web_search: "positive", run_code: "muted", github: "destructive", memory: "muted", render_ui: "positive" };
-  for (const [id, tone] of Object.entries(expected)) {
-    const button = expandButton(rowOf(html, id));
-    const tones = Object.entries(dots).filter(([, pattern]) => pattern.test(button)).map(([name]) => name);
-    assert.deepEqual(tones, [tone], `${id} dot`);
-  }
+  for (const [id, tone] of Object.entries(expected)) assert.deepEqual(tonesOf(html, id as ToolView["id"]), [tone], `${id} dot`);
+  assert.deepEqual(tonesOf(paintPage([textOnly]), "memory"), ["warning"]);
+});
+
+test("Memory without embeddings reads Text search only, with Test and Setup instructions and no alert", () => {
+  const row = rowOf(paintPage([textOnly]), "memory");
+  assert.deepEqual(statusWords(expandButton(row)), ["Text search only"]);
+  assert.equal(named(buttons(row), "Test").length, 1);
+  assert.deepEqual(named(links(row), "Setup instructions").map((link) => attr(link, "href")), [SETUP_DOCS]);
+  assert.deepEqual(withRole(row, "alert"), []);
+  const forMember = rowOf(paintPage([{ ...START.memory, status: { state: "limited", reason: "no-embeddings", lastGoodAt: AT, docsHref: null } }]), "memory");
+  assert.deepEqual(named(links(forMember), "Setup instructions"), [], "a member cannot change the server's Ollama");
+  assert.deepEqual(named(links(forMember), "Configure"), [], "Memory's settings do not bring embeddings back");
+});
+
+test("the browser refuses a tool view whose parts contradict each other", () => {
+  const answered = (tool: unknown) => checkSchema.safeParse({ ok: true, ms: 5, summary: "0 memories", tool }).success;
+  const limited = { state: "limited", reason: "no-embeddings", lastGoodAt: null, docsHref: null };
+  assert.equal(answered({ ...START.web_search, status: limited }), false, "only Memory runs with a limit");
+  assert.equal(answered({ ...START.web_search, status: { state: "off" } }), false, "Off names the setup that is missing");
+  assert.equal(answered({ ...START.memory, status: { state: "off", setup: { state: "ready" } } }), false, "a tool that is set up is not Off");
+  assert.equal(answered({ ...START.render_ui, status: { state: "untested" } }), false, "Generated UI has no check");
+  assert.equal(answered({ ...START.render_ui, toggleable: true }), false, "Generated UI has no switch");
+  assert.equal(answered({ ...START.memory, health: { state: "working", lastGoodAt: AT } }), false, "no field beside the status says something else");
+  assert.equal(answered({ ...START.memory, status: limited }), true);
+  assert.equal(answered(START.web_search), true);
 });
 
 test("a row offers Test when it can test, Set up when it is off and has a place to set it up, and nothing otherwise", () => {
@@ -236,7 +262,7 @@ test("a row offers Test when it can test, Set up when it is off and has a place 
 test("a member sees Test on a ready instance tool and no link to Admin anywhere", () => {
   const memberSearch: ToolView = { ...readySearch, configureHref: null };
   const memberSearchOff: ToolView = { ...START.web_search, configureHref: null };
-  const memberSandboxOff: ToolView = { ...START.run_code, setup: { state: "disabled", configure: "admin" }, configureHref: null };
+  const memberSandboxOff: ToolView = { ...START.run_code, status: { state: "off", setup: { state: "disabled", configure: "admin" } }, configureHref: null };
   for (const tool of [memberSearch, memberSearchOff, memberSandboxOff]) {
     const row = rowOf(paintPage([tool]), tool.id);
     assert.deepEqual(links(row), [], `${tool.id} has no link for a member`);
@@ -248,8 +274,8 @@ test("a member sees Test on a ready instance tool and no link to Admin anywhere"
 
 test("an unreadable saved key or token shows one destructive line on its row", () => {
   const html = paintPage([
-    { ...START.web_search, setup: { state: "unreadable", configure: "admin" } },
-    { ...START.github, setup: { state: "unreadable", configure: "self" } },
+    { ...START.web_search, status: { state: "off", setup: { state: "unreadable", configure: "admin" } } },
+    { ...START.github, status: { state: "off", setup: { state: "unreadable", configure: "self" } } },
     START.memory,
   ]);
   const line = (id: ToolView["id"], text: string) => elements(rowOf(html, id), (_tag, attrs) => /\btext-destructive\b/.test(attrs)).filter((element) => textOf(element) === text);
@@ -404,6 +430,53 @@ test("a passing Test clears the stored failure", async () => {
   assert.deepEqual(withRole(row, "alert"), []);
   assert.deepEqual(statusWords(expandButton(row)), ["Working"]);
   assert.deepEqual(withRole(row, "status").map((element) => textOf(element)), ["octocat · 142 ms"]);
+});
+
+test("newer status from the server replaces an older Test result on the row", async () => {
+  const sent = serve();
+  const list = createToolsList([readyGithub]);
+  await testRow(list, sent, "github", checked({ ok: false, ms: 30, error: "GitHub rejected the token.", tool: failing(readyGithub, "GitHub rejected the token.") }));
+  list.adopt([working(readyGithub)]);
+  const row = rowOf(paint(list), "github");
+  assert.deepEqual(statusWords(expandButton(row)), ["Working"]);
+  assert.deepEqual(withRole(row, "alert"), [], "the old error is gone");
+  const memory = createToolsList([{ ...START.memory, status: { state: "limited", reason: "no-embeddings", lastGoodAt: AT, docsHref: null } }]);
+  await testRow(memory, sent, "memory", checked({ ok: true, ms: 1003, summary: "2 memories · Text search only", tool: { ...START.memory, status: { state: "limited", reason: "no-embeddings", lastGoodAt: AT, docsHref: null } } }));
+  memory.adopt([working(START.memory)]);
+  assert.deepEqual(withRole(rowOf(paint(memory), "memory"), "status"), [], "the old Text search only summary is gone");
+});
+
+test("a status read asked before a Test finished, answered after it, leaves the Test result in place", async () => {
+  const sent = serve();
+  const list = createToolsList([readyGithub]);
+  // The tab was shown and asked for the tools. The read stays out while the Test runs and finishes.
+  const reading = list.refresh();
+  await arrived(sent, 1);
+  assert.deepEqual({ path: sent[0].path, method: sent[0].method }, { path: "/api/tools", method: "GET" });
+  await testRow(list, sent, "github", checked({ ok: false, ms: 30, error: "GitHub rejected the token.", tool: failing(readyGithub, "GitHub rejected the token.") }));
+  sent[0].answer(json({ tools: [readyGithub] }));
+  await reading;
+  const row = rowOf(paint(list), "github");
+  assert.deepEqual(statusWords(expandButton(row)), ["Failing"], "the older read does not undo the Test");
+  assert.deepEqual(withRole(row, "alert").map((element) => textOf(element)), ["GitHub rejected the token."]);
+  // A read asked after the Test is newer, so it replaces the result.
+  const later = list.refresh();
+  await arrived(sent, 3);
+  sent[2].answer(json({ tools: [working(readyGithub)] }));
+  await later;
+  const after = rowOf(paint(list), "github");
+  assert.deepEqual(statusWords(expandButton(after)), ["Working"]);
+  assert.deepEqual(withRole(after, "alert"), []);
+});
+
+test("Test moves focus to the switch only when the pressed button itself was replaced while it held focus", () => {
+  const button = { name: "pressed Test" };
+  const page = { name: "page body" };
+  const link = { name: "another control" };
+  assert.equal(movesFocus({ active: button, body: page, button, removedWhileFocused: false }), true, "focus is still on the button");
+  assert.equal(movesFocus({ active: page, body: page, button, removedWhileFocused: true }), true, "the focused button was replaced");
+  assert.equal(movesFocus({ active: page, body: page, button, removedWhileFocused: false }), false, "the person clicked blank space");
+  assert.equal(movesFocus({ active: link, body: page, button, removedWhileFocused: true }), false, "focus is on another control");
 });
 
 // --- Expanded panel ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@ import { parseViewer, type HostingMode, type Viewer } from "../policy";
 import { savePreferences } from "../preferences";
 import { sandboxImages } from "../sandbox/images";
 import { saveGithub } from "../user-github";
+import { startMockOllama } from "../memory/ollama-harness";
 import { createForgetTool, createRememberTool } from "./memory";
 import { STOP_MARKERS } from "./run-status";
 import {
@@ -102,12 +103,21 @@ function withSandboxEnv(t: TestContext, value: string | undefined) {
   });
 }
 
-before(() => {
+let ollama: Awaited<ReturnType<typeof startMockOllama>> | undefined;
+const originalOllama = process.env.ORBIT_OLLAMA_URL;
+
+// Reading Memory's status can ask Ollama in the background, so it asks a stand-in that embeds.
+before(async () => {
   addUser(admin.id, "admin");
   addUser(member.id);
+  ollama = await startMockOllama();
+  process.env.ORBIT_OLLAMA_URL = ollama.url;
 });
 
-after(() => {
+after(async () => {
+  await ollama?.stop();
+  if (originalOllama === undefined) delete process.env.ORBIT_OLLAMA_URL;
+  else process.env.ORBIT_OLLAMA_URL = originalOllama;
   sqlite.close();
 });
 
@@ -170,22 +180,19 @@ const ready = input({
   github: { githubToken: GITHUB_TOKEN },
 });
 
-test("a ready tool with no saved row is untested and can be tested", () => {
+test("a ready tool with no saved row is untested", () => {
   assert.deepEqual(toolView("web_search", ready, undefined, member), {
     id: "web_search",
     label: "Web search",
     scope: "instance",
-    setup: { state: "ready" },
-    health: { state: "untested" },
-    status: "untested",
-    canTest: true,
+    status: { state: "untested" },
     toggleable: true,
     configureHref: null,
   });
 });
 
-test("health follows the latest of the last good call and the last failure", () => {
-  const table: Array<[StatusRow, ToolView["health"]]> = [
+test("status follows the latest of the last good call and the last failure, and a failure carries its reason", () => {
+  const table: Array<[StatusRow, ToolView["status"]]> = [
     [row(), { state: "untested" }],
     [row({ lastOkAt: at(1) }), { state: "working", lastGoodAt: at(1).toISOString() }],
     [row({ lastOkAt: at(1), lastFailedAt: at(2), lastError: "Search is unavailable" }),
@@ -195,35 +202,79 @@ test("health follows the latest of the last good call and the last failure", () 
     [row({ lastOkAt: at(2), lastFailedAt: at(2), lastError: "Search timed out" }),
       { state: "failing", lastGoodAt: at(2).toISOString(), failedAt: at(2).toISOString(), error: "Search timed out" }],
   ];
-  for (const [saved, health] of table) {
-    const view = toolView("web_search", ready, saved, admin);
-    assert.deepEqual(view.health, health, JSON.stringify(saved));
-    assert.equal(view.status, health.state, JSON.stringify(saved));
+  for (const [saved, status] of table) assert.deepEqual(toolView("web_search", ready, saved, admin).status, status, JSON.stringify(saved));
+});
+
+test("a tool that is not set up shows Off with its setup, whatever its saved timestamps or Ollama say", () => {
+  const off = input();
+  const view = toolView("web_search", off, row({ lastOkAt: at(5) }), admin);
+  assert.deepEqual(view.status, { state: "off", setup: { state: "missing", configure: "admin" } });
+  assert.equal("setup" in view || "canTest" in view, false, "only the status says whether the tool is set up");
+  const failing = toolView("github", off, row({ toolId: "github", lastFailedAt: at(6), lastError: "GitHub rejected the token." }), member);
+  assert.deepEqual(failing.status, { state: "off", setup: { state: "missing", configure: "self" } });
+  const memory = toolView("memory", off, row({ toolId: "memory", lastOkAt: at(5) }), admin, false);
+  assert.deepEqual(memory.status, { state: "off", setup: { state: "disabled", configure: "self" } });
+  assert.deepEqual(toolView("run_code", off, undefined, admin).status, { state: "off", setup: { state: "server-off" } });
+});
+
+test("Memory reads Text search only while the server last saw Ollama fail to embed, and only admins get the setup instructions", () => {
+  const good = row({ toolId: "memory", lastOkAt: at(1) });
+  const forAdmin = toolView("memory", ready, good, admin, false);
+  assert.equal(forAdmin.status.state, "limited");
+  assert.deepEqual(forAdmin.status, {
+    state: "limited", reason: "no-embeddings", lastGoodAt: at(1).toISOString(), docsHref: "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings",
+  });
+  const forMember = toolView("memory", ready, good, member, false);
+  assert.deepEqual(forMember.status, { state: "limited", reason: "no-embeddings", lastGoodAt: at(1).toISOString(), docsHref: null }, "a member cannot change the server's Ollama");
+  assert.deepEqual(toolView("memory", ready, row({ toolId: "memory" }), admin, false).status.state, "limited");
+  assert.deepEqual(toolView("memory", ready, good, admin, true).status, { state: "working", lastGoodAt: at(1).toISOString() }, "Ollama embeds");
+  assert.deepEqual(toolView("memory", ready, good, admin, null).status, { state: "working", lastGoodAt: at(1).toISOString() }, "nothing seen yet");
+  assert.deepEqual(toolView("memory", ready, undefined, admin).status, { state: "untested" }, "a caller that read nothing passes no answer");
+  for (const id of ["web_search", "run_code", "github", "render_ui"] as const) {
+    assert.notEqual(toolView(id, ready, undefined, admin, false).status.state, "limited", `${id} does not use Ollama`);
   }
 });
 
-test("a tool that is not set up shows Off whatever its saved timestamps say", () => {
-  const off = input();
-  const view = toolView("web_search", off, row({ lastOkAt: at(5) }), admin);
-  assert.equal(view.status, "off");
-  assert.equal(view.canTest, false);
-  assert.deepEqual(view.health, { state: "working", lastGoodAt: at(5).toISOString() });
-  const failing = toolView("github", off, row({ toolId: "github", lastFailedAt: at(6), lastError: "GitHub rejected the token." }), member);
-  assert.equal(failing.status, "off");
-  assert.equal(toolView("memory", off, undefined, member).status, "off");
-  assert.equal(toolView("run_code", off, undefined, admin).status, "off");
+test("the setup instructions start at ORBIT_DOCS_URL, so a fork can link its own copy", (t) => {
+  const original = process.env.ORBIT_DOCS_URL;
+  t.after(() => {
+    if (original === undefined) delete process.env.ORBIT_DOCS_URL;
+    else process.env.ORBIT_DOCS_URL = original;
+  });
+  const docsOf = () => {
+    const { status } = toolView("memory", ready, undefined, admin, false);
+    return status.state === "limited" ? status.docsHref : status.state;
+  };
+  process.env.ORBIT_DOCS_URL = "https://git.example.org/fork/orbit/src/branch/main";
+  assert.equal(docsOf(), "https://git.example.org/fork/orbit/src/branch/main/README.md#memory-embeddings");
+  process.env.ORBIT_DOCS_URL = "https://docs.example.org/orbit/";
+  assert.equal(docsOf(), "https://docs.example.org/orbit/README.md#memory-embeddings");
+  delete process.env.ORBIT_DOCS_URL;
+  assert.equal(docsOf(), "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings");
+  // A query or a hash is not part of a base path, so the link keeps the configured directory.
+  process.env.ORBIT_DOCS_URL = "https://docs.example.org/orbit?ref=main#top";
+  assert.equal(docsOf(), "https://docs.example.org/orbit/README.md#memory-embeddings");
+  // A value Orbit cannot use falls back to upstream, so a status still builds and no credential reaches a browser.
+  for (const bad of ["not a url", "ftp://docs.example.org/orbit/", "https://reader:secret@docs.example.org/orbit/"]) {
+    process.env.ORBIT_DOCS_URL = bad;
+    assert.equal(docsOf(), "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings", bad);
+  }
+});
+
+test("a storage failure outranks Text search only, and carries no setup instructions", () => {
+  const failed = row({ toolId: "memory", lastOkAt: at(1), lastFailedAt: at(2), lastError: "Memory storage is unavailable." });
+  assert.deepEqual(toolView("memory", ready, failed, admin, false).status, {
+    state: "failing", lastGoodAt: at(1).toISOString(), failedAt: at(2).toISOString(), error: "Memory storage is unavailable.",
+  });
 });
 
 test("Generated UI is always On, never testable, and never switchable", () => {
   for (const viewer of [admin, member]) {
-    assert.deepEqual(toolView("render_ui", input(), row({ toolId: "render_ui", lastFailedAt: at(7), lastError: "Tool check failed." }), viewer), {
+    assert.deepEqual(toolView("render_ui", input(), row({ toolId: "render_ui", lastFailedAt: at(7), lastError: "Tool check failed." }), viewer, false), {
       id: "render_ui",
       label: "Generated UI",
       scope: "built-in",
-      setup: { state: "ready" },
-      health: { state: "untested" },
-      status: "ready",
-      canTest: false,
+      status: { state: "ready" },
       toggleable: false,
       configureHref: null,
     });
@@ -254,30 +305,12 @@ test("configure links point admins to Admin and everyone to their own Settings",
 test("only admins see that the saved Tavily key is unreadable; a member sees Web search as not set up", () => {
   const unreadable = input({ instance: { tavilyKeySet: true, tavilyKeyReadable: false } });
   const forAdmin = toolView("web_search", unreadable, undefined, admin);
-  assert.deepEqual(forAdmin.setup, { state: "unreadable", configure: "admin" });
-  assert.equal(forAdmin.status, "off");
-  assert.equal(forAdmin.canTest, false);
+  assert.deepEqual(forAdmin.status, { state: "off", setup: { state: "unreadable", configure: "admin" } });
   const forMember = toolView("web_search", unreadable, undefined, member);
-  assert.deepEqual(forMember.setup, { state: "missing", configure: "admin" });
-  assert.equal(forMember.status, "off");
+  assert.deepEqual(forMember.status, { state: "off", setup: { state: "missing", configure: "admin" } });
   assert.equal(forMember.configureHref, null);
   const token = input({ github: { githubTokenSet: true, githubTokenReadable: false } });
-  assert.deepEqual(toolView("github", token, undefined, member).setup, { state: "unreadable", configure: "self" });
-});
-
-test("only ready testable tools can be tested", () => {
-  const table: Array<[ToolView["id"], ToolSetupInput, boolean]> = [
-    ["web_search", ready, true],
-    ["web_search", input(), false],
-    ["run_code", ready, true],
-    ["run_code", input({ sandboxEnvOn: true }), false],
-    ["github", ready, true],
-    ["github", input(), false],
-    ["memory", ready, true],
-    ["memory", input(), false],
-    ["render_ui", ready, false],
-  ];
-  for (const [id, setupInput, canTest] of table) assert.equal(toolView(id, setupInput, undefined, member).canTest, canTest, id);
+  assert.deepEqual(toolView("github", token, undefined, member).status, { state: "off", setup: { state: "unreadable", configure: "self" } });
 });
 
 const hostingModes: HostingMode["kind"][] = ["personal", "team", "community"];
@@ -295,10 +328,10 @@ test("the tool list keeps the same links and key hiding in Personal, Team, and C
       assert.deepEqual(forMember.map((view) => view.id), ["web_search", "run_code", "github", "memory", "render_ui"], mode);
       assert.deepEqual(forAdmin.map((view) => view.configureHref), ["/admin#search", "/admin#sandbox", "/settings#github", "/settings#memory", null], mode);
       assert.deepEqual(forMember.map((view) => view.configureHref), [null, null, "/settings#github", "/settings#memory", null], mode);
-      assert.deepEqual(forAdmin[0].setup, { state: "unreadable", configure: "admin" }, mode);
-      assert.deepEqual(forMember[0].setup, { state: "missing", configure: "admin" }, mode);
-      assert.deepEqual(forAdmin.map((view) => view.status), ["off", "off", "off", "untested", "ready"], mode);
-      assert.deepEqual(forMember.map((view) => view.status), ["off", "off", "off", "untested", "ready"], mode);
+      assert.deepEqual(forAdmin[0].status, { state: "off", setup: { state: "unreadable", configure: "admin" } }, mode);
+      assert.deepEqual(forMember[0].status, { state: "off", setup: { state: "missing", configure: "admin" } }, mode);
+      assert.deepEqual(forAdmin.map((view) => view.status.state), ["off", "off", "off", "untested", "ready"], mode);
+      assert.deepEqual(forMember.map((view) => view.status.state), ["off", "off", "off", "untested", "ready"], mode);
     }
   } finally {
     sqlite.prepare("UPDATE instance_settings SET tavily_key_ciphertext = '', hosting_mode = 'personal', signup_mode = 'invite'").run();
@@ -328,8 +361,8 @@ test("a recorded call changes only the caller's status", async () => {
   const first = freshUser();
   const second = freshUser();
   recordToolCall(loadToolContext(first.id), "web_search", { ok: true });
-  assert.equal(viewOf(first, "web_search").health.state, "working");
-  assert.equal(viewOf(second, "web_search").health.state, "untested");
+  assert.equal(viewOf(first, "web_search").status.state, "working");
+  assert.equal(viewOf(second, "web_search").status.state, "untested");
   assert.deepEqual(storedIds(first.id), ["web_search"]);
   assert.deepEqual(storedIds(second.id), []);
 
@@ -337,17 +370,17 @@ test("a recorded call changes only the caller's status", async () => {
   assert.ok(good);
   await clockPast(good);
   recordToolCall(loadToolContext(first.id), "web_search", { ok: false, error: "Search is unavailable" });
-  const failing = viewOf(first, "web_search").health;
+  const failing = viewOf(first, "web_search").status;
   assert.equal(failing.state, "failing");
   assert.equal(failing.state === "failing" && failing.lastGoodAt, new Date(good).toISOString(), "a failure keeps the last good call");
   assert.equal(failing.state === "failing" && failing.error, "Search is unavailable");
-  assert.equal(viewOf(second, "web_search").health.state, "untested");
+  assert.equal(viewOf(second, "web_search").status.state, "untested");
 
   const failed = stored(first.id, "web_search")?.lastFailedAt;
   assert.ok(failed);
   await clockPast(failed);
   recordToolCall(loadToolContext(first.id), "web_search", { ok: true });
-  assert.equal(viewOf(first, "web_search").health.state, "working");
+  assert.equal(viewOf(first, "web_search").status.state, "working");
 });
 
 test("a recorded error is cleaned of saved credentials and capped at 200 characters", () => {
