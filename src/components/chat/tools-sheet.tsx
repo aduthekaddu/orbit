@@ -7,11 +7,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
 import { requestJson } from "@/lib/request-json";
-import { FeatureBoundary, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 // The tool switches load the first time the + menu opens.
 const toolsPanel = lazyFeature(() => import("./tools-panel").then((module) => module.ToolsPanel));
-preloadAfterFirstUse(toolsPanel.preload);
 
 /** A tool the chat may turn off. Not limited to built-in ids, so Slice 23 can add `mcp:<serverId>` entries. */
 export type AvailableTool = { id: string; label: string };
@@ -168,6 +169,33 @@ export function useToolsState(store: ToolsStore) {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
 
+/**
+ * What the panel shows while its code downloads: the panel's own rows, switch for switch, and its footer, so the popover,
+ * which opens above its trigger, does not grow upward when the code arrives. The tools are known without that code.
+ */
+function ToolsLoading({ count, layout }: { count: number; layout: "popover" | "sheet" }) {
+  return (
+    <>
+      <div role="status" aria-label="Loading" className="min-h-0 flex-1 overflow-hidden p-1.5">
+        {count === 0 ? (
+          <p aria-hidden className="invisible px-3 py-3 text-meta">No tools available</p>
+        ) : (
+          <div aria-hidden>
+            {Array.from({ length: count }, (_, index) => (
+              <div key={index} className={cn("flex items-center gap-3 rounded-md px-2", layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch")}>
+                <Skeleton className="h-4 w-2/5" />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="border-t px-2 py-1.5">
+        <div className="h-7 max-sm:min-h-touch" />
+      </div>
+    </>
+  );
+}
+
 /** The composer's + button. It opens a popover on desktop and a bottom sheet on phones. */
 export function ToolsTrigger() {
   const tools = useContext(ToolsContext);
@@ -206,7 +234,7 @@ function Trigger({ store, availableTools }: Tools) {
           data-tools-sheet="popover"
           className="flex max-h-[min(var(--spacing-picker-height),var(--radix-popover-content-available-height))] w-64 flex-col overflow-hidden"
         >
-          <FeatureBoundary>
+          <FeatureBoundary loading={<ToolsLoading count={availableTools.length} layout="popover" />}>
             <toolsPanel.Feature layout="popover" />
           </FeatureBoundary>
         </PopoverContent>
@@ -218,7 +246,7 @@ function Trigger({ store, availableTools }: Tools) {
       <SheetTrigger asChild>{button}</SheetTrigger>
       <SheetContent data-tools-sheet="sheet">
         <SheetTitle className="border-b px-4 py-3">Tools</SheetTitle>
-        <FeatureBoundary>
+        <FeatureBoundary loading={<ToolsLoading count={availableTools.length} layout="sheet" />}>
           <toolsPanel.Feature layout="sheet" />
         </FeatureBoundary>
       </SheetContent>

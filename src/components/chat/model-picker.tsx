@@ -8,13 +8,13 @@ import { listOf, loadedList, useModelLists, type ModelLists } from "@/components
 import type { PickableConnection } from "@/lib/connections";
 import type { Effort } from "@/lib/effort";
 import type { ModelChoice } from "@/lib/model-choice";
-import { choiceLabel, modelLevels } from "@/lib/model-picker";
+import { choiceLabel, modelLevels, SEARCH_AFTER_ROWS, shownModels } from "@/lib/model-picker";
 import { UNKNOWN_CAPS, type Caps } from "@/lib/file-chips";
-import { FeatureBoundary, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // The model list, effort grid and search load the first time the picker opens.
 const pickerPanel = lazyFeature(() => import("./model-picker-panel").then((module) => module.PickerPanel));
-preloadAfterFirstUse(pickerPanel.preload);
 
 export type Picker = {
   choice: ModelChoice | null;
@@ -97,6 +97,56 @@ export function choiceLevels({ choice, connections, lists, known }: Picker): Eff
   return known?.connectionId === choice.connectionId && known.model === choice.model ? known.levels : null;
 }
 
+/**
+ * What the picker shows while its code downloads: a group per connection with the rows of its list when that list has
+ * loaded, or the panel's own loading rows when it has not, and the space of its search field, effort grid and footer,
+ * so the popover, which opens above the chip, does not grow upward when the code arrives. All of that is known without
+ * the panel's code.
+ */
+function PickerLoading({ connections, lists, layout }: { connections: PickableConnection[]; lists: ModelLists; layout: Layout }) {
+  const row = layout === "sheet" ? "min-h-touch" : "min-h-8";
+  const loaded = connections.map((connection) => loadedList(listOf(lists, connection.id)));
+  const rowCount = loaded.reduce((count, list) => count + (list ? shownModels(list).length : 0), 0);
+  return (
+    <>
+      {rowCount > SEARCH_AFTER_ROWS ? <div className="h-[55px] border-b" /> : null}
+      <div role="status" aria-label="Loading" className="min-h-0 flex-1 overflow-hidden p-1.5">
+        {connections.map((connection, index) => {
+          const list = loaded[index];
+          return (
+            <section key={connection.id} aria-hidden className="py-1">
+              <h3 className="truncate px-2 pt-1 pb-1.5 text-meta text-muted-foreground">{connection.label}</h3>
+              {list ? (
+                shownModels(list).length === 0 ? (
+                  <p className="invisible px-2 py-1.5 text-meta">No models</p>
+                ) : (
+                  <div>
+                    {shownModels(list).map((model) => (
+                      <div key={model.id} className={row} />
+                    ))}
+                  </div>
+                )
+              ) : (
+                <div className="flex flex-col gap-2 px-2 py-1.5">
+                  <Skeleton className="h-4 w-3/5" />
+                  <Skeleton className="h-4 w-2/5" />
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      {/* Two rows of three effort buttons, 32px tall or 44px on a sheet, with a 6px gap. */}
+      <div className="border-t p-2">
+        <div className={layout === "sheet" ? "h-[94px]" : "h-[70px]"} />
+      </div>
+      <div className="border-t px-2 py-1.5">
+        <div className="h-7" />
+      </div>
+    </>
+  );
+}
+
 const chipClass =
   "min-w-0 cursor-pointer rounded-full border px-2 py-0.5 font-mono text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:border-border-strong data-[state=open]:text-foreground";
 
@@ -104,7 +154,7 @@ export function ModelChip() {
   const picker = useContext(PickerContext);
   const desktop = useDesktop();
   if (!picker) return <span />;
-  const { choice, connections, load, open, setOpen } = picker;
+  const { choice, connections, lists, load, open, setOpen } = picker;
   const levels = choiceLevels(picker);
   const label = choice ? choiceLabel(choice.model, levels?.length === 0 ? null : choice.effort) : "Model";
 
@@ -124,7 +174,7 @@ export function ModelChip() {
       <Popover open={open} onOpenChange={openChange}>
         <PopoverTrigger asChild>{chip}</PopoverTrigger>
         <PopoverContent side="top" align="start" collisionPadding={8} data-model-picker="popover" className="flex max-h-[min(var(--spacing-picker-height),var(--radix-popover-content-available-height))] w-picker flex-col overflow-hidden">
-          <FeatureBoundary>
+          <FeatureBoundary loading={<PickerLoading connections={connections} lists={lists} layout="popover" />}>
             <pickerPanel.Feature layout="popover" />
           </FeatureBoundary>
         </PopoverContent>
@@ -136,7 +186,7 @@ export function ModelChip() {
       <SheetTrigger asChild>{chip}</SheetTrigger>
       <SheetContent data-model-picker="sheet">
         <SheetTitle className="sr-only">Model</SheetTitle>
-        <FeatureBoundary>
+        <FeatureBoundary loading={<PickerLoading connections={connections} lists={lists} layout="sheet" />}>
           <pickerPanel.Feature layout="sheet" />
         </FeatureBoundary>
       </SheetContent>

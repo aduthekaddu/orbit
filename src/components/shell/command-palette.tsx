@@ -4,13 +4,13 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ChatSummary } from "@/components/chat/chat-row-menu";
-import { FeatureBoundary, FeatureLoading, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
+import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
 import type { Role } from "@/lib/session";
 
-// The list, its search and cmdk load the first time the palette opens, or once the page is first used. It opens from
-// the keyboard, where no hover starts the download first, so what is typed before the list arrives is kept.
+// The list, its search and cmdk (8 KB gzip) load the first time the palette opens, or when the Search button is hovered
+// or focused. It opens from the keyboard, where no hover starts the download first, so what is typed before the list
+// arrives is kept.
 const paletteList = lazyFeature(() => import("./palette-list").then((module) => module.PaletteList));
-preloadAfterFirstUse(paletteList.preload);
 export const preloadPalette = paletteList.preload;
 
 export const searchField = "h-12 flex-1 bg-transparent text-field outline-none placeholder:text-muted-foreground";
@@ -51,11 +51,15 @@ export function CommandPalette({
   const [shown, setShown] = useState(open);
   if (open !== shown) {
     setShown(open);
-    if (open) {
-      setSearch("");
-      setEnterQueued(false);
-    }
+    // A key pressed for a palette that has closed is dropped with it.
+    setEnterQueued(false);
+    if (open) setSearch("");
   }
+  // Typing after the Enter means the reader is not done with the query it was pressed for.
+  const changeSearch = useCallback((next: string) => {
+    setSearch(next);
+    setEnterQueued(false);
+  }, []);
 
   // Every chat item gets this same function. It calls the latest props, which an item reads only from its events.
   const latest = useRef({ onOpenChange, onPick });
@@ -73,7 +77,7 @@ export function CommandPalette({
         <input
           data-autofocus
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => changeSearch(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
@@ -99,7 +103,7 @@ export function CommandPalette({
           <paletteList.Feature
             open={open}
             search={search}
-            onSearch={setSearch}
+            onSearch={changeSearch}
             enterQueued={enterQueued}
             onEnterHandled={clearEnter}
             chats={chats}

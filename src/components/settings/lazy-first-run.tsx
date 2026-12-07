@@ -1,8 +1,15 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { FeatureLoading } from "@/components/lazy-feature";
+import type { ComponentProps } from "react";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
 
-// Only a chat with no provider to answer it shows this form, so its code loads only then. The server render preloads
-// it for that page.
-export const FirstRun = dynamic(() => import("./first-run").then((module) => module.FirstRun), { loading: () => <FeatureLoading /> });
+// Only a chat with no provider to answer it shows this form, so its code loads only then.
+const firstRun = lazyFeature(() => import("./first-run").then((module) => module.FirstRun));
+
+export function FirstRun(props: ComponentProps<typeof firstRun.Feature>) {
+  return (
+    <FeatureBoundary>
+      <firstRun.Feature {...props} />
+    </FeatureBoundary>
+  );
+}

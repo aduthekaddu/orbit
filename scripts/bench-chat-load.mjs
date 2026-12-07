@@ -10,10 +10,14 @@
 //     Drives Chromium against the verify-orbit sandbox at 127.0.0.1:$ORBIT_VERIFY_PORT (default 3210), after
 //     `verify.mjs launch --mock`. Signs in as the verify-orbit account (ORBIT_EMAIL and ORBIT_PASSWORD override it),
 //     makes one chat with markdown, code, an artifact and a widget through the mock, and deletes it at the end.
-//       bytes  every page loaded cold: script bytes transferred and decoded, and each script it fetched.
+//       bytes  every page loaded cold: script bytes transferred and decoded, and each script it fetched. The two chat
+//              pages are sampled again after the pointer moved and a key was pressed, and after a message was typed,
+//              each time once every download that input started has finished (rows with input: true).
 //       load   cold loads of that chat and of a new chat: a usable composer, messages shown, code highlighted.
 //       open   the first open of each feature that loads on demand, after a cold load, with and without a hover or
-//              other input first, from the input to the frame that shows the container and then its content.
+//              other input first, from the input to the frame that shows the container and then its content. A cold
+//              open sends a pointerdown and a click straight to the trigger, with no pointer move that could start its
+//              hover preload before the timer does.
 //     Profiles: desktop is 1440x900 with no throttling. slow is a 390x844 touch phone with CPU x4, 400 ms latency,
 //     400 kbit/s down and 200 up, the profile of issue #320.
 //
@@ -192,10 +196,13 @@ async function browser() {
         await composer.press("Enter");
         await page.locator('[data-message-role="assistant"]').nth(index).waitFor({ timeout: 30_000 });
         await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
+        if (index === 0) {
+          // The first send creates the chat. Record it now, so a later prompt that fails leaves nothing behind.
+          await page.waitForURL(/\/c\/[^?]+$/, { timeout: 30_000 });
+          chatId = new URL(page.url()).pathname.split("/").pop();
+          created.push(chatId);
+        }
       }
-      await page.waitForURL(/\/c\/[^?]+$/, { timeout: 30_000 });
-      chatId = new URL(page.url()).pathname.split("/").pop();
-      created.push(chatId);
       await context.close();
       result.fixture = { chatId, prompts: FIXTURE_PROMPTS };
       console.log(`fixture chat ${chatId}`);
@@ -216,23 +223,35 @@ async function browser() {
       result.bytes = [];
       for (let run = 0; run < Math.min(runs, 2); run += 1) {
         for (const [name, url, signedIn] of routes) {
+          // A chat page is also sampled after the pointer moved and a key was pressed, and after a message was typed.
+          const stages = url.startsWith("/c/") || url === "/new" ? ["", " (after input)", " (after typing)"] : [""];
           const { context, page } = await coldPage("desktop", { signedIn });
           await page.goto(url, { waitUntil: "load" });
           if (url.startsWith("/c/") || url === "/new") await waitFor(page, url === "/new" ? ["composerUsable"] : ["composerUsable", "messagesShown"], 30_000);
           await page.waitForLoadState("networkidle");
-          const row = await page.evaluate(() => {
-            const scripts = performance.getEntriesByType("resource").filter((entry) => new URL(entry.name).pathname.endsWith(".js"));
-            const navigation = performance.getEntriesByType("navigation")[0];
-            return {
-              path: location.pathname,
-              html: { transferred: navigation.transferSize, decoded: navigation.decodedBodySize },
-              transferred: scripts.reduce((sum, entry) => sum + entry.transferSize, 0),
-              decoded: scripts.reduce((sum, entry) => sum + entry.decodedBodySize, 0),
-              scripts: scripts.map((entry) => ({ file: new URL(entry.name).pathname, transferred: entry.transferSize, decoded: entry.decodedBodySize, start: Math.round(entry.startTime) })),
-            };
-          });
-          result.bytes.push({ run, name, url, ...row });
-          if (run === 0) console.log(`bytes ${name.padEnd(20)} ${String(row.transferred).padStart(9)} B transferred ${String(row.decoded).padStart(9)} B decoded in ${row.scripts.length} scripts`);
+          for (const stage of stages) {
+            if (stage !== "") {
+              const settled = trackScripts(page);
+              if (stage === " (after input)") {
+                await page.mouse.move(300, 300);
+                await page.keyboard.press("Shift");
+              } else await page.locator('textarea[placeholder="Ask anything"]').fill("a message that is not sent");
+              await settled();
+            }
+            const row = await page.evaluate(() => {
+              const scripts = performance.getEntriesByType("resource").filter((entry) => new URL(entry.name).pathname.endsWith(".js"));
+              const navigation = performance.getEntriesByType("navigation")[0];
+              return {
+                path: location.pathname,
+                html: { transferred: navigation.transferSize, decoded: navigation.decodedBodySize },
+                transferred: scripts.reduce((sum, entry) => sum + entry.transferSize, 0),
+                decoded: scripts.reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+                scripts: scripts.map((entry) => ({ file: new URL(entry.name).pathname, transferred: entry.transferSize, decoded: entry.decodedBodySize, start: Math.round(entry.startTime) })),
+              };
+            });
+            result.bytes.push({ run, name: `${name}${stage}`, input: stage !== "", url, ...row });
+            if (run === 0) console.log(`bytes ${`${name}${stage}`.padEnd(34)} ${String(row.transferred).padStart(9)} B transferred ${String(row.decoded).padStart(9)} B decoded in ${row.scripts.length} scripts`);
+          }
           await context.close();
         }
       }
@@ -282,7 +301,7 @@ async function browser() {
                 await feature.warm(page);
                 await settled();
               }
-              rows.push(await timeOpen(page, feature));
+              rows.push(await timeOpen(page, feature, mode));
               await context.close();
             }
             const summary = { container: stats(rows.map((row) => row.container)), content: stats(rows.map((row) => row.content)) };
@@ -308,7 +327,10 @@ async function browser() {
 // is open. `container` is the dialog, sheet or panel; `content` is the first thing in it that needs the feature's own
 // code or data. A selector may end in `::text(<words>)` to require that text inside the match.
 function openFeatures() {
-  const click = (locator) => async (page) => locator(page).click();
+  // A cold open sends the pointerdown and the click straight to the trigger. A real click first moves the pointer over
+  // it, which starts the hover preload before the timer does.
+  const click = (locator) => async (page, cold) =>
+    cold ? locator(page).evaluate((element) => { element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse", button: 0 })); element.click(); }) : locator(page).click();
   const hover = (locator) => async (page) => locator(page).hover();
   const share = (page) => page.getByRole("button", { name: "Share", exact: true });
   const files = (page) => page.getByRole("button", { name: "Files", exact: true });
@@ -321,12 +343,12 @@ function openFeatures() {
     { name: "artifact panel", open: click(artifact), warm: hover(artifact), container: `[aria-label="Artifact"], ${dialog}`, content: `[aria-label="Artifact"] iframe, ${dialog} iframe` },
     { name: "files", open: click(files), warm: hover(files), container: dialog, content: `${dialog}::text(No files)` },
     { name: "tools", open: click(tools), warm: hover(tools), container: dialog, content: "[data-tools-sheet] ul, [data-tools-sheet] p" },
-    { name: "model picker", open: click(model), warm: hover(model), container: dialog, content: "[data-model-picker] [data-connection-group]" },
+    { name: "model picker", open: click(model), warm: hover(model), container: dialog, content: "[data-model-picker] [data-model-option]" },
     {
       name: "command palette",
       open: async (page) => page.keyboard.press("Control+k"),
-      // A keyboard shortcut has no trigger to hover, so the warm-up is a pointer move over the page.
-      warm: async (page) => page.mouse.move(200, 200),
+      // The Search button in the sidebar opens the palette too, and hovering it starts the download.
+      warm: async (page) => page.getByRole("button", { name: /^Search/ }).hover(),
       container: dialog,
       content: `${dialog} [cmdk-input]`,
     },
@@ -360,7 +382,7 @@ function trackScripts(page) {
 }
 
 // From the input event to the first animation frame that shows the container, and then its content.
-async function timeOpen(page, feature) {
+async function timeOpen(page, feature, mode) {
   await page.evaluate(({ container, content }) => {
     const shown = (spec) => {
       const [selector, text] = spec.split("::text(");
@@ -380,7 +402,7 @@ async function timeOpen(page, feature) {
     };
     requestAnimationFrame(tick);
   }, { container: feature.container, content: feature.content });
-  await feature.open(page);
+  await feature.open(page, mode === "cold");
   await page.waitForFunction(() => window.__open.container !== undefined && window.__open.content !== undefined, null, { timeout: 60_000 });
   return page.evaluate(() => ({ container: window.__open.container, content: window.__open.content }));
 }

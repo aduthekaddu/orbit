@@ -10,11 +10,10 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useHeaderSlot } from "@/components/shell/header-slot";
 import { useDesktop } from "@/components/use-desktop";
 import { useShareAction } from "@/components/share/share-dialog";
-import { FeatureBoundary, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
 
 // The file list and its delete dialog load the first time Files opens.
 const filesPanel = lazyFeature(() => import("@/components/files/chat-files-panel").then((module) => module.ChatFilesPanel));
-preloadAfterFirstUse(filesPanel.preload);
 
 const headerButton = "text-muted-foreground hover:text-foreground";
 

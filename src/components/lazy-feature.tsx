@@ -5,7 +5,11 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-class FeatureLoadError extends Error {}
+class FeatureLoadError extends Error {
+  constructor(message: string, options: ErrorOptions, readonly retry: () => void) {
+    super(message, options);
+  }
+}
 
 /**
  * A component whose code downloads the first time it renders, or earlier when `preload` runs, such as on hover of the
@@ -16,12 +20,21 @@ class FeatureLoadError extends Error {}
 export function lazyFeature<P extends object>(load: () => Promise<ComponentType<P>>) {
   let loaded: ComponentType<P> | null = null;
   let pending: Promise<ComponentType<P>> | null = null;
+  let failed = false;
   let settled = false;
   const listeners = new Set<() => void>();
   const settle = () => {
     if (settled) return;
     settled = true;
     for (const listener of listeners) listener();
+  };
+  // A failed import stays rejected until Retry, so a component that mounts again after the failure meets the same
+  // error and shows it, instead of starting another download and waiting on it for good.
+  const retry = () => {
+    if (!failed) return;
+    failed = false;
+    pending = null;
+    Waiting = waiting();
   };
   const start = (): Promise<ComponentType<P>> =>
     (pending ??= load().then(
@@ -31,11 +44,9 @@ export function lazyFeature<P extends object>(load: () => Promise<ComponentType<
         return component;
       },
       (cause: unknown) => {
-        // A failed download is not kept: the next preload or Retry asks again.
-        pending = null;
-        Waiting = waiting();
+        failed = true;
         settle();
-        throw new FeatureLoadError("The feature's code did not load", { cause });
+        throw new FeatureLoadError("The feature's code did not load", { cause }, retry);
       },
     ));
   const waiting = () => lazy(() => start().then((component) => ({ default: component })));
@@ -51,8 +62,16 @@ export function lazyFeature<P extends object>(load: () => Promise<ComponentType<
   }
   return {
     Feature,
-    preload: (): Promise<void> => start().then(() => {}, () => {}),
+    // A preload after a failure asks again, so a feature whose code failed in the background opens normally.
+    preload: (): Promise<void> => {
+      retry();
+      return start().then(() => {}, () => {});
+    },
+    /** Asks for the code if nothing has, without asking again after a failure. Safe to call while rendering. */
+    ensure: (): void => void start().then(() => {}, () => {}),
     useSettled: () => useSyncExternalStore(subscribe, () => settled, () => true),
+    /** True once the code has arrived. A failed download leaves it false. The server has all the code. */
+    useReady: () => useSyncExternalStore(subscribe, () => loaded !== null, () => true),
   };
 }
 
@@ -65,7 +84,7 @@ export function useOpeningFocus<T extends HTMLElement>(enabled: boolean) {
   useLayoutEffect(() => {
     const popover = ref.current?.closest<HTMLElement>('[role="dialog"]');
     if (!enabled || !popover || document.activeElement !== popover) return;
-    popover.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus();
+    popover.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled), a[href]")?.focus();
   }, [enabled]);
   return ref;
 }
@@ -81,17 +100,20 @@ export function FeatureLoading({ className }: { className?: string }) {
   );
 }
 
-/** Shows `loading` while a feature's code downloads, and a Retry in its place when the download fails. */
-export function FeatureBoundary({ loading = <FeatureLoading />, children }: { loading?: ReactNode; children: ReactNode }) {
+/**
+ * Shows `loading` while a feature's code downloads, and a Retry in its place when the download fails. `chrome` stays above
+ * the failure, for a container whose own controls come from the feature that did not load.
+ */
+export function FeatureBoundary({ loading = <FeatureLoading />, chrome = null, children }: { loading?: ReactNode; chrome?: ReactNode; children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   return (
-    <LoadFailure key={attempt} onRetry={() => setAttempt((count) => count + 1)}>
+    <LoadFailure key={attempt} chrome={chrome} onRetry={() => setAttempt((count) => count + 1)}>
       <Suspense fallback={loading}>{children}</Suspense>
     </LoadFailure>
   );
 }
 
-class LoadFailure extends Component<{ onRetry: () => void; children: ReactNode }, { error: unknown }> {
+class LoadFailure extends Component<{ onRetry: () => void; chrome: ReactNode; children: ReactNode }, { error: unknown }> {
   state: { error: unknown } = { error: null };
 
   static getDerivedStateFromError(error: unknown) {
@@ -103,47 +125,23 @@ class LoadFailure extends Component<{ onRetry: () => void; children: ReactNode }
     if (error === null) return this.props.children;
     if (!(error instanceof FeatureLoadError)) throw error;
     return (
-      <div role="alert" className="flex items-center gap-3 p-4 text-sm text-destructive">
-        <span className="min-w-0 flex-1">Could not load</span>
-        <Button variant="outline" size="sm" onClick={this.props.onRetry} className="pointer-coarse:h-11">Retry</Button>
-      </div>
+      <>
+        {this.props.chrome}
+        <div role="alert" className="flex items-center gap-3 p-4 text-sm text-destructive">
+          <span className="min-w-0 flex-1">Could not load</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              error.retry();
+              this.props.onRetry();
+            }}
+            className="pointer-coarse:h-11"
+          >
+            Retry
+          </Button>
+        </div>
+      </>
     );
   }
-}
-
-const FIRST_USE = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
-type Preload = () => Promise<void>;
-const firstAfterUse = new Set<Preload>();
-const laterAfterUse = new Set<Preload>();
-let used = false;
-
-function runWhenIdle(run: () => void) {
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 2_000 });
-  else window.setTimeout(run, 0);
-}
-
-function firstUse() {
-  used = true;
-  for (const type of FIRST_USE) window.removeEventListener(type, firstUse, true);
-  const first = [...firstAfterUse];
-  const later = [...laterAfterUse];
-  firstAfterUse.clear();
-  laterAfterUse.clear();
-  runWhenIdle(() => void Promise.all(first.map((preload) => preload())).then(() => runWhenIdle(() => later.forEach((preload) => void preload()))));
-}
-
-/**
- * Downloads a feature's code once the reader first moves the pointer, touches, scrolls with a wheel or presses a key,
- * so a later click rarely waits, while a page that is only read downloads nothing more. It starts in idle time, never
- * inside the input. `first` code, which the next reply needs, downloads before the rest, so the rest does not slow that
- * reply down.
- */
-export function preloadAfterFirstUse(preload: Preload, { first = false } = {}) {
-  if (typeof window === "undefined") return;
-  if (used) {
-    runWhenIdle(() => void preload());
-    return;
-  }
-  if (firstAfterUse.size === 0 && laterAfterUse.size === 0) for (const type of FIRST_USE) window.addEventListener(type, firstUse, { capture: true, passive: true });
-  (first ? firstAfterUse : laterAfterUse).add(preload);
 }

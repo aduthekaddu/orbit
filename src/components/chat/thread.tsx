@@ -49,7 +49,10 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
   const hasHistory = saved !== "none";
   const partsReady = useSavedPartsReady(saved);
   const loaded = useAuiState((state): ThreadView => (state.thread.messages.length > 0 ? "messages" : hasHistory ? "loading" : "empty"));
-  const view = loaded === "messages" && !partsReady ? "loading" : loaded;
+  // Only a chat that opened with saved messages waits for their code. A message on screen is never swapped for the
+  // skeleton: a chat that started empty shows its first prompt at once, and its reply's parts load in place.
+  const [waitsForParts] = useState(hasHistory);
+  const view = loaded === "messages" && waitsForParts && !partsReady ? "loading" : loaded;
   // Saved messages open at the bottom, except a ?m= search hit, which centers. A chat that started empty skips that
   // first scroll: its first prompt is already at the top, and assistant-ui never anchors the first message, so the
   // scroll would follow the first reply down. Fixed at mount: hasHistory turns true when the finished reply

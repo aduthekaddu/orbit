@@ -2,18 +2,28 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { XIcon } from "@phosphor-icons/react";
 import { useAui } from "@assistant-ui/react";
 import type { ArtifactVersionSummary } from "@/lib/artifacts/store";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useChatId } from "@/components/chat/chat-id";
-import { FeatureBoundary, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
+import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
 import { useArtifact, WIDE_SCREEN } from "./use-artifact";
 
 // The panel's preview, code, versions and diff load the first time an artifact opens in a chat.
 const artifactPanel = lazyFeature(() => import("./artifact-panel").then((module) => module.ArtifactPanel));
-preloadAfterFirstUse(artifactPanel.preload);
 export const preloadArtifactPanel = artifactPanel.preload;
+
+/** The panel's header before the panel's code arrives, so a reader can leave however slow the download is. */
+function ArtifactHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <div className="flex shrink-0 items-center gap-1 border-b p-2">
+      <h2 className="min-w-0 flex-1 truncate pl-1 text-sm font-medium">{title}</h2>
+      <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
+    </div>
+  );
+}
 
 function subscribeWidth(callback: () => void) {
   const media = window.matchMedia(WIDE_SCREEN);
@@ -78,7 +88,15 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
   const shown = artifact ?? lastShown;
   const stored = shown ? context?.storedFor(shown.key) : undefined;
   const panel = shown ? (
-    <FeatureBoundary>
+    <FeatureBoundary
+      chrome={<ArtifactHeader title="Artifact" onClose={() => close?.()} />}
+      loading={
+        <div className="flex h-full min-h-0 flex-col bg-card">
+          <ArtifactHeader title="Artifact" onClose={() => close?.()} />
+          <FeatureLoading />
+        </div>
+      }
+    >
       <artifactPanel.Feature
         key={stored?.lineageId ?? shown.key}
         artifact={shown}

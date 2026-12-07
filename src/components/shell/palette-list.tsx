@@ -10,7 +10,7 @@ import { chatLabel, type ChatSummary } from "@/components/chat/chat-row-menu";
 import { ShortcutKbd } from "./shortcuts";
 import { useLoaded } from "@/lib/request-json";
 import type { Role } from "@/lib/session";
-import { paletteSearchNotice } from "./palette-search";
+import { enterReady, paletteSearchNotice } from "./palette-search";
 import { SearchRow, searchField } from "./command-palette";
 
 const itemClass =
@@ -86,15 +86,17 @@ export function PaletteList({ open, search, onSearch, enterQueued, onEnterHandle
     field.setSelectionRange(field.value.length, field.value.length);
   }, []);
 
-  // That Enter picks the top row, as it would have, once the list has drawn and selected it. cmdk reads Enter on its root.
+  // That Enter picks the top row, as it would have, once the list has drawn and selected it and the typed query has its
+  // results. cmdk reads Enter on its root.
+  const replay = enterReady({ queued: enterQueued, open, query: search, search: messageSearch.status });
   useEffect(() => {
-    if (!enterQueued) return;
+    if (!replay) return;
     const frame = requestAnimationFrame(() => {
       onEnterHandled();
       input.current?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     return () => cancelAnimationFrame(frame);
-  }, [enterQueued, onEnterHandled]);
+  }, [replay, onEnterHandled]);
 
   useEffect(() => {
     if (!open) return;

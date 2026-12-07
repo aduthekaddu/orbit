@@ -3,14 +3,14 @@
 import type { UIMessage } from "ai";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { isToolPartType } from "@/lib/chat-parts";
-import { FeatureBoundary, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
 
 // The code that draws a reply's parts loads the first time a chat needs it: markdown with highlighted code, and the
-// tool cards with their widgets. A new chat ships neither until the reader starts using the page.
+// tool cards with their widgets. A new chat ships neither until the reader types a message.
 const markdown = lazyFeature(() => import("./markdown-text").then((module) => module.MarkdownText));
 const toolCards = lazyFeature(() => import("@/components/tools/run-card").then((module) => module.RunCard));
-preloadAfterFirstUse(markdown.preload, { first: true });
-preloadAfterFirstUse(toolCards.preload);
+/** Starts the download of the code every reply needs, for a reader who has begun to write one. */
+export const preloadReplyCode = markdown.preload;
 
 /** Keeps the 24px of the Thinking row while a part's code downloads, so a prompt pinned above it never moves. */
 function PartLoading() {
@@ -53,8 +53,8 @@ export function useSavedPartsReady(parts: SavedParts) {
   // Asked for while the page hydrates rather than in an effect after it, so the download starts sooner. Asking twice
   // starts one download.
   if (typeof window !== "undefined" && parts !== "none") {
-    void markdown.preload();
-    if (parts === "tools") void toolCards.preload();
+    markdown.ensure();
+    if (parts === "tools") toolCards.ensure();
   }
   const text = markdown.useSettled();
   const tools = toolCards.useSettled();

@@ -7,7 +7,7 @@ import { useLatestRequest } from "@/lib/request-json";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { FeatureBoundary, FeatureLoading, lazyFeature, preloadAfterFirstUse } from "@/components/lazy-feature";
+import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
 import { useDesktop } from "@/components/use-desktop";
 import { asksBeforeClose, shareTransition, startShare, visibleNotice, type ShareLeaf } from "./share-flow";
 import { requestLink, requestPreview, requestPublish, requestRevoke } from "./share-requests";
@@ -16,7 +16,6 @@ import { useNowUntil } from "./use-now-until";
 // The link panel and the preview, with its markdown renderer, load when Share first opens. The session that sends the
 // requests is here, so the link loads while that code downloads and a write survives the toolbar moving.
 const shareView = lazyFeature(() => import("./share-view").then((module) => module.ShareFlowView));
-preloadAfterFirstUse(shareView.preload);
 
 function leafOf(kind: ShareLeaf["kind"], id: string | null): ShareLeaf {
   return kind === "saved" && id !== null ? { kind, id } : { kind: kind === "saved" ? "unsaved" : kind };
