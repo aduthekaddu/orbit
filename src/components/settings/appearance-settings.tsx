@@ -167,7 +167,7 @@ function Choice<K extends keyof Appearance>({
         className="w-full sm:w-fit sm:auto-cols-[minmax(4.25rem,1fr)]"
       >
         {options.map((option) => (
-          <ToggleGroupItem key={option.value} value={option.value} aria-label={option.label}>
+          <ToggleGroupItem key={option.value} value={option.value} aria-label={option.label} className="pointer-coarse:h-11 pointer-coarse:min-w-11">
             {option.content ?? option.label}
           </ToggleGroupItem>
         ))}

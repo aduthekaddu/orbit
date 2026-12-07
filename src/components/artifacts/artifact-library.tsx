@@ -389,7 +389,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
             onValueChange={(value) => { if (value) applyFilter({ ...filter, kind: value as KindFilter }, 0); }}
           >
             {KIND_FILTERS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
+              <ToggleGroupItem key={option.value} value={option.value} className="pointer-coarse:h-11 pointer-coarse:min-w-11">
                 {option.label}
               </ToggleGroupItem>
             ))}
