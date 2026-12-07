@@ -22,7 +22,9 @@ function installProbe() {
   // scale or turn left in its variables.
   const moves = (record, target) => {
     if (record.kind === "transition") return ["transform", "translate", "scale", "rotate"].includes(record.name);
-    if (record.name !== "enter" && record.name !== "exit" || !target) return false;
+    // A keyframe animation of its own (rise) moves when any keyframe holds a transform other than the identity.
+    if (record.name !== "enter" && record.name !== "exit") return Boolean(record.keyframeMoves);
+    if (!target) return false;
     const style = getComputedStyle(target);
     const read = (part) => style.getPropertyValue(`--tw-${record.name}-${part}`).trim();
     const is = (value, rest) => value === "" || parseFloat(value) === rest;
@@ -41,7 +43,9 @@ function installProbe() {
     const transition = animation instanceof CSSTransition;
     const easings = transition ? [effect.getTiming().easing] : effect.getKeyframes().map((k) => k.easing);
     const name = transition ? animation.transitionProperty : (animation.animationName ?? (animation.id || "script"));
-    push({ kind: transition ? "transition" : "animation", name, duration: timing.duration, active: timing.activeDuration, easing: [...new Set(easings)].join(" | ") }, effect.target);
+    const identity = /^(none|matrix\(1, 0, 0, 1, 0, 0\)|(translate|scale)(3d|[XYZ])?\((0(px)?|1)(, ?(0(px)?|1))*\))$/;
+    const keyframeMoves = !transition && effect.getKeyframes().some((keyframe) => ["transform", "translate", "scale", "rotate"].some((property) => keyframe[property] && !identity.test(String(keyframe[property]))));
+    push({ kind: transition ? "transition" : "animation", name, duration: timing.duration, active: timing.activeDuration, easing: [...new Set(easings)].join(" | "), keyframeMoves }, effect.target);
   };
   const started = (event) => {
     if (!state.on) return;
@@ -187,6 +191,41 @@ export default async function motion({ page, origin, useProvider, step, shot }) 
       await measure("Search button hover", [hovered("Search button")], () => hover(search));
       await measure("sidebar link hover", [hovered("Tools link")], () => hover(tab.getByRole("link", { name: "Tools", exact: true })));
       await measure("sidebar row hover", [hovered("inactive chat row")], () => hover(tab.locator(`[data-chat-row="${other}"]`)));
+    }
+
+    if (view.reduced) {
+      // A sent message rises on animate-rise, and a running label wears shimmer-text; reduced motion keeps the 80 ms fade of
+      // the first and the solid ink of the second.
+      await tab.goto(`${origin}/c/${other}`);
+      const composer = tab.getByRole("textbox");
+      await composer.waitFor({ timeout: 15_000 });
+      await measure(
+        "a sent message appears",
+        [{ what: "message rise", name: "rise-fade", selector: ".animate-rise" }],
+        async () => {
+          await composer.fill("[qa:plain] rise");
+          await composer.press("Enter");
+        },
+        () => tab.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 30_000 }).catch(() => {}),
+      );
+      const painted = await tab.evaluate(() => {
+        const label = document.createElement("span");
+        label.className = "shimmer-text";
+        label.textContent = "Thinking";
+        document.body.append(label);
+        const style = getComputedStyle(label);
+        const read = { color: style.color, fill: style.webkitTextFillColor, image: style.backgroundImage, clip: style.webkitBackgroundClip };
+        label.remove();
+        return read;
+      });
+      const alpha = (color) => {
+        const slash = /\/\s*([\d.]+)\s*\)$/.exec(color);
+        if (slash) return Number(slash[1]);
+        const four = /^rgba?\(([^)]*)\)$/.exec(color)?.[1].split(",");
+        return four && four.length === 4 ? Number(four[3]) : 1;
+      };
+      const solid = alpha(painted.color) >= 0.99 && alpha(painted.fill) >= 0.99 && !(painted.clip === "text" && painted.image !== "none");
+      step(`${view.name}: the running label's text is painted in solid ink`, solid, JSON.stringify(painted));
     }
     await context.close();
   }

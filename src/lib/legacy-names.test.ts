@@ -19,6 +19,8 @@ const SKIPPED = [
 
 const OLD_COLORS = "accent|accent-foreground|sun|surface-raised|surface-sunken|canvas|positive|negative|info|skeleton|chart-[1-5]|ring";
 const COLOR_PREFIXES = "bg|text|border|border-[trblxyse]|ring|ring-offset|outline|fill|stroke|decoration|from|via|to|divide|placeholder|caret|accent|shadow";
+// An exact arbitrary value that names the old hover fill (--accent) now paints the brand color.
+const OLD_ARBITRARY = /^(?:bg|text|border|ring|outline|fill|stroke|decoration|from|via|to|divide|placeholder|caret|shadow)-\[var\(--accent\)\]$/;
 const OLD_UTILITY = new RegExp(`^(?:(?:${COLOR_PREFIXES})-(?:${OLD_COLORS})|ring-focus|ease-orbit|shadow-card|num|font-serif|outline-ring)$`);
 const OLD_VARIABLES =
   "background|foreground|card|card-foreground|popover|popover-foreground|primary|primary-foreground|secondary|secondary-foreground|muted|muted-foreground|accent-foreground|destructive|border|border-strong|input|ring|ring-width-focus|sun|overlay|canvas|surface-sunken|surface-raised|positive|negative|warning|info|skeleton|skeleton-highlight|chart-[1-5]|syntax-[a-z]+|orbit-[a-z]+|hairline-[a-z]+|shadow-(?:card|highlight|drop|far|near)|chat-column|reply-font|font-geist-sans|font-geist-mono|font-source-serif|accent-preset-(?:sun|sky|rose|sand)|ease-orbit";
@@ -81,7 +83,7 @@ function utilityOf(token: string): string {
     else if (token[i] === "]" || token[i] === ")") depth -= 1;
     else if (token[i] === ":" && depth === 0) last = i + 1;
   }
-  return token.slice(last).replace(/^!|!$/g, "").replace(/\/[\w.[\]]+$/, "");
+  return token.slice(last).replace(/^!|!$/g, "").replace(/\/(?:[\w.]+|\[[^\]]*\]|\([^)]*\))$/, "");
 }
 
 export function findLegacyNames(file: string, source: string): Hit[] {
@@ -93,7 +95,7 @@ export function findLegacyNames(file: string, source: string): Hit[] {
   for (const { index, text } of classSources) {
     for (const token of text.split(/\s+/).filter(Boolean)) {
       const utility = utilityOf(token);
-      if (OLD_UTILITY.test(utility)) add(index, token, text);
+      if (OLD_UTILITY.test(utility) || OLD_ARBITRARY.test(utility)) add(index, token, text);
       if (component && utility === "font-mono" && !CODE_FACE.some((entry) => entry.file === file && text.includes(entry.contains))) add(index, "font-mono", text);
     }
     for (const match of text.matchAll(DYNAMIC_COLOR)) add(index, match[0], text);
@@ -137,4 +139,12 @@ test("no old token name is left outside the permitted leftovers", () => {
   }
   for (const entry of LEFTOVERS) if (!used.has(entry)) problems.push(`LEFTOVERS lists ${entry.name} in ${entry.file} (slice ${entry.slice}), which no longer matches. Delete the entry.`);
   assert.deepEqual(problems, []);
+});
+
+test("the scan sees an opacity in brackets and an arbitrary value that names the old hover fill", () => {
+  const source = ['const a = "hover:bg-accent/[35%] bg-sun/[0.3] text-negative/[40%]";', 'const b = "bg-[var(--accent)] hover:bg-[var(--accent)]/50 shadow-[0_0_0_2px_var(--accent)]";', 'const c = "bg-brand/[35%] bg-fill-hover/[35%]";'].join("\n");
+  assert.deepEqual(
+    findLegacyNames("x.tsx", source).map((hit) => hit.name),
+    ["hover:bg-accent/[35%]", "bg-sun/[0.3]", "text-negative/[40%]", "bg-[var(--accent)]", "hover:bg-[var(--accent)]/50"],
+  );
 });

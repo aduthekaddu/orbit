@@ -446,6 +446,17 @@ export default async function widgets({ page, origin, step, shot }) {
     } else {
       step(`${label}: the editable text border turns solid on focus`, false, "no [role=textbox]");
     }
+    if (!view.touch) {
+      // A secondary button's hover fill differs from its resting fill, so the pointer sees it respond.
+      const save = root.getByRole("button", { name: "Save note", exact: true });
+      const fillOf = () => save.evaluate((el) => getComputedStyle(el).backgroundColor);
+      await view.page.mouse.move(2, 2);
+      const resting = await eventually(fillOf, (fill) => fill !== "", { timeoutMs: 2_000, what: "the resting fill" });
+      await save.hover();
+      const hover = await eventually(fillOf, (fill) => fill !== resting, { timeoutMs: 2_000, what: "the hover fill to differ" }).catch(() => resting);
+      step(`${label}: a secondary button's hover fill differs from its resting fill`, hover !== resting, `resting ${resting}, hover ${hover}`);
+      await view.page.mouse.move(2, 2);
+    }
     if (view.touch) {
       // The surface clips overflow, so the button's own box must be 44px, not just its ::after hit area.
       const save = await root.getByRole("button", { name: "Save note", exact: true }).boundingBox();

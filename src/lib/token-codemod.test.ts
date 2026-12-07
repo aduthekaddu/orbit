@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -37,6 +40,16 @@ const CASES: [string, string, "js" | "css"][] = [
   ["const a = `hover:bg-accent ${open ? \"bg-sun\" : \"\"} shadow-card border`;", "const a = `hover:bg-fill-hover ${open ? \"bg-brand\" : \"\"} border`;", "js"],
   [".row { @apply hover:bg-accent shadow-card; color: var(--muted-foreground); }", ".row { @apply hover:bg-fill-hover border; color: var(--ink-2); }", "css"],
   ['const num = 3; // bg-accent in a comment stays', 'const num = 3; // bg-accent in a comment stays', "js"],
+  // An arbitrary value that names the old hover fill would now paint the brand color, so it becomes the fill token; an
+  // arbitrary value that names the old brand variable becomes the brand utility, so no rule outputs `[var(--accent)]`.
+  ['"bg-[var(--accent)] hover:bg-[var(--accent)] data-[selected=true]:bg-[var(--accent)]/50"', '"bg-fill-selected hover:bg-fill-hover data-[selected=true]:bg-fill-selected/50"', "js"],
+  ['"bg-[var(--sun)] text-[var(--sun)]/80 border-[var(--sun)]"', '"bg-brand text-brand/80 border-brand"', "js"],
+  // An opacity written in brackets is still an opacity.
+  ['"hover:bg-accent/[35%] bg-sun/[0.3] bg-accent/60"', '"hover:bg-fill-hover/[35%] bg-brand/[0.3] bg-fill-selected/60"', "js"],
+  // A string that reads as a sentence is not a class list, so a word that is also a class name stays.
+  ['const message = "Type num to continue";', 'const message = "Type num to continue";', "js"],
+  ['const help = "Use the num key, then press Enter";', 'const help = "Use the num key, then press Enter";', "js"],
+  ['const label = "The bg-accent class is old";', 'const label = "The bg-accent class is old";', "js"],
 ];
 
 test("each rule rewrites its old spelling in every position a class can take", async () => {
@@ -70,4 +83,26 @@ test("the run counts each old name and each border it adds", async () => {
   assert.equal(result.counts["shadow-card"], 2);
   assert.equal(result.counts["bg-accent"], 1);
   assert.equal(result.counts.num, 1);
+});
+
+test("a ring pair whose color token touches ${} is reported and left whole", async () => {
+  const { rewriteSource } = await load();
+  const source = "const a = `outline-none focus-visible:ring-focus focus-visible:ring-ring${suffix} rounded-md`;";
+  const result = rewriteSource(source, "js");
+  assert.equal(result.text, source);
+  assert.ok(result.unmapped.some((hit) => hit.token.startsWith("focus-visible:ring-ring")), JSON.stringify(result.unmapped));
+});
+
+test("--write leaves a .test.mjs file to be edited by hand", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "orbit-codemod-"));
+  try {
+    const file = path.join(dir, "fixture.test.mjs");
+    const text = 'export const classes = "hover:bg-accent num";\n';
+    writeFileSync(file, text);
+    const out = execFileSync(process.execPath, ["scripts/codemod/tokens.mjs", "--write", file], { cwd: process.cwd(), encoding: "utf8" });
+    assert.equal(readFileSync(file, "utf8"), text, out);
+    assert.match(out, /refused \(edit by hand\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

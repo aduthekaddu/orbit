@@ -35,6 +35,11 @@ function lengthPx(text: string): number {
 
 const timeMs = (text: string) => (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000);
 
+// A value that is not a number never matches the prototype's number.
+export function numberProblem(name: string, raw: string, actual: number, expected: number): string | null {
+  return Math.abs(actual - expected) <= 0.001 ? null : `${name}: app ${raw} (${actual}) against prototype ${expected}`;
+}
+
 function easingOf(text: string): Easing {
   const match = /^(cubic-bezier|linear)\((.*)\)$/.exec(text.trim());
   if (!match) throw new Error(`not an easing: ${text}`);
@@ -66,7 +71,8 @@ for (const theme of THEMES) {
             const raw = tokens.raw(app, theme, accent);
             if (raw === undefined) throw new Error(`no ${app} in globals.css`);
             const actual = /^--(dur-|delay-|warm-|hold-|stagger)/.test(app) ? timeMs(raw) : app === "--press-scale" ? Number(raw) : lengthPx(raw);
-            if (Math.abs(actual - expected) > 0.001) problems.push(`${app}: app ${raw} (${actual}) against prototype ${expected}`);
+            const problem = numberProblem(app, raw, actual, expected);
+            if (problem) problems.push(problem);
           }
         } catch (error) {
           problems.push(`${app}: ${(error as Error).message}`);
@@ -81,4 +87,10 @@ test("the touch rule makes a sidebar row 40px, as the prototype does on touch", 
   const touch = tokens.root.children.find((node) => node.prelude.startsWith("@media") && node.prelude.includes("pointer: coarse") && findBlock(node, ":root")?.declarations.has("--row-h"));
   assert.ok(touch, "no touch media rule sets --row-h");
   assert.equal(lengthPx(findBlock(touch, ":root")!.declarations.get("--row-h")!), 40);
+});
+
+test("a duration that is not a number is a mismatch", () => {
+  assert.equal(numberProblem("--dur-4", "320ms", timeMs("320ms"), 320), null);
+  assert.match(numberProblem("--dur-4", "bogus", timeMs("bogus"), 320) ?? "", /--dur-4/);
+  assert.match(numberProblem("--r-8", "bogusrem", Number.NaN, 8) ?? "", /--r-8/);
 });

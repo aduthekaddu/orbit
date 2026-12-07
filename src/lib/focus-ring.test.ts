@@ -13,7 +13,7 @@ const STRING = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
 const RING = /(?<![\w-])(?:[\w-]+(?:\[[^\]\s]*\])?:)*(?:ring-focus|ring-ring(?:\/\d+)?|ring-\d+|ring-\[[^\]]+\]|ring-inset|ring-offset-\d+)(?![\w-])/g;
 const RING_VARIANT = /(?:^|:)(?:focus|focus-visible|focus-within|has-focus-visible|aria-invalid|group-focus-visible|peer-focus-visible)(?::|$)/;
 // A class that shows focus without the outline: a fill, a border, a text color or an outline of its own.
-const OTHER_MARK = /(?:^|:)(?:focus-visible|focus|data-\[highlighted\]|data-\[selected=true\]|aria-selected|group-focus-visible|focus-within):(?:bg|border|text|outline|underline|decoration)-/;
+const OTHER_MARK = /(?:^|:)(?:focus-visible|focus|data-\[highlighted\]|data-\[selected=true\]|aria-selected|group-focus-visible|focus-within):(?:bg|border|text|underline|decoration|outline-(?!none$|hidden$|offset-))/;
 
 // Class strings that turn the outline off with no other mark, each with the reason that is safe. Keep it short.
 const SCRIPT_FOCUS = "a container focused by script (tabIndex -1) for focus return, not a Tab stop";
@@ -27,7 +27,7 @@ const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [
   { file: "src/components/shell/app-shell.tsx", contains: "fixed inset-y-0 left-0 z-50", reason: "the phone drawer's panel, focused when it opens; its rows show the outline" },
   { file: "src/components/shell/app-shell.tsx", contains: "flex min-h-0 flex-1 flex-col outline-none", reason: "the main region the skip link focuses" },
   { file: "src/components/ui/dialog.tsx", contains: "fixed top-1/2 left-1/2 z-50", reason: "the dialog panel, focused itself when no control asks for first focus (slice 24b rebuilds it)" },
-  { file: "src/components/ui/dropdown-menu.tsx", contains: "z-50 min-w-36", reason: "the menu panel; its rows mark focus with a fill (slice 24b rebuilds it)" },
+  { file: "src/components/ui/dropdown-menu.tsx", contains: "z-50 min-w-36", reason: "the menu panel; its rows draw an inset outline (slice 24b rebuilds it)" },
   { file: "src/components/ui/popover.tsx", contains: "z-50 origin-(--radix-popover-content-transform-origin)", reason: "the popover panel; its controls show the outline (slice 24b rebuilds it)" },
   { file: "src/components/ui/sheet.tsx", contains: "fixed inset-x-0 bottom-0 z-50", reason: "the sheet panel; its controls show the outline (slice 24b rebuilds it)" },
   { file: "src/components/chat/composer.tsx", contains: "block max-h-60 min-h-12", reason: WRAPPER },
@@ -39,6 +39,13 @@ const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [
   { file: "src/components/genui/registry.tsx", contains: "outline-none", reason: "a code field in a box that marks focus with has-focus on its border" },
   { file: "src/components/shell/command-palette.tsx", contains: "h-12 flex-1 bg-transparent text-field outline-none", reason: "the palette's search field shows a caret, as every search box in a dialog does" },
 ];
+
+// True when a class list turns the base outline off, bare or under a focus variant, with no other mark beside it.
+export function removesOutlineWithoutMark(classes: string): boolean {
+  const tokens = classes.split(/\s+/);
+  if (!tokens.some((token) => /(?:^|:)outline-(?:none|hidden)$/.test(token))) return false;
+  return !tokens.some((token) => OTHER_MARK.test(token));
+}
 
 function sourceFiles() {
   return [...new Set(SOURCES.flatMap((pattern) => globSync(pattern)))].filter((file) => !SKIPPED.some((skip) => skip.test(file))).sort();
@@ -86,9 +93,7 @@ test("a class string that turns the outline off marks focus another way", () => 
   const used = new Set<string>();
   for (const file of sourceFiles()) {
     for (const { line, classes } of classStrings(readFileSync(file, "utf8"))) {
-      const tokens = classes.split(/\s+/);
-      if (!tokens.some((token) => /(?:^|:)outline-(?:none|hidden)$/.test(token) && !token.includes("focus"))) continue;
-      if (tokens.some((token) => OTHER_MARK.test(token))) continue;
+      if (!removesOutlineWithoutMark(classes)) continue;
       const entry = NO_OUTLINE.find((candidate) => candidate.file === file && classes.includes(candidate.contains));
       if (entry) used.add(`${entry.file}|${entry.contains}`);
       else problems.push(`${file}:${line} turns the outline off with no other focus mark: "${classes.slice(0, 100)}"`);
@@ -99,4 +104,18 @@ test("a class string that turns the outline off marks focus another way", () => 
     if (!used.has(`${entry.file}|${entry.contains}`)) problems.push(`NO_OUTLINE lists "${entry.contains}" in ${entry.file}, which no longer matches. Delete the entry.`);
   }
   assert.deepEqual(problems, []);
+});
+
+test("an outline removal needs a real replacement mark beside it", () => {
+  // Removing the outline under a focus variant is still a removal, and a removal is not its own replacement.
+  assert.equal(removesOutlineWithoutMark("focus-visible:outline-none"), true);
+  assert.equal(removesOutlineWithoutMark("outline-none focus-visible:outline-none"), true);
+  assert.equal(removesOutlineWithoutMark("focus:outline-hidden rounded-md"), true);
+  assert.equal(removesOutlineWithoutMark("outline-none focus-visible:outline-offset-2"), true);
+  assert.equal(removesOutlineWithoutMark("outline-none"), true);
+  // A fill, a border, a text color or an outline of its own is a mark.
+  assert.equal(removesOutlineWithoutMark("outline-none focus-visible:bg-fill-selected"), false);
+  assert.equal(removesOutlineWithoutMark("outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2"), false);
+  assert.equal(removesOutlineWithoutMark("focus-visible:outline-none focus-visible:border-brand"), false);
+  assert.equal(removesOutlineWithoutMark("rounded-md text-sm"), false);
 });

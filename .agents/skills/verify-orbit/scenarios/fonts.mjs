@@ -93,13 +93,26 @@ export default async function fonts({ page, origin, step, shot }) {
 
     // 2. Font preloads, in the raw HTML or in the response's Link header.
     // A reused keep-alive socket can be reset by the server between requests; that is the harness, so read again.
-    const raw = await eventually(() => page.request.get(`${origin}/c/${plain}`).catch((error) => error), (answer) => !(answer instanceof Error), { timeoutMs: 15_000, what: "the raw chat HTML" });
-    const html = await raw.text();
-    const inHtml = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map((match) => match[0]).filter((tag) => /as="font"/.test(tag)).map((tag) => /href="([^"]+)"/.exec(tag)?.[1]);
-    const inHeader = (raw.headers().link ?? "").split(/,\s*(?=<)/).filter((entry) => /as="?font/.test(entry)).map((entry) => /<([^>]+)>/.exec(entry)?.[1]);
-    const preloads = [...new Set([...inHtml, ...inHeader])].map((href) => href.split("/").pop());
-    console.log(`preload links: ${preloads.join(", ") || "none"} (html ${inHtml.length}, Link header ${inHeader.length})`);
+    const preloadsOf = async (id) => {
+      const raw = await eventually(() => page.request.get(`${origin}/c/${id}`).catch((error) => error), (answer) => !(answer instanceof Error), { timeoutMs: 15_000, what: "the raw chat HTML" });
+      const html = await raw.text();
+      const inHtml = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map((match) => match[0]).filter((tag) => /as="font"/.test(tag)).map((tag) => /href="([^"]+)"/.exec(tag)?.[1]);
+      const inHeader = (raw.headers().link ?? "").split(/,\s*(?=<)/).filter((entry) => /as="?font/.test(entry)).map((entry) => /<([^>]+)>/.exec(entry)?.[1]);
+      return { files: [...new Set([...inHtml, ...inHeader])].map((href) => href.split("/").pop()), inHtml: inHtml.length, inHeader: inHeader.length };
+    };
+    const sansPreloads = await preloadsOf(plain);
+    const preloads = sansPreloads.files;
+    console.log(`preload links: ${preloads.join(", ") || "none"} (html ${sansPreloads.inHtml}, Link header ${sansPreloads.inHeader})`);
     step("the page preloads Schibsted Grotesk and no other face", preloads.length >= 1 && preloads.length <= 2 && preloads.every((file) => /schibsted/i.test(file)), preloads.join(", ") || "no font preload");
+    await prefs({ replyFont: "serif" });
+    const serifPreloads = await preloadsOf(plain);
+    await prefs({ replyFont: "sans" });
+    console.log(`preload links with the serif reply: ${serifPreloads.files.join(", ") || "none"}`);
+    step(
+      "with the serif reply the server preloads Newsreader's regular face beside Schibsted, and with the sans reply no serif file is preloaded",
+      serifPreloads.files.some((file) => /newsreader.*400.*normal/i.test(file)) && serifPreloads.files.filter((file) => /newsreader/i.test(file)).length === 1 && !preloads.some((file) => /newsreader/i.test(file)),
+      `serif ${serifPreloads.files.join(", ") || "none"}; sans ${preloads.join(", ") || "none"}`,
+    );
 
     // 3. Font bytes from a cold cache, by kind of chat.
     const measure = async (id, data) => {
@@ -125,6 +138,74 @@ export default async function fonts({ page, origin, step, shot }) {
       has(plainFonts, /schibsted/i) && !has(plainFonts, /newsreader/i) && has(transfersMarkdown, /commit_?mono/i) && has(serif, /newsreader/i),
       `default ${plainFonts.map((row) => row.file).join(", ")}; code ${transfersMarkdown.map((row) => row.file).join(", ")}; serif ${serif.map((row) => row.file).join(", ")}`,
     );
+
+    // The serif option may not cost more than main shipped for it: one Source Serif 4 file of 50,936 bytes.
+    const MAIN_SERIF_BYTES = 50_936;
+    const serifBytes = serif.filter((row) => /newsreader/i.test(row.file)).reduce((sum, row) => sum + row.transfer, 0);
+    console.log(`serif reply: Newsreader ${serifBytes} B (main shipped ${MAIN_SERIF_BYTES} B for it); fonts in all ${serif.reduce((sum, row) => sum + row.transfer, 0)} B`);
+    step("the serif reply's own font transfer is no more than main shipped for it", serifBytes > 0 && serifBytes <= MAIN_SERIF_BYTES, `${serifBytes} B against ${MAIN_SERIF_BYTES} B`);
+
+    // Code never changes face after its first paint: Commit Mono is font-display optional, and a late file leaves the view in the
+    // fallback until the next one. Newsreader is loaded by the time a serif reply paints.
+    const display = await page.evaluate(() => Object.fromEntries([...document.fonts].map((face) => [face.family.replace(/["']/g, ""), face.display])));
+    const commitDisplay = Object.entries(display).find(([family]) => /commit/i.test(family) && !/fallback/i.test(family))?.[1];
+    step("Commit Mono is font-display optional, so a late file never swaps code mid-view", commitDisplay === "optional", JSON.stringify(display));
+    {
+      const { context, tab: view } = await fresh();
+      const release = Promise.withResolvers();
+      await view.route("**/commit_mono*.woff2", async (route) => {
+        await release.promise;
+        await route.continue();
+      });
+      const cdp = await context.newCDPSession(view);
+      await cdp.send("DOM.enable");
+      await cdp.send("CSS.enable");
+      // The face CSS gives the first element inside the code that holds text of its own.
+      const used = async () => {
+        await view.evaluate(() => {
+          document.querySelector("[data-code-probe]")?.removeAttribute("data-code-probe");
+          const own = [...document.querySelectorAll('[data-message-role="assistant"] pre code, [data-message-role="assistant"] pre code *')].find((el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()));
+          own?.setAttribute("data-code-probe", "");
+        });
+        const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+        const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-code-probe]" });
+        const { fonts: list } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+        return list.map((font) => font.familyName).sort().join(", ");
+      };
+      await view.goto(`${origin}/c/${markdown}`, { waitUntil: "domcontentloaded" });
+      const code = '[data-message-role="assistant"] pre code';
+      await view.locator(code).first().waitFor({ timeout: 20_000 });
+      const atFirstPaint = await used();
+      release.resolve();
+      await eventually(() => view.evaluate(() => [...document.fonts].some((face) => /commit/i.test(face.family) && !/fallback/i.test(face.family) && face.status === "loaded")), Boolean, { timeoutMs: 10_000, what: "Commit Mono to arrive late" });
+      await view.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const later = await used();
+      console.log(`code face at first paint: ${atFirstPaint}; after the file arrived: ${later}`);
+      step("a code block keeps the face it first painted in when its font arrives late", atFirstPaint !== "" && atFirstPaint === later, `${atFirstPaint} then ${later}`);
+      await context.close();
+    }
+    {
+      await prefs({ replyFont: "serif" });
+      const { context, tab: view } = await fresh();
+      await view.addInitScript(() => {
+        window.__serifAtPaint = null;
+        const look = () => {
+          const reply = document.querySelector('[data-message-role="assistant"] p');
+          if (reply && reply.getBoundingClientRect().height > 0) {
+            window.__serifAtPaint = [...document.fonts].filter((face) => /newsreader/i.test(face.family) && !/fallback/i.test(face.family)).map((face) => face.status);
+            return;
+          }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await view.goto(`${origin}/c/${plain}`, { waitUntil: "domcontentloaded" });
+      await view.locator('[data-message-role="assistant"] p').first().waitFor({ timeout: 20_000 });
+      const atPaint = await eventually(() => view.evaluate(() => window.__serifAtPaint), Boolean, { timeoutMs: 5_000, what: "the first reply paint" });
+      step("with the serif reply, Newsreader is loaded when the reply first paints, so it never swaps in", atPaint.includes("loaded"), `Newsreader faces at first paint: ${atPaint.join(", ") || "none"}`);
+      await context.close();
+      await prefs({ replyFont: "sans" });
+    }
 
     // 4. Fallback faces carry the metric overrides that keep the swap from moving text.
     const sheets = await page.evaluate(async () => {

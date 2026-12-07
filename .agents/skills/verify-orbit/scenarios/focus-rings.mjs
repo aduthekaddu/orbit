@@ -35,11 +35,69 @@ const REGIONS = {
 const OTHER_MARKS = [
   { test: (stop) => stop.tag === "textarea" && stop.composer, why: "the composer marks focus on its own border" },
   { test: (stop) => stop.palette, why: "the command palette's search field shows a caret, with no ring, as on every search box in a dialog" },
-  { test: (stop) => stop.background, why: "a list row in a popover marks focus with a fill that differs from an unfocused sibling's" },
   { test: (stop) => stop.tag === "iframe", why: "an artifact draws its own focus inside its frame" },
   { test: (stop) => stop.wrapper && ["textbox", "searchbox", "combobox"].includes(stop.role), why: "a field in a box that changes its border or fill while the field has focus" },
   { test: (stop) => stop.tabindex === "-1", why: "a container focused by script, not by Tab, has no outline" },
 ];
+
+// A row the keyboard highlights draws a 2px outline in the accent, and a row the pointer highlights draws none. This reads
+// the row matched by `row` and an unfocused sibling matched by `other`: each one's outline, and the contrast of the row's
+// outline color with the row's own background (its fill composited over everything under it), as WCAG 2 ratios.
+async function readKeyboardRow({ row, other }) {
+  const node = document.querySelector(row);
+  const sibling = document.querySelector(other);
+  if (!node) return { missing: "row" };
+  // A control with transition-colors fades its outline color in, so the color is read once its animations end.
+  await Promise.all([node, sibling].filter(Boolean).flatMap((el) => el.getAnimations()).map((animation) => animation.finished.catch(() => {})));
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const rgba = (css) => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = "#000";
+    ctx.fillStyle = css;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = (top, under) => {
+    const a = top[3] + under[3] * (1 - top[3]);
+    return a === 0 ? [0, 0, 0, 0] : [0, 1, 2].map((i) => (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / a).concat(a);
+  };
+  const background = (el) => {
+    let acc = [0, 0, 0, 0];
+    for (let at = el; at && acc[3] < 1; at = at.parentElement) acc = over(acc, rgba(getComputedStyle(at).backgroundColor));
+    return over(acc, rgba(getComputedStyle(document.body).backgroundColor));
+  };
+  const luminance = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const outlineOf = (el) => {
+    const style = getComputedStyle(el);
+    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), offset: parseFloat(style.outlineOffset), color: style.outlineColor };
+  };
+  // outline-hidden keeps a transparent 2px outline for forced colors, which paints nothing otherwise.
+  const clear = (color) => /rgba?\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)|\/\s*0\s*\)/.test(color);
+  const outline = outlineOf(node);
+  const drawn = outline.style !== "none" && outline.width >= 2 && !clear(outline.color);
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;visibility:hidden;color:rgb(255 0 255);outline-color:var(--accent)";
+  document.body.append(probe);
+  const accent = getComputedStyle(probe).outlineColor;
+  probe.remove();
+  const other_ = sibling ? outlineOf(sibling) : null;
+  return {
+    missing: null,
+    name: (node.getAttribute("aria-label") ?? node.textContent ?? "").trim().slice(0, 40),
+    tag: node.tagName.toLowerCase(),
+    outline,
+    drawn,
+    inset: outline.offset < 0,
+    accent: outline.color === accent,
+    // An outline outside the row sits on what is around the row; one inside sits on the row.
+    contrast: Math.round(ratio(rgba(outline.color), background(outline.offset >= 0 ? (node.parentElement ?? node) : node)) * 100) / 100,
+    siblingDrawn: other_ ? other_.style !== "none" && other_.width >= 2 && !clear(other_.color) : null,
+  };
+}
 
 // Reads the outline on the focused control, or on a blurred control marked invalid. The expected colors are read from
 // probes in the page, so a token that does not resolve fails the color check. The outline's outer box is the border box
@@ -320,14 +378,126 @@ export default async function focusRings({ page, origin, step, shot }) {
     await page.request.patch(`${origin}/api/preferences`, { data: { accent: "pear" } });
     await shot("settings-focus");
 
-    // A row in an open menu marks focus with a fill that differs from its unfocused siblings.
-    await page.goto(`${origin}/c/${id}`);
-    await page.getByRole("button", { name: /^Actions for / }).first().click();
-    await page.getByRole("menu").waitFor({ timeout: 10_000 });
-    await page.keyboard.press("ArrowDown");
-    const row = await page.evaluate(inspectRing, { mode: "active" });
-    step("an open menu marks the focused row with a fill that differs from an unfocused sibling", row?.role === "menuitem" && row.background, `${row?.role} "${row?.name}" fill differs ${row?.background}`);
-    await page.keyboard.press("Escape");
+    // A row the keyboard highlights draws a 2px inset outline in the accent that contrasts 3:1 with the row's background,
+    // and a row the pointer highlights draws none. Each surface opens by a click, so the pointer is the last input;
+    // hovering a row must leave it bare, and an arrow key then must draw the outline on the row it reaches.
+    for (const [theme, label] of [["dark", "Dark"], ["dim", "Dim"], ["light", "Light"]]) {
+      await page.request.patch(`${origin}/api/preferences`, { data: { theme, accent: "pear" } });
+      const surfaces = [
+        {
+          name: "chat row menu",
+          open: async () => {
+            await page.goto(`${origin}/c/${id}`);
+            await page.getByRole("button", { name: /^Actions for / }).first().click();
+            await page.getByRole("menu").waitFor({ timeout: 10_000 });
+          },
+          rows: '[role="menu"] [role="menuitem"]',
+          hover: async () => page.getByRole("menuitem").nth(1).hover(),
+          arrow: () => page.keyboard.press("ArrowDown"),
+          focused: '[role="menu"] [role="menuitem"]:focus',
+          unfocused: '[role="menu"] [role="menuitem"]:not(:focus)',
+        },
+        {
+          name: "select",
+          open: async () => {
+            await page.goto(`${origin}/settings`);
+            await page.waitForLoadState("networkidle").catch(() => {});
+            await page.locator('[data-slot="select-trigger"]').first().click();
+            await page.getByRole("listbox").waitFor({ timeout: 10_000 });
+          },
+          rows: '[role="listbox"] [role="option"]',
+          hover: async () => page.getByRole("option").last().hover(),
+          arrow: () => page.keyboard.press("ArrowUp"),
+          focused: '[role="listbox"] [role="option"][data-highlighted]',
+          unfocused: '[role="listbox"] [role="option"]:not([data-highlighted])',
+        },
+        {
+          name: "command palette",
+          open: async () => {
+            await page.goto(`${origin}/c/${id}`);
+            await page.getByRole("button", { name: /^Search/ }).first().click();
+            await page.getByRole("dialog", { name: "Command palette" }).waitFor({ timeout: 10_000 });
+          },
+          rows: "[cmdk-item]",
+          hover: async () => page.locator("[cmdk-item]").nth(2).hover(),
+          arrow: () => page.keyboard.press("ArrowDown"),
+          focused: '[cmdk-item][data-selected="true"]',
+          unfocused: '[cmdk-item][data-selected="false"]',
+        },
+        {
+          name: "model picker",
+          open: async () => {
+            await page.goto(`${origin}/c/${id}`);
+            await page.locator("[data-model-chip]").first().click();
+            await page.locator("[data-model-option]").first().waitFor({ timeout: 10_000 });
+          },
+          rows: "[data-model-option]",
+          hover: async () => page.locator("[data-model-option]").nth(1).hover(),
+          arrow: () => page.keyboard.press("Tab"),
+          focused: "[data-model-option]:focus",
+          unfocused: "[data-model-option]:not(:focus)",
+        },
+        {
+          name: "tools sheet",
+          open: async () => {
+            await page.goto(`${origin}/c/${id}`);
+            await page.locator("[data-tools-trigger]").first().click();
+            await page.getByRole("switch").first().waitFor({ timeout: 10_000 });
+          },
+          rows: '[role="switch"]',
+          hover: async () => page.getByRole("switch").first().hover(),
+          arrow: async () => {
+            await page.keyboard.press("Shift");
+            await page.getByRole("switch").first().focus();
+          },
+          focused: '[role="switch"]:focus',
+          unfocused: '[role="switch"]:not(:focus)',
+        },
+        {
+          name: "sidebar row",
+          open: async () => {
+            await page.goto(`${origin}/c/${id}`);
+            await page.locator("[data-chat-row] a").first().waitFor({ timeout: 10_000 });
+          },
+          rows: "[data-chat-row] a",
+          hover: async () => page.locator("[data-chat-row] a").first().hover(),
+          arrow: async () => {
+            await page.keyboard.press("Shift");
+            await page.locator("[data-chat-row] a").first().focus();
+          },
+          focused: "[data-chat-row] a:focus",
+          unfocused: "[data-chat-row] a:not(:focus)",
+        },
+      ];
+      for (const surface of surfaces) {
+        await surface.open();
+        await surface.hover();
+        // The row the pointer is on: the row with focus or the selected mark, else the first row. It must show no outline.
+        const underPointer = await page.evaluate((rowSelector) => {
+          const all = [...document.querySelectorAll(rowSelector)];
+          const node = all.find((candidate) => candidate.matches(":focus, [data-highlighted], [data-selected='true']")) ?? all[0];
+          if (!node) return null;
+          const style = getComputedStyle(node);
+          const clear = /rgba?\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)|\/\s*0\s*\)/.test(style.outlineColor);
+          return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), clear };
+        }, surface.rows);
+        step(`${label}: pointer hover on a ${surface.name} row draws no outline`, underPointer !== null && (underPointer.style === "none" || underPointer.width === 0 || underPointer.clear), JSON.stringify(underPointer));
+        await surface.arrow();
+        const reading = await eventually(
+          () => page.evaluate(readKeyboardRow, { row: surface.focused, other: surface.unfocused }),
+          (read) => !read.missing,
+          { timeoutMs: 4_000, what: `a keyboard-focused ${surface.name} row` },
+        ).catch(() => ({ missing: "row" }));
+        step(
+          `${label}: a keyboard-focused ${surface.name} row draws a 2px accent outline that contrasts 3:1 with the row`,
+          !reading.missing && reading.drawn && reading.accent && reading.contrast >= 3 && reading.siblingDrawn !== true,
+          reading.missing ? `no ${surface.name} row had the keyboard` : `${reading.tag} "${reading.name}" outline ${JSON.stringify(reading.outline)}, contrast ${reading.contrast}, an unfocused sibling draws one: ${reading.siblingDrawn}`,
+        );
+        if (surface.name !== "sidebar row" && surface.name !== "tools sheet") step(`${label}: the keyboard-focused ${surface.name} row's outline is inside the row`, !reading.missing && reading.inset, `offset ${reading.outline?.offset}`);
+        await page.keyboard.press("Escape");
+      }
+    }
+    await page.request.patch(`${origin}/api/preferences`, { data: { theme: "dark", accent: "pear" } });
 
     // With forced colors every stop draws an outline the system paints, including a menu row.
     await page.emulateMedia({ forcedColors: "active" });

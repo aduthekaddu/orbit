@@ -195,3 +195,34 @@ test("the server's appearance after a refresh replaces the saved state under any
   const same = saveQueue(DEFAULT_APPEARANCE);
   assert.equal(reduceSaveQueue(same, { type: "synced", appearance: { ...DEFAULT_APPEARANCE } }), same);
 });
+
+test("a second theme change before the first one's frames end keeps theme-switching through its own repaint", () => {
+  const attributes = new Map<string, string>();
+  const classes = new Set<string>();
+  const root = {
+    getAttribute: (name: string) => attributes.get(name) ?? null,
+    setAttribute: (name: string, value: string) => void attributes.set(name, value),
+    classList: { add: (name: string) => void classes.add(name), remove: (name: string) => void classes.delete(name) },
+  } as unknown as HTMLElement;
+  let queue: (() => void)[] = [];
+  const saved = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = ((callback: () => void) => queue.push(callback)) as typeof requestAnimationFrame;
+  // One frame runs the callbacks queued before it; a callback queued during a frame waits for the next one.
+  const frame = () => {
+    const running = queue;
+    queue = [];
+    for (const callback of running) callback();
+  };
+  try {
+    applyAppearance({ ...DEFAULT_APPEARANCE, theme: "light" }, root);
+    assert.ok(classes.has("theme-switching"));
+    frame();
+    applyAppearance({ ...DEFAULT_APPEARANCE, theme: "dim" }, root);
+    frame();
+    assert.ok(classes.has("theme-switching"), "the first change's callback removed the class before the second change painted");
+    frame();
+    assert.ok(!classes.has("theme-switching"), "the class stayed after both changes had painted");
+  } finally {
+    globalThis.requestAnimationFrame = saved;
+  }
+});
