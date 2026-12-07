@@ -543,8 +543,10 @@ export default async function designPrimitives({ page, origin, step, shot }) {
         .color("fill", box.background, TOKENS["--fill-hover"])
         .shadow("ring", box.boxShadow, PARTS.calmDialog.button.boxShadow)
         .equal("border", box.borderWidth, 0)
-        .color("placeholder", (await read(field, "::placeholder")).color, PARTS.palette.placeholder.color);
-      step("input: a settings field has the prototype's .sel look (32 high, radius 8, the hover fill and a hairline ring, a tertiary placeholder)", c.problems.length === 0, c.text());
+        // The palette's unfilled field takes a tertiary placeholder; on a fill tertiary ink becomes secondary
+        // (proto/core/NOTES.md, round 2), as it does in this field.
+        .color("placeholder", (await read(field, "::placeholder")).color, TOKENS["--ink-2"]);
+      step("input: a settings field has the prototype's .sel look (32 high, radius 8, the hover fill and a hairline ring, a secondary placeholder on the fill)", c.problems.length === 0, c.text());
 
       const label = await read(page.locator('[data-slot="label"]').first());
       const l = checker().len("size", label.fontSize, PARTS.label.fontSize).len("line", label.lineHeight, PARTS.label.lineHeight).len("weight", label.fontWeight, PARTS.label.fontWeight, 0).color("color", label.color, PARTS.label.color);
@@ -876,11 +878,33 @@ export default async function designPrimitives({ page, origin, step, shot }) {
         problems.push(...(await sizer.evaluate(auditPrimitives)).map((problem) => `confirm: ${problem}`));
         await sizer.keyboard.press("Escape");
         await sizer.getByRole("dialog").waitFor({ state: "detached" });
+        // The floating parts: the select's list, a tooltip, and the row menu.
+        const trigger = sizer.locator('[data-slot="select-trigger"]').first();
+        await trigger.scrollIntoViewIfNeeded();
+        await trigger.click();
+        await sizer.locator('[data-slot="select-content"]').waitFor();
+        await settled(sizer);
+        problems.push(...(await sizer.evaluate(auditFloating, '[data-slot="select-content"]')).map((problem) => `select list: ${problem}`));
+        await sizer.keyboard.press("Escape");
+        await sizer.locator('[data-slot="select-content"]').waitFor({ state: "detached" });
+        const tip = sizer.locator('[data-slot="tooltip-trigger"]').filter({ visible: true }).first();
+        if (await tip.count()) {
+          await tip.hover();
+          await sizer.locator('[data-slot="tooltip-content"]').first().waitFor();
+          await settled(sizer);
+          problems.push(...(await sizer.evaluate(auditFloating, '[data-slot="tooltip-content"]')).map((problem) => `tooltip: ${problem}`));
+          await sizer.mouse.move(0, 0);
+        }
+        await goto(sizer, `/c/${id}`);
+        await openRowMenu(sizer);
+        await settled(sizer);
+        problems.push(...(await sizer.evaluate(auditFloating, '[data-slot="dropdown-menu-content"]')).map((problem) => `row menu: ${problem}`));
+        await sizer.keyboard.press("Escape");
         const label = `${size.width}x${size.height} ${size.textSize}`;
         if (problems.length) failures.push(`${label}: ${problems.slice(0, 4).join("; ")}`);
         console.log(`sizes ${label}: ${problems.length ? problems.join("; ") : "ok"}`);
       }
-      step(`sizes: no primitive clips, overlaps or runs past the window at ${sizes.length} sizes from 320 to 2560 wide, 375 and 812 tall, and at the largest text`, failures.length === 0, failures.slice(0, 6).join(" | "));
+      step(`sizes: no primitive clips, overlaps or runs past the window, and the confirm, select list, tooltip and row menu stay inside it, at ${sizes.length} sizes from 320 to 2560 wide, 375 and 812 tall, and at the largest text`, failures.length === 0, failures.slice(0, 6).join(" | "));
     });
 
     // 16. Screenshots for the side-by-side with the prototype's shots.
@@ -953,5 +977,20 @@ function auditPrimitives() {
       if (x > 1 && y > 1) problems.push(`${name(a)} overlaps ${name(b)}`);
     }
   }
+  return problems;
+}
+
+// Runs in the page: a floating part that runs past the window or clips one of its rows, and a page that scrolls sideways.
+function auditFloating(selector) {
+  const problems = [];
+  const part = document.querySelector(selector);
+  if (!part) return [`no ${selector}`];
+  const box = part.getBoundingClientRect();
+  if (box.left < -0.5 || box.right > innerWidth + 0.5 || box.top < -0.5 || box.bottom > innerHeight + 0.5) problems.push(`runs past the window (${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)} in ${innerWidth}x${innerHeight})`);
+  for (const row of part.querySelectorAll('[role="menuitem"], [role="option"]')) {
+    if (row.scrollWidth > row.clientWidth + 1) problems.push(`clips "${row.textContent.trim().slice(0, 24)}" (${row.scrollWidth} in ${row.clientWidth})`);
+  }
+  if (part.scrollWidth > part.clientWidth + 1) problems.push(`scrolls sideways (${part.scrollWidth} in ${part.clientWidth})`);
+  if (document.documentElement.scrollWidth > innerWidth + 0.5) problems.push("the page scrolls sideways");
   return problems;
 }

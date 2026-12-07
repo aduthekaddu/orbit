@@ -90,7 +90,6 @@ async function readKeyboardRow({ row, other }) {
     missing: null,
     name: (node.getAttribute("aria-label") ?? node.textContent ?? "").trim().slice(0, 40),
     tag: node.tagName.toLowerCase(),
-    slot: node.dataset?.slot ?? null,
     outline,
     drawn,
     inset: outline.offset < 0,
@@ -192,6 +191,7 @@ async function inspectRing({ mode, selector }) {
   const name = (el.getAttribute("aria-label") ?? labelled ?? "") || labels || el.textContent?.trim().slice(0, 60) || el.getAttribute("placeholder") || el.getAttribute("title") || "";
   return {
     tag: el.tagName.toLowerCase(),
+    slot: el.dataset?.slot ?? null,
     role,
     name,
     background: fill.some((delta) => delta >= 4),
