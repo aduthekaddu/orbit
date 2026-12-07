@@ -11,7 +11,8 @@ function docsBase(): string {
   let base = UPSTREAM_DOCS;
   if (raw !== undefined) {
     const url = URL.canParse(raw) ? new URL(raw) : null;
-    if (url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password) base = raw.endsWith("/") ? raw : `${raw}/`;
+    // Only the origin and the path make the base, so a query or a hash cannot swallow the page's own path.
+    if (url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password) base = `${url.origin}${url.pathname.replace(/\/*$/, "/")}`;
     else console.warn("ORBIT_DOCS_URL must be an http or https URL with no username or password. Using the upstream documentation.");
   }
   parsed = { raw, base };
