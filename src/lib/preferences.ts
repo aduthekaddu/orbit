@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
-import { DEFAULT_APPEARANCE, parseAppearance, type Appearance } from "./appearance";
+import { DEFAULT_APPEARANCE, parseAppearance, type AcceptedAccent, type Appearance } from "./appearance";
 import { getDb } from "./db";
 import { userPreferences } from "./db/schema";
 import { getSession, type UserId } from "./session";
@@ -20,7 +20,9 @@ export function getPreferences(userId: UserId): UserPreferences {
   return { ...parseAppearance(row), memory: parseMemory(row?.memory) };
 }
 
-export function savePreferences(userId: UserId, patch: Partial<UserPreferences>): UserPreferences {
+export type PreferencesPatch = Partial<Omit<UserPreferences, "accent">> & { accent?: AcceptedAccent };
+
+export function savePreferences(userId: UserId, patch: PreferencesPatch): UserPreferences {
   const updatedAt = new Date();
   const row = getDb()
     .insert(userPreferences)

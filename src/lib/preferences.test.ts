@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { eq } from "drizzle-orm";
-import { DEFAULT_APPEARANCE, type Appearance } from "./appearance";
+import { DEFAULT_APPEARANCE } from "./appearance";
 import { getDb } from "./db";
 import * as schema from "./db/schema";
 import { getMemoryEnabled, getPreferences, savePreferences } from "./preferences";
@@ -84,7 +84,7 @@ test("a row stored with a new accent name reads as the nearest old accent", () =
 
 test("saving a new accent name stores it as sent and returns the nearest old accent", () => {
   for (const [sent, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"]] as const) {
-    assert.equal(savePreferences(memberC, { accent: sent as Appearance["accent"] }).accent, shown, sent);
+    assert.equal(savePreferences(memberC, { accent: sent }).accent, shown, sent);
     assert.equal(rowsFor(memberC)[0].accent, sent);
     assert.equal(getPreferences(memberC).accent, shown, sent);
   }
