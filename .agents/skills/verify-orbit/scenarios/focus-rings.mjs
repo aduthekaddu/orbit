@@ -35,7 +35,7 @@ const REGIONS = {
 const OTHER_MARKS = [
   { test: (stop) => stop.tag === "textarea" && stop.composer, why: "the composer lifts to bg-popover on focus" },
   { test: (stop) => stop.palette, why: "the command palette's search field shows a caret, with no ring, as on every search box in a dialog" },
-  { test: (stop) => stop.background, why: "a list row in a popover marks focus with a bg-accent fill" },
+  { test: (stop) => stop.background, why: "a list row in a popover marks focus with a fill that differs from an unfocused sibling's" },
   { test: (stop) => stop.tag === "iframe", why: "an artifact draws its own focus inside its frame" },
   { test: (stop) => stop.outline.startsWith("auto"), why: "a control with no ring class keeps the browser's own focus outline, which every Orbit ring class turns off with outline-none" },
 ];
@@ -100,7 +100,25 @@ async function inspectRing({ mode, selector }) {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
   const host = el.closest("label") ?? el;
-  await settle(el, host);
+  const sibling = [...(el.parentElement?.children ?? [])].find((node) => node !== el && node.tagName === el.tagName && node.getClientRects().length > 0);
+  await settle(...[el, host, sibling].filter(Boolean));
+  // The color a row shows: its own background composited over every background under it, as four channels.
+  const paintOf = (node) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, 1, 1);
+    const chain = [];
+    for (let at = node; at; at = at.parentElement) chain.unshift(at);
+    for (const at of chain) {
+      ctx.fillStyle = getComputedStyle(at).backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    return [...ctx.getImageData(0, 0, 1, 1).data];
+  };
+  const fill = sibling ? paintOf(el).map((value, i) => Math.abs(value - paintOf(sibling)[i])) : [];
   const rect = el.getBoundingClientRect();
   const implicit = { BUTTON: "button", A: "link", TEXTAREA: "textbox", SELECT: "combobox", SUMMARY: "button", IFRAME: "iframe" };
   const typed = { checkbox: "checkbox", radio: "radio", range: "slider", search: "searchbox", file: "button" };
@@ -112,7 +130,7 @@ async function inspectRing({ mode, selector }) {
     tag: el.tagName.toLowerCase(),
     role,
     name,
-    background: String(el.className).includes("focus-visible:bg-accent"),
+    background: fill.some((delta) => delta >= 4),
     palette: el.hasAttribute("cmdk-input"),
     composer: el.tagName === "TEXTAREA" && el.getAttribute("placeholder") === "Ask anything",
     width: Math.max(widthOf(el), widthOf(host)),

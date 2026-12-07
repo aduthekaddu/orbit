@@ -276,15 +276,16 @@ export default async function appearance({ page, origin, step, shot }) {
       await pick("Serif");
       await page.goto(chatUrl);
       await page.locator('[data-message-role="assistant"]').getByText(LAST_WORDS).waitFor({ timeout: 15_000 });
-      const families = await page.evaluate(() => {
-        const reply = document.querySelector('[data-message-role="assistant"] .font-reply');
-        const turn = document.querySelector("[data-turn-id]");
-        const user = turn && [...turn.querySelectorAll("*")].find((el) => [...el.childNodes].some((child) => child.nodeType === 3 && child.textContent.includes("[qa:markdown]")));
+      const families = await page.evaluate((lastWords) => {
+        // The innermost element that holds the words: the reply paragraph, and the text of the person's message.
+        const holder = (roots, text) => roots.map((root) => [...root.querySelectorAll("*")].filter((el) => el.textContent.includes(text)).at(-1)).find(Boolean);
+        const reply = holder([...document.querySelectorAll('[data-message-role="assistant"]')], lastWords);
+        const user = holder([...document.querySelectorAll("[data-turn-id]")], "[qa:markdown]");
         return { reply: reply ? getComputedStyle(reply).fontFamily : null, user: user ? getComputedStyle(user).fontFamily : null };
-      });
+      }, LAST_WORDS);
       const replyFirst = firstFamily(families.reply);
       const userFirst = firstFamily(families.user);
-      step("Serif sets the reply in a serif and keeps the user message sans", /serif/i.test(replyFirst) && !/sans/i.test(replyFirst) && !(/serif/i.test(userFirst) && !/sans/i.test(userFirst)), `reply ${families.reply ?? "no .font-reply"}; user ${families.user}`);
+      step("Serif sets the reply in a serif and keeps the user message sans", /serif/i.test(replyFirst) && !/sans/i.test(replyFirst) && !(/serif/i.test(userFirst) && !/sans/i.test(userFirst)), `reply ${families.reply ?? "no reply paragraph"}; user ${families.user}`);
       await page.goto(settingsUrl);
       await pick("Sans");
 
@@ -293,14 +294,14 @@ export default async function appearance({ page, origin, step, shot }) {
         await page.locator('[data-message-role="assistant"]').getByText(LAST_WORDS).waitFor({ timeout: 15_000 });
         return page.evaluate(() => {
           const reply = document.querySelector('[data-message-role="assistant"]');
-          return { width: reply.getBoundingClientRect().width, root: parseFloat(getComputedStyle(document.documentElement).fontSize), chat: Boolean(reply.closest(".max-w-chat") ?? reply.querySelector(".max-w-chat") ?? reply.matches(".max-w-chat")) };
+          return { width: reply.getBoundingClientRect().width, root: parseFloat(getComputedStyle(document.documentElement).fontSize) };
         });
       };
       const normal = await column();
       await page.goto(settingsUrl);
       await pick("Wide");
       const wide = await column();
-      step("Wide widens the chat column to 48rem at 1440", wide.width > normal.width && Math.abs(wide.width - 48 * wide.root) <= 2, `normal ${normal.width}px, wide ${wide.width}px, max-w-chat ${wide.chat}`);
+      step("Wide widens the chat column to 48rem at 1440", Math.abs(normal.width - 34 * normal.root) <= 2 && Math.abs(wide.width - 48 * wide.root) <= 2, `assistant box: normal ${normal.width}px, wide ${wide.width}px at root ${wide.root}px`);
       await page.goto(settingsUrl);
       await pick("Normal");
 
