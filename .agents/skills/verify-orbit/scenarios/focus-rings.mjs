@@ -76,7 +76,7 @@ async function readKeyboardRow({ row, other }) {
     const style = getComputedStyle(el);
     return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), offset: parseFloat(style.outlineOffset), color: style.outlineColor };
   };
-  // outline-hidden keeps a transparent 2px outline for forced colors, which paints nothing otherwise.
+  // A transparent outline paints nothing, so it is not a drawn one.
   const clear = (color) => /rgba?\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)|\/\s*0\s*\)/.test(color);
   const outline = outlineOf(node);
   const drawn = outline.style !== "none" && outline.width >= 2 && !clear(outline.color);

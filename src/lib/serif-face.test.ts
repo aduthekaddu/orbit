@@ -26,17 +26,14 @@ test("Newsreader is declared as Latin, Latin Extended and Vietnamese files, each
   for (const file of files) assert.ok(existsSync(`public/fonts/${file}`), `public/fonts/${file} is missing`);
 });
 
-test("the Latin Extended and Vietnamese files carry the fontsource unicode-range, so a page downloads them only when it needs them", () => {
-  const ranged = faces.filter((face) => /latin-ext|vietnamese/.test(fileOf(face)));
-  assert.equal(ranged.length, 8);
-  for (const face of ranged) assert.ok(face.declarations.get("unicode-range"), `${fileOf(face)} has no unicode-range`);
+test("every Newsreader file carries the fontsource unicode-range, so a page downloads a subset only when it needs it", () => {
+  assert.equal(faces.length, 12);
+  for (const face of faces) assert.ok(face.declarations.get("unicode-range"), `${fileOf(face)} has no unicode-range`);
   const range = (subset: string) => faces.find((face) => fileOf(face).includes(`-${subset}-400-normal`))?.declarations.get("unicode-range") ?? "";
   // "ế" in tiếng, and Ł and ź in Łódź, are not in the Latin file; the Extended and Vietnamese files cover them.
   assert.ok(covers(range("vietnamese"), 0x1ebf), "Vietnamese lacks ế");
   assert.ok(covers(range("latin-ext"), 0x0141) && covers(range("latin-ext"), 0x017a), "Latin Extended lacks Ł or ź");
-  // The Latin file has no unicode-range and stays declared first, so the ranged files win for the letters they cover.
-  const order = faces.map(fileOf);
-  assert.ok(order.findIndex((file) => file.includes("-latin-400-normal")) < order.findIndex((file) => file.includes("-latin-ext-400-normal")));
+  assert.ok(!covers(range("latin"), 0x1ebf) && !covers(range("latin"), 0x0141), "the Latin file claims letters that only the other files hold");
 });
 
 test("in serif mode the reply's bold and heading weights are weights a loaded file provides", () => {
