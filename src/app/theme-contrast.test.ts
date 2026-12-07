@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DomainTile } from "@/components/tools/search-results";
-import { contrast, hex, Tokens, type Rgba, type Theme } from "@/lib/css-tokens";
+import { contrast, GLOBALS_CSS_PATH, hex, Tokens, type Rgba, type Theme } from "@/lib/css-tokens";
 import { domainTile } from "@/lib/tools/domain-tile";
 
 // Contrast of the token pairs the interface draws, computed from src/app/globals.css for each theme and accent. The
@@ -96,4 +97,26 @@ test("the resolver composites a translucent mix over a surface", () => {
   const line: Rgba = tokens.on("--line", "--bg-page", "dark");
   const page = tokens.color("var(--bg-page)", "dark");
   assert.ok(line.slice(0, 3).every((channel, i) => channel > page[i]), `the dark hairline is lighter than the page: ${line} over ${page}`);
+});
+
+// The segmented thumb's edge is what makes the checked item stand out at 3:1 (WCAG 1.4.11) against the surface around
+// the control: the page, and the raised surface that cards, popovers, dialogs and sheets share. It is the quietest line
+// that passes, so it stays between 3:1 and 3.5:1 on the harder of the two, and the thumb draws no second ring.
+const SEG_SURFACES = ["--bg-page", "--bg-raised"];
+for (const theme of THEMES) {
+  test(`${theme}: the segmented thumb's edge reads at 3:1 on every surface and at most 3.5:1 on the hardest`, () => {
+    const edge = tokens.color("var(--seg-thumb-edge)", theme);
+    const ratios = SEG_SURFACES.map((surface) => contrast(edge, tokens.color(`var(${surface})`, theme)));
+    assert.ok(Math.min(...ratios) >= 3, `${theme}: the edge reads ${ratios.map((ratio) => ratio.toFixed(2)).join(" and ")} on ${SEG_SURFACES.join(" and ")}, needs at least 3`);
+    assert.ok(Math.min(...ratios) <= 3.5, `${theme}: the edge reads ${Math.min(...ratios).toFixed(2)} on the hardest surface, at most 3.5 keeps it quiet`);
+  });
+}
+
+test("the segmented thumb takes its edge from the token and adds no ring to its shadow", () => {
+  const css = fs.readFileSync(GLOBALS_CSS_PATH, "utf8");
+  const thumb = /^ {2}\[data-slot="toggle-group-thumb"\] \{([^}]*)\}/m.exec(css)?.[1] ?? "";
+  assert.match(thumb, /border:\s*1px solid var\(--seg-thumb-edge\)/);
+  const shadows = [...css.matchAll(/--seg-thumb-shadow:\s*([^;]*);/g)].map((match) => match[1]);
+  assert.ok(shadows.length >= 2, "the dark set and the light set each define the thumb shadow");
+  for (const shadow of shadows) assert.doesNotMatch(shadow, /0 0 0 0\.5px/, `a second ring doubles the edge: ${shadow}`);
 });
