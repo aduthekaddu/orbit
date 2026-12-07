@@ -1,17 +1,17 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { toolIcon } from "@/components/tools/tool-icon";
-import { Alert, canTest, FixLink, StatusWord, TestButton, toolListSchema, useToolTest } from "@/components/tools/tool-status";
+import { Alert, canTest, FixLink, movesFocus, StatusWord, TestButton, toolListSchema, useToolTest } from "@/components/tools/tool-status";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useDesktop } from "@/components/use-desktop";
-import { requestJson, useLoaded } from "@/lib/request-json";
+import { requestJson } from "@/lib/request-json";
 import type { ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +37,47 @@ type ToolsState = {
 
 type ToolsStore = ReturnType<typeof createToolsStore>;
 
+type ToolViews = { byId: ReadonlyMap<string, ToolView>; failed: boolean };
+
+/**
+ * The tools' status as the server reads it now, kept for as long as the chat is open, since the sheet that shows it
+ * mounts and unmounts. A read takes its place in line when it is asked, and a Test result when it arrives, and an answer
+ * older than what is shown is ignored, so a slow read cannot bring back a status a Test already changed.
+ */
+function createToolViews() {
+  let views: ToolViews = { byId: new Map(), failed: false };
+  let issued = 0;
+  let shown = 0;
+  const listeners = new Set<() => void>();
+  function show(order: number, change: (current: ToolViews) => ToolViews) {
+    if (order < shown) return;
+    shown = order;
+    views = change(views);
+    for (const listener of listeners) listener();
+  }
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => views,
+    refresh() {
+      const order = ++issued;
+      return requestJson("/api/tools", {}, {
+        parse: toolListSchema,
+        onOk: (list) => show(order, () => ({ byId: new Map(list.map((view) => [view.id, view])), failed: false })),
+        onFailed: () => show(order, (current) => ({ ...current, failed: true })),
+      });
+    },
+    /** A Test's answer, which is newer than every read asked before it arrived. */
+    tested(view: ToolView) {
+      show(++issued, (current) => ({ byId: new Map(current.byId).set(view.id, view), failed: false }));
+    },
+  };
+}
+
 const savedChat = z.object({ disabledTools: z.array(z.string()) });
 
 const locked = (state: ToolsState) => state.phase === "creating" || state.phase === "checking";
@@ -60,6 +101,7 @@ function switches(changes: ReadonlyMap<string, boolean>) {
 export function createToolsStore({ chatId, initialDisabledTools, draft }: { chatId: string; initialDisabledTools: readonly string[]; draft: boolean }) {
   let state: ToolsState = { phase: draft ? "draft" : "saved", committed: new Set(initialDisabledTools), inFlight: null, pending: new Map(), failed: false };
   const listeners = new Set<() => void>();
+  const views = createToolViews();
   let flushes: (() => void)[] = [];
   const url = `/api/chats/${encodeURIComponent(chatId)}`;
 
@@ -158,6 +200,7 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
       });
     },
     chatCreated,
+    views,
   };
 }
 
@@ -225,22 +268,18 @@ function Trigger({ store, availableTools }: Tools) {
   );
 }
 
-/**
- * The tools' status as the server reads it now. The panel mounts when the sheet opens, so each opening reads it, and so
- * does each time this tab is shown again, since a Test in another tab changes it. Until a read answers, the chat page's
- * own view stands. The read never waits on a backend.
- */
-function useCurrentViews() {
-  const [loaded, , reload] = useLoaded<ToolView[]>({ status: "idle" });
+/** Reads the status when the sheet opens, which mounts this panel, and again when the tab is shown. */
+function useCurrentViews(store: ToolsStore) {
+  const current = useSyncExternalStore(store.views.subscribe, store.views.getSnapshot, store.views.getSnapshot);
   useEffect(() => {
-    reload("/api/tools", {}, toolListSchema);
+    void store.views.refresh();
     const shown = () => {
-      if (document.visibilityState === "visible") reload("/api/tools", {}, toolListSchema);
+      if (document.visibilityState === "visible") void store.views.refresh();
     };
     document.addEventListener("visibilitychange", shown);
     return () => document.removeEventListener("visibilitychange", shown);
-  }, [reload]);
-  return { views: loaded.status === "done" || loaded.status === "revalidating" ? loaded.data : null, failed: loaded.status === "failed", reload: () => reload("/api/tools", {}, toolListSchema) };
+  }, [store]);
+  return current;
 }
 
 export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
@@ -248,12 +287,14 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   if (!tools) throw new Error("ToolsPanel needs a ToolsProvider");
   const { store, availableTools } = tools;
   const state = useToolsState(store);
-  const current = useCurrentViews();
+  const current = useCurrentViews(store);
   // A Test that leaves the tool with nothing to fix takes its Test button away, so the tool's switch takes focus,
   // unless the person moved focus elsewhere while it ran.
   const [focusId, setFocusId] = useState<string | null>(null);
   const afterTest = (after: ToolView, focused: boolean) => {
-    current.reload();
+    // The store outlives this panel, so a Test that ends after the sheet closed still shows when it opens again.
+    store.views.tested(after);
+    void store.views.refresh();
     if (focused && !needsAttention(after)) setFocusId(after.id);
   };
   return (
@@ -266,7 +307,7 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
             {availableTools.map((tool) => (
               <ToolSwitch
                 key={tool.id}
-                tool={{ ...tool, view: current.views?.find((view) => view.id === tool.id) ?? tool.view }}
+                tool={{ ...tool, view: current.byId.get(tool.id) ?? tool.view }}
                 on={!isOff(state, tool.id)}
                 locked={locked(state)}
                 layout={layout}
@@ -300,17 +341,33 @@ const needsAttention = (view: ToolView) => view.status.state === "limited" || vi
 
 /** Test, its own error, and the link that fixes the tool's problem, under the tool's row. */
 function ToolChecks({ view, onTested }: { view: ToolView; onTested?: (after: ToolView, focused: boolean) => void }) {
-  const button = useRef<HTMLButtonElement>(null);
-  // Focus is still the pressed Test button's, or fell to the page when a newer status took that button away.
+  const button = useRef<HTMLButtonElement | null>(null);
+  const removedWhileFocused = useRef(false);
+  // React detaches a ref before it takes the element out of the page, so the cleanup sees whether it held focus.
+  const holdButton = useCallback((element: HTMLButtonElement | null) => {
+    button.current = element;
+    if (!element) return;
+    return () => {
+      if (document.activeElement === element) removedWhileFocused.current = true;
+    };
+  }, []);
   const { testing, error, test } = useToolTest(view.id, (after) => {
-    const active = document.activeElement;
-    onTested?.(after, active === null || active === document.body || active === button.current);
+    onTested?.(after, movesFocus({ active: document.activeElement, body: document.body, button: button.current, removedWhileFocused: removedWhileFocused.current }));
   });
   return (
     <>
       {error ? <Alert text={error} /> : null}
       <div className="flex flex-wrap items-center gap-2">
-        {canTest(view.status) ? <TestButton ref={button} testing={testing} onClick={test} /> : null}
+        {canTest(view.status) ? (
+          <TestButton
+            ref={holdButton}
+            testing={testing}
+            onClick={() => {
+              removedWhileFocused.current = false;
+              test();
+            }}
+          />
+        ) : null}
         <FixLink tool={view} />
       </div>
     </>

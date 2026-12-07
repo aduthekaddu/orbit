@@ -149,6 +149,15 @@ export function FixLink({ tool, className: placement }: { tool: ToolView; classN
   );
 }
 
+/**
+ * Whether a Test that left nothing to fix may move focus to the tool's switch: focus is still on the Test button that was
+ * pressed, or that button was replaced while it held focus, so focus fell to the page. A person who clicked blank space
+ * or another control moved it on purpose.
+ */
+export function movesFocus({ active, body, button, removedWhileFocused }: { active: unknown; body: unknown; button: unknown; removedWhileFocused: boolean }) {
+  return active === button || (removedWhileFocused && (active === body || active === null));
+}
+
 /** Reads the page's server data again when its tab is shown, so a Test made in another tab shows here. */
 export function useRefreshWhenShown() {
   const router = useRouter();

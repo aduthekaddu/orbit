@@ -14,7 +14,7 @@ import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
 import type { ToolInspection, ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 import { toolIcon } from "./tool-icon";
-import { Alert, canTest, checkSchema, FixLink, setupSchema, StatusWord, useRefreshWhenShown } from "./tool-status";
+import { Alert, canTest, checkSchema, FixLink, setupSchema, StatusWord, toolListSchema } from "./tool-status";
 
 const inspectionSchema: z.ZodType<ToolInspection> = z.object({
   id: z.enum(TOOL_IDS),
@@ -46,18 +46,40 @@ const stampOf = ({ status }: ToolView) =>
 
 /**
  * The /tools rows. `toggle`, `test`, and `retry` each settle once their request has. `onTested` runs after a Test
- * answers, so the page can refresh what other places show. `adopt` takes the views of a later server render and drops a Test result they replace.
+ * answers, so the page can refresh what other places show. `adopt` and `refresh` take the views of a later read and drop a
+ * Test result they replace. A read takes its place in line when it is asked, a render or a Test result when it arrives,
+ * and an answer older than what the rows show is ignored.
  */
 export function createToolsList(initial: ToolView[], onTested?: () => void) {
   let rows: readonly ToolRow[] = initial.map((tool) => ({ tool, open: false, details: { status: "idle" }, test: { status: "idle" } }));
   const listeners = new Set<() => void>();
   const loads = new Map<ToolId, AbortController>();
+  let issued = 0;
+  let shown = 0;
+  let readFailed = false;
 
   const rowOf = (id: ToolId) => rows.find((row) => row.tool.id === id);
 
+  function notify() {
+    for (const listener of listeners) listener();
+  }
+
   function update(id: ToolId, change: (row: ToolRow) => ToolRow) {
     rows = rows.map((row) => (row.tool.id === id ? change(row) : row));
-    for (const listener of listeners) listener();
+    notify();
+  }
+
+  function show(order: number, views: ToolView[]) {
+    if (order < shown) return;
+    shown = order;
+    for (const view of views) {
+      const row = rowOf(view.id);
+      if (!row || row.tool === view) continue;
+      // A Test result older than the status shown no longer says what the row shows.
+      const older = stampOf(row.tool) !== stampOf(view);
+      update(view.id, (current) => ({ ...current, tool: view, test: older && current.test.status !== "pending" ? { status: "idle" } : current.test }));
+      reloadAfter(view.id, row.tool, view);
+    }
   }
 
   function load(id: ToolId, from: (details: Loaded<ToolInspection>) => Loaded<ToolInspection> = () => ({ status: "pending" })) {
@@ -92,6 +114,7 @@ export function createToolsList(initial: ToolView[], onTested?: () => void) {
       };
     },
     getSnapshot: () => rows,
+    getReadFailed: () => readFailed,
     async toggle(id: ToolId) {
       const row = rowOf(id);
       if (!row) return;
@@ -105,6 +128,7 @@ export function createToolsList(initial: ToolView[], onTested?: () => void) {
       await requestJson(`/api/tools/${id}/test`, { method: "POST" }, {
         parse: checkSchema,
         onOk: (body) => {
+          shown = ++issued;
           update(id, (current) => ({
             ...current,
             tool: body.tool,
@@ -118,14 +142,25 @@ export function createToolsList(initial: ToolView[], onTested?: () => void) {
     },
     retry: (id: ToolId) => load(id),
     adopt(views: ToolView[]) {
-      for (const view of views) {
-        const row = rowOf(view.id);
-        if (!row || row.tool === view) continue;
-        // A Test result older than the status adopted no longer says what the row shows.
-        const older = stampOf(row.tool) !== stampOf(view);
-        update(view.id, (current) => ({ ...current, tool: view, test: older && current.test.status !== "pending" ? { status: "idle" } : current.test }));
-        reloadAfter(view.id, row.tool, view);
-      }
+      show(++issued, views);
+    },
+    /** Reads the tools' status again, as when the tab is shown. */
+    refresh() {
+      const order = ++issued;
+      return requestJson("/api/tools", {}, {
+        parse: toolListSchema,
+        onOk: (views) => {
+          if (order < shown) return;
+          readFailed = false;
+          show(order, views);
+          notify();
+        },
+        onFailed: () => {
+          if (order < shown) return;
+          readFailed = true;
+          notify();
+        },
+      });
     },
   };
 }
@@ -175,12 +210,16 @@ const UNREADABLE: Partial<Record<ToolId, string>> = { web_search: "Key unreadabl
 
 export function ToolsListView({ list }: { list: ToolsListStore }) {
   const rows = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot);
+  const readFailed = useSyncExternalStore(list.subscribe, list.getReadFailed, list.getReadFailed);
   return (
-    <ul className="divide-y rounded-xl border bg-card shadow-card">
-      {rows.map((row) => (
-        <ToolRowItem key={row.tool.id} row={row} list={list} />
-      ))}
-    </ul>
+    <>
+      {readFailed ? <Alert text="Could not read tools." /> : null}
+      <ul className="divide-y rounded-xl border bg-card shadow-card">
+        {rows.map((row) => (
+          <ToolRowItem key={row.tool.id} row={row} list={list} />
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -188,7 +227,14 @@ export function ToolsList({ initial }: { initial: ToolView[] }) {
   const router = useRouter();
   const [list] = useState(() => createToolsList(initial, () => router.refresh()));
   useEffect(() => list.adopt(initial), [list, initial]);
-  useRefreshWhenShown();
+  // A Test in another tab shows here once this tab is shown again.
+  useEffect(() => {
+    const shown = () => {
+      if (document.visibilityState === "visible") void list.refresh();
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [list]);
   return <ToolsListView list={list} />;
 }
 
