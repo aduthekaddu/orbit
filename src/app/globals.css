@@ -591,6 +591,9 @@
 @layer base {
   * {
     @apply border-border;
+    /* The outline's color is the accent before focus too, so a control with transition-colors does not fade its outline in
+       from the text color when it takes focus. */
+    outline-color: var(--accent);
   }
 
   body {
