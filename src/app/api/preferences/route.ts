@@ -1,4 +1,4 @@
-import { ACCENTS, CHAT_WIDTHS, REPLY_FONTS, TEXT_SIZES, THEMES } from "@/lib/appearance";
+import { ACCEPTED_ACCENTS, CHAT_WIDTHS, REPLY_FONTS, TEXT_SIZES, THEMES } from "@/lib/appearance";
 import { getPreferences, MEMORY_PREFERENCES, savePreferences } from "@/lib/preferences";
 import { r } from "@/lib/route-schema";
 import { sessionFrom, unauthorized } from "@/lib/session";
@@ -12,7 +12,7 @@ const patchSchema = r
     textSize: r.enum(TEXT_SIZES).optional(),
     replyFont: r.enum(REPLY_FONTS).optional(),
     chatWidth: r.enum(CHAT_WIDTHS).optional(),
-    accent: r.enum(ACCENTS).optional(),
+    accent: r.enum(ACCEPTED_ACCENTS).optional(),
     memory: r.enum(MEMORY_PREFERENCES).optional(),
   })
   .strict()
