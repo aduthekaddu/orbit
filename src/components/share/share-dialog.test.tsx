@@ -45,7 +45,8 @@ function buttons(markup: string): Painted[] {
     name: /aria-label="([^"]*)"/.exec(attributes)?.[1] ?? labels.get(/\bid="([^"]*)"/.exec(attributes)?.[1] ?? "") ?? inner.replace(/<[^>]*>/g, "").trim(),
     ariaDisabled: /\baria-disabled="true"/.test(attributes),
     disabled: /\bdisabled=""/.test(attributes),
-    primary: /\bbg-primary\b/.test(attributes),
+    // The one next step is the filled button; every other action is quiet, with no fill at rest.
+    primary: (/\bclass="([^"]*)"/.exec(attributes)?.[1] ?? "").split(/\s+/).includes("bg-fill-hover"),
   }));
 }
 const named = (markup: string, name: string) => buttons(markup).filter((button) => button.name === name);

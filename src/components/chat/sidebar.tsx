@@ -103,7 +103,7 @@ export function Sidebar({
         {onCollapse && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-sm" onClick={onCollapse} aria-label="Close sidebar" className="text-muted-foreground hover:text-foreground">
+              <Button variant="ghost" size="icon" onClick={onCollapse} aria-label="Close sidebar" className="text-muted-foreground hover:text-foreground">
                 <SidebarSimpleIcon weight="light" className="size-[18px]" />
               </Button>
             </TooltipTrigger>
@@ -116,7 +116,7 @@ export function Sidebar({
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               onClick={onNewChat}
               aria-label="New chat"
               aria-busy={leaving === "/new" || undefined}
@@ -257,7 +257,7 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
           <DialogTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               aria-label="Sign out"
               onBlur={() => {
                 quietTip.current = false;
@@ -275,11 +275,10 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
       </Tooltip>
       <DialogContent
         aria-describedby={undefined}
-        showCloseButton={false}
+        variant="calm"
         onCloseAutoFocus={() => {
           quietTip.current = true;
         }}
-        className="sm:max-w-sm"
       >
         <DialogHeader>
           <DialogTitle>Sign out?</DialogTitle>
@@ -291,7 +290,7 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
           </p>
         ) : null}
         <DialogFooter>
-          <Button data-autofocus variant="ghost" onClick={() => setDialog(false)} disabled={busy}>
+          <Button data-autofocus onClick={() => setDialog(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={signOut} disabled={busy}>

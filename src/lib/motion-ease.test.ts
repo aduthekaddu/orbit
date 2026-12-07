@@ -66,7 +66,7 @@ test("every animate-in and animate-out in src runs on a curve token, and nothing
 // The primitives time every enter and exit with the prototype's durations (proto/core/tokens.css), so a part never
 // falls back to tw-animate-css's 150ms or keeps a number of its own.
 test("every animate-in and animate-out in src/components/ui runs for a motion token, and no primitive names a duration in ms", () => {
-  const files = globSync("src/components/ui/*.tsx").filter((file) => !/\.test\.tsx$/.test(file)).sort();
+  const files = [...globSync("src/components/ui/*.tsx"), ...globSync("src/components/ui/*.ts")].filter((file) => !/\.test\.tsx?$/.test(file)).sort();
   assert.ok(files.length >= 10, `the scan found only ${files.length} primitives`);
   const problems = files.flatMap((file) => {
     const source = readFileSync(file, "utf8");

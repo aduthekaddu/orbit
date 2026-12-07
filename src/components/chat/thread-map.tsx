@@ -235,7 +235,7 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
         {buttonSlot
           ? createPortal(
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Prompts" className="text-muted-foreground hover:text-foreground">
+                <Button variant="ghost" size="icon" aria-label="Prompts" className="text-muted-foreground hover:text-foreground">
                   <ListBulletsIcon weight="light" className="size-[18px]" />
                 </Button>
               </SheetTrigger>,

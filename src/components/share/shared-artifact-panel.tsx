@@ -84,7 +84,7 @@ export function SharedArtifactPanel({ artifact, frames, onClose, returnFocus }: 
         >
           <div className="flex shrink-0 items-center gap-1 border-b p-2">
             <DialogTitle className="min-w-0 flex-1 truncate pl-1 text-sm font-medium leading-normal">{artifact.title}</DialogTitle>
-            <Button data-autofocus variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
+            <Button data-autofocus variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
           </div>
           <Frame key={artifact.index} artifact={artifact} frames={frames} onClose={onClose} />
         </DialogContent>

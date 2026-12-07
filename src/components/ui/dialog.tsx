@@ -4,6 +4,12 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "./button";
+
+// The prototype's dialogs (proto/core/css/overlays.css): the large .dlg comes in over --dur-5 and leaves over --dur-4;
+// the calm .dlg-confirm, for a confirm or the palette, comes in over --dur-3 and leaves over --dur-3-out. Both grow
+// from 0.96 behind a scrim with no blur.
+type DialogVariant = "default" | "calm";
 
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -21,12 +27,13 @@ function DialogClose(props: React.ComponentProps<typeof DialogPrimitive.Close>) 
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
-function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+function DialogOverlay({ className, variant = "default", ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay> & { variant?: DialogVariant }) {
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-overlay backdrop-blur-sm ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-overlay duration-(--dur-5) ease-out-strong data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-(--dur-4) data-[state=closed]:ease-out",
+        variant === "calm" && "duration-(--dur-3) data-[state=closed]:duration-(--dur-3-out)",
         className,
       )}
       {...props}
@@ -60,18 +67,20 @@ function focusContentOnOpen(onOpenAutoFocus?: (event: Event) => void) {
 function DialogContent({
   className,
   children,
-  showCloseButton = true,
+  variant = "default",
+  showCloseButton = variant === "default",
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { variant?: DialogVariant; showCloseButton?: boolean }) {
   const opener = React.useRef<Element | null>(null);
   const focusOnOpen = focusContentOnOpen(onOpenAutoFocus);
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay variant={variant} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-variant={variant}
         onOpenAutoFocus={(event) => {
           opener.current = document.activeElement;
           focusOnOpen(event);
@@ -82,18 +91,18 @@ function DialogContent({
           if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
         }}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-1 max-w-[calc(100%-var(--spacing)*8)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-card p-6 shadow-float duration-200 ease-out outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-1 -translate-x-1/2 -translate-y-1/2 rounded-xl bg-card text-card-foreground shadow-float outline-none duration-(--dur-5) ease-out-strong data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-96 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-96 data-[state=closed]:duration-(--dur-4) data-[state=closed]:ease-out",
+          variant === "calm"
+            ? "max-h-[calc(100dvh-2rem)] w-[min(25rem,100vw-2rem)] overflow-y-auto px-5 pt-5 pb-4 duration-(--dur-3) data-[state=closed]:duration-(--dur-3-out)"
+            : "max-w-[calc(100%-2rem)] gap-4 p-6 sm:max-w-lg",
           className,
         )}
         {...props}
       >
         {children}
         {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="absolute top-4 right-4 grid size-7 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0"
-          >
-            <XIcon weight="light" className="size-4" />
+          <DialogPrimitive.Close data-slot="dialog-close" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "absolute top-[1.125rem] right-3")}>
+            <XIcon weight="bold" className="size-4" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}
@@ -110,7 +119,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
+      className={cn("flex flex-wrap items-center justify-end gap-2 in-data-[variant=calm]:mt-5", className)}
       {...props}
     />
   );
@@ -120,7 +129,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-base leading-none font-semibold", className)}
+      className={cn("text-dialog font-title text-foreground in-data-[variant=calm]:text-confirm", className)}
       {...props}
     />
   );

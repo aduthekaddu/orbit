@@ -74,10 +74,10 @@ export function FileRow({ file, showChat, onDelete, onNavigate }: { file: Listed
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        <a href={fileUrl(file.id)} download={file.name} aria-label={`Download ${file.name}`} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), rowAction)}>
+        <a href={fileUrl(file.id)} download={file.name} aria-label={`Download ${file.name}`} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowAction)}>
           <DownloadSimpleIcon weight="light" className="size-[18px]" />
         </a>
-        <Button variant="ghost" size="icon-sm" aria-label={`Delete ${file.name}`} onClick={() => onDelete(file)} className={rowAction}>
+        <Button variant="ghost" size="icon" aria-label={`Delete ${file.name}`} onClick={() => onDelete(file)} className={rowAction}>
           <TrashIcon weight="light" className="size-[18px]" />
         </Button>
       </div>
@@ -170,14 +170,14 @@ export function DeleteFileDialog({ file, onClose, onDeleted }: { file: Pick<List
   return (
     <Dialog open={file !== null} onOpenChange={(open) => { if (!open && !pending) { dispatch({ type: "edit" }); onClose(); } }}>
       {file ? (
-        <DialogContent showCloseButton={!pending} onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }} onInteractOutside={(event) => { if (pending) event.preventDefault(); }} className="sm:max-w-sm">
+        <DialogContent variant="calm" onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }} onInteractOutside={(event) => { if (pending) event.preventDefault(); }}>
           <DialogHeader>
             <DialogTitle className="leading-snug break-words">Delete {file.name}?</DialogTitle>
             <DialogDescription className="break-words">Every branch of {chatLabel(file.chatTitle)} loses this file.</DialogDescription>
           </DialogHeader>
           {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
           <DialogFooter>
-            <Button data-autofocus variant="ghost" onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
+            <Button data-autofocus onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
             <Button variant="destructive" disabled={pending} onClick={remove} className="pointer-coarse:h-11">Delete</Button>
           </DialogFooter>
         </DialogContent>

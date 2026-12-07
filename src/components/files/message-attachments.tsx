@@ -34,7 +34,7 @@ export function SentFileChip({ view }: { view: SentFileView }) {
   const sent = view.state === "sent" ? view : null;
   const preview = sent?.kind === "image" ? `${fileUrl(sent.id)}?preview=1` : null;
   const download = sent ? (
-    <a href={fileUrl(sent.id)} download={sent.name} aria-label={`Download ${sent.name}`} className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), action)}>
+    <a href={fileUrl(sent.id)} download={sent.name} aria-label={`Download ${sent.name}`} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), action)}>
       <DownloadSimpleIcon weight="regular" />
     </a>
   ) : null;

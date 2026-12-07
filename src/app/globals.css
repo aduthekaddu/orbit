@@ -475,6 +475,11 @@
   --text-h6--line-height: 1.625rem;
   --text-2xs: 0.71875rem;
   --text-2xs--line-height: 1rem;
+  /* Dialog titles: the large dialog's 15/20 and the confirm's 16/22 (proto/core/css/overlays.css .dlg-title, .cf-title). */
+  --text-dialog: 0.9375rem;
+  --text-dialog--line-height: 1.25rem;
+  --text-confirm: 1rem;
+  --text-confirm--line-height: 1.375rem;
 
   --animate-shimmer: shimmer var(--dur-shimmer) linear infinite;
   --animate-shimmer-text: shimmer-text var(--dur-shimmer) linear infinite;
@@ -622,6 +627,20 @@
 :root.theme-switching *::before,
 :root.theme-switching *::after {
   transition: none !important;
+}
+
+/* The segmented thumb keeps its glide when its own click changes the theme; a key still moves it at once. */
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-switching:not([data-input="keyboard"]) [data-slot="toggle-group-thumb"] {
+    transition: translate var(--dur-snap) var(--ease-snap) !important;
+  }
+}
+
+/* A control's own motion (proto/core/css/base.css .btn): its colors change over --dur-1, a press scales over --dur-2. */
+@utility transition-press {
+  transition-property: color, background-color, opacity, scale;
+  transition-duration: var(--dur-1), var(--dur-1), var(--dur-1), var(--dur-2);
+  transition-timing-function: var(--ease-out);
 }
 
 @utility shadow-float {
