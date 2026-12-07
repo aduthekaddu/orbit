@@ -153,31 +153,6 @@
   --hairline-lo: var(--line-strong);
   --hairline-stroke: 0.9;
 
-  /* Old names, each an alias of a new token until its last reader moves (deleted in the commit that removes it). */
-  --background: var(--bg-page);
-  --foreground: var(--ink);
-  --card: var(--bg-raised);
-  --popover: var(--bg-raised);
-  --primary-foreground: var(--ink-on-ink);
-  --border: var(--line);
-  --sun: var(--accent);
-  --canvas: var(--bg-sunken);
-  --surface-sunken: var(--bg-sunken);
-  --chart-1: var(--data-1);
-  --chart-2: var(--data-2);
-  --chart-3: var(--data-3);
-  --chart-4: var(--data-4);
-  --chart-5: var(--data-5);
-  --syntax-keyword: var(--syn-keyword);
-  --syntax-string: var(--syn-string);
-  --syntax-number: var(--syn-number);
-  --syntax-function: var(--syn-function);
-  --syntax-comment: var(--syn-comment);
-  --syntax-punctuation: var(--ink-2);
-  --syntax-operator: var(--ink-2);
-  --syntax-builtin: var(--syn-function);
-  --syntax-class: var(--syn-function);
-  --font-geist-sans: var(--font-schibsted);
 }
 
 :root[data-theme="dim"] {
@@ -294,17 +269,6 @@
   --color-data-4: var(--data-4);
   --color-data-5: var(--data-5);
 
-  /* Old color names, aliases until the codemod moves their readers. */
-  --color-accent: var(--fill-selected);
-  --color-accent-foreground: var(--ink);
-  --color-ring: var(--accent);
-  --color-sun: var(--accent);
-  --color-canvas: var(--bg-sunken);
-  --color-surface-sunken: var(--bg-sunken);
-  --color-surface-raised: var(--bg-raised);
-  --color-positive: var(--status-success);
-  --color-negative: var(--status-error);
-  --color-info: var(--ink-2);
 
   --radius-sm: var(--r-6);
   --radius-md: var(--r-8);
@@ -314,7 +278,6 @@
   --font-sans: var(--font-schibsted), "Schibsted Grotesk Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-commit-mono), "Commit Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-reply: var(--font-read);
-  --font-serif: var(--font-read);
 
   --container-chat: var(--col-w);
   --container-figure: var(--figure-w);
@@ -328,7 +291,6 @@
   --ease-pop: cubic-bezier(0.34, 1.3, 0.64, 1);
   /* A critically damped spring that settles in 288ms (the prototype's --spring-snap). */
   --ease-snap: linear(0, 0.0573, 0.1798, 0.32, 0.4542, 0.5719, 0.6701, 0.7492, 0.8114, 0.8594, 0.896, 0.9235, 0.9441, 0.9593, 0.9705, 0.9787, 0.9847, 0.989, 0.9921, 0.9944, 0.996, 0.9971, 0.998, 0.9986, 1);
-  --ease-orbit: var(--ease-out);
 }
 
 @theme {
@@ -347,7 +309,6 @@
   --spacing-share-preview-min: 10rem;
   /* A touch row stays 44px when a smaller text size shrinks rem. */
   --spacing-touch: max(2.75rem, 44px);
-  --ring-width-focus: 3px;
 
   --font-weight-ui: 450;
   --font-weight-ui-strong: 550;
@@ -394,8 +355,6 @@
   --text-h6--line-height: 1.625rem;
   --text-2xs: 0.71875rem;
   --text-2xs--line-height: 1rem;
-
-  --shadow-card: 0 0 #0000;
 
   --animate-shimmer: shimmer var(--dur-shimmer) linear infinite;
   --animate-shimmer-text: shimmer-text var(--dur-shimmer) linear infinite;
@@ -559,9 +518,6 @@
   animation: var(--animate-shimmer-text);
 }
 
-@utility num {
-  font-variant-numeric: tabular-nums;
-}
 
 @utility scrollbar-none {
   scrollbar-width: none;
