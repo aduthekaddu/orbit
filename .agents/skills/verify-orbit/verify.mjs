@@ -136,7 +136,7 @@ function makeSandbox() {
   fs.mkdirSync(verifyDir, { recursive: true });
   fs.rmSync(sandbox, { recursive: true, force: true });
   fs.mkdirSync(path.join(sandbox, "data"), { recursive: true });
-  for (const name of ["package.json", "package-lock.json", "node_modules", ".next", "drizzle", "next.config.ts"]) {
+  for (const name of ["package.json", "package-lock.json", "node_modules", ".next", "drizzle", "next.config.ts", "public"]) {
     linkIntoSandbox(name);
   }
 }

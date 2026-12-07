@@ -34,6 +34,44 @@
 }
 
 /*
+ * Newsreader, the serif reply: Latin, regular and semibold with their italics, from @fontsource/newsreader 5.3.1 (SIL OFL,
+ * public/fonts/OFL.txt). The server preloads the regular face only when the account's reply typeface is serif, so the face
+ * is a fixed file under public/fonts rather than a next/font file, whose preload is the same for every account. A weight
+ * the type scale asks for between the two (620 for bold, 650 for headings) takes the semibold.
+ */
+@font-face {
+  font-family: "Newsreader";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/newsreader-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/newsreader-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/newsreader-latin-400-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/newsreader-latin-600-italic.woff2") format("woff2");
+}
+
+/*
  * Orbit's tokens, from the core prototype (proto/core/tokens.css and css/base.css). Dark is the default. A color that
  * differs by scheme is light-dark(light, dark), so the computed color-scheme alone decides it, and System follows the
  * OS with no script. What cannot be a color sits in the light set: :root[data-theme="light"] and, under a light OS,
@@ -42,6 +80,7 @@
 :root {
   color-scheme: dark;
   --smoothing: antialiased;
+  --font-newsreader: "Newsreader";
 
   /* Surfaces and ink */
   --bg-page: light-dark(#f7f6f2, #1c1b19);
@@ -465,9 +504,21 @@
     --animate-shimmer: none;
     --animate-shimmer-text: none;
     --animate-pulse-ring: none;
+    --animate-rise: rise-fade var(--dur-4) var(--ease-out) both;
     --animate-orbit-x: none;
     --animate-orbit-y: none;
     --animate-orbit-z: none;
+  }
+
+  /* A row or message that rises only fades in. The keyframes under @theme come later in the file and would win over a
+     second `rise`, so the fade has its own name. */
+  @keyframes rise-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   *,
@@ -516,6 +567,12 @@
   -webkit-background-clip: text;
   background-clip: text;
   animation: var(--animate-shimmer-text);
+
+  /* The light is gone, so the label is plain ink, never transparent text over a gradient that does not move. */
+  @media (prefers-reduced-motion: reduce) {
+    color: var(--ink);
+    background: none;
+  }
 }
 
 

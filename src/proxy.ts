@@ -91,5 +91,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Every API path runs the proxy, including one that ends in an image extension.
-  matcher: ["/api/:path*", "/s/:path*", "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: ["/api/:path*", "/s/:path*", "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2)$).*)"],
 };

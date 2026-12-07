@@ -25,6 +25,11 @@ const nextConfig: NextConfig = {
         ],
       })),
       {
+        // The self-hosted serif files never change under one name, so a browser keeps them.
+        source: "/fonts/:file",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         source: "/invite/:token",
         headers: [
           { key: "Cache-Control", value: "no-store" },

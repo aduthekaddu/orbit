@@ -23,7 +23,6 @@
     "@assistant-ui/react": "0.15.38",
     "@assistant-ui/react-ai-sdk": "1.4.25",
     "@assistant-ui/react-markdown": "0.14.26",
-    "@fontsource-variable/newsreader": "5.3.0",
     "@fontsource-variable/schibsted-grotesk": "5.3.0",
     "@fontsource/commit-mono": "5.3.0",
     "@json-render/core": "0.23.2",
