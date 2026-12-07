@@ -2,10 +2,23 @@ import { readEnv } from "./env";
 
 const UPSTREAM_DOCS = "https://github.com/aduthekaddu/orbit/blob/main/";
 
+let parsed: { raw: string | undefined; base: string } | null = null;
+
+// A value Orbit cannot use, or one that would put a credential in a link a browser gets, falls back to upstream.
+function docsBase(): string {
+  const raw = readEnv("ORBIT_DOCS_URL");
+  if (parsed && parsed.raw === raw) return parsed.base;
+  let base = UPSTREAM_DOCS;
+  if (raw !== undefined) {
+    const url = URL.canParse(raw) ? new URL(raw) : null;
+    if (url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password) base = raw.endsWith("/") ? raw : `${raw}/`;
+    else console.warn("ORBIT_DOCS_URL must be an http or https URL with no username or password. Using the upstream documentation.");
+  }
+  parsed = { raw, base };
+  return base;
+}
+
 /** A page of Orbit's documentation: under ORBIT_DOCS_URL, so a fork can link its own copy, else upstream main. */
 export function docsUrl(page: string): string {
-  const base = readEnv("ORBIT_DOCS_URL") ?? UPSTREAM_DOCS;
-  const root = base.endsWith("/") ? base : `${base}/`;
-  if (!URL.canParse(root) || !["http:", "https:"].includes(new URL(root).protocol)) throw new Error("ORBIT_DOCS_URL must be an http or https URL.");
-  return new URL(page, root).toString();
+  return new URL(page, docsBase()).toString();
 }
