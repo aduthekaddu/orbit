@@ -5,13 +5,20 @@ import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Issue 320: a tap on a sidebar link must show at once that its page is on its way, on the slow phone profile
 // from that issue, and keep showing it until the page arrives.
+//
+// "At once" is checked by order, not by a clock, because a fixed number of milliseconds on a shared runner fails on a
+// slow patch (issue 462, 101 to 111 ms against 100). The cue must be on screen in the first task after the tap's click
+// or key press, which only the tap's own handler can do, and it must show while the page's navigation request is held
+// back, which a cue that waits for the server never does. The milliseconds are reported, and the fastest of the phone's
+// drawer link taps must still land within CUE_MS, so a cost that grows with the 300 chats shows up in every tap.
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 const SLOW_NETWORK = { offline: false, latency: 400, downloadThroughput: (400 * 1024) / 8, uploadThroughput: (200 * 1024) / 8 };
 const CPU_SLOWDOWN = 4;
 const CUE_MS = 100;
-// No network round trip fits in this, so a drawer that closes this fast did not wait for the server.
-const NO_ROUND_TRIP_MS = SLOW_NETWORK.latency;
+// A cue that waits for the server never shows while the request is held. A cue that does not wait shows in milliseconds,
+// so this long only separates the two on a runner that is very slow.
+const HOLD_MS = 5_000;
 const REDUCED_MOTION_MAX_MS = 20;
 const ARRIVAL_TIMEOUT_MS = 30_000;
 // A tap re-renders the sidebar, so a cost per chat row shows up only with a long list. The CI account already holds
@@ -36,6 +43,28 @@ async function slow(page) {
     await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     await cdp.detach();
+  };
+}
+
+// Holds the page's navigation requests from `hold()` to `release()`, so the page cannot hear from the server meanwhile.
+async function holdNavigations(page) {
+  let holding = false;
+  let held = [];
+  await page.route((url) => url.searchParams.has("_rsc"), (route) => {
+    const headers = route.request().headers();
+    if (holding && headers.rsc === "1" && !headers["next-router-prefetch"] && !headers["next-router-segment-prefetch"]) held.push(route);
+    else route.continue().catch(() => {});
+  });
+  return {
+    hold() {
+      holding = true;
+    },
+    async release() {
+      holding = false;
+      const routes = held;
+      held = [];
+      await Promise.all(routes.map((route) => route.continue().catch(() => {})));
+    },
   };
 }
 
@@ -88,12 +117,22 @@ function seedOlderChats(owner) {
 // new draft's instead, whose id is not known before the tap.
 function arm(page, { scope, link, arrive, cue = "link" }) {
   return page.evaluate(({ scope, link, arrive, cue }) => {
-    const probe = { t0: null, frames: [], shifts: [], maxAnimationMs: 0, from: location.pathname + location.search, arrivedAt: null };
+    const probe = { t0: null, activation: null, atNextTask: null, frames: [], shifts: [], maxAnimationMs: 0, from: location.pathname + location.search, arrivedAt: null };
     const fromPath = location.pathname;
     window.__probe = probe;
     const start = () => {
       probe.t0 ??= performance.now();
     };
+    // The click, or the key press with no click, is what the page's handler answers. The tap's pointer events before it
+    // come from the input pipeline, which the page does not control.
+    const activate = () => {
+      probe.activation ??= performance.now();
+      setTimeout(() => {
+        probe.atNextTask ??= cueShown();
+      }, 0);
+    };
+    document.addEventListener("click", activate, { capture: true, once: true });
+    document.addEventListener("keydown", activate, { capture: true, once: true });
     document.addEventListener("pointerdown", start, { capture: true, once: true });
     document.addEventListener("touchstart", start, { capture: true, once: true });
     document.addEventListener("keydown", start, { capture: true, once: true });
@@ -118,6 +157,12 @@ function arm(page, { scope, link, arrive, cue = "link" }) {
     // A chat row draws its fill on the row around the link, so the link's parent counts too.
     const fills = (node) => (node ? [node, node.parentElement].map((part) => getComputedStyle(part).backgroundColor).join() : "");
     const idleFill = fills(document.querySelector(scope)?.querySelector(link));
+    const busyNow = () => {
+      const tapped = document.querySelector(scope)?.querySelector(link);
+      const mark = document.querySelector(scope)?.querySelector('[class*="animate-orbit-x"]');
+      return cue === "mark" ? onScreen(mark) : tapped?.getAttribute("aria-busy") === "true" && fills(tapped) !== idleFill && onScreen(tapped);
+    };
+    const cueShown = () => busyNow() || arrived();
     let last = null;
     const tick = () => {
       if (window.__probe !== probe) {
@@ -126,13 +171,11 @@ function arm(page, { scope, link, arrive, cue = "link" }) {
       }
       if (probe.t0 !== null) {
         const t = performance.now() - probe.t0;
-        const tapped = document.querySelector(scope)?.querySelector(link);
-        const mark = document.querySelector(scope)?.querySelector('[class*="animate-orbit-x"]');
         const frame = {
           t: Math.round(t),
           dt: last === null ? 0 : t - last,
           drawer: onScreen(document.querySelector('[role="dialog"]')),
-          busy: cue === "mark" ? onScreen(mark) : tapped?.getAttribute("aria-busy") === "true" && fills(tapped) !== idleFill && onScreen(tapped),
+          busy: busyNow(),
           moved: location.pathname + location.search !== probe.from,
           arrived: arrived(),
         };
@@ -154,24 +197,40 @@ function arm(page, { scope, link, arrive, cue = "link" }) {
 // Frames keep recording this long after arrival, so the drawer's exit animation and late layout-shift reports count.
 const AFTER_ARRIVAL_MS = 250;
 
-async function settle(page) {
+// With `gate`, the navigation request stays held until the cue shows, or for HOLD_MS. Returns whether the cue showed while
+// the request was held.
+async function showsWhileHeld(page, gate) {
+  if (!gate) return null;
+  try {
+    return await page.waitForFunction(() => window.__probe?.frames.some((frame) => frame.busy || frame.arrived), null, { timeout: HOLD_MS }).then(() => true, () => false);
+  } finally {
+    await gate.release();
+  }
+}
+
+async function settle(page, gate = null) {
+  const heldCue = await showsWhileHeld(page, gate);
   await page.waitForFunction(
     (after) => Boolean(window.__probe) && window.__probe.arrivedAt !== null && window.__probe.frames.some((frame) => frame.t > window.__probe.arrivedAt + after),
     AFTER_ARRIVAL_MS,
     { timeout: ARRIVAL_TIMEOUT_MS },
   );
-  return page.evaluate(() => {
+  const result = await page.evaluate(() => {
     const probe = window.__probe;
     window.__probe = null;
     const before = probe.frames.filter((frame) => frame.t <= probe.arrivedAt);
     const closedEarly = before.some((frame) => !frame.drawer && !frame.arrived);
     const cue = before.find((frame) => frame.busy || frame.arrived);
+    const clickAt = probe.activation === null ? null : probe.activation - probe.t0;
     const sum = (frames) => Math.round(frames.reduce((total, frame) => total + frame.dt, 0));
     const lastFrame = probe.frames.find((frame) => frame.t > probe.arrivedAt);
     const replaced = lastFrame ? lastFrame.t : probe.arrivedAt;
     const score = (shifts) => Math.round(shifts.reduce((total, entry) => total + entry.value, 0) * 10_000) / 10_000;
     return {
       cueMs: cue ? cue.t : null,
+      // The same cue timed from the click, so the input pipeline's share of the tap is not in it.
+      cueFromClickMs: cue && clickAt !== null ? Math.max(0, cue.t - Math.round(clickAt)) : null,
+      atNextTask: probe.atNextTask,
       arrivedMs: probe.arrivedAt,
       // After the first cue, frames where nothing showed the wait.
       dropMs: sum(before.filter((frame) => cue && frame.t > cue.t && !frame.busy && !frame.arrived)),
@@ -184,10 +243,11 @@ async function settle(page) {
       closedEarly,
     };
   });
+  return { ...result, heldCue };
 }
 
 function describe(result) {
-  return `cue ${result.cueMs ?? "none"}ms, arrived ${result.arrivedMs}ms, drop ${result.dropMs}ms, stale ${result.staleMs}ms, shift ${result.shift}, later shift ${result.laterShift}`;
+  return `cue ${result.cueMs ?? "none"}ms (${result.cueFromClickMs ?? "none"}ms from the click), next task ${result.atNextTask}, held ${result.heldCue}, arrived ${result.arrivedMs}ms, drop ${result.dropMs}ms, stale ${result.staleMs}ms, shift ${result.shift}, later shift ${result.laterShift}`;
 }
 
 async function openDrawer(page) {
@@ -198,20 +258,29 @@ async function openDrawer(page) {
   return drawer;
 }
 
-async function drawerTap(page, { linkSelector, arrive, label, step, shot, redirects = false }) {
+async function drawerTap(page, { linkSelector, arrive, label, step, gate, rowCues, shot, redirects = false }) {
   const drawer = await openDrawer(page);
   await arm(page, { scope: '[role="dialog"]', link: linkSelector, arrive });
+  gate.hold();
   await drawer.locator(linkSelector).tap();
   if (shot) {
     await page.waitForFunction(() => window.__probe?.frames.some((frame) => frame.busy || (!frame.drawer && !frame.moved)), null, { timeout: 5_000 }).catch(() => {});
     await shot();
   }
-  return check(await settle(page), { label, step, redirects });
+  const result = check(await settle(page, gate), { label, step, redirects });
+  // New chat is a button, not a link row, so it stays out of the time budget below.
+  if (rowCues && linkSelector !== 'button[aria-label="New chat"]') rowCues.push(result.cueFromClickMs);
+  return result;
+}
+
+// The cue shows in the first task after the click, before the page hears from the server. How long that took is reported.
+function showsAtOnce(result) {
+  return result.cueMs !== null && result.atNextTask === true && result.heldCue === true;
 }
 
 function check(result, { label, step, redirects = false, removesRow = false }) {
   console.log(`measure ${label}: ${describe(result)}`);
-  step(`${label}: a cue shows within ${CUE_MS} ms of the tap`, result.cueMs !== null && result.cueMs <= CUE_MS, describe(result));
+  step(`${label}: a cue shows at once, before the server answers`, showsAtOnce(result), describe(result));
   if (!redirects) step(`${label}: the cue stays until the page arrives`, result.dropMs === 0, describe(result));
   step(`${label}: the old page never shows alone`, result.staleMs === 0, describe(result));
   if (!removesRow) step(`${label}: nothing shifts`, result.shift === 0, describe(result));
@@ -222,39 +291,44 @@ const settled = (locator) => locator.evaluate((element) => Promise.all(element.g
 
 // Issue 334. The palette opens over the drawer from its Search button. A pick closes the palette, and the drawer under
 // it shows the wait on `linkSelector`.
-async function paletteTap(page, { item, linkSelector, arrive, label, step }) {
+async function paletteTap(page, { item, linkSelector, arrive, label, step, gate }) {
   const drawer = await openDrawer(page);
   await drawer.getByRole("button", { name: /^Search/ }).tap();
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await palette.waitFor({ timeout: 15_000 });
   await settled(palette);
   await arm(page, { scope: '[role="dialog"]', link: linkSelector, arrive });
+  gate.hold();
   await palette.locator(item).tap();
-  return check(await settle(page), { label, step });
+  return check(await settle(page, gate), { label, step });
 }
 
 // Issue 334. Delete in the open chat's row menu opens a draft. The row leaves at once, so the drawer's orbit mark is
 // the cue, and the rows under it move up.
-async function deleteOpenChat(page, { chat, label, step }) {
+async function deleteOpenChat(page, { chat, label, step, gate }) {
   const drawer = await openDrawer(page);
   await drawer.locator(footerLink(chat.path)).locator("..").getByRole("button", { name: /^Actions for / }).tap();
   const remove = page.getByRole("menuitem", { name: "Delete" });
   await remove.waitFor({ timeout: 15_000 });
   await settled(page.locator('[data-slot="sheet-content"]'));
   await arm(page, { scope: '[role="dialog"]', link: 'a[data-home-link]', arrive: draftArrival, cue: "mark" });
+  gate.hold();
   await remove.tap();
-  return check(await settle(page), { label, step, removesRow: true });
+  return check(await settle(page, gate), { label, step, removesRow: true });
 }
 
 // Undo inside the drawer while the draft is still on its way. The chat comes back and the wait ends.
-async function undoWhileWaiting(page, { chat, label, step }) {
+async function undoWhileWaiting(page, { chat, label, step, gate }) {
   const drawer = await openDrawer(page);
   await drawer.locator(footerLink(chat.path)).locator("..").getByRole("button", { name: /^Actions for / }).tap();
   const remove = page.getByRole("menuitem", { name: "Delete" });
   await remove.waitFor({ timeout: 15_000 });
   await settled(page.locator('[data-slot="sheet-content"]'));
+  // The draft's request is held until Undo has been tapped, so the draft cannot arrive first on a slow runner.
+  gate.hold();
   await remove.tap();
-  const undone = await drawer.getByRole("status").filter({ hasText: "Chat deleted" }).getByRole("button", { name: "Undo" }).tap({ timeout: 2_000 }).then(() => true, () => false);
+  const undone = await drawer.getByRole("status").filter({ hasText: "Chat deleted" }).getByRole("button", { name: "Undo" }).tap({ timeout: ARRIVAL_TIMEOUT_MS }).then(() => true, () => false);
+  await gate.release();
   const read = () => page.evaluate((path) => ({
     at: location.pathname + location.search,
     busy: document.querySelector('[role="dialog"] [aria-busy="true"], aside [aria-busy="true"]') !== null,
@@ -300,6 +374,10 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
   });
   for (const done of ["requestfinished", "requestfailed"]) target.on(done, (request) => inFlight.delete(request));
   const idle = (what) => eventually(() => inFlight.size, (size) => size === 0, { timeoutMs: ARRIVAL_TIMEOUT_MS, what });
+  const gate = await holdNavigations(target);
+  // The cue of each tap on a drawer link row, from the click. The rows share one code path and one 300-chat sidebar, so a
+  // slow patch lifts some of them and a cost that grows with the chats lifts all of them.
+  const rowCues = [];
   try {
     // A file's message link opens a chat at one message with `?m=`.
     await target.goto(`${origin}${a.path}?m=missing`);
@@ -308,9 +386,10 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
     try {
       const sameChat = await openDrawer(target);
       await arm(target, { scope: '[role="dialog"]', link: footerLink(a.path), arrive: { path: a.path, closed: true } });
+      gate.hold();
       await sameChat.locator(footerLink(a.path)).tap();
-      const sameChatClosed = await settle(target);
-      step("phone row of the chat on screen at one message closes the drawer at once", sameChatClosed.arrivedMs < NO_ROUND_TRIP_MS, `closed after ${sameChatClosed.arrivedMs}ms`);
+      const sameChatClosed = await settle(target, gate);
+      step("phone row of the chat on screen at one message closes the drawer before the server answers", sameChatClosed.heldCue === true, `closed after ${sameChatClosed.arrivedMs}ms, held ${sameChatClosed.heldCue}`);
       await idle("the open chat's link navigation to finish");
 
       for (const [index, { name, path }] of DESTINATIONS.entries()) {
@@ -319,14 +398,16 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
           arrive: { path, heading: name },
           label: `phone ${name}`,
           step,
+          gate,
+          rowCues,
           shot: index === 0 ? () => shot("phone-settings-waiting", target) : null,
         });
         if (index === 0) await shot("phone-settings-arrived", target);
-        await drawerTap(target, { ...backTo(a), label: `phone chat row from ${name}`, step });
+        await drawerTap(target, { ...backTo(a), label: `phone chat row from ${name}`, step, gate, rowCues });
       }
 
       // The home link names the newest chat once the page has hydrated, so it goes there without the `/` redirect.
-      await drawerTap(target, { linkSelector: 'a[data-home-link]', arrive: chatArrival(b), label: "phone home link", step, redirects: true });
+      await drawerTap(target, { linkSelector: 'a[data-home-link]', arrive: chatArrival(b), label: "phone home link", step, gate, rowCues, redirects: true });
       const homeAgain = await openDrawer(target);
       await homeAgain.locator('a[data-home-link]').tap();
       await target.waitForFunction((path) => location.pathname === path && document.querySelector("textarea[data-chat-composer]") !== null, b.path, { timeout: ARRIVAL_TIMEOUT_MS }).catch(() => {});
@@ -334,19 +415,23 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
       await idle("the home link navigation to finish");
       step("phone home link on the newest chat closes the drawer there", !(await homeAgain.isVisible()) && new URL(target.url()).pathname === b.path, `at ${new URL(target.url()).pathname}`);
 
-      await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone Settings again", step });
+      await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone Settings again", step, gate, rowCues });
       const current = await openDrawer(target);
       await arm(target, { scope: '[role="dialog"]', link: footerLink("/settings"), arrive: { path: "/settings", closed: true } });
+      gate.hold();
       await current.locator(footerLink("/settings")).tap();
-      const closed = await settle(target);
-      step("phone link to the open page closes the drawer at once", closed.arrivedMs < NO_ROUND_TRIP_MS, `closed after ${closed.arrivedMs}ms`);
+      const closed = await settle(target, gate);
+      step("phone link to the open page closes the drawer before the server answers", closed.heldCue === true, `closed after ${closed.arrivedMs}ms, held ${closed.heldCue}`);
       await idle("the open page's link navigation to finish");
 
       const twice = await openDrawer(target);
       navigations.length = 0;
       await arm(target, { scope: '[role="dialog"]', link: footerLink(a.path), arrive: chatArrival(a) });
+      // The request is held until the second tap has landed, so the page cannot arrive first on a slow runner.
+      gate.hold();
       await twice.locator(footerLink(a.path)).tap();
-      const secondTap = await twice.locator(footerLink(a.path)).tap({ timeout: 2_000 }).then(() => true, () => false);
+      const secondTap = await twice.locator(footerLink(a.path)).tap({ timeout: ARRIVAL_TIMEOUT_MS }).then(() => true, () => false);
+      await gate.release();
       const twiceResult = await settle(target);
       await idle("the double tap navigations to finish");
       const toChat = navigations.filter((path) => path === a.path).length;
@@ -354,8 +439,10 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
 
       const switching = await openDrawer(target);
       await arm(target, { scope: '[role="dialog"]', link: footerLink("/files"), arrive: { path: "/files", heading: "Files" } });
+      gate.hold();
       await switching.locator(footerLink("/tools")).tap();
-      const switchedTap = await switching.locator(footerLink("/files")).tap({ timeout: 2_000 }).then(() => true, () => false);
+      const switchedTap = await switching.locator(footerLink("/files")).tap({ timeout: ARRIVAL_TIMEOUT_MS }).then(() => true, () => false);
+      await gate.release();
       if (switchedTap) {
         const switched = await settle(target);
         step("phone tap on another row while waiting opens that page", new URL(target.url()).pathname === "/files", `at ${new URL(target.url()).pathname}`);
@@ -367,29 +454,33 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
 
       const dismissed = await openDrawer(target);
       await arm(target, { scope: '[role="dialog"]', link: footerLink(a.path), arrive: chatArrival(a) });
+      gate.hold();
       await dismissed.locator(footerLink(a.path)).tap();
       await target.touchscreen.tap(PHONE.viewport.width - 20, PHONE.viewport.height / 2);
+      await gate.release();
       const dismissedResult = await settle(target);
       step("phone tap outside a waiting drawer closes it before the page arrives", dismissedResult.closedEarly && !(await dismissed.isVisible()), describe(dismissedResult));
       await idle("the dismissed drawer's navigation to finish");
 
 
       await target.emulateMedia({ reducedMotion: "reduce" });
-      const reduced = await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone reduced motion Settings", step });
+      const reduced = await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone reduced motion Settings", step, gate, rowCues });
       step(`phone reduced motion runs no animation of ${REDUCED_MOTION_MAX_MS} ms or more`, reduced.maxAnimationMs < REDUCED_MOTION_MAX_MS, `longest running animation ${reduced.maxAnimationMs}ms`);
       await target.emulateMedia({ reducedMotion: null });
 
-      await drawerTap(target, { linkSelector: 'button[aria-label="New chat"]', arrive: draftArrival, label: "phone New chat", step });
+      await drawerTap(target, { linkSelector: 'button[aria-label="New chat"]', arrive: draftArrival, label: "phone New chat", step, gate });
       await idle("the New chat navigation to finish");
-      await paletteTap(target, { item: '[cmdk-item][data-value="Settings"]', linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone palette Settings", step });
+      await paletteTap(target, { item: '[cmdk-item][data-value="Settings"]', linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone palette Settings", step, gate });
       await idle("the palette Settings navigation to finish");
-      await paletteTap(target, { item: `[cmdk-item][data-value="${b.path.split("/").pop()}"]`, linkSelector: footerLink(b.path), arrive: chatArrival(b), label: "phone palette chat", step });
+      await paletteTap(target, { item: `[cmdk-item][data-value="${b.path.split("/").pop()}"]`, linkSelector: footerLink(b.path), arrive: chatArrival(b), label: "phone palette chat", step, gate });
       await idle("the palette chat navigation to finish");
-      await drawerTap(target, { ...backTo(doomed), label: "phone chat row to the chat to delete", step });
-      await undoWhileWaiting(target, { chat: doomed, label: "phone delete the open chat", step });
+      await drawerTap(target, { ...backTo(doomed), label: "phone chat row to the chat to delete", step, gate, rowCues });
+      await undoWhileWaiting(target, { chat: doomed, label: "phone delete the open chat", step, gate });
       await idle("the Undo navigations to finish");
-      await deleteOpenChat(target, { chat: doomed, label: "phone delete the open chat", step });
+      await deleteOpenChat(target, { chat: doomed, label: "phone delete the open chat", step, gate });
       await idle("the delete's navigation to finish");
+      const cues = rowCues.filter((ms) => ms !== null).sort((x, y) => x - y);
+      step(`phone drawer links: the fastest of ${rowCues.length} cues shows within ${CUE_MS} ms of the click`, cues.length > 0 && cues[0] <= CUE_MS, `${cues.length} cues, from the click in ms: ${cues.join(", ")}`);
     } finally {
       await fast();
     }
@@ -403,21 +494,24 @@ async function desktopRun({ page, origin, step }, { a }) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(origin + a.path);
   await page.getByText(a.marker).waitFor({ timeout: 15_000 });
+  const gate = await holdNavigations(page);
   const fast = await slow(page);
   try {
-    const desktopCheck = (result, label, input) => {
+    const desktopCheck = (result, label) => {
       console.log(`measure ${label}: ${describe(result)}`);
-      step(`${label}: a cue shows within ${CUE_MS} ms of the ${input}`, result.cueMs !== null && result.cueMs <= CUE_MS, describe(result));
+      step(`${label}: a cue shows at once, before the server answers`, showsAtOnce(result), describe(result));
       step(`${label}: the cue stays until the page arrives`, result.dropMs === 0, describe(result));
       step(`${label}: nothing shifts`, result.shift === 0, describe(result));
     };
     await arm(page, { scope: "aside", link: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" } });
+    gate.hold();
     await page.locator("aside").locator(footerLink("/settings")).click();
-    desktopCheck(await settle(page), "desktop Settings", "click");
+    desktopCheck(await settle(page, gate), "desktop Settings");
 
     await arm(page, { scope: "aside", link: 'button[aria-label="New chat"]', arrive: draftArrival });
+    gate.hold();
     await page.locator("aside").getByRole("button", { name: "New chat" }).click();
-    desktopCheck(await settle(page), "desktop New chat", "click");
+    desktopCheck(await settle(page, gate), "desktop New chat");
 
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Command palette" });
@@ -425,8 +519,9 @@ async function desktopRun({ page, origin, step }, { a }) {
     await settled(palette);
     await palette.getByPlaceholder("Search").fill("Files");
     await arm(page, { scope: "aside", link: footerLink("/files"), arrive: { path: "/files", heading: "Files" } });
+    gate.hold();
     await page.keyboard.press("Enter");
-    desktopCheck(await settle(page), "desktop palette Files", "key press");
+    desktopCheck(await settle(page, gate), "desktop palette Files");
     step("desktop palette Files: the palette closes", !(await palette.isVisible()), "palette still open");
   } finally {
     await fast();

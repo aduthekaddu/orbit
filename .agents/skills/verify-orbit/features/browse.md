@@ -515,6 +515,37 @@ Screenshots: `rest.png`, `first-prompt-copy-focused.png`, `failed.png`, `reply-s
 ### sidebar-navigation
 
 Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It first adds 300 older chats to the account, so the sidebar is as long as a long-used account's, and removes them at the end. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion and once on a desktop. Each navigation prints a `measure` line with its times.
+
+The cue check is about order, not speed, because a fixed number of milliseconds fails on a shared runner that has a slow patch (#462: 101, 106 and 111 ms against 100). Each tap holds the page's navigation request with a Playwright route until the cue shows, so the server cannot answer first. A tap passes "a cue shows at once, before the server answers" when two things hold. The cue is on screen in the first task after the tap's `click` (or the key press, for the desktop palette), which only the tap's own handler can do. It also shows within 5 seconds while the request is held, which a cue that waits for the server never does. The `measure` line still reports the cue's time from the tap and from the click, the next-task result and the held result. The click is the page's start, because the pointer events before it come from the input pipeline: on one run Playwright's touch took 3 to 153 ms to reach the click.
+
+The time limit stays for the phone's drawer link rows: Settings, Tools, Artifacts, Files, Memory, Admin, each chat row back, the home link, Settings again, reduced motion Settings and the chat to delete. One step passes when the fastest of their 16 cues, timed from the click, is within 100 ms. A slow patch lifts some taps, and a cost that grows with the 300 chats lifts all of them. New chat, the palette picks and the delete have no time limit, because one tap each cannot tell a slow patch from a slow cue. The two steps that close the drawer for a link to the open page use the same hold and no longer compare against 400 ms.
+
+Pass lines include:
+
+```
+PASS phone Settings: a cue shows at once, before the server answers
+PASS phone Settings: the cue stays until the page arrives
+PASS phone Settings: the old page never shows alone
+PASS phone Settings: nothing shifts
+PASS phone link to the open page closes the drawer before the server answers
+PASS phone second tap on a waiting row sends no second navigation
+PASS phone reduced motion runs no animation of 20 ms or more
+PASS phone drawer links: the fastest of 16 cues shows within 100 ms of the click
+PASS desktop Settings: a cue shows at once, before the server answers
+```
+
+Issue #334 adds three more ways to leave a page on the same phone. It taps **New chat** in the drawer, picks Settings and then a chat in the palette opened from the drawer's Search, and deletes the open chat from its row menu. Before that delete it deletes the same chat once and taps **Undo** in the drawer while the draft is on its way, and checks that the wait ends on the chat. The cue for the delete is the drawer's busy orbit mark, because the row leaves at once, and that check has no "nothing shifts" line, because the rows under it move up. The desktop run also clicks **New chat** and picks Files in the palette with Ctrl+K and Enter. The phone run's error check skips 404s for `/favicon.ico`, because a navigation through `/new` drops the icon link (#384).
+
+```
+PASS phone New chat: the cue stays until the page arrives
+PASS phone palette Settings: the old page never shows alone
+PASS phone delete the open chat: a cue shows at once, before the server answers
+PASS desktop palette Files: a cue shows at once, before the server answers
+```
+
+The home link has no "cue stays until the page arrives" line. `/` redirects, and Next shows an empty page before it follows the redirect (#333).
+
+Screenshots: `phone-settings-waiting.png`, `phone-settings-arrived.png`.
 ### motion
 
 Sends `[qa:artifact-form] motion` in one chat and makes a second, inactive chat. Then it opens and closes the Share dialog, the model picker, and the chat actions menu. At 1280×800 with a mouse it also opens and closes the Search dialog, and it hovers the Share button, the Search button, the Tools link, and the inactive chat row. At 390×844 on a touch screen it also opens and closes the sidebar drawer and opens the artifact panel. Each run also repeats the steps with `reducedMotion: "reduce"`.
@@ -540,28 +571,6 @@ Opens an `[qa:artifact-html]` preview and focuses **Reload** in the artifact too
 Pass lines include:
 
 ```
-PASS phone Settings: a cue shows within 100 ms of the tap
-PASS phone Settings: the cue stays until the page arrives
-PASS phone Settings: the old page never shows alone
-PASS phone Settings: nothing shifts
-PASS phone link to the open page closes the drawer at once
-PASS phone second tap on a waiting row sends no second navigation
-PASS phone reduced motion runs no animation of 20 ms or more
-PASS desktop Settings: a cue shows within 100 ms of the click
-```
-
-Issue #334 adds three more ways to leave a page on the same phone. It taps **New chat** in the drawer, picks Settings and then a chat in the palette opened from the drawer's Search, and deletes the open chat from its row menu. Before that delete it deletes the same chat once and taps **Undo** in the drawer while the draft is on its way, and checks that the wait ends on the chat. The cue for the delete is the drawer's busy orbit mark, because the row leaves at once, and that check has no "nothing shifts" line, because the rows under it move up. The desktop run also clicks **New chat** and picks Files in the palette with Ctrl+K and Enter. The phone run's error check skips 404s for `/favicon.ico`, because a navigation through `/new` drops the icon link (#384).
-
-```
-PASS phone New chat: the cue stays until the page arrives
-PASS phone palette Settings: the old page never shows alone
-PASS phone delete the open chat: a cue shows within 100 ms of the tap
-PASS desktop palette Files: a cue shows within 100 ms of the key press
-```
-
-The home link has no "cue stays until the page arrives" line. `/` redirects, and Next shows an empty page before it follows the redirect (#333).
-
-Screenshots: `phone-settings-waiting.png`, `phone-settings-arrived.png`.
 PASS desktop Reload tooltip is still closing when focus returns
 PASS desktop Reload tooltip opens after focus Reload, Tab, Shift+Tab while it was closing
 PASS desktop Copy tooltip opens after focus Reload, Tab, Shift+Tab, Tab while it was closing
