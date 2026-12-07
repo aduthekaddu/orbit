@@ -719,9 +719,11 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     await page.keyboard.press("Enter");
     tray = popover(page);
     const trayOpened = await tray.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    const firstSwitch = tray.getByRole("switch").first();
+    // The popover opens at once and the switches follow when their code arrives, taking the focus the popover held.
+    await firstSwitch.waitFor({ timeout: 10_000 }).catch(() => {});
     if ((await focused(page)).role !== "switch") await page.keyboard.press("Tab");
     const onSwitch = await focused(page);
-    const firstSwitch = tray.getByRole("switch").first();
     const switchState = () => firstSwitch.getAttribute("aria-checked", { timeout: 5_000 }).catch(() => "missing");
     const switchBefore = await switchState();
     await page.keyboard.press("Space");
