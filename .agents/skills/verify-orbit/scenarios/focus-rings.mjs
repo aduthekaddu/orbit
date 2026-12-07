@@ -47,7 +47,8 @@ async function readKeyboardRow({ row, other }) {
   const node = document.querySelector(row);
   const sibling = document.querySelector(other);
   if (!node) return { missing: "row" };
-  // A control with transition-colors fades its outline color in, so the color is read once its animations end.
+  // The outline must appear in its own color. A control with transition-colors would fade it in from the text color.
+  const fading = [node, sibling].filter(Boolean).flatMap((el) => el.getAnimations()).filter((animation) => animation.transitionProperty === "outline-color").length;
   await Promise.all([node, sibling].filter(Boolean).flatMap((el) => el.getAnimations()).map((animation) => animation.finished.catch(() => {})));
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
@@ -92,6 +93,7 @@ async function readKeyboardRow({ row, other }) {
     outline,
     drawn,
     inset: outline.offset < 0,
+    fading,
     accent: outline.color === accent,
     // An outline outside the row sits on what is around the row; one inside sits on the row.
     contrast: Math.round(ratio(rgba(outline.color), background(outline.offset >= 0 ? (node.parentElement ?? node) : node)) * 100) / 100,
@@ -490,8 +492,8 @@ export default async function focusRings({ page, origin, step, shot }) {
         ).catch(() => ({ missing: "row" }));
         step(
           `${label}: a keyboard-focused ${surface.name} row draws a 2px accent outline that contrasts 3:1 with the row`,
-          !reading.missing && reading.drawn && reading.accent && reading.contrast >= 3 && reading.siblingDrawn !== true,
-          reading.missing ? `no ${surface.name} row had the keyboard` : `${reading.tag} "${reading.name}" outline ${JSON.stringify(reading.outline)}, contrast ${reading.contrast}, an unfocused sibling draws one: ${reading.siblingDrawn}`,
+          !reading.missing && reading.drawn && reading.accent && reading.contrast >= 3 && reading.siblingDrawn !== true && reading.fading === 0,
+          reading.missing ? `no ${surface.name} row had the keyboard` : `${reading.tag} "${reading.name}" outline ${JSON.stringify(reading.outline)}, contrast ${reading.contrast}, an unfocused sibling draws one: ${reading.siblingDrawn}, outline-color transitions running: ${reading.fading}`,
         );
         if (surface.name !== "sidebar row" && surface.name !== "tools sheet") step(`${label}: the keyboard-focused ${surface.name} row's outline is inside the row`, !reading.missing && reading.inset, `offset ${reading.outline?.offset}`);
         await page.keyboard.press("Escape");
