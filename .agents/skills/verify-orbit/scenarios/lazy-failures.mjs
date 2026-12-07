@@ -118,6 +118,42 @@ export default async function lazyFailures(context) {
       }
     }, step);
 
+    // Share's session (its state machine and requests) and its view are two chunks. Failing one at a time: the dialog
+    // frame comes from the page's own code, so each failure shows its Retry inside it, and Retry fills the dialog in.
+    for (const [which, fails] of [
+      ["session", (body) => body.includes("preview-loaded") && !body.includes("Create link")],
+      ["view", (body) => body.includes("Create link")],
+    ]) {
+      await guard(`a failing Share ${which} chunk`, async () => {
+        const { context: browser, tab } = await savedChat(context, chatId, DESKTOP);
+        try {
+          let blocking = true;
+          let refused = 0;
+          await tab.route(`${origin}/_next/static/chunks/**`, async (route) => {
+            if (!blocking || route.request().resourceType() !== "script") return route.fallback();
+            const response = await route.fetch();
+            const body = await response.text();
+            if (fails(body)) {
+              refused += 1;
+              return route.abort("failed");
+            }
+            return route.fulfill({ response, body });
+          });
+          await tab.getByRole("button", { name: "Share", exact: true }).click();
+          const dialog = tab.getByRole("dialog", { name: "Share chat", exact: true });
+          const retry = dialog.getByRole("button", { name: "Retry", exact: true });
+          step(`Share: a ${which} chunk that fails to download shows Retry in the dialog`, await shows(retry), `${refused} refused`);
+          await shot(`share-${which}-failed`, tab);
+          blocking = false;
+          await retry.click();
+          step(`Share: Retry loads the ${which} and the dialog fills in`, await shows(dialog.getByRole("region", { name: "Preview" })), "the preview did not show");
+          step(`Share: after Retry the ${which} chunk is not left failing`, !(await retry.isVisible()), "Retry is still on screen");
+        } finally {
+          await browser.close();
+        }
+      }, step);
+    }
+
     // The chat's figure lives in its own chunk. Failing that one chunk must leave the page usable, with Retry.
     await guard("a failing figure chunk", async () => {
       const cold = await coldTab(context, "/new");
