@@ -5,7 +5,8 @@
 //   node scripts/codemod/tokens.mjs --write [paths...]   rewrites the files in place
 //
 // Paths default to src, .agents/skills/verify-orbit and scripts. It skips src/vendor, docs, node_modules, this folder,
-// src/app/globals.css (hand-written) and the four tests whose fixtures name the old spellings on purpose. --write refuses test and
+// src/app/globals.css (hand-written), the artifact frame's document (its --background and the rest are the frame's own
+// variables) and the four tests whose fixtures name the old spellings on purpose. --write refuses test and
 // scenario files, which are edited by hand; --check still reports their hits.
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +14,7 @@ import { rewriteSource } from "./token-map.mjs";
 
 const ROOTS = ["src", ".agents/skills/verify-orbit", "scripts"];
 const EXTENSIONS = new Set([".ts", ".tsx", ".mjs", ".js", ".css"]);
-const SKIPPED = [/^src\/vendor\//, /^docs\//, /(^|\/)node_modules\//, /^scripts\/codemod\//, /^src\/app\/globals\.css$/, /^src\/lib\/(token-codemod|legacy-names|focus-ring|motion-ease)\.test\.ts$/];
+const SKIPPED = [/^src\/vendor\//, /^docs\//, /(^|\/)node_modules\//, /^scripts\/codemod\//, /^src\/app\/globals\.css$/, /^src\/lib\/artifacts\/document\.ts$/, /^src\/lib\/(token-codemod|legacy-names|focus-ring|motion-ease)\.test\.ts$/];
 const HAND_EDITED = [/\.test\.tsx?$/, /^\.agents\/skills\/verify-orbit\/scenarios\//];
 
 const [mode, ...given] = process.argv.slice(2);
