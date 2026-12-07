@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { githubSave } from "../../../../scripts/qa/settings-save.mjs";
 
@@ -436,6 +437,33 @@ export default async function appearance({ page, origin, step, shot }) {
         const checkedOption = await radio(page, option).getAttribute("aria-checked");
         step(`a row stored as ${stored} checks ${option} in the Accent row`, checkedOption === "true", `${option} aria-checked ${checkedOption}`);
       }
+    }
+    // Saving another choice from the section sends only that choice, and the stored new name stays as it was.
+    if (hasSection) {
+      await page.request.patch(`${origin}/api/preferences`, { data: { accent: "ink" } });
+      await page.goto(settingsUrl);
+      await section(page).waitFor({ timeout: 10_000 });
+      const sent = [];
+      const record = (request) => {
+        if (request.url().endsWith("/api/preferences") && request.method() === "PATCH") sent.push(request.postData());
+      };
+      page.on("request", record);
+      const themeStatus = await pick("Light");
+      page.off("request", record);
+      const userId = (await (await page.request.get(`${origin}/api/auth/get-session`)).json())?.user?.id;
+      const db = new Database(".verify/sandbox/data/orbit.db", { readonly: true, fileMustExist: true, timeout: 5_000 });
+      let rawAccent;
+      try {
+        rawAccent = db.prepare("SELECT accent FROM user_preferences WHERE user_id = ?").get(userId)?.accent;
+      } finally {
+        db.close();
+      }
+      const sandChecked = await radio(page, "Sand").getAttribute("aria-checked");
+      step(
+        "choosing Light with ink stored sends only the theme and keeps ink in the row",
+        themeStatus === 200 && sent.length === 1 && sent[0] === JSON.stringify({ theme: "light" }) && rawAccent === "ink" && sandChecked === "true",
+        `PATCH ${themeStatus}, bodies ${JSON.stringify(sent)}, stored accent ${rawAccent}, Sand aria-checked ${sandChecked}`,
+      );
     }
     const stranger = await browser.newContext();
     const anonymousPatch = await stranger.request.patch(`${origin}/api/preferences`, { data: { theme: "light" } });

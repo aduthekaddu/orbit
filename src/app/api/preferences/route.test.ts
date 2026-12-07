@@ -92,6 +92,15 @@ test("PATCH accepts a new accent name, stores it as sent, and answers with the n
   assert.equal((await patch(JSON.stringify({ accent: "sun" }))).status, 200);
 });
 
+test("saving another field leaves a stored new accent name as it was", async () => {
+  assert.equal((await patch(JSON.stringify({ accent: "cobalt" }))).status, 200);
+  const response = await patch(JSON.stringify({ theme: "dim" }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).accent, "sky");
+  assert.equal(db!.select().from(schema.userPreferences).get()?.accent, "cobalt");
+  assert.equal((await patch(JSON.stringify({ accent: "sun" }))).status, 200);
+});
+
 test("PATCH rejects an empty, unknown, or invalid body without writing", async () => {
   const before = await (await get()).json();
   for (const body of ["{}", JSON.stringify({ colour: "red" }), JSON.stringify({ theme: "neon" }), JSON.stringify({ memory: false }), JSON.stringify({ memory: "later" }), JSON.stringify({ theme: "light", extra: 1 }), "{not json", "null", "[]"]) {
