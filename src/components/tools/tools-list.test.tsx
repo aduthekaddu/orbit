@@ -237,6 +237,8 @@ test("the browser refuses a tool view whose parts contradict each other", () => 
   assert.equal(answered({ ...START.web_search, status: { state: "off" } }), false, "Off names the setup that is missing");
   assert.equal(answered({ ...START.memory, status: { state: "off", setup: { state: "ready" } } }), false, "a tool that is set up is not Off");
   assert.equal(answered({ ...START.render_ui, status: { state: "untested" } }), false, "Generated UI has no check");
+  assert.equal(answered({ ...START.render_ui, toggleable: true }), false, "Generated UI has no switch");
+  assert.equal(answered({ ...START.memory, health: { state: "working", lastGoodAt: AT } }), false, "no field beside the status says something else");
   assert.equal(answered({ ...START.memory, status: limited }), true);
   assert.equal(answered(START.web_search), true);
 });
@@ -428,6 +430,20 @@ test("a passing Test clears the stored failure", async () => {
   assert.deepEqual(withRole(row, "alert"), []);
   assert.deepEqual(statusWords(expandButton(row)), ["Working"]);
   assert.deepEqual(withRole(row, "status").map((element) => textOf(element)), ["octocat · 142 ms"]);
+});
+
+test("newer status from the server replaces an older Test result on the row", async () => {
+  const sent = serve();
+  const list = createToolsList([readyGithub]);
+  await testRow(list, sent, "github", checked({ ok: false, ms: 30, error: "GitHub rejected the token.", tool: failing(readyGithub, "GitHub rejected the token.") }));
+  list.adopt([working(readyGithub)]);
+  const row = rowOf(paint(list), "github");
+  assert.deepEqual(statusWords(expandButton(row)), ["Working"]);
+  assert.deepEqual(withRole(row, "alert"), [], "the old error is gone");
+  const memory = createToolsList([{ ...START.memory, status: { state: "limited", reason: "no-embeddings", lastGoodAt: AT, docsHref: null } }]);
+  await testRow(memory, sent, "memory", checked({ ok: true, ms: 1003, summary: "2 memories · Text search only", tool: { ...START.memory, status: { state: "limited", reason: "no-embeddings", lastGoodAt: AT, docsHref: null } } }));
+  memory.adopt([working(START.memory)]);
+  assert.deepEqual(withRole(rowOf(paint(memory), "memory"), "status"), [], "the old Text search only summary is gone");
 });
 
 // --- Expanded panel ---------------------------------------------------------------------------

@@ -251,8 +251,11 @@ test("the setup instructions start at ORBIT_DOCS_URL, so a fork can link its own
   assert.equal(docsOf(), "https://docs.example.org/orbit/README.md#memory-embeddings");
   delete process.env.ORBIT_DOCS_URL;
   assert.equal(docsOf(), "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings");
-  process.env.ORBIT_DOCS_URL = "not a url";
-  assert.throws(docsOf, /ORBIT_DOCS_URL/);
+  // A value Orbit cannot use falls back to upstream, so a status still builds and no credential reaches a browser.
+  for (const bad of ["not a url", "ftp://docs.example.org/orbit/", "https://reader:secret@docs.example.org/orbit/"]) {
+    process.env.ORBIT_DOCS_URL = bad;
+    assert.equal(docsOf(), "https://github.com/aduthekaddu/orbit/blob/main/README.md#memory-embeddings", bad);
+  }
 });
 
 test("a storage failure outranks Text search only, and carries no setup instructions", () => {

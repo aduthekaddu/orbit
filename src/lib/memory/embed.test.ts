@@ -208,3 +208,25 @@ test("embedding pending memories sends only that account's unembedded text", asy
   assert.ok(received.includes(`search_document: ${b.text}`));
   assert.ok(!received.includes(`search_document: ${a.text}`));
 });
+
+test("the answer to the question asked last wins, even when the clock does not move or steps back", async (t) => {
+  const { embed } = modules();
+  // A frozen clock gives both questions the same time, as two questions in one millisecond would get.
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  let failing = false;
+  const ollama = await standIn(t, (response, request) => {
+    if (request === 1 || failing) return;
+    embeds(response);
+  });
+  const older = embed.embedQuery("asked first, in the same millisecond");
+  await eventually(() => ollama.requests(), (count) => count === 1, { timeoutMs: 5_000, what: "the first question to reach Ollama" });
+  assert.equal(await embed.checkEmbeddings(), true, "the second question gets its vector");
+  assert.equal((await older).ok, false, "the first question timed out");
+  assert.equal(embed.embeddingsSeen(1_000_000), true, "the question asked second stands");
+
+  // A clock stepped back does not hide a newer answer either.
+  t.mock.timers.setTime(1_000_000 - 60_000);
+  failing = true;
+  assert.equal(await embed.checkEmbeddings(), false);
+  assert.equal(embed.embeddingsSeen(1_000_000 - 60_000), false, "the Test asked after the clock stepped back stands");
+});

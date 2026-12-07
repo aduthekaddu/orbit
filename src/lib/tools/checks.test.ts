@@ -14,7 +14,7 @@ import { getDb } from "../db";
 import { user } from "../db/schema";
 import { eventually } from "../eventually.mjs";
 import { saveInstance } from "../instance-settings";
-import { QUERY_EMBED_TIMEOUT_MS } from "../memory/embed";
+import { embedQuery, QUERY_EMBED_TIMEOUT_MS } from "../memory/embed";
 import { listMemories, saveMemory } from "../memory/store";
 import { parseViewer, type Viewer } from "../policy";
 import { savePreferences } from "../preferences";
@@ -420,9 +420,32 @@ test("Test on Memory saves a memory and deletes it again inside a rolled-back tr
 
   sqlite.exec("DROP TRIGGER checks_refuse_memories");
   resetToolCheckRateLimit();
+  // A committed insert moves the key counter and can leave an index entry, so both prove the check rolled back.
+  const lastKey = () => sqlite.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'memories'").pluck().get();
+  const keyBefore = lastKey();
   assertPassed(await runToolCheck(account, "memory", live()), "1 memory");
   assert.deepEqual(listMemories(account.id).map((memory) => memory.text), ["I prefer green tea"], "the check left no memory behind");
-  assert.deepEqual(listMemories(account.id, "storage").map((memory) => memory.text), [], "nor a full-text entry");
+  assert.equal(lastKey(), keyBefore, "the check committed no insert");
+  assert.equal(sqlite.prepare("SELECT count(*) FROM memories_fts WHERE memories_fts MATCH 'storage'").pluck().get(), 0, "nor a full-text entry");
+});
+
+test("a Test's summary and status read the same record of Ollama", async (t) => {
+  // The Test's own question hangs, and a chat turn's question asked after it gets its vector first.
+  let requests = 0;
+  const server = http.createServer((request, response) => {
+    requests += 1;
+    if (requests === 1) return;
+    request.resume();
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ embeddings: [Array.from({ length: 768 }, (_, index) => Number(index === 0))] }));
+  });
+  setEnv(t, "ORBIT_OLLAMA_URL", await listen(server));
+  t.after(() => close(server));
+  const testing = runToolCheck(freshUser(), "memory", live());
+  await eventually(() => requests, (count) => count === 1, { timeoutMs: 5_000, what: "the Test's question to reach Ollama" });
+  assert.equal((await embedQuery("a question asked after the Test's")).ok, true);
+  const response = await testing;
+  assert.equal(response.tool.status.state, "working", JSON.stringify(response));
+  assert.equal(response.ok && response.summary, "0 memories", "the summary says what the status says");
 });
 
 type TestRoute = typeof import("@/app/api/tools/[id]/test/route");
