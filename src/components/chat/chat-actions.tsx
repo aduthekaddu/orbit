@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { PaperclipIcon, XIcon } from "@phosphor-icons/react";
-import type { ListedFile } from "@/lib/files/store";
 import { Button } from "@/components/ui/button";
 import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useHeaderSlot } from "@/components/shell/header-slot";
 import { useDesktop } from "@/components/use-desktop";
-import { useChatFilesStore } from "@/components/files/chat-files";
-import { DeleteFileDialog, FileListView, useFileList } from "@/components/files/file-list";
 import { useShareAction } from "@/components/share/share-dialog";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
+
+// The file list and its delete dialog load the first time Files opens.
+const filesPanel = lazyFeature(() => import("@/components/files/chat-files-panel").then((module) => module.ChatFilesPanel));
 
 const headerButton = "text-muted-foreground hover:text-foreground";
 
@@ -79,11 +80,15 @@ function FilesAction({ chatId }: { chatId: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const button = (
-    <Button ref={trigger} variant="ghost" size="icon" aria-label="Files" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} className={headerButton}>
+    <Button ref={trigger} variant="ghost" size="icon" aria-label="Files" aria-haspopup="dialog" aria-expanded={open} onPointerEnter={filesPanel.preload} onFocus={filesPanel.preload} onClick={() => setOpen(true)} className={headerButton}>
       <PaperclipIcon weight="light" className="size-[18px]" />
     </Button>
   );
-  const panel = open ? <FilesPanel chatId={chatId} onNavigate={() => setOpen(false)} /> : null;
+  const panel = open ? (
+    <FeatureBoundary>
+      <filesPanel.Feature chatId={chatId} onNavigate={() => setOpen(false)} />
+    </FeatureBoundary>
+  ) : null;
   if (!desktop) {
     return (
       <>
@@ -122,37 +127,5 @@ function FilesAction({ chatId }: { chatId: string }) {
         </DialogPortal>
       </DialogPrimitive.Root>
     </>
-  );
-}
-
-/** The chat's sent files on every branch, newest first. Delete marks every chip of the file as deleted at once. */
-function FilesPanel({ chatId, onNavigate }: { chatId: string; onNavigate: () => void }) {
-  const files = useChatFilesStore();
-  const query = { chat: chatId };
-  const { list, load, showMore, drop } = useFileList();
-  const [deleting, setDeleting] = useState<ListedFile | null>(null);
-  useEffect(() => load({ chat: chatId }), [chatId, load]);
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 scrollbar-thin">
-      <FileListView
-        list={list}
-        emptyText="No files"
-        filtered={false}
-        showChat={false}
-        onRetry={() => load(query)}
-        onShowMore={() => showMore(query)}
-        onDelete={setDeleting}
-        onNavigate={onNavigate}
-      />
-      <DeleteFileDialog
-        file={deleting}
-        onClose={() => setDeleting(null)}
-        onDeleted={(id) => {
-          setDeleting(null);
-          drop(id);
-          files?.markDeleted(id);
-        }}
-      />
-    </div>
   );
 }

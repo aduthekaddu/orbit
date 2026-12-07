@@ -5,12 +5,11 @@ import { createPortal } from "react-dom";
 import { useAuiState } from "@assistant-ui/react";
 import { ListBulletsIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { currentTurnIndex, samePosition, shortcutTarget, turnsFromKey, turnsKey, visibleTurns, type MapPosition, type Turn } from "@/lib/thread-map";
+import { currentTurnIndex, MIN_TURNS, samePosition, shortcutTarget, turnsFromKey, turnsKey, visibleTurns, type MapPosition, type Turn } from "@/lib/thread-map";
 import { useHeaderSlot } from "@/components/shell/header-slot";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-const MIN_TURNS = 3;
 
 /** Where the prompt list opens from: the tick rail, or a Prompts button in the header or the Jump to latest strip. */
 export type PromptsPlace = "rail" | "header" | "strip";

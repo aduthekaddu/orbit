@@ -5,7 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { Redactor } from "../chat-errors";
 import { sandboxOwner } from "./owner.mjs";
-import { containerSpec, RUN_TIMEOUT_SECONDS, type RunCodeInput, type RunCodeOutput } from "./spec";
+import { containerSpec } from "./container";
+import { RUN_TIMEOUT_SECONDS, type RunCodeInput, type RunCodeOutput } from "./spec";
 import { STOP_MARKERS } from "../tools/run-status";
 
 const OUTPUT_LIMIT = 65_536;

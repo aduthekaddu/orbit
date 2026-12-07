@@ -76,7 +76,7 @@ function SavedThread({ messages, files = {} }: { messages: UIMessage[]; files?: 
     <AppRouterContext.Provider value={router}>
       <AssistantRuntimeProvider runtime={runtime}>
         <ChatFilesProvider store={createChatFilesStore(files)}>
-          <Thread ready needsOwnConnection={false} hasHistory />
+          <Thread ready needsOwnConnection={false} saved="text" />
         </ChatFilesProvider>
       </AssistantRuntimeProvider>
     </AppRouterContext.Provider>

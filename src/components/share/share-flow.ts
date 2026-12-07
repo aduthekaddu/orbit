@@ -187,3 +187,8 @@ export function publishAction(status: LinkStatus): PublishAction {
       return null;
   }
 }
+
+/** The notice on screen. A publish refused because the chat changed waits for the new preview, so the two show together. */
+export function visibleNotice({ notice, candidate }: ShareFlow): ShareNotice | null {
+  return notice?.kind === "publish-changed" && candidate.status !== "ready" ? null : notice;
+}

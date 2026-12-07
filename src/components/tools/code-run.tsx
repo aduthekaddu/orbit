@@ -11,8 +11,8 @@ const copyLabels = { source: "Copy source", stdout: "Copy standard output", stde
 const copiedLabels = { source: "Source copied", stdout: "Standard output copied", stderr: "Standard error copied" };
 const surfaces = {
   source: { well: "bg-sunken", fade: "var(--bg-sunken)" },
-  stdout: { well: "bg-sunken", fade: "var(--bg-sunken)" },
-  stderr: { well: "bg-sunken", fade: "var(--bg-sunken)" },
+  stdout: { well: "bg-background", fade: "var(--bg-page)" },
+  stderr: { well: "bg-background", fade: "var(--bg-page)" },
 };
 
 function CopyCode({ text, kind }: { text: string; kind: keyof typeof codeLabels }) {

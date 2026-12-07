@@ -37,7 +37,7 @@ type Leftover = { file: string; name: RegExp; slice: string };
 // Code, JSON and identifiers keep the mono face. A label, a timestamp, a model name or a number does not.
 const CODE_FACE: { file: string; contains: string }[] = [
   { file: "src/app/globals.css", contains: "font-family: var(--font-mono)" },
-  { file: "src/components/share/share-dialog.tsx", contains: "px-3 font-mono text-meta leading-9 select-all" },
+  { file: "src/components/share/share-view.tsx", contains: "px-3 font-mono text-meta leading-9 select-all" },
   { file: "src/components/tools/mcp-call-card.tsx", contains: "font-mono" },
   { file: "src/components/tools/mcp-servers.tsx", contains: "font-mono" },
   { file: "src/components/tools/code-run.tsx", contains: "font-mono" },
