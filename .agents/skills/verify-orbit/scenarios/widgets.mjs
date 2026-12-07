@@ -437,10 +437,10 @@ export default async function widgets({ page, origin, step, shot }) {
             const style = getComputedStyle(el);
             return { tag: el.tagName.toLowerCase(), text: el.textContent.trim(), visibleFocus: el.matches(":focus-visible"), shadow: style.boxShadow, outline: `${style.outlineStyle} ${style.outlineWidth}` };
           }),
-          (state) => state.tag === "button" && state.text === "Save note" && state.visibleFocus && state.shadow !== "none",
+          (state) => state.tag === "button" && state.text === "Save note" && state.visibleFocus && state.outline === "solid 2px",
           { timeoutMs: 2_000, what: "Save note to show a focus ring" },
         ).catch((error) => error.message.replace(/^.*Last value read: /s, ""));
-        step(`${label}: Save note is a button with a focus ring after Tab`, typeof ring === "object", `focus ${ring}`);
+        step(`${label}: Save note is a button with the focus outline after Tab`, typeof ring === "object", `focus ${ring}`);
       }
       await view.page.evaluate(() => document.activeElement?.blur());
     } else {

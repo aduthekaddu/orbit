@@ -12,7 +12,6 @@ const CPU_SLOWDOWN = 4;
 const CUE_MS = 100;
 // No network round trip fits in this, so a drawer that closes this fast did not wait for the server.
 const NO_ROUND_TRIP_MS = SLOW_NETWORK.latency;
-const REDUCED_MOTION_MAX_MS = 20;
 const ARRIVAL_TIMEOUT_MS = 30_000;
 // A tap re-renders the sidebar, so a cost per chat row shows up only with a long list. The CI account already holds
 // many chats when this runs, so a short list here would pass locally and fail there.
@@ -88,7 +87,7 @@ function seedOlderChats(owner) {
 // new draft's instead, whose id is not known before the tap.
 function arm(page, { scope, link, arrive, cue = "link" }) {
   return page.evaluate(({ scope, link, arrive, cue }) => {
-    const probe = { t0: null, frames: [], shifts: [], maxAnimationMs: 0, from: location.pathname + location.search, arrivedAt: null };
+    const probe = { t0: null, frames: [], shifts: [], maxAnimationMs: 0, moving: [], from: location.pathname + location.search, arrivedAt: null };
     const fromPath = location.pathname;
     window.__probe = probe;
     const start = () => {
@@ -142,6 +141,18 @@ function arm(page, { scope, link, arrive, cue = "link" }) {
           if (animation.playState !== "running") continue;
           const duration = animation.effect?.getComputedTiming().duration;
           if (typeof duration === "number") probe.maxAnimationMs = Math.max(probe.maxAnimationMs, duration);
+          // Under reduced motion a fade may run; travel, scale and loops may not (docs/slices/24.md, Reduced motion).
+          const target = animation.effect?.target;
+          const name = animation.transitionProperty ?? animation.animationName;
+          const loops = animation.effect?.getComputedTiming().activeDuration === Infinity;
+          let moves = ["transform", "translate", "scale", "rotate"].includes(animation.transitionProperty);
+          if ((name === "enter" || name === "exit") && target) {
+            const style = getComputedStyle(target);
+            const read = (part) => style.getPropertyValue(`--tw-${name}-${part}`).trim();
+            const is = (value, rest) => value === "" || parseFloat(value) === rest;
+            moves = !(is(read("translate-x"), 0) && is(read("translate-y"), 0) && is(read("scale"), 1) && is(read("rotate"), 0));
+          }
+          if ((moves || loops) && probe.moving.length < 20) probe.moving.push(`${name} ${duration}ms${loops ? " looping" : ""}`);
         }
         if (frame.arrived && probe.arrivedAt === null) probe.arrivedAt = frame.t;
       }
@@ -181,6 +192,7 @@ async function settle(page) {
       shift: score(probe.shifts.filter((entry) => entry.t <= replaced)),
       laterShift: score(probe.shifts.filter((entry) => entry.t > replaced)),
       maxAnimationMs: Math.round(probe.maxAnimationMs * 100) / 100,
+      moving: [...new Set(probe.moving)],
       closedEarly,
     };
   });
@@ -376,7 +388,7 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
 
       await target.emulateMedia({ reducedMotion: "reduce" });
       const reduced = await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone reduced motion Settings", step });
-      step(`phone reduced motion runs no animation of ${REDUCED_MOTION_MAX_MS} ms or more`, reduced.maxAnimationMs < REDUCED_MOTION_MAX_MS, `longest running animation ${reduced.maxAnimationMs}ms`);
+      step("phone reduced motion only fades: nothing travels, scales or loops", reduced.moving.length === 0, `moving: ${reduced.moving.join(", ") || "none"}; longest running animation ${reduced.maxAnimationMs}ms`);
       await target.emulateMedia({ reducedMotion: null });
 
       await drawerTap(target, { linkSelector: 'button[aria-label="New chat"]', arrive: draftArrival, label: "phone New chat", step });

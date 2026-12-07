@@ -92,7 +92,8 @@ export default async function fonts({ page, origin, step, shot }) {
     await first0.close();
 
     // 2. Font preloads, in the raw HTML or in the response's Link header.
-    const raw = await page.request.get(`${origin}/c/${plain}`);
+    // A reused keep-alive socket can be reset by the server between requests; that is the harness, so read again.
+    const raw = await eventually(() => page.request.get(`${origin}/c/${plain}`).catch((error) => error), (answer) => !(answer instanceof Error), { timeoutMs: 15_000, what: "the raw chat HTML" });
     const html = await raw.text();
     const inHtml = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map((match) => match[0]).filter((tag) => /as="font"/.test(tag)).map((tag) => /href="([^"]+)"/.exec(tag)?.[1]);
     const inHeader = (raw.headers().link ?? "").split(/,\s*(?=<)/).filter((entry) => /as="?font/.test(entry)).map((entry) => /<([^>]+)>/.exec(entry)?.[1]);

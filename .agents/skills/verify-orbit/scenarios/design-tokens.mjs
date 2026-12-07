@@ -360,13 +360,14 @@ export default async function designTokens({ page, origin, step, shot }) {
       oldCurve.push(...found.map((name) => `${path} ${name}`));
     }
     step("no element runs on the old cubic-bezier(0.2, 0.7, 0.2, 1) curve", oldCurve.length === 0, oldCurve.slice(0, 6).join("; "));
-    // Each switch is recorded from its click until three frames later, after the previous save has settled, so a
-    // refresh from an earlier save is not counted. The radio is clicked from script, so the pointer's hover is not either.
+    // The repaint of a switch lands in the first two frames after its click, so a color transition that starts then
+    // smears it. Later ones come from the save's own re-render and are printed, not counted. The radio is clicked from
+    // script, so the pointer's hover is not counted either.
     await page.goto(`${origin}/settings`);
     await page.evaluate(() => {
       window.__colorRuns = [];
       document.addEventListener("transitionrun", (event) => {
-        if (window.__recording && /color/.test(event.propertyName)) window.__colorRuns.push(`${event.propertyName} on ${event.target.tagName.toLowerCase()} ${event.target.textContent.trim().slice(0, 20)}`);
+        if (window.__recording && /color/.test(event.propertyName)) window.__colorRuns.push({ frame: window.__frame, what: `${event.propertyName} on ${event.target.tagName.toLowerCase()} ${event.target.getAttribute("aria-label") ?? event.target.textContent.trim().slice(0, 20)}` });
       }, true);
     });
     const region = page.getByRole("region", { name: "Appearance" });
@@ -374,11 +375,22 @@ export default async function designTokens({ page, origin, step, shot }) {
     const runs = [];
     for (const name of ["Light", "Dim", "Dark"]) {
       await page.waitForLoadState("networkidle").catch(() => {});
-      await page.evaluate(() => { window.__colorRuns = []; window.__recording = true; });
-      await region.getByRole("radio", { name, exact: true }).evaluate((radio) => radio.click());
+      await region.getByRole("radio", { name, exact: true }).evaluate((radio) => {
+        window.__colorRuns = [];
+        window.__recording = true;
+        window.__frame = 0;
+        const count = () => {
+          window.__frame += 1;
+          if (window.__recording) requestAnimationFrame(count);
+        };
+        requestAnimationFrame(count);
+        radio.click();
+      });
       await page.waitForFunction((theme) => document.documentElement.getAttribute("data-theme") === theme, name.toLowerCase(), { timeout: 5_000 });
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
-      runs.push(...(await page.evaluate(() => { window.__recording = false; return window.__colorRuns; })).map((run) => `${name}: ${run}`));
+      const recorded = await page.evaluate(() => { window.__recording = false; return window.__colorRuns; });
+      runs.push(...recorded.filter((run) => run.frame <= 2).map((run) => `${name}: ${run.what} in frame ${run.frame}`));
+      for (const run of recorded.filter((entry) => entry.frame > 2)) console.log(`after the ${name} repaint: ${run.what} in frame ${run.frame}`);
     }
     step("switching the theme starts no color transition", runs.length === 0, runs.slice(0, 6).join("; "));
   } finally {

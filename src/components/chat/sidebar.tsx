@@ -143,7 +143,7 @@ export function Sidebar({
 
       {/* Headings and rows are siblings in one list, so a regroup after hydration (a first visit, a new zone, or midnight)
           gives no row a new parent and React keeps every row. With the 1px gap, mt-3.75 keeps 16px between groups. */}
-      <nav className="scrollbar-thin mt-3 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-3">
+      <nav className="scrollbar-thin mt-3 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto scroll-py-2 px-2 pb-3">
         {groups.flatMap((group) => [
           group.label && (
             <h2 key={group.label} className="mt-3.75 px-2.5 pb-1 text-meta font-medium text-muted-foreground first:mt-0">

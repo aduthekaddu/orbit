@@ -539,7 +539,7 @@ Checks the action buttons under messages at 1280×800 with a mouse resting away 
 Screenshots: `rest.png`, `first-prompt-copy-focused.png`, `failed.png`, `reply-saved-focus.png`, `code-saved-focus.png`, `touch.png`.
 ### sidebar-navigation
 
-Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It first adds 300 older chats to the account, so the sidebar is as long as a long-used account's, and removes them at the end. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion and once on a desktop. Each navigation prints a `measure` line with its times.
+Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It first adds 300 older chats to the account, so the sidebar is as long as a long-used account's, and removes them at the end. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion, where the drawer may fade but nothing may travel, scale or loop, and once on a desktop. Each navigation prints a `measure` line with its times.
 ### motion
 
 Sends `[qa:artifact-form] motion` in one chat and makes a second, inactive chat. Then it opens and closes the Share dialog, the model picker, and the chat actions menu. At 1280×800 with a mouse it also opens and closes the Search dialog, and it hovers the Share button, the Search button, the Tools link, and the inactive chat row. At 390×844 on a touch screen it also opens and closes the sidebar drawer and opens the artifact panel. Each run also repeats the steps with `reducedMotion: "reduce"`.
@@ -571,7 +571,7 @@ PASS phone Settings: the old page never shows alone
 PASS phone Settings: nothing shifts
 PASS phone link to the open page closes the drawer at once
 PASS phone second tap on a waiting row sends no second navigation
-PASS phone reduced motion runs no animation of 20 ms or more
+PASS phone reduced motion only fades: nothing travels, scales or loops
 PASS desktop Settings: a cue shows within 100 ms of the click
 ```
 

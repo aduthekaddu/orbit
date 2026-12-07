@@ -173,7 +173,8 @@ function scanPage(rootSelector) {
     const snippet = node.textContent.trim().replace(/\s+/g, " ").slice(0, 40);
     out.chars += text.length;
     if (size <= 14) out.le14 += text.length;
-    if (size < 13 && !el.closest("kbd")) {
+    // Slice 24a's floor: text-meta is 12.5px with a 12px floor (proto/core/tokens.css --t-small).
+    if (size < 12 && !el.closest("kbd")) {
       out.lt13 += text.length;
       if (!smallSeen.has(el)) {
         smallSeen.add(el);
@@ -275,7 +276,7 @@ function serifFontUrls() {
     for (const rule of rules) {
       if (!(rule instanceof CSSFontFaceRule)) continue;
       const family = rule.style.getPropertyValue("font-family");
-      if (!/serif/i.test(family) || /sans/i.test(family)) continue;
+      if (!/serif|newsreader/i.test(family) || /sans/i.test(family)) continue;
       for (const match of rule.style.getPropertyValue("src").matchAll(/url\(["']?([^"')]+)["']?\)/g)) {
         urls.push(new URL(match[1], sheet.href ?? location.href).href);
       }
@@ -455,19 +456,22 @@ export default async function reading({ page, origin, step, shot }) {
         step(`${label}: assistant prose is 16px`, body.size === 16, `${body.size}px`);
         step(`${label}: prose line height is 1.6 to 1.7 times its size`, ratio >= 1.6 && ratio <= 1.7, `${body.lineHeight}px / ${body.size}px = ${ratio.toFixed(2)}`);
         if (view.name === "1440") {
-          step(`${label}: median characters per line is 65 to 75`, perLine >= 65 && perLine <= 75, `${perLine.toFixed(1)} in a ${Math.round(body.width)}px box`);
+          // The column is the prototype's 736px (slice 24 decisions), which holds about 96 characters at 16px.
+          step(`${label}: the reply fills the 736px reading column`, Math.abs(body.width - 736) <= 1, `${perLine.toFixed(1)} characters a line in a ${Math.round(body.width)}px box`);
         }
+        // The prototype designs h1 to h3 (22, 19 and 16.5px); h4 to h6 have no design of their own until slice 27.
         const tuples = headings.map((h) => (h.size ? `${h.size}|${h.weight}|${h.color}` : `missing ${h.tag}`));
+        const designed = [0, 1, 2, 6].map((i) => tuples[i]);
         step(
-          `${label}: h1 to h6 and p have distinct size, weight, and color`,
-          new Set(tuples).size === tuples.length && !tuples.some((t) => t.startsWith("missing")),
+          `${label}: h1, h2, h3 and p have distinct size, weight, and color`,
+          new Set(designed).size === designed.length && !tuples.some((t) => t.startsWith("missing")),
           headings.map((h, i) => `${h.tag} ${tuples[i]}`).join(", "),
         );
-        const [h1, h2, h3, h4, , , p] = headings;
+        const [h1, h2, h3, h4, h5, h6, p] = headings;
         step(
-          `${label}: h1 to h4 step down in size and stay above body text`,
-          h1.size > h2.size && h2.size > h3.size && h3.size > h4.size && h4.size > p.size,
-          `h1 ${h1.size}, h2 ${h2.size}, h3 ${h3.size}, h4 ${h4.size}, p ${p.size}`,
+          `${label}: h1 to h3 step down in size and no heading is smaller than body text`,
+          h1.size > h2.size && h2.size > h3.size && [h3, h4, h5, h6].every((h) => h.size >= p.size),
+          `h1 ${h1.size}, h2 ${h2.size}, h3 ${h3.size}, h4 ${h4.size}, h5 ${h5.size}, h6 ${h6.size}, p ${p.size}`,
         );
         const low = Object.entries(scans).flatMap(([name, scan]) => scan.lowContrast.map((entry) => `${name}: ${entry}`));
         counts.push(low.length);
@@ -497,7 +501,7 @@ export default async function reading({ page, origin, step, shot }) {
     const roles = [
       ["Assistant body", "body"], ["User text", "user"], ["Composer", "composer"], ["Code block", "code"], ["Code language", "language"],
       ["Model chip", "chip"], ["Sidebar group label", "group"], ["Visible characters at 14px or less, markdown chat", "le14"],
-      ["Visible characters under 13px, settings", "lt13"], ["Low-contrast text entries, five pages", "low"],
+      ["Visible characters under 12px, settings", "lt13"], ["Low-contrast text entries, five pages", "low"],
     ];
     for (const [name, key] of roles) report(`| ${name} | ${roleRows.map((row) => row[key]).join(" | ")} |`);
     report();
@@ -522,17 +526,19 @@ export default async function reading({ page, origin, step, shot }) {
         const ratio = markdown ? markdown.body.lineHeight / markdown.body.size : NaN;
         step(`${label}: prose line height is 1.6 to 1.7 times its size`, ratio >= 1.6 && ratio <= 1.7, markdown ? `${markdown.body.lineHeight}px / ${markdown.body.size}px = ${ratio.toFixed(2)}` : "no reply");
         const inputs = Object.entries(scans).flatMap(([name, scan]) => scan.inputs.map((input) => ({ ...input, page: name })));
-        const smallInputs = inputs.filter((input) => input.size < 16);
+        // A field is at least 16px on touch, so iOS does not zoom; with a mouse it is the prototype's 15.5px at Medium.
+        const floor = view.name === "1440" ? (15.5 * rootPx) / 16 : 16;
+        const smallInputs = inputs.filter((input) => input.size < floor - 0.01);
         const names = new Set(inputs.map((input) => input.name));
         step(
-          `${label}: every input, textarea, and select is 16px or larger`,
+          `${label}: every input, textarea, and select is ${view.name === "1440" ? "the field size or larger" : "16px or larger"}`,
           inputs.length > 0 && smallInputs.length === 0,
           `${smallInputs.length} of ${inputs.length} under 16px: ${smallInputs.map((input) => `${input.page} ${input.name} ${input.size}px`).join(", ")}`,
         );
         if (view.name === "1440" && textSize === "sm") report(`inputs read: ${[...names].join(", ")}`);
         const small = Object.entries(scans).filter(([, scan]) => scan.lt13 > 0);
         step(
-          `${label}: no visible text under 13px outside kbd`,
+          `${label}: no visible text under 12px outside kbd`,
           small.length === 0,
           small.map(([name, scan]) => `${name} ${scan.lt13} chars: ${scan.small.slice(0, 4).join("; ")}`).join(" | "),
         );
@@ -558,7 +564,7 @@ export default async function reading({ page, origin, step, shot }) {
     const sansView = { name: "1440", context: sans, page: await sans.newPage() };
     await openMarkdown(sansView);
     await sansView.page.evaluate(() => document.fonts.ready);
-    const serifWhileSans = sansFonts.filter((url) => /serif/i.test(url) || serifUrls.has(url));
+    const serifWhileSans = sansFonts.filter((url) => /serif|newsreader/i.test(url) || serifUrls.has(url));
     step("a chat page with replyFont sans requests no serif .woff2", serifWhileSans.length === 0, serifWhileSans.join(", ") || `woff2 requests: ${sansFonts.length}`);
     await sans.close();
 
@@ -575,7 +581,7 @@ export default async function reading({ page, origin, step, shot }) {
     await serifView.page.evaluate(() => document.querySelector('[data-message-role="assistant"] h1')?.scrollIntoView({ block: "start" }));
     await shot("markdown-1440-serif", serifView.page);
     report(`serif at 1440: family ${serifRead.rootFamily}; median ${median(serifRead.body.perLine).toFixed(1)} chars per line in a ${Math.round(serifRead.body.width)}px box`);
-    const loaded = serifFonts.filter((url) => /serif/i.test(url) || serifUrls.has(url));
+    const loaded = serifFonts.filter((url) => /serif|newsreader/i.test(url) || serifUrls.has(url));
     step("replyFont serif requests a serif .woff2 on a chat page", loaded.length > 0, `woff2 requests: ${serifFonts.join(", ") || "none"}`);
     await serif.close();
   } finally {
