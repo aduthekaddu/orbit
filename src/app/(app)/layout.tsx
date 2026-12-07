@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const timeZone = parseTimeZone(jar.get(TIME_ZONE_COOKIE)?.value);
   return (
     <TooltipProvider>
-      <AppShell chats={chats} email={session.user.email} role={session.user.role} initialCollapsed={collapsed} today={timeZone ? todayIn(timeZone, Date.now()) : null}>
+      <AppShell chats={chats} accountId={session.user.id} email={session.user.email} role={session.user.role} initialCollapsed={collapsed} today={timeZone ? todayIn(timeZone, Date.now()) : null}>
         {children}
       </AppShell>
     </TooltipProvider>
