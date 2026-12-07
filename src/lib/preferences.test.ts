@@ -53,7 +53,7 @@ test("the same patch twice leaves one row with the same values", () => {
 test("a bad stored value reads as its default and the next save replaces it", () => {
   getDb().update(schema.userPreferences).set({ replyFont: "comic" }).where(eq(schema.userPreferences.userId, memberA)).run();
   assert.equal(getPreferences(memberA).replyFont, "sans");
-  assert.equal(getPreferences(memberA).accent, "sky");
+  assert.equal(getPreferences(memberA).accent, "cobalt");
   savePreferences(memberA, { replyFont: "serif" });
   assert.equal(rowsFor(memberA)[0].replyFont, "serif");
 });
@@ -73,19 +73,32 @@ test("deleting the user deletes their preferences", () => {
   assert.equal(rowsFor(memberA).length, 0);
 });
 
-test("a row stored with a new accent name reads as the nearest old accent", () => {
-  getDb().insert(schema.userPreferences).values({ userId: memberC, accent: "ink", updatedAt: new Date() }).run();
-  assert.equal(getPreferences(memberC).accent, "sand");
-  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["rose", "rose"]]) {
+test("a stored accent reads in the new set: legacy names map to the nearest, junk to the default", () => {
+  getDb().insert(schema.userPreferences).values({ userId: memberC, accent: "sun", updatedAt: new Date() }).run();
+  for (const [stored, shown] of [["sun", "pear"], ["sky", "cobalt"], ["rose", "pear"], ["sand", "ink"], ["cobalt", "cobalt"], ["ink", "ink"], ["junk", "pear"]]) {
     getDb().update(schema.userPreferences).set({ accent: stored }).where(eq(schema.userPreferences.userId, memberC)).run();
     assert.equal(getPreferences(memberC).accent, shown, stored);
   }
 });
 
-test("saving a new accent name stores it as sent and returns the nearest old accent", () => {
-  for (const [sent, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"]] as const) {
-    assert.equal(savePreferences(memberC, { accent: sent }).accent, shown, sent);
-    assert.equal(rowsFor(memberC)[0].accent, sent);
-    assert.equal(getPreferences(memberC).accent, shown, sent);
+test("a row inserted without an accent reads as Pear", () => {
+  getDb().delete(schema.userPreferences).where(eq(schema.userPreferences.userId, memberB)).run();
+  getDb().insert(schema.userPreferences).values({ userId: memberB, theme: "dim", updatedAt: new Date() }).run();
+  assert.equal(getPreferences(memberB).accent, "pear");
+});
+
+test("saving a legacy accent name stores and returns the new form", () => {
+  for (const [sent, stored] of [["sun", "pear"], ["sky", "cobalt"], ["rose", "pear"], ["sand", "ink"], ["cobalt", "cobalt"]] as const) {
+    assert.equal(savePreferences(memberC, { accent: sent }).accent, stored, sent);
+    assert.equal(rowsFor(memberC)[0].accent, stored, sent);
+  }
+});
+
+test("a later save without an accent rewrites a legacy stored accent in the new form", () => {
+  for (const [stored, written] of [["sun", "pear"], ["sky", "cobalt"], ["rose", "pear"], ["sand", "ink"], ["ink", "ink"]]) {
+    getDb().update(schema.userPreferences).set({ accent: stored, theme: "dark" }).where(eq(schema.userPreferences.userId, memberC)).run();
+    assert.equal(savePreferences(memberC, { theme: "light" }).accent, written, stored);
+    assert.equal(rowsFor(memberC)[0].accent, written, stored);
+    assert.equal(rowsFor(memberC)[0].theme, "light");
   }
 });

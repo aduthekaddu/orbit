@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
-// Tab through the pages and the open dialogs and read the box-shadow a keyboard user sees on every stop. A focus ring
-// takes its width from --ring-width-focus, so each stop must show a visible ring that wide, or be on the list of
-// controls that mark focus another way. The token must itself be above zero, since a token of 0px makes a missing ring
-// look as wide as the token. A page that lost the token, or had it dropped by cn(), shows a stop with a 0px ring. A ring
-// drawn in a fully transparent color counts as no ring.
+// Tab from the skip link through the pages and the open dialogs and read the outline a keyboard user sees on every stop.
+// Focus is one outline from the base layer: 2px solid in the accent, 2px from the control (proto/core/css/base.css).
+// Each stop must show it, or be on the list of controls that mark focus another way. A scroller that clips its children
+// draws the outline inside itself. The outline's outer box must stay inside every ancestor that clips, so no part of it
+// is cut. An invalid control that is not focused shows the same outline in the error color.
 
 const PAGES = ["/settings", "/tools", "/memory", "/files", "/artifacts", "/admin"];
 const MAX_STOPS = 150;
@@ -33,68 +33,59 @@ const REGIONS = {
 
 // Controls that mark focus without the ring, each with why.
 const OTHER_MARKS = [
-  { test: (stop) => stop.tag === "textarea" && stop.composer, why: "the composer lifts to bg-popover on focus" },
+  { test: (stop) => stop.tag === "textarea" && stop.composer, why: "the composer marks focus on its own border" },
   { test: (stop) => stop.palette, why: "the command palette's search field shows a caret, with no ring, as on every search box in a dialog" },
   { test: (stop) => stop.background, why: "a list row in a popover marks focus with a fill that differs from an unfocused sibling's" },
   { test: (stop) => stop.tag === "iframe", why: "an artifact draws its own focus inside its frame" },
-  { test: (stop) => stop.outline.startsWith("auto"), why: "a control with no ring class keeps the browser's own focus outline, which every Orbit ring class turns off with outline-none" },
+  { test: (stop) => stop.tabindex === "-1", why: "a container focused by script, not by Tab, has no outline" },
 ];
 
-// Reads the ring on the focused control, or on a blurred control marked invalid. A ring fades in on a box-shadow
-// transition, so the width is read once the transitions have finished. Only a layer drawn with no offset, no blur
-// and an alpha above zero counts as a ring. The token is resolved to pixels on a probe element, since a
-// token written in rem is a different number from its computed ring.
+// Reads the outline on the focused control, or on a blurred control marked invalid. The expected colors are read from
+// probes in the page, so a token that does not resolve fails the color check. The outline's outer box is the border box
+// grown by offset plus width (shrunk for an inside outline); it must lie inside every ancestor that clips its overflow.
 async function inspectRing({ mode, selector }) {
-  const probe = document.createElement("div");
-  probe.style.cssText = "position:absolute;visibility:hidden;width:var(--ring-width-focus)";
-  document.body.append(probe);
-  const token = parseFloat(getComputedStyle(probe).width);
-  probe.remove();
-
-  const alphaOf = (color) => {
-    const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(color);
-    if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
-    const comma = /^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*([\d.]+)(%?))?\s*\)$/.exec(color);
-    if (comma?.[1] !== undefined) return Number(comma[1]) / (comma[2] ? 100 : 1);
-    return 1;
+  const probe = (token) => {
+    const el = document.createElement("div");
+    el.style.cssText = `position:absolute;visibility:hidden;color:rgb(255 0 255);outline-color:var(${token})`;
+    document.body.append(el);
+    const color = getComputedStyle(el).outlineColor;
+    el.remove();
+    return color;
   };
-  const layersOf = (shadow) => {
-    const layers = [];
-    let depth = 0;
-    let from = 0;
-    for (let i = 0; i <= shadow.length; i += 1) {
-      const char = shadow[i];
-      if (char === "(") depth += 1;
-      else if (char === ")") depth -= 1;
-      else if (i === shadow.length || (char === "," && depth === 0)) {
-        layers.push(shadow.slice(from, i).trim());
-        from = i + 1;
-      }
+  const accent = probe("--accent");
+  const error = probe("--status-error");
+  const outlineOf = (node) => {
+    const style = getComputedStyle(node);
+    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), offset: parseFloat(style.outlineOffset), color: style.outlineColor };
+  };
+  const clippedBy = (node, outline) => {
+    const grow = outline.offset + outline.width;
+    const rect = node.getBoundingClientRect();
+    const box = { left: rect.left - grow, top: rect.top - grow, right: rect.right + grow, bottom: rect.bottom + grow };
+    const cut = [];
+    for (let at = node.parentElement; at && at !== document.documentElement; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const clip = at.getBoundingClientRect();
+      if (box.left < clip.left - 0.5 || box.top < clip.top - 0.5 || box.right > clip.right + 0.5 || box.bottom > clip.bottom + 0.5) cut.push(`${at.tagName.toLowerCase()}${at.getAttribute("data-slot") ? `[${at.getAttribute("data-slot")}]` : ""}`);
     }
-    return layers;
-  };
-  const widthOf = (node) => {
-    const rings = layersOf(getComputedStyle(node).boxShadow).flatMap((layer) => {
-      const match = /^(.*\))\s+0px 0px 0px ([\d.]+)px(?:\s+inset)?$/.exec(layer);
-      return match && alphaOf(match[1]) > 0 ? [Number(match[2])] : [];
-    });
-    return Math.max(0, ...rings);
+    return cut;
   };
   const settle = async (...nodes) => {
-    for (const node of nodes) getComputedStyle(node).boxShadow;
+    for (const node of nodes) getComputedStyle(node).outlineColor;
     await Promise.all(nodes.flatMap((node) => node.getAnimations()).map((animation) => animation.finished.catch(() => {})));
   };
 
   if (mode === "invalid") {
     const el = [...document.querySelectorAll(selector)].find((node) => node.getClientRects().length > 0);
-    if (!el) return { missing: true, token };
+    if (!el) return { missing: true };
     el.blur();
     el.setAttribute("aria-invalid", "true");
     await settle(el);
-    const width = widthOf(el);
+    const outline = outlineOf(el);
     const focused = document.activeElement === el;
     el.removeAttribute("aria-invalid");
-    return { missing: false, width, focused, token };
+    return { missing: false, outline, focused, error };
   }
 
   const el = document.activeElement;
@@ -133,11 +124,17 @@ async function inspectRing({ mode, selector }) {
     background: fill.some((delta) => delta >= 4),
     palette: el.hasAttribute("cmdk-input"),
     composer: el.tagName === "TEXTAREA" && el.getAttribute("placeholder") === "Ask anything",
-    width: Math.max(widthOf(el), widthOf(host)),
-    outline: `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth}`,
+    outline: outlineOf(el),
+    accent,
+    cut: clippedBy(el, outlineOf(el)),
+    blurred: await (async () => {
+      el.blur();
+      const after = outlineOf(el);
+      el.focus({ focusVisible: true, preventScroll: true });
+      return after.style === "none" || after.width === 0;
+    })(),
     tabindex: el.getAttribute("tabindex"),
     cls: String(el.className).slice(0, 120),
-    token,
     id: `${el.tagName}|${name}|${Math.round(rect.x)},${Math.round(rect.y)}`,
   };
 }
@@ -189,24 +186,29 @@ const FILE_NAME = `focus-ring-${FIXTURE}.txt`;
 export default async function focusRings({ page, origin, step, shot }) {
   const check = async (label, targets, within) => {
     const { stops, missing } = await walk(page, targets, within);
-    const bare = stops.filter((stop) => !(stop.token > 0 && stop.width === stop.token) && !OTHER_MARKS.some((mark) => mark.test(stop)));
+    const shows = (stop) => stop.outline.style === "solid" && stop.outline.width === 2 && (stop.outline.offset === 2 || stop.outline.offset === -2) && stop.outline.color === stop.accent;
+    const bare = stops.filter((stop) => !shows(stop) && !OTHER_MARKS.some((mark) => mark.test(stop)));
+    const cut = stops.filter((stop) => shows(stop) && stop.cut.length > 0);
+    const stuck = stops.filter((stop) => shows(stop) && !stop.blurred);
     step(
       `${label}: Tab reaches ${targets.map((target) => `${target.role} ${target.name.source}`).join(", ")}`,
       missing.length === 0,
       `${stops.length} stops, unreached ${missing.join(", ")}, reached ${stops.map((stop) => `${stop.role} "${stop.name}"`).join("; ")}`,
     );
     step(
-      `${label}: every focus stop shows a ring as wide as --ring-width-focus`,
+      `${label}: every focus stop shows a 2px solid outline in the accent, 2px out or 2px in`,
       bare.length === 0,
-      bare.map((stop) => `${stop.tag} "${stop.name}" ring ${stop.width}px, token ${stop.token}px, outline ${stop.outline}, tabindex ${stop.tabindex}, class ${stop.cls}`).join("; "),
+      bare.map((stop) => `${stop.tag} "${stop.name}" outline ${JSON.stringify(stop.outline)}, accent ${stop.accent}, tabindex ${stop.tabindex}, class ${stop.cls}`).join("; "),
     );
+    step(`${label}: no outline is cut by an ancestor that clips`, cut.length === 0, cut.map((stop) => `${stop.tag} "${stop.name}" cut by ${stop.cut.join(" > ")}`).join("; "));
+    step(`${label}: each outline goes away on blur`, stuck.length === 0, stuck.map((stop) => `${stop.tag} "${stop.name}"`).join("; "));
   };
   const invalid = async (label, selector) => {
     const ring = await page.evaluate(inspectRing, { mode: "invalid", selector });
     step(
-      `${label}: an invalid control that is not focused shows a ring as wide as --ring-width-focus`,
-      !ring.missing && !ring.focused && ring.token > 0 && ring.width === ring.token,
-      ring.missing ? `no visible ${selector}` : `ring ${ring.width}px, token ${ring.token}px, focused ${ring.focused}`,
+      `${label}: an invalid control that is not focused shows a 2px solid outline in the error color`,
+      !ring.missing && !ring.focused && ring.outline.style === "solid" && ring.outline.width === 2 && ring.outline.color === ring.error,
+      ring.missing ? `no visible ${selector}` : `outline ${JSON.stringify(ring.outline)}, error ${ring.error}, focused ${ring.focused}`,
     );
   };
   const prompt = async (text, fileName) => {
@@ -292,6 +294,42 @@ export default async function focusRings({ page, origin, step, shot }) {
     await check("connection dialog", REGIONS.connection, DIALOG);
     await invalid("connection dialog input", '[role="dialog"] [data-slot="input"]');
     await shot("connection-dialog");
+
+    // The outline takes the chosen accent.
+    for (const accent of ["cobalt", "ink"]) {
+      await page.request.patch(`${origin}/api/preferences`, { data: { theme: "dark", accent } });
+      await page.goto(`${origin}/settings`);
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await check(`/settings in Dark with ${accent}`, REGIONS["/settings"]("Dark"));
+    }
+    await page.request.patch(`${origin}/api/preferences`, { data: { accent: "pear" } });
+    await shot("settings-focus");
+
+    // A row in an open menu marks focus with a fill that differs from its unfocused siblings.
+    await page.goto(`${origin}/c/${id}`);
+    await page.getByRole("button", { name: /^Actions for / }).first().click();
+    await page.getByRole("menu").waitFor({ timeout: 10_000 });
+    await page.keyboard.press("ArrowDown");
+    const row = await page.evaluate(inspectRing, { mode: "active" });
+    step("an open menu marks the focused row with a fill that differs from an unfocused sibling", row?.role === "menuitem" && row.background, `${row?.role} "${row?.name}" fill differs ${row?.background}`);
+    await page.keyboard.press("Escape");
+
+    // With forced colors every stop draws an outline the system paints, including a menu row.
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.goto(`${origin}/settings`);
+    await page.waitForLoadState("networkidle").catch(() => {});
+    const forced = await walk(page, REGIONS["/settings"]("Dark"));
+    // A fill does not survive forced colors, so only the composer, the palette, a frame and a script-focused container may lack an outline.
+    const unpainted = forced.stops.filter((stop) => (stop.outline.style === "none" || stop.outline.width === 0) && !(stop.composer || stop.palette || stop.tag === "iframe" || stop.tabindex === "-1"));
+    step("forced colors: every /settings stop has an outline the system can paint", forced.missing.length === 0 && unpainted.length === 0, unpainted.map((stop) => `${stop.tag} "${stop.name}" ${JSON.stringify(stop.outline)}`).join("; ") || `unreached ${forced.missing.join(", ")}`);
+    await page.goto(`${origin}/c/${id}`);
+    await page.getByRole("button", { name: /^Actions for / }).first().click();
+    await page.getByRole("menu").waitFor({ timeout: 10_000 });
+    await page.keyboard.press("ArrowDown");
+    const forcedRow = await page.evaluate(inspectRing, { mode: "active" });
+    step("forced colors: a focused menu row has an outline the system can paint", forcedRow?.outline.style !== "none" && forcedRow?.outline.width > 0, JSON.stringify(forcedRow?.outline));
+    await page.keyboard.press("Escape");
+    await page.emulateMedia({ forcedColors: "none" });
   } finally {
     await page.request.delete(`${origin}/api/chats/${id}`);
     await page.request.patch(`${origin}/api/preferences`, { data: { theme: savedTheme } });

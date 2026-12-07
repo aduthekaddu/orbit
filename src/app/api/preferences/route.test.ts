@@ -75,30 +75,34 @@ test("PATCH saves the changed fields and returns all preferences", async () => {
   const first = await patch(JSON.stringify({ theme: "light" }));
   assert.equal(first.status, 200);
   assert.deepEqual(await first.json(), { ...defaults, theme: "light" });
-  const second = await patch(JSON.stringify({ textSize: "xl", accent: "rose", memory: "off" }));
-  assert.deepEqual(await second.json(), { ...defaults, theme: "light", textSize: "xl", accent: "rose", memory: "off" });
-  assert.deepEqual(await (await get()).json(), { ...defaults, theme: "light", textSize: "xl", accent: "rose", memory: "off" });
+  const second = await patch(JSON.stringify({ textSize: "xl", accent: "cobalt", memory: "off" }));
+  assert.deepEqual(await second.json(), { ...defaults, theme: "light", textSize: "xl", accent: "cobalt", memory: "off" });
+  assert.deepEqual(await (await get()).json(), { ...defaults, theme: "light", textSize: "xl", accent: "cobalt", memory: "off" });
 });
 
-test("PATCH accepts a new accent name, stores it as sent, and answers with the nearest old accent", async () => {
-  for (const [sent, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"]]) {
+const LEGACY = ["sun", "sky", "rose", "sand"];
+
+test("PATCH takes a legacy accent name, stores the new form, and answers in the new set", async () => {
+  for (const [sent, stored] of [["sun", "pear"], ["sky", "cobalt"], ["rose", "pear"], ["sand", "ink"], ["pear", "pear"], ["cobalt", "cobalt"], ["ink", "ink"]]) {
     const response = await patch(JSON.stringify({ accent: sent }));
     assert.equal(response.status, 200, sent);
-    assert.equal((await response.json()).accent, shown, sent);
-    assert.equal(db!.select().from(schema.userPreferences).get()?.accent, sent);
-    assert.equal((await (await get()).json()).accent, shown, sent);
+    assert.equal((await response.json()).accent, stored, sent);
+    assert.equal(db!.select().from(schema.userPreferences).get()?.accent, stored, sent);
+    assert.equal((await (await get()).json()).accent, stored, sent);
   }
   assert.equal((await patch(JSON.stringify({ accent: "violet" }))).status, 400);
-  assert.equal((await patch(JSON.stringify({ accent: "sun" }))).status, 200);
 });
 
-test("saving another field leaves a stored new accent name as it was", async () => {
-  assert.equal((await patch(JSON.stringify({ accent: "cobalt" }))).status, 200);
-  const response = await patch(JSON.stringify({ theme: "dim" }));
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).accent, "sky");
-  assert.equal(db!.select().from(schema.userPreferences).get()?.accent, "cobalt");
-  assert.equal((await patch(JSON.stringify({ accent: "sun" }))).status, 200);
+test("a stored legacy accent answers in the new set, and no response carries a legacy name", async () => {
+  for (const [stored, shown] of [["rose", "pear"], ["sky", "cobalt"], ["sand", "ink"], ["sun", "pear"]]) {
+    db!.update(schema.userPreferences).set({ accent: stored }).run();
+    const read = await (await get()).json();
+    assert.equal(read.accent, shown, `GET for a stored ${stored}`);
+    const saved = await (await patch(JSON.stringify({ theme: "dim" }))).json();
+    assert.equal(saved.accent, shown, `PATCH after a stored ${stored}`);
+    assert.ok(![read.accent, saved.accent].some((accent) => LEGACY.includes(accent)), stored);
+    assert.equal(db!.select().from(schema.userPreferences).get()?.accent, shown, `the save rewrote ${stored}`);
+  }
 });
 
 test("PATCH rejects an empty, unknown, or invalid body without writing", async () => {

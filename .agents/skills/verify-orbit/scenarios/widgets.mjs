@@ -20,8 +20,9 @@ const PROMPTS = {
   repeat: "[qa:repeat] Render a repeat.",
 };
 const STATUS_WORDS = /Generated UI|\b(Running|Succeeded|Failed|Cancelled)\b/;
-const CALLOUT_TOKENS = { info: "--info", warning: "--warning", success: "--positive" };
-const TONE_TOKENS = { positive: "--positive", negative: "--negative" };
+// Status colors color marks; a positive change is neutral ink with its arrow, since success green is under 4.5:1 as text in Light.
+const CALLOUT_TOKENS = { info: "--ink-2", warning: "--status-warning", success: "--status-success" };
+const TONE_TOKENS = { positive: "--ink", negative: "--status-error" };
 const ROW_CAP = 12;
 const HUGE_ROWS = 220;
 const ROOT = '[data-tool-name="render_ui"]';
@@ -226,7 +227,7 @@ function readTones(root, helpers) {
   const callouts = Object.fromEntries(["info", "warning", "success"].map((tone) => {
     const found = [...root.querySelectorAll(`[data-callout][data-tone="${tone}"]`)];
     const el = found[0];
-    const tokenName = { info: "--info", warning: "--warning", success: "--positive" }[tone];
+    const tokenName = { info: "--ink-2", warning: "--status-warning", success: "--status-success" }[tone];
     const expected = h.token(root, tokenName, "backgroundColor");
     const rule = el ? getComputedStyle(el, "::before") : null;
     return [tone, {
@@ -241,8 +242,8 @@ function readTones(root, helpers) {
     tone: el.getAttribute("data-tone"),
     arrows: [...el.querySelectorAll("svg[data-arrow]")].map((svg) => svg.getAttribute("data-arrow")),
     color: getComputedStyle(el).color,
-    positive: h.sameColor(getComputedStyle(el).color, h.token(el, "--positive")),
-    negative: h.sameColor(getComputedStyle(el).color, h.token(el, "--negative")),
+    positive: h.sameColor(getComputedStyle(el).color, h.token(el, "--ink")),
+    negative: h.sameColor(getComputedStyle(el).color, h.token(el, "--status-error")),
   }));
   const values = [...root.querySelectorAll("[data-metric-value]")].map((el) => ({ text: clean(el.textContent), numeric: getComputedStyle(el).fontVariantNumeric }));
   const pairs = [...root.querySelectorAll("dt")].map((dt) => {

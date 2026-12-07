@@ -16,7 +16,7 @@ export default async function genuiStopped({ page, origin, step, shot }) {
     const cardCount = await card.count();
     const snapshot = await firstCard.evaluate((node) => {
       const probe = document.createElement("span");
-      probe.style.color = "var(--muted-foreground)";
+      probe.style.color = "var(--ink-2)";
       document.body.append(probe);
       const mutedColor = getComputedStyle(probe).color;
       probe.remove();

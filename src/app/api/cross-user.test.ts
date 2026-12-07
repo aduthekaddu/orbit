@@ -308,7 +308,7 @@ async function crossUserMatrix(t: TestContext, mode: HostingMode, round: number)
     { route: "settings", method: "PUT", status: 400, input: { searxngUrl: "https://other.example", tavilyApiKey: "fixture", sandbox: "off", dreamHour: 22 } },
     { route: "settings", method: "PUT", status: 200, input: { githubToken: crypto.randomUUID() } },
     { route: "settings/github/check", method: "POST", status: 200, input: {}, body: { ok: false, error: "Add a GitHub token." } },
-    { route: "preferences", method: "GET", status: 200, body: { theme: "dark", textSize: "md", replyFont: "sans", chatWidth: "normal", accent: "sun", memory: "on" } },
+    { route: "preferences", method: "GET", status: 200, body: { theme: "dark", textSize: "md", replyFont: "sans", chatWidth: "normal", accent: "pear", memory: "on" } },
     { route: "preferences", method: "PATCH", status: 200, input: { theme: "dim", memory: "off" } },
     { route: "preferences/model", method: "GET", status: 200, body: { connectionId: sqlite.prepare("SELECT default_connection_id FROM user_preferences WHERE user_id = ?").pluck().get(member), model: memberModel, effort: "medium" } },
     { route: "preferences/model", method: "PUT", status: sharedStatus, reaches: shared, input: { connectionId: adminConnection, model: memberModel, effort: "medium" } },

@@ -216,11 +216,11 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     );
   const toolSwitch = (container, name) => container.getByRole("switch", { name, exact: true });
 
-  // The dot is the one aria-hidden mark on the trigger painted with --sun.
+  // The dot is the one aria-hidden mark on the trigger painted with --accent.
   const sunDot = (target) =>
     trigger(target).evaluate((button) => {
       const probe = document.createElement("span");
-      probe.style.backgroundColor = "var(--sun)";
+      probe.style.backgroundColor = "var(--accent)";
       document.body.append(probe);
       const sun = getComputedStyle(probe).backgroundColor;
       probe.remove();

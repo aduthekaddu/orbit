@@ -15,7 +15,7 @@ const VIEWPORTS = [
 ];
 const THEMES = ["dark", "dim", "light", "system"];
 const TEXT_SIZES = [["sm", 15], ["md", 16], ["lg", 18], ["xl", 20]];
-const DEFAULTS = { theme: "dark", textSize: "md", replyFont: "sans", chatWidth: "normal", accent: "sun" };
+const DEFAULTS = { theme: "dark", textSize: "md", replyFont: "sans", chatWidth: "normal", accent: "pear" };
 const SWEEP_REM = [34, 35, 36, 37, 38, 39, 40];
 const PROMPT = "[qa:markdown] Write a deploy guide for Orbit.";
 // Saved so the memory page has text to measure, and deleted again so later scenarios on this server never recall them.
@@ -329,7 +329,7 @@ export default async function reading({ page, origin, step, shot }) {
       report(`| ${rem}rem | ${Math.round(read.body.width)}px at ${read.body.size}px/${(read.body.lineHeight / read.body.size).toFixed(2)} | ${value.toFixed(1)} | ${median(read.body.fullLines)} |`);
     }
     const pick = rows.filter((row) => row.value >= 65 && row.value <= 72).at(-1);
-    report(`recommended --chat-column: ${pick ? `${pick.rem}rem (median ${pick.value.toFixed(1)})` : "none of 34 to 40rem has a median from 65 to 72"}`);
+    report(`recommended --col-w: ${pick ? `${pick.rem}rem (median ${pick.value.toFixed(1)})` : "none of 34 to 40rem has a median from 65 to 72"}`);
     save();
     step("sweep measured 34 to 40rem", rows.length === SWEEP_REM.length, `${rows.length} widths`);
     return;

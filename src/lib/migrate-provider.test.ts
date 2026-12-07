@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import test, { after } from "node:test";
 import Database from "better-sqlite3";
+import { parseAppearance } from "./appearance";
 
 // The last migration before slice 17. Every install made before this slice has run 0000 to 0012.
 const LAST_PRE_SLICE_IDX = 12;
@@ -171,7 +172,9 @@ test("a signed-up install moves its provider into one encrypted connection and k
   assert.deepEqual(
     [upgraded.preferences.theme, upgraded.preferences.text_size, upgraded.preferences.reply_font, upgraded.preferences.chat_width, upgraded.preferences.accent],
     ["light", "lg", "serif", "wide", "rose"],
+    "the upgrade keeps the stored row as it was",
   );
+  assert.equal(parseAppearance({ accent: upgraded.preferences.accent }).accent, "pear", "a stored Rose reads as Pear");
 
   for (const gone of ["api_key", "base_url", "model", "reasoning_effort"]) assert.equal(upgraded.settingsColumns.includes(gone), false, `settings still has ${gone}`);
   assert.equal(upgraded.settings.searxng_url, "http://127.0.0.1:8888", "other settings stay");

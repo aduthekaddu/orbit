@@ -1,7 +1,10 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
-const ORBIT_EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
-const LOADERS = new Set(["orbit-x", "orbit-y", "orbit-z", "shimmer"]);
+// The prototype's curves (proto/core/tokens.css): ease-out, ease-out-strong, ease-move, ease-standard and ease-pop,
+// plus the selection indicator's spring. Loops are loaders and run on their own linear timing.
+const CURVES = new Set(["cubic-bezier(0.2, 0.8, 0.2, 1)", "cubic-bezier(0.16, 1, 0.3, 1)", "cubic-bezier(0.4, 0, 0.2, 1)", "cubic-bezier(0.2, 0, 0, 1)", "cubic-bezier(0.34, 1.3, 0.64, 1)"]);
+const SNAP = /^linear\(/;
+const LOADERS = new Set(["orbit-x", "orbit-y", "orbit-z", "shimmer", "shimmer-text"]);
 
 function installProbe() {
   const list = (value) => value.split(/,\s*(?![^(]*\))/);
@@ -15,11 +18,21 @@ function installProbe() {
     return `${el.tagName.toLowerCase()}${slot ? `[${slot}]` : ""}${role ? `[role=${role}]` : ""}${name ? `[${name}]` : ""}`;
   };
   const state = { on: false, run: 0, frame: 0, lastActive: 0, startedAt: 0, seen: new WeakSet(), records: [], expect: [] };
+  // Whether a record moves or scales its target: a transform transition, or tw-animate's enter or exit with any travel,
+  // scale or turn left in its variables.
+  const moves = (record, target) => {
+    if (record.kind === "transition") return ["transform", "translate", "scale", "rotate"].includes(record.name);
+    if (record.name !== "enter" && record.name !== "exit" || !target) return false;
+    const style = getComputedStyle(target);
+    const read = (part) => style.getPropertyValue(`--tw-${record.name}-${part}`).trim();
+    const is = (value, rest) => value === "" || parseFloat(value) === rest;
+    return !(is(read("translate-x"), 0) && is(read("translate-y"), 0) && is(read("scale"), 1) && is(read("rotate"), 0));
+  };
   const push = (record, target) => {
     const expected = state.expect.flatMap((e, i) =>
       (e.name === record.name || (e.name === "transition" && record.kind === "transition")) && target?.matches(e.selector) && (!e.labelled || labelledBy(target) === e.labelled) ? [i] : [],
     );
-    state.records.push({ ...record, on: label(target), expected });
+    state.records.push({ ...record, on: label(target), expected, moves: moves(record, target) });
   };
   const add = (animation) => {
     state.seen.add(animation);
@@ -137,11 +150,12 @@ export default async function motion({ page, origin, useProvider, step, shot }) 
       console.log(`${view.name} ${label}: ${describe(records) || "none"}`);
       const seen = `${expect.map((e) => e.what).join(" + ")} seen`;
       if (view.reduced) {
-        const long = records.filter((r) => r.active >= 20);
-        step(`${view.name} ${label}: ${seen}, nothing runs for 20 ms or more`, missing.length === 0 && long.length === 0, missing.length ? `missing ${missing.join(", ")}` : describe(long));
+        const loops = records.filter((r) => r.active === Infinity);
+        const moving = records.filter((r) => r.moves);
+        step(`${view.name} ${label}: ${seen}, nothing travels, scales or loops`, missing.length === 0 && loops.length === 0 && moving.length === 0, missing.length ? `missing ${missing.join(", ")}` : `loops: ${describe(loops) || "none"}; moving: ${describe(moving) || "none"}`);
       } else {
-        const off = records.filter((r) => !LOADERS.has(r.name) && r.easing !== ORBIT_EASE);
-        step(`${view.name} ${label}: ${seen}, all ${records.length} on ease-orbit`, missing.length === 0 && off.length === 0, missing.length ? `missing ${missing.join(", ")}` : `off curve: ${describe(off)}`);
+        const off = records.filter((r) => !LOADERS.has(r.name) && !CURVES.has(r.easing) && !SNAP.test(r.easing));
+        step(`${view.name} ${label}: ${seen}, all ${records.length} on the prototype's curves`, missing.length === 0 && off.length === 0, missing.length ? `missing ${missing.join(", ")}` : `off curve: ${describe(off)}`);
       }
     };
 

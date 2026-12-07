@@ -4,6 +4,7 @@ import {
   DEFAULT_APPEARANCE,
   appearanceAttributes,
   appearanceSchema,
+  applyAppearance,
   colorSchemeFor,
   nextPatch,
   parseAppearance,
@@ -22,8 +23,9 @@ test("appearanceAttributes turns each choice into one data attribute", () => {
     "data-text-size": "md",
     "data-reply-font": "sans",
     "data-chat-width": "normal",
-    "data-accent": "sun",
+    "data-accent": "pear",
   });
+  assert.equal(DEFAULT_APPEARANCE.accent, "pear");
 });
 
 test("parseAppearance keeps known values and falls back per field", () => {
@@ -33,27 +35,37 @@ test("parseAppearance keeps known values and falls back per field", () => {
     textSize: "md",
     replyFont: "serif",
     chatWidth: "wide",
-    accent: "rose",
+    accent: "pear",
   });
   assert.deepEqual(parseAppearance(undefined), DEFAULT_APPEARANCE);
   assert.deepEqual(parseAppearance("dark"), DEFAULT_APPEARANCE);
 });
 
-test("parseAppearance reads a new accent name as the nearest old accent and keeps the old names", () => {
-  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"], ["sun", "sun"], ["sky", "sky"], ["rose", "rose"], ["sand", "sand"], ["violet", "sun"], ["toString", "sun"]]) {
-    assert.equal(parseAppearance({ accent: stored }).accent, shown, stored);
-  }
+const NEW_ACCENTS = ["pear", "cobalt", "ink"];
+const READS = [["sun", "pear"], ["sky", "cobalt"], ["rose", "pear"], ["sand", "ink"], ["pear", "pear"], ["cobalt", "cobalt"], ["ink", "ink"], ["violet", "pear"], ["toString", "pear"], [3, "pear"]] as const;
+
+test("parseAppearance maps each legacy accent to its nearest new one and anything else to Pear", () => {
+  for (const [stored, shown] of READS) assert.equal(parseAppearance({ accent: stored }).accent, shown, String(stored));
 });
 
-test("appearanceSchema reads a new accent name as the nearest old accent and still rejects other names", () => {
-  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"], ["rose", "rose"]]) {
-    assert.equal(appearanceSchema.parse({ ...DEFAULT_APPEARANCE, accent: stored }).accent, shown, stored);
+test("appearanceSchema takes only the new accent names", () => {
+  for (const accent of NEW_ACCENTS) assert.equal(appearanceSchema.parse({ ...DEFAULT_APPEARANCE, accent }).accent, accent);
+  for (const accent of ["sun", "sky", "rose", "sand", "violet"]) assert.equal(appearanceSchema.safeParse({ ...DEFAULT_APPEARANCE, accent }).success, false, accent);
+});
+
+test("applyAppearance never writes an accent outside the new set, whatever was stored", () => {
+  for (const [stored] of READS) {
+    const attributes = new Map<string, string>();
+    const root = { getAttribute: (name: string) => attributes.get(name) ?? null, setAttribute: (name: string, value: string) => void attributes.set(name, value) };
+    applyAppearance(parseAppearance({ accent: stored }), root as unknown as HTMLElement);
+    assert.ok(NEW_ACCENTS.includes(attributes.get("data-accent") ?? ""), `${String(stored)} wrote ${attributes.get("data-accent")}`);
   }
-  assert.equal(appearanceSchema.safeParse({ ...DEFAULT_APPEARANCE, accent: "violet" }).success, false);
 });
 
 test("themeColorFor gives one color per fixed theme and two media entries for system", () => {
-  assert.equal(themeColorFor("dark"), "#0b0c0f");
+  assert.equal(themeColorFor("dark"), "#1c1b19");
+  assert.equal(themeColorFor("dim"), "#262523");
+  assert.equal(themeColorFor("light"), "#f7f6f2");
   const system = themeColorFor("system");
   assert.ok(Array.isArray(system));
   assert.deepEqual(

@@ -59,19 +59,44 @@ Screenshots: `before-stop.png`, `after-reload.png`, `after-escape.png`.
 
 ### focus-rings
 
-Sends five instant mock replies (plain text, a wide code block, reasoning, an artifact and a memory note with a unique text), then presses Tab through the chat, the open artifact panel, the Share dialog, the command palette, each app page, the memory editor and a connection dialog. In each region it names the controls Tab must reach, by role and name, and keeps pressing Tab, up to 150 times, until it has reached them all. A control not reached in time fails the region, so a loop or an artifact frame that holds focus cannot end the walk early. At each stop it waits for the ring's box-shadow transition and reads the computed ring. A ring counts when its layer has an alpha above zero, and its width is compared with `--ring-width-focus` resolved to pixels. On `/settings` and in the connection dialog it also marks a blurred `Select` and `Input` as invalid and reads the ring they show. The scenario deletes its chat and its memory note when it ends, also after a failure.
+Sends five instant mock replies (plain text, a wide code block, reasoning, an artifact and a memory note with a unique text), then presses Tab through the chat, the open artifact panel, the Share dialog, the command palette, each app page, the memory editor and a connection dialog. Each walk starts at the top of the page, so the skip link is the first stop. In each region it names the controls Tab must reach, by role and name, and keeps pressing Tab, up to 150 times, until it has reached them all. A control not reached in time fails the region, so a loop or an artifact frame that holds focus cannot end the walk early.
+
+At each stop it reads the computed outline. Focus is one outline from the base layer of `globals.css`: solid, 2px wide, 2px from the control (or 2px inside for a scroller that clips its children), in the color `--accent` resolves to in a probe. The outline's outer box must lie inside every ancestor that clips its overflow, and the outline must go away when the control loses focus. On `/settings` it walks Dark and Light with Pear, then Dark with Cobalt and with Ink. It also marks a blurred `Select` and `Input` as invalid and reads the 2px outline in `--status-error`. In an open row menu, the row Arrow Down focuses must paint a fill that differs from an unfocused sibling by at least 4 of 255 on a channel. With `forcedColors: "active"`, every stop on `/settings` and the focused menu row must draw an outline the system can paint. The scenario deletes its chat and its memory note when it ends, also after a failure.
 
 Pass lines:
 
 ```
-PASS chat with replies, a code block and an artifact card: every focus stop shows a ring as wide as --ring-width-focus
-PASS /settings: every focus stop shows a ring as wide as --ring-width-focus
-PASS /settings select: an invalid control that is not focused shows a ring as wide as --ring-width-focus
+PASS chat with replies, a code block and an artifact card: every focus stop shows a 2px solid outline in the accent, 2px out or 2px in
+PASS /settings in Dark: no outline is cut by an ancestor that clips
+PASS /settings select in Dark: an invalid control that is not focused shows a 2px solid outline in the error color
+PASS forced colors: every /settings stop has an outline the system can paint
 ```
 
-A stop with no ring fails with its tag, name, outline and classes. A control that keeps the browser's own outline, the composer, and an artifact iframe do not count.
+A stop with no outline fails with its tag, name, outline and classes. The composer, the palette's search field, an artifact frame, a container focused by script and a menu row with a fill mark focus another way.
 
-Screenshots: `chat.png`, `connection-dialog.png`.
+Screenshots: `chat.png`, `connection-dialog.png`, `settings-focus.png`.
+
+### design-tokens
+
+Compares the running app with `data/prototype-core.json`, the numbers `scripts/parity/extract-prototype.mjs` reads from the core prototype. For Dark, Dim and Light with Pear, Cobalt and Ink it reads every token through a probe on `/settings` (colors within 1 of 255 and 0.005 alpha, shadows layer by layer, lengths, durations and curves exact), the body's family, size, line height, weight, color and background, and the outline on a focused button. A color probe sits in a container colored `rgb(255 0 255)`, so a token that does not resolve fails. It then reads a `[qa:markdown]` reply at the default root: the paragraph's reading type, the code block's family and size, the 736px and 840px column, `--figure-w` at 960px, and the Newsreader family with the serif reply.
+
+The cascade checks: `<html>`'s computed `color-scheme`, the body, the float shadow and `-webkit-font-smoothing` agree in Dark, Dim, Light and System under a light and a dark OS; the row menu and the Share dialog paint `--bg-raised` with the float shadow in the root's scheme; the memory kind `<select>` and a thin scrollbar take the root's scheme and the ink mix; under System an OS change flips the page and the artifact frame with no reload; Dim's surface mixes differ from Dark's; the server HTML carries the saved theme and accent; nothing runs on the old `cubic-bezier(0.2, 0.7, 0.2, 1)`; and switching the theme starts no color transition.
+
+Pass lines look like these:
+
+```
+PASS Dark/Pear: body type and paint match the prototype
+PASS Light/Cobalt: every token resolves to the prototype's value
+PASS System: an OS change flips the background, the shadow, the smoothing and the artifact frame with no reload
+```
+
+Screenshots: `focus-dark.png`, `focus-light.png`, `chat-dark.png`, `share-dark.png`, `share-light.png`.
+
+### fonts
+
+Checks that the body is set in Schibsted Grotesk and code in Commit Mono, both loaded through `next/font`, and prints the font preload links of the raw HTML, which may name at most the two Schibsted files. From a cold cache it prints the font files and bytes a plain chat, a chat with a code block and a serif reply transfer, and requires the code and serif faces to load only when used. It reads the built stylesheets for the Schibsted and Newsreader fallback faces with `size-adjust` and `ascent-override`. It holds every `.woff2` request, loads a `[qa:markdown]` chat and `/settings`, records five landmarks (a reply paragraph, a sidebar row, the composer, a table header and a settings row), releases the fonts, and requires each landmark to move at most 1px, single-line landmarks to keep their line count, and the layout shift to stay under 0.01. Last, Chromium's `CSS.getPlatformFontsForNode` reports which font draws `Zażółć gęślą jaźń. Việt Nam.`, since only the Latin subset ships. Measure fonts on a clean production build on Node 22, as `docs/slices/24.md` says.
+
+Screenshots: `glyphs.png`.
 
 ### early-stop
 
@@ -521,15 +546,15 @@ Sends `[qa:artifact-form] motion` in one chat and makes a second, inactive chat.
 
 A probe records each animation and transition that starts during a step. It reads `document.getAnimations()` every frame and listens for `animationstart` and `transitionrun`, so an animation shorter than a frame still counts. The curve comes from the running effect: the transition's own easing, or the keyframes' easing for a CSS animation. A step names the animations it expects, such as the overlay `enter` and the `[data-slot=dialog-content]` `enter`, or a transition on the hovered element. It waits until each one has run and no finite animation has run for 5 frames.
 
-With normal motion, each step passes when every expected animation ran and every recorded one runs on `ease-orbit`, `cubic-bezier(0.2, 0.7, 0.2, 1)`. Only the mark's satellite (`orbit-x`, `orbit-y`, `orbit-z`) and `shimmer` may use another curve. With reduced motion, each expected animation still runs, and nothing runs for 20 ms or more in total.
+With normal motion, each step passes when every expected animation ran and every recorded one runs on one of the prototype's curves: `ease-out`, `ease-out-strong`, `ease-move`, `ease-standard` and `ease-pop` (`proto/core/tokens.css`), or the selection indicator's `linear()` spring. Only the loaders (the mark's satellite `orbit-x`, `orbit-y`, `orbit-z`, `shimmer` and `shimmer-text`) may use another curve. With reduced motion, each expected animation still runs as a fade: nothing loops, no transition moves or scales, and no `enter` or `exit` keyframe keeps any travel, scale or turn in its `--tw-enter-*` or `--tw-exit-*` variables.
 
 The phone artifact panel has no close step, because the panel unmounts at once and plays no exit animation. The desktop artifact panel has no open or close animation.
 
 Pass lines look like these:
 
 ```
-PASS desktop Share dialog opens: overlay enter + dialog enter seen, all <n> on ease-orbit
-PASS desktop reduced Share dialog opens: overlay enter + dialog enter seen, nothing runs for 20 ms or more
+PASS desktop Share dialog opens: overlay enter + dialog enter seen, all <n> on the prototype's curves
+PASS desktop reduced Share dialog opens: overlay enter + dialog enter seen, nothing travels, scales or loops
 ```
 
 Screenshots: `share-desktop.png`, `share-phone.png`, `share-desktop-reduced.png`, `share-phone-reduced.png`.
