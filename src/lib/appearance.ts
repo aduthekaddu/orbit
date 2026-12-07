@@ -11,7 +11,7 @@ export type Theme = (typeof THEMES)[number];
 type Accent = (typeof ACCENTS)[number];
 
 // Names slice 24 introduces, each shown as its nearest old accent until the new look ships. A row stores either form.
-export const NEW_ACCENTS = { pear: "sun", cobalt: "sky", ink: "sand" } as const satisfies Record<string, Accent>;
+const NEW_ACCENTS = { pear: "sun", cobalt: "sky", ink: "sand" } as const satisfies Record<string, Accent>;
 type NewAccent = keyof typeof NEW_ACCENTS;
 export const ACCEPTED_ACCENTS = [...ACCENTS, ...(Object.keys(NEW_ACCENTS) as NewAccent[])] as const;
 export type AcceptedAccent = (typeof ACCEPTED_ACCENTS)[number];
@@ -57,7 +57,7 @@ export const appearanceSchema = z.object({
   textSize: z.enum(TEXT_SIZES),
   replyFont: z.enum(REPLY_FONTS),
   chatWidth: z.enum(CHAT_WIDTHS),
-  accent: z.enum(ACCENTS),
+  accent: z.preprocess(readAccent, z.enum(ACCENTS)),
 });
 
 function readAccent(value: unknown): unknown {

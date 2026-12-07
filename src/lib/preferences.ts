@@ -20,7 +20,7 @@ export function getPreferences(userId: UserId): UserPreferences {
   return { ...parseAppearance(row), memory: parseMemory(row?.memory) };
 }
 
-export type PreferencesPatch = Partial<Omit<UserPreferences, "accent">> & { accent?: AcceptedAccent };
+type PreferencesPatch = Partial<Omit<UserPreferences, "accent">> & { accent?: AcceptedAccent };
 
 export function savePreferences(userId: UserId, patch: PreferencesPatch): UserPreferences {
   const updatedAt = new Date();
