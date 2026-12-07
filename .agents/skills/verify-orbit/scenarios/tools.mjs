@@ -572,7 +572,9 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     const againReply = page.locator('[data-message-role="assistant"]').filter({ hasText: /^tools:/ }).last();
     await againReply.waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
-    const againTools = replyTools(await againReply.innerText());
+    // The Send button can show while the reply still streams, so the list is read until it reaches its last name, web_search.
+    const againTools = await eventually(async () => replyTools(await againReply.innerText()), (names) => names.includes("web_search"), { timeoutMs: 15_000, what: "the reply to list web_search" })
+      .catch(async () => replyTools(await againReply.innerText()));
     evidence.push({ check: "after a lost first send, Memory off", ...againTurn, reply: againTools });
     step(
       "the next reply in that chat follows the switches: no remember or forget, Web search kept",
