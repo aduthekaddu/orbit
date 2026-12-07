@@ -109,6 +109,7 @@ const acceptMemories = () => withDb((db) => db.exec(`DROP TRIGGER IF EXISTS ${RE
 const tableExists = (db, name) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
 const moveIndex = () => withDb((db) => db.exec(`ALTER TABLE ${FTS} RENAME TO ${FTS_MOVED}`));
 // Without its vector table, saving still works, but a delete, the memory list, and the vector search fail.
+const vectorRows = () => withDb((db) => tableExists(db, "memories_vec") ? db.prepare("SELECT rowid AS id, user_id, hex(embedding) AS embedding FROM memories_vec ORDER BY rowid").all() : []);
 const dropVectors = () => withDb((db) => db.exec("DROP TABLE IF EXISTS memories_vec"));
 const restoreVectors = () => withDb((db) => db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS memories_vec USING vec0(user_id text partition key, embedding float[768])"));
 const restoreIndex = () => withDb((db) => {
@@ -432,6 +433,7 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     );
 
     // --- Without the vector table, Test records Failing, and /memory still renders that status -------------------
+    const vectorsBefore = vectorRows();
     dropVectors();
     const vectorTest = await testByApi().catch((error) => ({ status: error.message, body: null }));
     await page.goto(`${origin}/memory`);
@@ -440,11 +442,13 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     const unreadable = rendered ? await page.locator("main").getByText("Could not read memories.", { exact: true }).count() : 0;
     await shot("memory-no-vectors");
     restoreVectors();
+    const vectorsAfter = vectorRows();
     const vectorsBack = await testByApi().catch((error) => ({ status: error.message, body: null }));
     step(
-      "without the vector table, Test records Failing, and /memory still renders Failing with its reason and says it could not read memories",
-      vectorTest.body?.ok === false && rendered && noVectors !== null && failing(noVectors, "page") && unreadable === 1 && vectorsBack.body?.ok === true,
-      JSON.stringify({ vectorTest: vectorTest.body?.error ?? vectorTest.status, rendered, noVectors, unreadable, vectorsBack: vectorsBack.body?.tool?.status?.state ?? vectorsBack.status }),
+      "without the vector table, Test records Failing, /memory still renders Failing with its reason and says it could not read memories, and the table comes back with the rows it had",
+      vectorTest.body?.ok === false && rendered && noVectors !== null && failing(noVectors, "page") && unreadable === 1 && vectorsBack.body?.ok === true &&
+        vectorsBefore.length > 0 && JSON.stringify(vectorsAfter) === JSON.stringify(vectorsBefore),
+      JSON.stringify({ vectorTest: vectorTest.body?.error ?? vectorTest.status, rendered, noVectors, unreadable, vectorsBack: vectorsBack.body?.tool?.status?.state ?? vectorsBack.status, vectorRowsBefore: vectorsBefore.length, vectorRowsAfter: vectorsAfter.length }),
     );
 
     // --- Another tool with the same rule: a Web search whose test failed keeps its switch and its place in the chat --

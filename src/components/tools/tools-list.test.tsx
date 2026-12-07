@@ -6,7 +6,7 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { eventually } from "@/lib/eventually.mjs";
 import type { ToolCheckResponse, ToolInspection, ToolView } from "@/lib/tools/status";
-import { checkSchema } from "./tool-status";
+import { checkSchema, movesFocus } from "./tool-status";
 import { createToolsList, relativeTime, ToolsList, ToolsListView } from "./tools-list";
 
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "b1" };
@@ -444,6 +444,39 @@ test("newer status from the server replaces an older Test result on the row", as
   await testRow(memory, sent, "memory", checked({ ok: true, ms: 1003, summary: "2 memories · Text search only", tool: { ...START.memory, status: { state: "limited", reason: "no-embeddings", lastGoodAt: AT, docsHref: null } } }));
   memory.adopt([working(START.memory)]);
   assert.deepEqual(withRole(rowOf(paint(memory), "memory"), "status"), [], "the old Text search only summary is gone");
+});
+
+test("a status read asked before a Test finished, answered after it, leaves the Test result in place", async () => {
+  const sent = serve();
+  const list = createToolsList([readyGithub]);
+  // The tab was shown and asked for the tools. The read stays out while the Test runs and finishes.
+  const reading = list.refresh();
+  await arrived(sent, 1);
+  assert.deepEqual({ path: sent[0].path, method: sent[0].method }, { path: "/api/tools", method: "GET" });
+  await testRow(list, sent, "github", checked({ ok: false, ms: 30, error: "GitHub rejected the token.", tool: failing(readyGithub, "GitHub rejected the token.") }));
+  sent[0].answer(json({ tools: [readyGithub] }));
+  await reading;
+  const row = rowOf(paint(list), "github");
+  assert.deepEqual(statusWords(expandButton(row)), ["Failing"], "the older read does not undo the Test");
+  assert.deepEqual(withRole(row, "alert").map((element) => textOf(element)), ["GitHub rejected the token."]);
+  // A read asked after the Test is newer, so it replaces the result.
+  const later = list.refresh();
+  await arrived(sent, 3);
+  sent[2].answer(json({ tools: [working(readyGithub)] }));
+  await later;
+  const after = rowOf(paint(list), "github");
+  assert.deepEqual(statusWords(expandButton(after)), ["Working"]);
+  assert.deepEqual(withRole(after, "alert"), []);
+});
+
+test("Test moves focus to the switch only when the pressed button itself was replaced while it held focus", () => {
+  const button = { name: "pressed Test" };
+  const page = { name: "page body" };
+  const link = { name: "another control" };
+  assert.equal(movesFocus({ active: button, body: page, button, removedWhileFocused: false }), true, "focus is still on the button");
+  assert.equal(movesFocus({ active: page, body: page, button, removedWhileFocused: true }), true, "the focused button was replaced");
+  assert.equal(movesFocus({ active: page, body: page, button, removedWhileFocused: false }), false, "the person clicked blank space");
+  assert.equal(movesFocus({ active: link, body: page, button, removedWhileFocused: true }), false, "focus is on another control");
 });
 
 // --- Expanded panel ---------------------------------------------------------------------------
