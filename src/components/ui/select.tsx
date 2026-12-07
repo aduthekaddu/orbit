@@ -24,10 +24,7 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
-      className={cn(
-        "group/select flex h-8 w-fit min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md bg-fill-hover pr-2 pl-3 text-sm font-ui whitespace-nowrap text-foreground inset-ring inset-ring-line transition-colors duration-(--dur-1) hover:not-disabled:bg-fill-press disabled:cursor-default disabled:text-tertiary aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-destructive data-[placeholder]:text-muted-foreground data-[state=open]:bg-fill-press *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
-      )}
+      className={cn("group/select [&_svg:not([class*='size-'])]:size-4", className)}
       {...props}
     >
       {children}
