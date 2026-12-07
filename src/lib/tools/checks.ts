@@ -62,12 +62,12 @@ const checks: Record<TestableToolId, (context: Context, signal: AbortSignal, dep
     const checked = await checkGithub(user.id, user.github, {}, signal, redactionSecrets(user.id));
     return checked.ok ? { ok: true, summary: checked.login } : { ok: false, error: checked.error };
   },
-  // Storage alone makes Memory work, on full-text search. Ollama's answer decides only whether it reads Text search only.
+  // Storage alone makes Memory work, on full-text search. Ollama's answer, which runToolCheck reads from the status, decides only whether it reads Text search only.
   memory: async ({ user }, signal, deps) => {
     const count = deps.memoryCount(user.id);
     checkMemoryStorage(user.id);
-    const embeds = await checkEmbeddings(signal);
-    return { ok: true, summary: counted(count, "memory", "memories") + (embeds ? "" : " · Text search only") };
+    await checkEmbeddings(signal);
+    return { ok: true, summary: counted(count, "memory", "memories") };
   },
 };
 
@@ -94,7 +94,8 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
   const ms = Math.round(performance.now() - started);
   if (check.ok) {
     recordToolCall(context, id, { ok: true }, redact);
-    return { ok: true, ms, summary: check.summary, tool: toolViewFor(viewer, id) };
+    const tool = toolViewFor(viewer, id);
+    return { ok: true, ms, summary: tool.status.state === "limited" ? `${check.summary} · Text search only` : check.summary, tool };
   }
   const error = sanitizeToolError(check.error, redact);
   recordToolCall(context, id, { ok: false, error }, redact);

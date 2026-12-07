@@ -82,32 +82,38 @@ export function embedPending(userId: UserId): Promise<EmbedPendingResult> {
   return run;
 }
 
-/** What the server last saw of Ollama at one URL: whether a question got its vector, as of when it was asked. */
-type Seen = { url: string; askedAt: number } & ({ embeds: true } | { embeds: false; error: string });
+/**
+ * What the server last saw of Ollama at one URL: whether a question got its vector. `asked` orders the questions, and
+ * `askedAt` is the time one was asked, for its age.
+ */
+type Seen = { url: string; asked: number; askedAt: number } & ({ embeds: true } | { embeds: false; error: string });
 
-type SeenState = { last: Seen | null; probe: { url: string; answer: Promise<boolean> } | null };
+type SeenState = { last: Seen | null; probe: { url: string; answer: Promise<boolean> } | null; asked: number };
 
 // Pages and route handlers load separate copies of this module, so the one record lives on globalThis.
-const seen: SeenState = ((globalThis as typeof globalThis & { __orbitOllamaSeen?: SeenState }).__orbitOllamaSeen ??= { last: null, probe: null });
+const seen: SeenState = ((globalThis as typeof globalThis & { __orbitOllamaSeen?: SeenState }).__orbitOllamaSeen ??= { last: null, probe: null, asked: 0 });
 
 function lastSeen(url: string): Seen | null {
   return seen.last?.url === url ? seen.last : null;
 }
 
 // Every question to Ollama goes through here and waits the same time. Its answer replaces what the server saw unless
-// a question asked later has answered already. With `twice`, a failed question asks once more before it counts.
+// a question asked later has answered already. The order is a counter, since two questions can share a millisecond
+// and a clock can step back. With `twice`, a failed question asks once more before it counts.
 async function ask(text: string, options: { signal?: AbortSignal; twice?: boolean } = {}): Promise<EmbedResult> {
   const { signal, twice } = options;
   const url = ollamaBaseUrl();
+  let asked = ++seen.asked;
   let askedAt = Date.now();
   let result = await embed([text], "query", QUERY_EMBED_TIMEOUT_MS, signal);
   if (twice && !result.ok && !signal?.aborted) {
+    asked = ++seen.asked;
     askedAt = Date.now();
     result = await embed([text], "query", QUERY_EMBED_TIMEOUT_MS, signal);
   }
   const last = lastSeen(url);
-  if (!signal?.aborted && !(last && last.askedAt > askedAt)) {
-    seen.last = result.ok ? { url, askedAt, embeds: true } : { url, askedAt, embeds: false, error: result.error };
+  if (!signal?.aborted && !(last && last.asked > asked)) {
+    seen.last = result.ok ? { url, asked, askedAt, embeds: true } : { url, asked, askedAt, embeds: false, error: result.error };
   }
   return result;
 }
