@@ -19,6 +19,10 @@ export default async function searchFinalUi({ page, origin, useProvider, step, s
       const parts = chat.messages.flatMap(({ message }) => message.role === "assistant" ? message.parts : []);
       step(`${kind} uses four searches and five model steps`, parts.filter((part) => part.type === "tool-web_search").length === 4 && parts.filter((part) => part.type === "step-start").length === 5);
       if (kind === "card") {
+        // The widget's code loads on demand. Until it arrives the row shows the tool's name and status, and the card
+        // takes its place, so the card is read once no row is left loading.
+        await reply.locator("[data-tool-loading]").first().waitFor({ state: "hidden", timeout: 30_000 });
+        await reply.getByText("Researched orbit", { exact: true }).first().waitFor({ timeout: 10_000 }).catch(() => {});
         step("the final step renders the requested card", parts.some((part) => part.type === "tool-render_ui" && part.state === "output-available") && await reply.getByText("Researched orbit", { exact: true }).count() > 0);
       } else {
         step("the final step keeps artifact instructions", parts.some((part) => part.type === "text" && part.text.includes("```html\n<h1>Researched orbit</h1>")));

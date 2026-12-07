@@ -286,6 +286,11 @@ export default async function lazyFailures(context) {
         } finally {
           await gate.release();
         }
+        step(
+          "the row gives way to the card once its code arrives",
+          await fresh.tab.locator("[data-tool-loading]").first().waitFor({ state: "hidden", timeout: 30_000 }).then(() => true, () => false),
+          "the row is still loading",
+        );
         const chat = new URL(fresh.tab.url()).pathname.split("/").pop();
         if (/^[\w-]+$/.test(chat)) await page.request.delete(`${origin}/api/chats/${chat}`);
       } finally {
@@ -303,7 +308,6 @@ export default async function lazyFailures(context) {
     for (const variant of variants) {
       for (const spec of [
         { name: "Tools", trigger: (tab) => tab.getByRole("button", { name: /^Tools/ }), container: "[data-tools-sheet]" },
-        { name: "Model picker", trigger: (tab) => tab.locator("[data-model-chip]"), container: "[data-model-picker]" },
       ]) {
         const { context: browser, tab } = await savedChat(context, chatId, DESKTOP, variant.prepare);
         try {

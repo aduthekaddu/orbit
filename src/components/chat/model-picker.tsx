@@ -10,7 +10,7 @@ import type { Effort } from "@/lib/effort";
 import type { ModelChoice } from "@/lib/model-choice";
 import { choiceLabel, modelLevels } from "@/lib/model-picker";
 import { UNKNOWN_CAPS, type Caps } from "@/lib/file-chips";
-import { PickerPanel, preloadEffortGrid } from "./model-picker-panel";
+import { PickerPanel } from "./model-picker-panel";
 
 export type Picker = {
   choice: ModelChoice | null;
@@ -110,7 +110,7 @@ export function ModelChip() {
   }
 
   const chip = (
-    <button type="button" data-model-chip onPointerEnter={preloadEffortGrid} onFocus={preloadEffortGrid} className={chipClass}>
+    <button type="button" data-model-chip className={chipClass}>
       <span className="block truncate">{label}</span>
     </button>
   );

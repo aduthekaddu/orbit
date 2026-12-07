@@ -3,8 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { CheckIcon, MagnifyingGlassIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
-import { EFFORTS } from "@/lib/effort";
+import { EffortGrid } from "@/components/effort-grid";
 import { ModelBadges } from "@/components/model-badges";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,23 +16,6 @@ import { SEARCH_AFTER_ROWS, shownModels, switchModel, type ModelList } from "@/l
 import type { Loaded } from "@/lib/request-json";
 import { cn } from "@/lib/utils";
 import { choiceLevels, usePicker, type Layout } from "./model-picker";
-
-// The effort buttons bring the toggle-group code with them, so they load on demand. Until then the grid keeps its
-// cells' classes, so the panel is as tall before the buttons arrive as after.
-const effortGrid = lazyFeature(() => import("@/components/effort-grid").then((module) => module.EffortGrid));
-
-/** Starts the download of the effort buttons, on hover or focus of the chip that opens the picker. */
-export const preloadEffortGrid = effortGrid.preload;
-
-function EffortGridLoading({ layout }: { layout: Layout }) {
-  return (
-    <div role="status" aria-label="Loading" className={cn("grid w-full grid-cols-3 gap-1.5", layout === "sheet" ? "[&>div]:h-touch" : "[&>div]:h-8")}>
-      {EFFORTS.map((level) => (
-        <div key={level} className="rounded-md border" />
-      ))}
-    </div>
-  );
-}
 
 export function PickerPanel({ layout }: { layout: Layout }) {
   const picker = usePicker();
@@ -88,9 +70,7 @@ export function PickerPanel({ layout }: { layout: Layout }) {
         ))}
       </div>
       <div className="border-t p-2">
-        <FeatureBoundary loading={<EffortGridLoading layout={layout} />}>
-          <effortGrid.Feature aria-label="Effort" value={choice?.effort ?? DEFAULT_EFFORT} levels={levels} onChange={(effort) => choice && choose({ ...choice, effort })} className={layout === "sheet" ? "[&>button]:h-touch" : undefined} />
-        </FeatureBoundary>
+        <EffortGrid aria-label="Effort" value={choice?.effort ?? DEFAULT_EFFORT} levels={levels} onChange={(effort) => choice && choose({ ...choice, effort })} className={layout === "sheet" ? "[&>button]:h-touch" : undefined} />
       </div>
       <div className="flex justify-end border-t px-2 py-1.5">
         <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground">
