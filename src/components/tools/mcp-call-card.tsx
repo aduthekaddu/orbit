@@ -40,7 +40,7 @@ export const formatArgs = (args: unknown) => (args === undefined ? null : visibl
 
 const statusTone = (call: McpCallView) => {
   switch (call.state.status) {
-    case "succeeded": return "text-success";
+    case "succeeded": return "text-muted-foreground";
     case "failed":
     case "unknown":
     case "not-sent": return "text-destructive";
@@ -105,6 +105,7 @@ export function McpCallCardView({
         )}
         <span data-mcp-tool-name className="min-w-0 font-mono font-medium wrap-anywhere">{visible(call.toolName)}</span>
         <span ref={statusRef} tabIndex={-1} role="status" className={cn("ml-auto min-w-0 text-right wrap-anywhere outline-none", statusTone(call))}>
+          {call.state.status === "succeeded" && <span aria-hidden className="mr-1.5 inline-block size-1.5 rounded-full bg-success align-middle" />}
           {call.text}
         </span>
       </div>

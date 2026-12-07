@@ -16,7 +16,7 @@ const statusLabels: Record<ToolRunStatus, string> = {
 };
 
 const statusColors: Record<ToolRunStatus, string> = {
-  running: "text-muted-foreground", succeeded: "text-success", failed: "text-destructive", cancelled: "text-muted-foreground",
+  running: "text-muted-foreground", succeeded: "text-muted-foreground", failed: "text-destructive", cancelled: "text-muted-foreground",
 };
 
 const languageLabels = { python: "Python", javascript: "JavaScript" };
@@ -33,7 +33,10 @@ function CodeCard({ props, end }: { props: ToolCallMessagePartProps; end: ToolRu
         {status === "running" && <OrbitMark busy tone="mono" className="size-4 shrink-0" />}
         <span className="min-w-0 truncate font-medium">{titleFor(props.toolName)}</span>
         {language && <span className="shrink-0 rounded-sm border px-1.5 font-mono text-meta text-muted-foreground">{languageLabels[language]}</span>}
-        <span role="status" data-tool-status={status} className={`ml-auto shrink-0 ${statusColors[status]}`}>{statusLabels[status]}</span>
+        <span role="status" data-tool-status={status} className={`ml-auto flex shrink-0 items-center gap-1.5 ${statusColors[status]}`}>
+          {status === "succeeded" && <span aria-hidden className="size-1.5 rounded-full bg-success" />}
+          {statusLabels[status]}
+        </span>
       </div>
       <div className="min-w-0 p-3">
         <CodeRun input={props.args} output={output} />

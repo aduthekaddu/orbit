@@ -178,7 +178,7 @@ function SubmitButton({ pending, children }: { pending: boolean; children: React
       type="submit"
       disabled={pending || !ready}
       aria-busy={pending}
-      className="mt-1 w-full [&_svg]:[--primary:var(--primary-foreground)]"
+      className="mt-1 w-full"
     >
       {pending ? <OrbitMark busy className="size-4" /> : null}
       {children}

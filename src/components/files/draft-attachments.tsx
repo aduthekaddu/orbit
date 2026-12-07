@@ -158,7 +158,7 @@ export function AttachButton({ files, disabled = false, className }: { files: Co
 export function DropTarget({ files }: { files: ComposerFiles }) {
   if (!files.dragging) return null;
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-ring bg-popover/90 text-sm text-foreground">
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-border-strong bg-popover/90 text-sm text-foreground">
       Drop files
     </div>
   );

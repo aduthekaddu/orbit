@@ -37,6 +37,7 @@ const OTHER_MARKS = [
   { test: (stop) => stop.palette, why: "the command palette's search field shows a caret, with no ring, as on every search box in a dialog" },
   { test: (stop) => stop.background, why: "a list row in a popover marks focus with a fill that differs from an unfocused sibling's" },
   { test: (stop) => stop.tag === "iframe", why: "an artifact draws its own focus inside its frame" },
+  { test: (stop) => stop.wrapper && ["textbox", "searchbox", "combobox"].includes(stop.role), why: "a field in a box that changes its border or fill while the field has focus" },
   { test: (stop) => stop.tabindex === "-1", why: "a container focused by script, not by Tab, has no outline" },
 ];
 
@@ -127,12 +128,18 @@ async function inspectRing({ mode, selector }) {
     outline: outlineOf(el),
     accent,
     cut: clippedBy(el, outlineOf(el)),
-    blurred: await (async () => {
+    ...(await (async () => {
+      // A field in a box can mark focus on the box: its border or fill changes while the field has focus.
+      const boxes = [el.parentElement, el.parentElement?.parentElement].filter(Boolean);
+      const paint = () => boxes.map((box) => `${getComputedStyle(box).borderTopColor} ${getComputedStyle(box).backgroundColor}`).join("|");
+      const focusedPaint = paint();
       el.blur();
+      await settle(...boxes);
       const after = outlineOf(el);
+      const wrapper = paint() !== focusedPaint;
       el.focus({ focusVisible: true, preventScroll: true });
-      return after.style === "none" || after.width === 0;
-    })(),
+      return { blurred: after.style === "none" || after.width === 0, wrapper };
+    })()),
     tabindex: el.getAttribute("tabindex"),
     cls: String(el.className).slice(0, 120),
     id: `${el.tagName}|${name}|${Math.round(rect.x)},${Math.round(rect.y)}`,

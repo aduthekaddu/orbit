@@ -35,7 +35,7 @@ type Leftover = { file: string; name: RegExp; slice: string };
 // Code, JSON and identifiers keep the mono face. A label, a timestamp, a model name or a number does not.
 const CODE_FACE: { file: string; contains: string }[] = [
   { file: "src/app/globals.css", contains: "font-family: var(--font-mono)" },
-  { file: "src/components/share/share-dialog.tsx", contains: "data-evidence-redact" },
+  { file: "src/components/share/share-dialog.tsx", contains: "px-3 font-mono text-meta leading-9 select-all" },
   { file: "src/components/tools/mcp-call-card.tsx", contains: "font-mono" },
   { file: "src/components/tools/mcp-servers.tsx", contains: "font-mono" },
   { file: "src/components/tools/code-run.tsx", contains: "font-mono" },
@@ -53,7 +53,6 @@ const CODE_FACE: { file: string; contains: string }[] = [
 
 const LEFTOVERS: Leftover[] = [
   { file: "src/app/globals.css", name: /--hairline-/, slice: "26, 27, 31, 32 (the slice that removes the last hairline figure)" },
-  { file: "src/components/figure.tsx", name: /--hairline-/, slice: "26, 27, 31, 32 (the slice that removes the last hairline figure)" },
   { file: "src/components/chat/reply-label.tsx", name: /^font-mono$/, slice: "27" },
   { file: "src/components/chat/code-block.tsx", name: /^font-mono$/, slice: "27" },
   { file: "src/components/chat/model-picker.tsx", name: /^font-mono$/, slice: "28" },
@@ -62,12 +61,10 @@ const LEFTOVERS: Leftover[] = [
   { file: "src/components/share/shared-thread.tsx", name: /^font-mono$/, slice: "32" },
   { file: "src/components/auth/auth-demo.css", name: /^#/, slice: "32" },
   { file: "src/app/icon.svg", name: /^#/, slice: "26" },
-  { file: "src/components/chat/sidebar.tsx", name: /before:bg-brand/, slice: "26" },
+  // The active row's brand bar in the sidebar and the library. The brand dots that later slices also drop (thread map
+  // 27, tools sheet 26, the select's check 24b) are plain bg-brand, which Send uses too, so the scan cannot list them.
   { file: "src/components/chat/chat-row-menu.tsx", name: /before:bg-brand/, slice: "26" },
   { file: "src/components/artifacts/artifact-list.tsx", name: /before:bg-brand/, slice: "30" },
-  { file: "src/components/chat/thread-map.tsx", name: /before:bg-brand/, slice: "27" },
-  { file: "src/components/chat/tools-sheet.tsx", name: /before:bg-brand/, slice: "26" },
-  { file: "src/components/ui/select.tsx", name: /before:bg-brand/, slice: "24b" },
   { file: "src/components/chat/thread.tsx", name: /0 0 0 \d+px var\(--accent\)/, slice: "27" },
   // The sandboxed artifact document sets its own --background, --ring and the rest from ARTIFACT_THEME_TOKENS.
   { file: "src/lib/artifacts/document.ts", name: /^--/, slice: "none: the frame's own variables" },
@@ -90,18 +87,20 @@ function utilityOf(token: string): string {
 export function findLegacyNames(file: string, source: string): Hit[] {
   const hits: Hit[] = [];
   const add = (index: number, name: string, text: string) => hits.push({ file, line: lineOf(source, index), name, text });
+  // Faces and brand bars are judged where the interface is built, not in tests that list utilities.
+  const component = file.startsWith("src/") && !/\.test\.tsx?$/.test(file);
   const classSources = file.endsWith(".css") ? [...source.matchAll(/@apply([^;]*);/g)].map((match) => ({ index: match.index, text: match[1] })) : [...source.matchAll(STRING)].map((match) => ({ index: match.index, text: match[0].slice(1, -1) }));
   for (const { index, text } of classSources) {
     for (const token of text.split(/\s+/).filter(Boolean)) {
       const utility = utilityOf(token);
       if (OLD_UTILITY.test(utility)) add(index, token, text);
-      if (utility === "font-mono" && !CODE_FACE.some((entry) => entry.file === file && text.includes(entry.contains))) add(index, "font-mono", text);
+      if (component && utility === "font-mono" && !CODE_FACE.some((entry) => entry.file === file && text.includes(entry.contains))) add(index, "font-mono", text);
     }
     for (const match of text.matchAll(DYNAMIC_COLOR)) add(index, match[0], text);
-    for (const match of text.matchAll(BRAND_BAR)) add(index, match[0], text);
+    if (component) for (const match of text.matchAll(BRAND_BAR)) add(index, match[0], text);
   }
   for (const match of source.matchAll(OLD_VARIABLE)) add(match.index, match[0], source.slice(match.index, match.index + 40));
-  for (const match of source.matchAll(OLD_ORANGE)) add(match.index, match[0], "the old orange accent");
+  if (file.startsWith("src/")) for (const match of source.matchAll(OLD_ORANGE)) add(match.index, match[0], "the old orange accent");
   for (const match of source.matchAll(JS_RING)) add(match.index, match[0], "a focus ring painted by script");
   return hits;
 }

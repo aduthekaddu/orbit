@@ -16,7 +16,29 @@ const RING_VARIANT = /(?:^|:)(?:focus|focus-visible|focus-within|has-focus-visib
 const OTHER_MARK = /(?:^|:)(?:focus-visible|focus|data-\[highlighted\]|data-\[selected=true\]|aria-selected|group-focus-visible|focus-within):(?:bg|border|text|outline|underline|decoration)-/;
 
 // Class strings that turn the outline off with no other mark, each with the reason that is safe. Keep it short.
-const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [];
+const SCRIPT_FOCUS = "a container focused by script (tabIndex -1) for focus return, not a Tab stop";
+const WRAPPER = "a field inside a box that marks focus with focus-within on its border";
+const EDITOR = "an editor that opens focused, in a box with an emphasized border while it is open";
+const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [
+  { file: "src/components/artifacts/artifact-library.tsx", contains: "flex min-h-0 min-w-0 flex-1 flex-col outline-none", reason: SCRIPT_FOCUS },
+  { file: "src/components/chat/chat-actions.tsx", contains: "fixed inset-y-0 right-0 z-50", reason: "the Files sheet's panel, focused when it opens; its controls show the outline" },
+  { file: "src/components/chat/messages.tsx", contains: "group/message mx-auto -mt-4", reason: SCRIPT_FOCUS },
+  { file: "src/components/tools/mcp-call-card.tsx", contains: "ml-auto min-w-0 text-right wrap-anywhere outline-none", reason: SCRIPT_FOCUS },
+  { file: "src/components/shell/app-shell.tsx", contains: "fixed inset-y-0 left-0 z-50", reason: "the phone drawer's panel, focused when it opens; its rows show the outline" },
+  { file: "src/components/shell/app-shell.tsx", contains: "flex min-h-0 flex-1 flex-col outline-none", reason: "the main region the skip link focuses" },
+  { file: "src/components/ui/dialog.tsx", contains: "fixed top-1/2 left-1/2 z-50", reason: "the dialog panel, focused itself when no control asks for first focus (slice 24b rebuilds it)" },
+  { file: "src/components/ui/dropdown-menu.tsx", contains: "z-50 min-w-36", reason: "the menu panel; its rows mark focus with a fill (slice 24b rebuilds it)" },
+  { file: "src/components/ui/popover.tsx", contains: "z-50 origin-(--radix-popover-content-transform-origin)", reason: "the popover panel; its controls show the outline (slice 24b rebuilds it)" },
+  { file: "src/components/ui/sheet.tsx", contains: "fixed inset-x-0 bottom-0 z-50", reason: "the sheet panel; its controls show the outline (slice 24b rebuilds it)" },
+  { file: "src/components/chat/composer.tsx", contains: "block max-h-60 min-h-12", reason: WRAPPER },
+  { file: "src/components/chat/message-editor.tsx", contains: "block max-h-[60vh] min-h-24", reason: EDITOR },
+  { file: "src/components/chat/messages.tsx", contains: "block max-h-60 max-w-full resize-none", reason: EDITOR },
+  { file: "src/components/chat/model-picker.tsx", contains: "h-9 min-w-0 flex-1 bg-transparent text-field outline-none", reason: WRAPPER },
+  { file: "src/components/settings/model-list.tsx", contains: "h-8 min-w-0 flex-1 bg-transparent text-field outline-none", reason: WRAPPER },
+  { file: "src/components/chat/code-block.tsx", contains: "block max-h-[60vh] min-h-20", reason: EDITOR },
+  { file: "src/components/genui/registry.tsx", contains: "outline-none", reason: "a code field in a box that marks focus with has-focus on its border" },
+  { file: "src/components/shell/command-palette.tsx", contains: "h-12 flex-1 bg-transparent text-field outline-none", reason: "the palette's search field shows a caret, as every search box in a dialog does" },
+];
 
 function sourceFiles() {
   return [...new Set(SOURCES.flatMap((pattern) => globSync(pattern)))].filter((file) => !SKIPPED.some((skip) => skip.test(file))).sort();

@@ -180,7 +180,7 @@ export function ArtifactDiff({ current, versions }: { current: { id: string; cod
         {baseIsOlder ? open : picker}
         {diff?.status === "ready" ? (
           <span className="ml-auto flex shrink-0 gap-2 pr-1 text-meta">
-            <span className="tabular-nums text-success">{`+${diff.added}`}</span>
+            <span className="tabular-nums text-foreground">{`+${diff.added}`}</span>
             <span className="tabular-nums text-destructive">{`-${diff.removed}`}</span>
           </span>
         ) : null}

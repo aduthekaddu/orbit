@@ -87,7 +87,7 @@ function trigger(html: string) {
   const [tag] = startTags(html, /\sdata-tools-trigger=/);
   assert.ok(tag, "the trigger renders");
   const button = outer(html, html.indexOf(tag));
-  return { tag, label: attr(tag, "aria-label"), dots: startTags(button, /\bbg-sun\b/) };
+  return { tag, label: attr(tag, "aria-label"), dots: startTags(button, /\bbg-brand\b/) };
 }
 
 // --- Network -------------------------------------------------------------------------------------

@@ -12,7 +12,8 @@ import { TABLE_ROW_CAP, changeDirection, changeToneOf, formatChange, formatValue
 import { cn } from "@/lib/utils";
 
 const changeText: Record<ChangeTone, string> = {
-  positive: "text-success",
+  // Success green is under 4.5:1 as text in Light, so a rise is neutral ink with its arrow and sign.
+  positive: "text-foreground",
   negative: "text-destructive",
   neutral: "text-muted-foreground",
 };
@@ -20,7 +21,7 @@ const changeText: Record<ChangeTone, string> = {
 type CalloutTone = "info" | "warning" | "success";
 
 const calloutTones: Record<CalloutTone, { icon: Icon; className: string }> = {
-  info: { icon: InfoIcon, className: "bg-info/10 before:bg-info [&>svg]:text-info" },
+  info: { icon: InfoIcon, className: "bg-foreground/10 before:bg-muted-foreground [&>svg]:text-muted-foreground" },
   warning: { icon: WarningIcon, className: "bg-warning/10 before:bg-warning [&>svg]:text-warning" },
   success: { icon: CheckCircleIcon, className: "bg-success/10 before:bg-success [&>svg]:text-success" },
 };
@@ -198,7 +199,7 @@ function EditableText({
         "outline-none",
         code
           ? "w-max min-w-full p-3 pr-9 font-mono text-code whitespace-pre"
-          : "rounded-md border border-dashed border-border-strong px-2.5 py-1.5 pr-9 text-prose whitespace-pre-wrap break-words transition-colors duration-150 ease-out hover:border-solid focus:border-solid focus:border-ring",
+          : "rounded-md border border-dashed border-border-strong px-2.5 py-1.5 pr-9 text-prose whitespace-pre-wrap break-words transition-colors duration-150 ease-out hover:border-solid focus:border-solid",
       )}
       contentEditable
       role="textbox"
@@ -220,7 +221,7 @@ function EditableText({
           <ScrollFade
             axis="x"
             fade="var(--bg-sunken)"
-            className="rounded-md border border-dashed border-border-strong bg-sunken transition-colors duration-150 ease-out hover:border-solid has-focus:border-solid has-focus:border-ring"
+            className="rounded-md border border-dashed border-border-strong bg-sunken transition-colors duration-150 ease-out hover:border-solid has-focus:border-solid"
           >
             {editable}
           </ScrollFade>

@@ -70,7 +70,8 @@ export function ScrollFade({
         role={scrollerLabel ? "region" : undefined}
         aria-label={scrollerLabel}
         tabIndex={scrollerLabel ? 0 : undefined}
-        className={cn(axis === "x" ? "overflow-x-auto" : "overflow-y-auto", "scrollbar-thin", scrollerLabel && "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", scrollerClassName)}
+        // A scroller sits inside clipped ancestors, so its focus outline is drawn inside it.
+        className={cn(axis === "x" ? "overflow-x-auto" : "overflow-y-auto", "scrollbar-thin", scrollerLabel && "focus-visible:outline-offset-[-2px]", scrollerClassName)}
       >
         {children}
       </div>
