@@ -186,8 +186,9 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const html = await response.text();
       return { reader, response, html, requests, violations };
     }
+    // data-input records the last key or pointer press in this tab. It is input state, so two readers of one page can differ on it.
     const appearanceOf = (target) => target.evaluate(() =>
-      Object.fromEntries([...document.documentElement.attributes].filter((attribute) => attribute.name.startsWith("data-")).map((attribute) => [attribute.name, attribute.value])));
+      Object.fromEntries([...document.documentElement.attributes].filter((attribute) => attribute.name.startsWith("data-") && attribute.name !== "data-input").map((attribute) => [attribute.name, attribute.value])));
     const mainText = (target) => target.locator("main").innerText();
     const nonceOf = (headers) => /'nonce-([^']+)'/.exec(headers["content-security-policy"] ?? "")?.[1] ?? null;
     const frameRequest = (context, url, n = 0) => context.request.get(frameUrl(url, n), { headers: { "sec-fetch-dest": "iframe" } });
