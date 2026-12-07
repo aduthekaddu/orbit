@@ -3,17 +3,31 @@ import type { UserId } from "./policy";
 
 // Text typed in a chat's composer and not sent, kept in this browser's localStorage. Only this module reads or writes
 // these keys:
-// - `orbit-draft:<account>:<chat id>` holds one chat's text and when it was saved.
-// - `orbit-draft-new:<account>` names the account's draft chat that holds text and has not sent its first message, so
-//   the next New chat can take that text.
+// - `orbit-draft:<account>:<chat id>` holds one chat's text and when it was saved. Each id is URI-encoded, so an id with
+//   a colon in it cannot share a key with another pair.
+// - `orbit-draft-new:<account>` names one chat the server has not saved that holds text, so the next New chat can
+//   start with a copy of it. Only the newest such chat is named.
 
-/** The most drafts one account keeps. A save past it removes the account's oldest. */
+/** The most drafts one account keeps. A save past it removes the account's oldest, a copy made by New chat included. */
 export const MAX_DRAFTS = 20;
 const SAVE_DELAY_MS = 400;
 const PREFIX = "orbit-draft";
 
-const draftKey = (account: UserId, chatId: string) => `${PREFIX}:${account}:${chatId}`;
-const newChatKey = (account: UserId) => `${PREFIX}-new:${account}`;
+const draftKey = (account: UserId, chatId: string) => `${PREFIX}:${encodeURIComponent(account)}:${encodeURIComponent(chatId)}`;
+const newChatKey = (account: UserId) => `${PREFIX}-new:${encodeURIComponent(account)}`;
+
+/** Whose key this is, or null for a key of this module's family that no current code writes. */
+function parseKey(key: string): { account: string; chat: string | null } | null {
+  const [family, account, chat, ...extra] = key.split(":");
+  if (account === undefined || extra.length > 0) return null;
+  try {
+    if (family === PREFIX && chat !== undefined) return { account: decodeURIComponent(account), chat: decodeURIComponent(chat) };
+    if (family === `${PREFIX}-new` && chat === undefined) return { account: decodeURIComponent(account), chat: null };
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 const kept = (text: string) => text.trim() !== "";
 
@@ -39,16 +53,21 @@ function withStorage<T>(run: (storage: Storage) => T, otherwise: T): T {
   }
 }
 
-function keysStartingWith(storage: Storage, prefix: string) {
-  return Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter((key): key is string => key?.startsWith(prefix) === true);
+function draftKeys(storage: Storage) {
+  return Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter((key): key is string => key?.startsWith(PREFIX) === true);
 }
 
-// A new key can take the account past MAX_DRAFTS, so the oldest of its other drafts go, a value that does not parse first.
+// A new key can take the account past MAX_DRAFTS, so the oldest of its other drafts go, a value that does not parse
+// first. Only a save past the cap reads any other draft.
 function write(storage: Storage, account: UserId, key: string, text: string) {
   const added = storage.getItem(key) === null;
   storage.setItem(key, JSON.stringify({ text, savedAt: Date.now() }));
   if (!added) return;
-  const others = keysStartingWith(storage, `${PREFIX}:${account}:`).filter((other) => other !== key);
+  const others = draftKeys(storage).filter((other) => {
+    const parsed = parseKey(other);
+    return other !== key && parsed?.account === account && parsed.chat !== null;
+  });
+  if (others.length + 1 <= MAX_DRAFTS) return;
   const oldest = others
     .map((other) => ({ key: other, savedAt: read(storage, other)?.savedAt ?? -Infinity }))
     .sort((a, b) => a.savedAt - b.savedAt)
@@ -60,14 +79,21 @@ function write(storage: Storage, account: UserId, key: string, text: string) {
 export type DraftBinding = {
   /** The chat's stored text when the composer opened. */
   readonly text: string;
-  /** Before a draft chat's first send, with no text of its own: moves in the text of the account's other draft chat. */
+  /**
+   * Before a chat's first send, with no text of its own: copies in the text of the chat the account's pointer names. The
+   * copy never deletes from the other chat's slot, which stays until it is sent, emptied by its own composer, or pushed
+   * out by the cap. The pointer then names this chat.
+   */
   adopt(): string;
   /** Takes the composer's text, to save after a pause in typing, when the page hides, or on close. Blank text saves at once. */
   change(text: string): void;
   close(): void;
 };
 
-/** `beforeFirstSend` says whether the chat is a draft chat that has not sent its first message. */
+// The composers that can still save. Sign out stops them all, so none writes a draft back after it removed them.
+const live = new Set<{ stop(): void }>();
+
+/** `beforeFirstSend` says whether the server has not saved the chat and no send of it is in flight. */
 export function openDraft(account: UserId, chatId: string, beforeFirstSend: () => boolean): DraftBinding {
   const key = draftKey(account, chatId);
   const pointer = newChatKey(account);
@@ -75,6 +101,7 @@ export function openDraft(account: UserId, chatId: string, beforeFirstSend: () =
   let last = withStorage((storage) => read(storage, key)?.text ?? "", "");
   let waiting: string | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let open = true;
 
   // The last save wins. This writes the composer's change without reading what another tab stored since, so two tabs
   // on one chat each keep their own text on screen and the chat opens next with the text written last. Nothing writes
@@ -83,7 +110,9 @@ export function openDraft(account: UserId, chatId: string, beforeFirstSend: () =
     clearTimeout(timer);
     const next = waiting;
     waiting = null;
-    if (next === null || next === last) return;
+    if (!open || next === null) return;
+    // Blank text always removes the key, since another tab may have saved a draft after this composer read its own.
+    if (kept(next) && next === last) return;
     withStorage((storage) => {
       if (kept(next)) write(storage, account, key, next);
       else storage.removeItem(key);
@@ -97,26 +126,32 @@ export function openDraft(account: UserId, chatId: string, beforeFirstSend: () =
     if (document.visibilityState === "hidden") save();
   }
 
-  window.addEventListener("pagehide", save);
-  document.addEventListener("visibilitychange", saveWhenHidden);
-  return {
+  function stop() {
+    open = false;
+    waiting = null;
+    clearTimeout(timer);
+    window.removeEventListener("pagehide", save);
+    document.removeEventListener("visibilitychange", saveWhenHidden);
+    live.delete(binding);
+  }
+
+  const binding = {
     text: last,
     adopt() {
-      if (!beforeFirstSend() || kept(last)) return "";
+      if (!open || !beforeFirstSend() || kept(last)) return "";
       return withStorage((storage) => {
         const from = storage.getItem(pointer);
         if (from === null || from === chatId) return "";
-        const fromKey = draftKey(account, from);
-        const adopted = read(storage, fromKey)?.text;
+        const adopted = read(storage, draftKey(account, from))?.text;
         if (adopted === undefined) return "";
         write(storage, account, key, adopted);
-        storage.removeItem(fromKey);
         storage.setItem(pointer, chatId);
         last = adopted;
         return adopted;
       }, "");
     },
-    change(next) {
+    change(next: string) {
+      if (!open) return;
       waiting = next;
       clearTimeout(timer);
       // A send empties the composer. Saving that at once keeps another tab's next New chat from taking sent text.
@@ -125,16 +160,21 @@ export function openDraft(account: UserId, chatId: string, beforeFirstSend: () =
     },
     close() {
       save();
-      window.removeEventListener("pagehide", save);
-      document.removeEventListener("visibilitychange", saveWhenHidden);
+      stop();
     },
+    stop,
   };
+  live.add(binding);
+  window.addEventListener("pagehide", save);
+  document.addEventListener("visibilitychange", saveWhenHidden);
+  return binding;
 }
 
-/** Removes every draft this browser keeps, for every account. Sign out calls it. */
+/** Removes every draft this browser keeps, for every account. Sign out calls it, and no open composer saves after it. */
 export function forgetDrafts() {
+  for (const binding of [...live]) binding.stop();
   withStorage((storage) => {
-    for (const key of keysStartingWith(storage, PREFIX)) storage.removeItem(key);
+    for (const key of draftKeys(storage)) storage.removeItem(key);
   }, undefined);
 }
 
@@ -144,8 +184,8 @@ export function forgetDrafts() {
  */
 export function forgetOtherAccounts(account: UserId) {
   withStorage((storage) => {
-    for (const key of keysStartingWith(storage, PREFIX)) {
-      if (!key.startsWith(draftKey(account, "")) && key !== newChatKey(account)) storage.removeItem(key);
+    for (const key of draftKeys(storage)) {
+      if (parseKey(key)?.account !== account) storage.removeItem(key);
     }
   }, undefined);
 }

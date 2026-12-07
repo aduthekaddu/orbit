@@ -125,6 +125,9 @@ export function ChatPanel({
   useEffect(() => {
     if (!isDraft) setSaved(true);
   }, [isDraft]);
+  // From a send's start until its outcome, the composer's draft stays with the chat. A refusal that saved nothing puts
+  // the text back after this ends, and the next New chat can then start with it.
+  const sending = useRef(false);
   // A first send that lost its reply id still saved the row, which the refresh after it finds.
   useEffect(() => {
     if (!isDraft) tools.chatCreated(initialDisabledTools);
@@ -197,6 +200,7 @@ export function ChatPanel({
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     // The SDK calls onFinish after an error or an abort too, so a refused first send unlocks the switches.
     onFinish: ({ message, messages, isAbort, isDisconnect }) => {
+      sending.current = false;
       transport.sends.finish();
       tools.sendFinished();
       link.finish({ isAbort, isDisconnect, messages });
@@ -212,7 +216,7 @@ export function ChatPanel({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <ComposerDraft accountId={accountId} chatId={chatId} isDraft={isDraft} />
+      <ComposerDraft accountId={accountId} chatId={chatId} saved={saved || !isDraft} sending={sending} />
       <ChatIdProvider chatId={chatId} onEdit={(id) => { editMessageId.current = id; }}>
         <ReplyLink link={link} historyLoaded={historyLoaded} history={initialHistory} headId={headId} liveReplyId={liveReplyId} savedIds={savedIds} restorePending={restorePending}>
           <LastWrittenBranches thread={runtime.thread} rows={rows} headId={headId} live={liveReplyId !== null} />
