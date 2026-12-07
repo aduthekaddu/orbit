@@ -211,11 +211,18 @@ async function overlays(browser, reduced) {
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, "http://localhost").pathname).replace(/^\/+/, "");
   const file = path.resolve(root, rel);
-  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+  if (!file.startsWith(root + path.sep)) {
     res.writeHead(404).end();
     return;
   }
-  const body = fs.readFileSync(file);
+  let body;
+  try {
+    body = fs.readFileSync(file);
+  } catch (error) {
+    if (error.code !== "ENOENT" && error.code !== "EISDIR" && error.code !== "ENOTDIR") throw error;
+    res.writeHead(404).end();
+    return;
+  }
   read.set(rel, createHash("sha256").update(body).digest("hex"));
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" }).end(body);
 });
@@ -309,7 +316,7 @@ try {
       script: "scripts/parity/extract-prototype.mjs",
       viewport: VIEWPORT,
       rootFontSize: 16,
-      files: Object.fromEntries([...read.entries()].sort(([a], [b]) => a.localeCompare(b))),
+      files: [...read.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([file, sha256]) => ({ path: file, sha256 })),
     },
     tokens,
     body,

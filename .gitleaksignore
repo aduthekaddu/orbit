@@ -4,3 +4,7 @@
 c57e4c2e1b8f32045864ef9688613ef398e93f1e:src/lib/artifacts/store.test.ts:generic-api-key:102
 # The fixed API key and URL key fixtures in this commit were synthetic values. The test now generates them.
 ac6cef44ad748b5e16e9a1427344f42c396f7e5b:src/lib/db/base-url-migration.test.ts:generic-api-key:350
+# The value on line 50 in these commits is the SHA-256 of the prototype's tokens.css, flagged because the key held the word "token". The file now stores path and digest as separate fields.
+b5851c056bb40a455e97a510eab0df48d73631c4:.agents/skills/verify-orbit/data/prototype-core.json:generic-api-key:50
+aa7231b6121ae73d6b4796185d52cbc96c04ca03:.agents/skills/verify-orbit/data/prototype-core.json:generic-api-key:50
+8c32184973206963866c26544d591e6bd9c56322:.agents/skills/verify-orbit/data/prototype-core.json:generic-api-key:50
