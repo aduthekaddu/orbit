@@ -11,7 +11,15 @@ export const dynamic = "force-dynamic";
 export default async function MemoryPage() {
   const session = await requireUser();
   const { user } = session;
-  const memories = listMemories(user.id).map(memoryJson);
+  // Memory's status is the page's first job, so a list that cannot be read, such as one whose vector table is gone, shows beside it.
+  let memories: ReturnType<typeof memoryJson>[] = [];
+  let unreadable = false;
+  try {
+    memories = listMemories(user.id).map(memoryJson);
+  } catch (error) {
+    console.error("memory list failed", { error: error instanceof Error ? error.name : "Error" });
+    unreadable = true;
+  }
   const tool = toolViewFor(user, "memory");
   // Vectors Ollama has not made yet fill in after the page renders, so the page never waits on Ollama.
   if (tool.status.state === "working" || tool.status.state === "untested") void embedPending(user.id);
@@ -19,7 +27,7 @@ export default async function MemoryPage() {
   const providerReady = resolveChoice(user, NOTHING_PINNED).ok;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-      <MemoryList initial={memories} tool={tool} dreamStatus={dreamStatus(latestRun(user.id), lastDoneRun(user.id), providerReady)} />
+      <MemoryList initial={memories} unreadable={unreadable} tool={tool} dreamStatus={dreamStatus(latestRun(user.id), lastDoneRun(user.id), providerReady)} />
     </div>
   );
 }

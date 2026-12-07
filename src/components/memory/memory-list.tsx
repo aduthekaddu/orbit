@@ -108,10 +108,12 @@ function MemoryStatus({ tool }: { tool: ToolView }) {
 
 export function MemoryList({
   initial,
+  unreadable,
   tool,
   dreamStatus,
 }: {
   initial: MemoryItem[];
+  unreadable: boolean;
   tool: ToolView;
   dreamStatus: DreamStatus;
 }) {
@@ -215,6 +217,7 @@ export function MemoryList({
         </p>
       )}
       <MemoryStatus tool={tool} />
+      {unreadable ? <Alert text="Could not read memories." /> : null}
       <Input
         aria-label="Search"
         placeholder="Search"
