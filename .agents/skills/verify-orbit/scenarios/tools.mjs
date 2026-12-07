@@ -15,7 +15,7 @@ const serverState = path.join(verifyDir, "server.json");
 const proofFile = path.join(verifyDir, "evidence", "tools", "provider-requests.jsonl");
 
 const TOOL_IDS = ["web_search", "run_code", "github", "memory", "render_ui"];
-const STATUS_WORDS = ["Working", "Failing", "Not tested", "Off", "On"];
+const STATUS_WORDS = ["Working", "Failing", "Not tested", "Off", "On", "Text search only"];
 const TAVILY_KEY = "test-tavily-key-not-real";
 const PROVIDER_KEY = "test-key-not-real";
 const CLOSED_URL = "http://127.0.0.1:9";
@@ -307,7 +307,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     );
     step("GitHub shows Off with Set up to /settings#github", isDeepStrictEqual(start.github, { status: "Off", test: 0, setUp: "/settings#github" }), JSON.stringify(start.github));
     // Memory health survives earlier scenarios' remember calls, since no setting change clears it.
-    step("Memory shows Test and no Set up", start.memory.test === 1 && start.memory.setUp === null && ["Not tested", "Working"].includes(start.memory.status), JSON.stringify(start.memory));
+    step("Memory shows Test and no Set up", start.memory.test === 1 && start.memory.setUp === null && ["Not tested", "Working", "Text search only"].includes(start.memory.status), JSON.stringify(start.memory));
     step("Generated UI shows On with no Test", isDeepStrictEqual(start.render_ui, { status: "On", test: 0, setUp: null }), JSON.stringify(start.render_ui));
     await shot("page");
 
@@ -387,14 +387,21 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     step("the GitHub test closes its MCP session", mcp.openSessions() === 0, `${mcp.openSessions()} open`);
 
     const { memories } = await readJson(`${origin}/api/memories`);
-    const remembered = await pressTest(page, "memory");
+    // The scenario sets the mock Ollama to answer, so the row must read Working whatever the Test says.
+    // tool-availability checks Text search only with Ollama down.
+    const ollamaUrl = process.env.ORBIT_OLLAMA_URL;
+    if (ollamaUrl) assert.equal((await request.post(`${ollamaUrl}/qa/ok`)).status(), 204, "mock Ollama answers");
+    // A scenario that ran just before may have tested Memory less than 10 seconds ago, which answers 429.
+    const remembered = await eventually(() => pressTest(page, "memory"), (response) => response.status() !== 429, { timeoutMs: 20_000, intervalMs: 1_000, what: "Memory's Test to leave the 10 second window" });
     const memoryLine = await lineOf(page, "memory", "status");
     const memoryStatus = await statusBecomes(page, "memory", "Working");
-    const count = /^(\d+) (memory|memories)( · Text search only)? · /.exec(memoryLine);
+    const count = /^(\d+) (memory|memories) · \d/.exec(memoryLine);
     step(
-      "Test on Memory shows Working and the saved memory count",
-      remembered.status() === 200 && memoryStatus === "Working" && Number(count?.[1]) === memories.length && count?.[2] === (memories.length === 1 ? "memory" : "memories"),
-      `status ${remembered.status()}, row ${memoryStatus}, line ${JSON.stringify(memoryLine)}, saved ${memories.length}`,
+      "Test on Memory, with the mock Ollama answering, shows Working and the saved memory count",
+      Boolean(ollamaUrl) && remembered.status() === 200 && memoryStatus === "Working" && Number(count?.[1]) === memories.length && count?.[2] === (memories.length === 1 ? "memory" : "memories"),
+      ollamaUrl
+        ? `status ${remembered.status()}, row ${memoryStatus}, line ${JSON.stringify(memoryLine)}, saved ${memories.length}`
+        : "ORBIT_OLLAMA_URL is unset, so the scenario cannot know what Ollama answers. Launch with the mock Ollama, as scripts/qa/ci-e2e.sh browse does.",
     );
 
     // --- Failure without secrets -------------------------------------------------------------------
@@ -565,7 +572,9 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     const againReply = page.locator('[data-message-role="assistant"]').filter({ hasText: /^tools:/ }).last();
     await againReply.waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
-    const againTools = replyTools(await againReply.innerText());
+    // The Send button can show while the reply still streams, so the list is read until it reaches its last name, web_search.
+    const againTools = await eventually(async () => replyTools(await againReply.innerText()), (names) => names.includes("web_search"), { timeoutMs: 15_000, what: "the reply to list web_search" })
+      .catch(async () => replyTools(await againReply.innerText()));
     evidence.push({ check: "after a lost first send, Memory off", ...againTurn, reply: againTools });
     step(
       "the next reply in that chat follows the switches: no remember or forget, Web search kept",
@@ -663,12 +672,12 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     await newChat();
     await send(page, "[qa:search] orbit", "Orbit guide");
     await page.locator('[data-tool-name="web_search"] [data-tool-status="succeeded"]').last().waitFor({ timeout: 30_000 });
-    const recorded = await eventually(async () => (await apiTool("web_search")).status, (status) => status === "working", { timeoutMs: 5_000, what: "the chat call to mark Web search working" }).catch(() => "not working");
+    const recorded = await eventually(async () => (await apiTool("web_search")).status.state, (state) => state === "working", { timeoutMs: 5_000, what: "the chat call to mark Web search working" }).catch(() => "not working");
     await openTools();
     step(
       "a web_search call in chat turns Web search from Not tested to Working without Test",
-      resetSearch.status === "untested" && recorded === "working" && (await statusOf(page, "web_search")) === "Working" && testRequests.length === testsBefore,
-      `before ${resetSearch.status}, after ${recorded}, Test presses ${testRequests.length - testsBefore}`,
+      resetSearch.status.state === "untested" && recorded === "working" && (await statusOf(page, "web_search")) === "Working" && testRequests.length === testsBefore,
+      `before ${resetSearch.status.state}, after ${recorded}, Test presses ${testRequests.length - testsBefore}`,
     );
 
     // --- Keyboard -------------------------------------------------------------------------------------

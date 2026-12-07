@@ -35,7 +35,7 @@ after(() => {
 const RECALL_EMBED_TIMEOUT_MS = 5_000;
 
 async function nearIds(question: string): Promise<string[]> {
-  const embedded = await embed.embedQuery(question, RECALL_EMBED_TIMEOUT_MS);
+  const embedded = await embed.embed([question], "query", RECALL_EMBED_TIMEOUT_MS);
   assert.equal(embedded.ok, true, embedded.ok ? undefined : `embed "${question}": ${embedded.error}`);
   if (!embedded.ok || !embedded.vectors[0]) return [];
   return store.vectorMatchIds(viewer.id, embedded.vectors[0], 50);

@@ -25,11 +25,14 @@ import { BASE_URL_AAD, encryptSecret } from "@/lib/secrets";
 import { getInstance, saveInstance } from "@/lib/instance-settings";
 import { getGithub, saveGithub } from "@/lib/user-github";
 import { clearGithubToolCache } from "@/lib/tools/github";
+import { loadToolContext, recordToolCall, toolViewFor } from "@/lib/tools/status";
 import { parseViewer } from "@/lib/policy";
 import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
 import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
 import { deleteMemory, getMemory, saveMemory } from "@/lib/memory/store";
 import { REMEMBER_INSTRUCTIONS } from "@/lib/memory/recall";
+import { embedPending } from "@/lib/memory/embed";
+import { startMockOllama } from "@/lib/memory/ollama-harness";
 
 const PROVIDER_KEY = "made-up-provider-key-0001";
 const TAVILY_KEY = "made-up-tavily-key-0002";
@@ -78,6 +81,7 @@ let editReply: typeof import("../chats/[id]/messages/[messageId]/route").PATCH;
 let closeDb: () => void;
 let provider: http.Server;
 let github: MockMcp;
+let answering: Awaited<ReturnType<typeof startMockOllama>> | undefined;
 const originalCwd = process.cwd();
 const originalEnv = Object.fromEntries(
   ["ORBIT_DATA_DIR", "ORBIT_OLLAMA_URL", "ORBIT_GITHUB_MCP_FIXTURE", "ORBIT_ANTHROPIC_BASE_URL", ...SEEDED_ENV].map((name) => [name, process.env[name]]),
@@ -251,6 +255,7 @@ before(async () => {
   process.env.ORBIT_OLLAMA_URL = "http://127.0.0.1:9";
   process.env.ORBIT_GITHUB_MCP_FIXTURE = "1";
   github = await startMockMcp();
+  answering = await startMockOllama();
   fs.cpSync(path.join(originalCwd, "drizzle"), path.join(sandbox, "drizzle"), { recursive: true });
   process.chdir(sandbox);
 
@@ -305,6 +310,7 @@ after(async () => {
   provider?.closeAllConnections();
   await new Promise<void>((resolve) => (provider ? provider.close(() => resolve()) : resolve()));
   await github?.close();
+  await answering?.stop();
   process.chdir(originalCwd);
   for (const [name, value] of Object.entries(originalEnv)) {
     if (value === undefined) delete process.env[name];
@@ -1549,6 +1555,16 @@ async function turnWith(body: Record<string, unknown>) {
   return { status: response.status, text, sent: sent[0] };
 }
 
+// Points the route at an Ollama stand-in that embeds, for a test that must tell another cause from Ollama being down.
+function ollamaAnswers(t: TestContext) {
+  assert.ok(answering, "the Ollama stand-in is running");
+  const before = process.env.ORBIT_OLLAMA_URL;
+  process.env.ORBIT_OLLAMA_URL = answering.url;
+  t.after(() => {
+    process.env.ORBIT_OLLAMA_URL = before;
+  });
+}
+
 const toolNames = (body?: OpenAiBody) => (body?.tools ?? []).map((entry) => entry.function?.name ?? "").sort();
 const systemOf = (body?: OpenAiBody) => body?.messages?.find((message) => message.role === "system")?.content;
 const disabledColumn = (chatId: string) => getDb().$client.prepare("select disabled_tools from chats where id = ?").pluck().get(chatId);
@@ -1610,6 +1626,44 @@ test("Memory off skips recall, the memory tools, and the memory instruction", as
   }
 });
 
+const memoryToolsOf = (body?: OpenAiBody) => toolNames(body).filter((name) => ["remember", "forget"].includes(name));
+const clearMemoryStatus = () => getDb().$client.prepare("delete from tool_status where user_id = ? and tool_id = 'memory'").run(USER_ID);
+
+test("with Ollama down a turn keeps memory on full-text search, and Memory reads Text search only", async () => {
+  // This file points ORBIT_OLLAMA_URL at a closed port, so Ollama cannot embed the question.
+  const note = saveMemory(USER_ID, { text: "I prefer oolong tea", kind: "preference", source: "user" });
+  try {
+    const down = await turnWith({ id: "c-memory-text-only", messages: [userMessage("c-memory-text-only-u1", "[text] Which tea do I prefer?")] });
+    assert.equal(down.status, 200);
+    assert.deepEqual(memoryToolsOf(down.sent), ["forget", "remember"]);
+    assert.equal(String(systemOf(down.sent)).includes(REMEMBER_INSTRUCTIONS), true);
+    assert.match(JSON.stringify(down.sent?.messages), /I prefer oolong tea/, "full-text search recalled the note");
+    assert.notEqual(getMemory(USER_ID, note.id)?.lastUsedAt ?? null, null);
+    assert.equal(toolViewFor(viewer, "memory").status.state, "limited");
+  } finally {
+    getDb().$client.prepare("delete from memories where id = ?").run(note.id);
+    clearMemoryStatus();
+  }
+});
+
+test("a turn keeps memory while Memory's last call failed on storage, as it keeps every tool that failed", async (t) => {
+  ollamaAnswers(t);
+  const note = saveMemory(USER_ID, { text: "I prefer rooibos tea", kind: "preference", source: "user" });
+  const context = loadToolContext(USER_ID);
+  try {
+    recordToolCall(context, "memory", { ok: false, error: "Memory storage is unavailable." });
+    assert.equal(toolViewFor(viewer, "memory").status.state, "failing");
+    const failing = await turnWith({ id: "c-memory-failing", messages: [userMessage("c-memory-failing-u1", "[text] Which tea do I prefer?")] });
+    assert.equal(failing.status, 200);
+    assert.deepEqual(memoryToolsOf(failing.sent), ["forget", "remember"]);
+    assert.equal(String(systemOf(failing.sent)).includes(REMEMBER_INSTRUCTIONS), true);
+    assert.match(JSON.stringify(failing.sent?.messages), /I prefer rooibos tea/, "recall still runs");
+  } finally {
+    getDb().$client.prepare("delete from memories where id = ?").run(note.id);
+    clearMemoryStatus();
+  }
+});
+
 test("a chat whose earlier reply searched the web continues with Web search off", async () => {
   const chatId = "c-tools-history";
   const now = new Date();
@@ -1636,6 +1690,8 @@ test("a chat whose earlier reply searched the web continues with Web search off"
 });
 
 // An Ollama stand-in that holds every embed request until released, so a test sees which requests are open at once.
+// A test that counts its requests first awaits embedPending: an earlier turn's queued fill reads ORBIT_OLLAMA_URL when
+// it starts, which can be after the test points that URL here.
 async function startGatedOllama() {
   let arrivals = 0;
   const open = new Set<() => void>();
@@ -1669,6 +1725,7 @@ async function startGatedOllama() {
 }
 
 test("GitHub tool setup and memory recall wait together, not one after the other, before the model request", async (t) => {
+  await embedPending(USER_ID);
   const note = saveMemory(USER_ID, { text: "orbitparallelcomet is a setup fixture", kind: "fact", source: "user" });
   const ollama = await startGatedOllama();
   const previousUrl = process.env.ORBIT_OLLAMA_URL;
@@ -1706,6 +1763,7 @@ test("GitHub tool setup and memory recall wait together, not one after the other
 });
 
 test("a memory deleted while GitHub setup is waiting does not reach the model", async (t) => {
+  await embedPending(USER_ID);
   const note = saveMemory(USER_ID, { text: "orbitdeletedcomet is the planted fixture", kind: "fact", source: "user" });
   const ollama = await startGatedOllama();
   const previousUrl = process.env.ORBIT_OLLAMA_URL;

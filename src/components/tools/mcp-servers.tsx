@@ -15,7 +15,8 @@ import { idleSubmit, submitTransition } from "@/lib/submit-state";
 import { cn } from "@/lib/utils";
 import { createMcpServers, deletedSchema, type McpServersStore, type ServerRow } from "./mcp-servers-store";
 import { AUTH_LABELS, hintWords, mcpCreatedSchema, needsReview } from "./mcp-view";
-import { Alert, formatMs, noClock, readClock, relativeTime, subscribeClock } from "./tools-list";
+import { Alert } from "./tool-status";
+import { formatMs, noClock, readClock, relativeTime, subscribeClock } from "./tools-list";
 
 const STATE: Record<McpServerView["catalogState"], { word: string; dot: string }> = {
   new: { word: "New", dot: "bg-muted-foreground/60" },

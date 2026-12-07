@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import test, { after, before } from "node:test";
+import test, { after, before, type TestContext } from "node:test";
 import { getDb } from "../db";
 import { user } from "../db/schema";
+import { eventually } from "../eventually.mjs";
 import { parseViewer } from "../policy";
 import * as embed from "./embed";
 import { startMockOllama } from "./ollama-harness";
@@ -79,30 +80,87 @@ test("embed gives up after 5 seconds when Ollama accepts and never answers", asy
   }
 });
 
-test("a hung Ollama does not stall a second status check", async () => {
-  const { embed, store } = modules();
-  const saved = store.saveMemory(viewer.id, { text: "Hangsearch token stays searchable", kind: "fact", source: "tool" });
-  const server = http.createServer(() => {});
+// An Ollama stand-in on its own URL, so what the server saw of another test's Ollama does not carry over. `answer`
+// handles each embed request; a stand-in that never answers hangs until Orbit gives up.
+async function standIn(t: TestContext, answer: (response: http.ServerResponse, request: number) => void) {
+  let requests = 0;
+  const server = http.createServer((request, response) => {
+    requests += 1;
+    if (request.url === "/api/embed") answer(response, requests);
+    else response.writeHead(404).end();
+  });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
   const address = server.address();
-  const port = typeof address === "object" && address ? address.port : 0;
-  process.env.ORBIT_OLLAMA_URL = `http://127.0.0.1:${port}`;
+  const previous = process.env.ORBIT_OLLAMA_URL;
+  process.env.ORBIT_OLLAMA_URL = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  t.after(async () => {
+    process.env.ORBIT_OLLAMA_URL = previous;
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  return { requests: () => requests };
+}
+
+const embeds = (response: http.ServerResponse) =>
+  response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ embeddings: [Array.from({ length: 768 }, (_, index) => Number(index === 0))] }));
+
+test("a reader gets what the server last saw of Ollama at once, and one probe in the background asks again after 15 seconds", async (t) => {
+  const { embed } = modules();
+  const ollama = await standIn(t, embeds);
+  assert.deepEqual([embed.embeddingsSeen(), embed.embeddingsSeen(), embed.embeddingsSeen()], [null, null, null], "nothing seen yet");
+  await eventually(() => embed.embeddingsSeen(), (seen) => seen === true, { timeoutMs: 5_000, what: "the probe's answer" });
+  assert.equal(ollama.requests(), 1, "the three reads shared one probe");
+  assert.equal(embed.embeddingsSeen(), true);
+  assert.equal(ollama.requests(), 1, "an answer younger than 15 seconds needs no probe");
+  assert.equal(embed.embeddingsSeen(Date.now() + 15_000), true, "an older answer still comes back at once");
+  await eventually(() => ollama.requests(), (count) => count === 2, { timeoutMs: 5_000, what: "one probe for the older answer" });
+});
+
+test("a hung Ollama never stalls a reader", async (t) => {
+  const { embed } = modules();
+  const ollama = await standIn(t, () => {});
   const started = Date.now();
-  try {
-    const [first, second] = await Promise.all([embed.memoryEmbeddings(viewer.id), embed.memoryEmbeddings(viewer.id)]);
+  assert.deepEqual([embed.embeddingsSeen(), embed.embeddingsSeen()], [null, null]);
+  assert.ok(Date.now() - started < 100, `reads took ${Date.now() - started} ms`);
+  await eventually(() => embed.embeddingsSeen(), (seen) => seen === false, { timeoutMs: 5_000, what: "the probe to give up" });
+  assert.equal(ollama.requests(), 2, "the probe asked once more after the first question timed out");
+});
+
+test("a probe whose first question times out asks once more, so a busy server does not read Ollama as down", async (t) => {
+  const { embed } = modules();
+  // The first question gets no answer in time, as when a page load holds the event loop past the deadline.
+  const ollama = await standIn(t, (response, request) => {
+    if (request > 1) embeds(response);
+  });
+  assert.equal(embed.embeddingsSeen(), null);
+  const seen = await eventually(() => embed.embeddingsSeen(), (value) => value !== null, { timeoutMs: 5_000, what: "the probe's answer" });
+  assert.equal(seen, true);
+  assert.equal(ollama.requests(), 2);
+});
+
+test("an older question that fails after a newer Test passed leaves what the server saw at the Test's answer", async (t) => {
+  const { embed } = modules();
+  // The first question hangs until Orbit gives up on it. Every later one gets a vector.
+  const ollama = await standIn(t, (response, request) => {
+    if (request > 1) embeds(response);
+  });
+  const older = embed.embedQuery("asked by a chat turn before the Test");
+  await eventually(() => ollama.requests(), (count) => count === 1, { timeoutMs: 5_000, what: "the turn's question to reach Ollama" });
+  assert.equal(await embed.checkEmbeddings(), true, "Test reaches Ollama");
+  assert.equal((await older).ok, false, "the turn's question timed out");
+  assert.equal(embed.embeddingsSeen(), true, "the Test asked later, so its answer stands");
+});
+
+test("a turn's question and Test give up on a hung Ollama after the same 1 second", async (t) => {
+  const { embed } = modules();
+  await standIn(t, () => {});
+  for (const [name, ask] of [["a turn's question", () => embed.embedQuery("hung")], ["Test", () => embed.checkEmbeddings()]] as const) {
+    const started = Date.now();
+    await ask();
     const elapsed = Date.now() - started;
-    assert.equal(first.ok, false);
-    assert.equal(second.ok, false);
-    assert.ok(elapsed < 2_000, `elapsed ${elapsed}`);
-    const again = Date.now();
-    const third = await embed.memoryEmbeddings(viewer.id);
-    assert.equal(third.ok, false);
-    assert.ok(Date.now() - again < 200, `cached ${Date.now() - again}`);
-    assert.equal(store.listMemories(viewer.id, "Hangsearch").some((memory) => memory.id === saved.id), true);
-    assert.equal(store.getMemory(viewer.id, saved.id)?.embedded, false);
-  } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    assert.ok(elapsed >= embed.QUERY_EMBED_TIMEOUT_MS - 50 && elapsed < embed.QUERY_EMBED_TIMEOUT_MS + 700, `${name} waited ${elapsed} ms`);
   }
+  assert.equal(embed.embeddingsSeen(), false);
 });
 
 test("embedPending fills vectors after Ollama comes back", async () => {
@@ -149,4 +207,26 @@ test("embedding pending memories sends only that account's unembedded text", asy
   const received: string[] = await (await fetch(`${mock.url}/qa/received`)).json();
   assert.ok(received.includes(`search_document: ${b.text}`));
   assert.ok(!received.includes(`search_document: ${a.text}`));
+});
+
+test("the answer to the question asked last wins, even when the clock does not move or steps back", async (t) => {
+  const { embed } = modules();
+  // A frozen clock gives both questions the same time, as two questions in one millisecond would get.
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  let failing = false;
+  const ollama = await standIn(t, (response, request) => {
+    if (request === 1 || failing) return;
+    embeds(response);
+  });
+  const older = embed.embedQuery("asked first, in the same millisecond");
+  await eventually(() => ollama.requests(), (count) => count === 1, { timeoutMs: 5_000, what: "the first question to reach Ollama" });
+  assert.equal(await embed.checkEmbeddings(), true, "the second question gets its vector");
+  assert.equal((await older).ok, false, "the first question timed out");
+  assert.equal(embed.embeddingsSeen(1_000_000), true, "the question asked second stands");
+
+  // A clock stepped back does not hide a newer answer either.
+  t.mock.timers.setTime(1_000_000 - 60_000);
+  failing = true;
+  assert.equal(await embed.checkEmbeddings(), false);
+  assert.equal(embed.embeddingsSeen(1_000_000 - 60_000), false, "the Test asked after the clock stepped back stands");
 });

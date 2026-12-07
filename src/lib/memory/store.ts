@@ -301,3 +301,22 @@ export function updateMemory(userId: UserId, id: string, input: MemoryWrite): Me
 export function deleteMemory(userId: UserId, id: string): boolean {
   return getDb().delete(memories).where(and(eq(memories.userId, userId), eq(memories.id, id))).run().changes > 0;
 }
+
+/**
+ * Saves a memory, finds it by full-text search, and deletes it, in one transaction that it rolls back. Those are the
+ * writes remember and forget make, so this throws where they would fail on storage, and leaves nothing behind.
+ */
+export function checkMemoryStorage(userId: UserId) {
+  const token = crypto.randomUUID().replaceAll("-", "");
+  const rollBack = new Error("roll back the storage check");
+  try {
+    getDb().$client.transaction(() => {
+      const saved = saveMemory(userId, { text: `Orbit storage check ${token}`, kind: "fact", source: "tool" });
+      if (!textMatchIdsOrThrow(userId, token, 1).includes(saved.id)) throw new Error("full-text search missed a saved memory");
+      if (!deleteMemory(userId, saved.id)) throw new Error("a saved memory could not be deleted");
+      throw rollBack;
+    }).immediate();
+  } catch (error) {
+    if (error !== rollBack) throw error;
+  }
+}
