@@ -7,7 +7,7 @@ import { CaretRightIcon, LightbulbIcon } from "@phosphor-icons/react";
 import { OrbitMark } from "@/components/orbit-mark";
 import { cn } from "@/lib/utils";
 import { readOrbitTiming, thinkingLabel, thoughtLabel } from "@/lib/thought-time";
-import { MarkdownText } from "./markdown-text";
+import { LazyMarkdownText } from "./message-parts";
 import { useReplyLink } from "./reply-link";
 import { disclosureBody, disclosureTrigger } from "./disclosure";
 
@@ -46,7 +46,7 @@ export const Reasoning: ReasoningMessagePartComponent = ({ status, providerMetad
         />
       </Collapsible.Trigger>
       <Collapsible.Content className={cn(disclosureBody, "mt-3 text-muted-foreground")}>
-        <MarkdownText className="text-sm leading-6" />
+        <LazyMarkdownText className="text-sm leading-6" />
       </Collapsible.Content>
     </Collapsible.Root>
   );

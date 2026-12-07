@@ -14,7 +14,7 @@ const bareLabel = ["orbit", "sandbox"].join(".");
 // Files that may name the bare label: the helper that owns it, the test that pins the container policy,
 // and the sweep that clears stale containers left by any Orbit process on the host.
 // Add a file here only when its job is to act on every Orbit container on the host. Each entry must still name the label.
-const allowed = new Set(["src/lib/sandbox/owner.mjs", "src/lib/sandbox/spec.test.ts", "src/lib/sandbox/sweep.ts"]);
+const allowed = new Set(["src/lib/sandbox/owner.mjs", "src/lib/sandbox/container.test.ts", "src/lib/sandbox/sweep.ts"]);
 // Files that may list containers without an owner filter because they act on every Orbit container on the host.
 const hostWideListings = new Set(["src/lib/sandbox/sweep.ts"]);
 const helpers = "ownedSandboxFilter or ownedSandboxFilterArgs from src/lib/sandbox/owner.mjs";

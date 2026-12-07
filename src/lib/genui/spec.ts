@@ -2,11 +2,9 @@ import { formatSpecIssues, validateSpec, type Spec } from "@json-render/core";
 import type { z } from "zod";
 import { STOP_MARKERS } from "../tools/run-status";
 import { catalog } from "./catalog";
+import { NOTE_PATH } from "./note";
 
 export type RenderOutcome = { ok: true; spec: Spec } | { ok: false; error: string; raw: unknown };
-
-/** The state value a Button writes its note to. A Callout whose `statePath` is this path shows that note. */
-export const NOTE_PATH = "/note";
 
 /** Whether a Callout in the drawn tree reads the button's note. That callout shows it, so a Button does not repeat it. */
 export function calloutShowsNote(spec: Spec): boolean {

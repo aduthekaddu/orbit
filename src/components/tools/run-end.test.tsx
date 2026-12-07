@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { before } from "node:test";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { restoreStoppedRuns } from "@/lib/chat-stopped-runs";
 import { settleInterruptedParts } from "@/lib/genui/spec";
 import { searchWeb } from "@/lib/tools/search";
-import { RunCard } from "./run-card";
+import { preloadMcpCard, preloadRenderUi, RunCard } from "./run-card";
+import { preloadGithubOutput } from "./tool-line";
+
+// A render_ui widget and an MCP card load on demand. A card is painted as the page paints it once that code is in.
+before(async () => {
+  await preloadRenderUi();
+  await preloadMcpCard();
+  await preloadGithubOutput();
+});
 
 type Part =
   | { state: "input-streaming" | "input-available"; input: unknown }

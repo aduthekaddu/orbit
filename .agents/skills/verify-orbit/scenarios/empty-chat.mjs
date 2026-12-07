@@ -18,6 +18,8 @@ export default async function emptyChat({ page, origin, step, shot }) {
   await page.keyboard.press("Control+K");
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await palette.waitFor({ timeout: 5_000 });
+  // The palette opens at once and its list follows when its code arrives.
+  await palette.getByRole("option", { name: "Untitled" }).first().waitFor({ timeout: 10_000 }).catch(() => {});
   step("palette lists the new chat as Untitled", (await count(palette.getByRole("option", { name: "Untitled" }))) > 0, "no Untitled option");
   await page.keyboard.press("Escape");
   await palette.waitFor({ state: "hidden", timeout: 2_000 });

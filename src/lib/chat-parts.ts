@@ -2,6 +2,14 @@ import type { UIMessage } from "ai";
 
 export type MessageParts = UIMessage["parts"];
 
+/**
+ * A tool call part, named or dynamic. Browser code reads the type here rather than calling the AI SDK's isToolUIPart:
+ * importing that from a part of the page that loads later keeps the whole `ai` package in the first load.
+ */
+export function isToolPartType(type: string): boolean {
+  return type === "dynamic-tool" || type.startsWith("tool-");
+}
+
 /** Put the edited text in the first text part and drop the rest. Other parts keep their place. */
 export function replaceTextParts(parts: MessageParts, text: string): MessageParts {
   const next: MessageParts = [];

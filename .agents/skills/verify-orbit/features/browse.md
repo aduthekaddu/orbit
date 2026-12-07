@@ -333,6 +333,45 @@ PASS saved chat: no Jump to latest button over an empty thread
 
 Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashes.
 
+### script-budget
+
+Issue #310. Sends `[qa:markdown]` and `[qa:wide-code]` in a new chat, then loads that saved chat and a new chat, each in a fresh browser context with an empty cache and no pointer or key input. After the page settles it sums `transferSize` of every `.js` resource the page fetched, which counts the gzip body `next start` sends and the response headers. A new chat over 600,000 bytes, the target in #310, fails with its total and its largest scripts. A saved chat fails over 680,000, the 665,863 it transfers plus 2% of margin, because it is over the 600,000 target until #453 lands; lower that budget with each cut. The CI job `End to end (browse)` runs every scenario, so a rise in either page fails it. The chat is deleted at the end.
+
+Pass lines:
+
+```
+PASS a saved chat with markdown and code transfers at most 680000 bytes of script on a cold load
+PASS a new chat transfers at most 600000 bytes of script on a cold load
+PASS the budget chat is deleted
+```
+
+`node scripts/bench-chat-load.mjs` measures the same bytes for every page, with the load and first-open times.
+
+### lazy-failures
+
+Review of #450. Loads a saved chat cold, then holds or fails the scripts the page asks for after that through Playwright routing. It checks that a Share chunk that cannot download shows **Retry** in the dialog and that Retry fills it in; that a failing figure chunk leaves the empty chat usable with **Retry**; that on a 375px touch screen the artifact dialog has a **Close** control, and answers a tap and Escape, while its code is held; that Enter then Escape in the palette picks nothing, and that an Enter typed for a query only message search answers opens the hit once it arrives; that a first prompt never leaves the screen while the reply's code is held; that a tool's row shows its name and status while its card's code is held and gives way to the card once it arrives; that a prompt map chunk that fails to download shows **Retry** and leaves the messages readable; and that the Tools popover keeps its top edge at the default and the largest text size and with the font files blocked. Screenshots before and after for the last.
+
+### lazy-features
+
+Issue #310. Sends `[qa:markdown]` and `[qa:artifact-react]`, then opens Share, the artifact panel, Files, Tools, the model picker and the command palette at 1280×800, and Share, the artifact panel and Files on a 390×844 touch screen. Each check loads the saved chat cold, holds every script the page requests after that, opens the feature, and lets the scripts through, as a slow network would. The palette is opened with Ctrl+K and typed into while its code is held. A second pass hovers the trigger first, or moves the pointer for the palette, waits for an idle callback and for every script it started, and records every animation frame while the feature opens. Last, it checks that a saved chat paints its code highlighted from the first frame that shows it, and sends a first message in a new chat while the reply's code is held.
+
+Pass lines, per feature, with `phone` before the phone ones:
+
+```
+PASS Share: opens at once while its code is still loading
+PASS Share: shows its content or a loading state, never an empty panel
+PASS Share: the trigger keeps its place
+PASS Share: fills in once its code arrives
+PASS Share: works on first use
+PASS Share: no loading state is left
+PASS Share: after a hover it opens without a loading state
+PASS a saved chat paints its code highlighted from the first frame
+PASS a first message in a new chat shows at once while the reply's code loads
+PASS the first reply shows its code highlighted
+```
+
+The artifact panel skips the trigger check, because the chat column narrows when the panel opens. The palette has no trigger. Screenshots: `<feature>-held.png` and `<feature>-filled.png` per feature, and `first-reply-held.png`, `first-reply.png`.
+
 ### sidebar-hydration
 
 Creates five chats and sets their `updated_at` in the sandbox database to now and 1, 3, 10, and 40 days ago, so the sidebar shows all five recency groups. The 10-day chat is renamed `Hover target <time>`. The browser runs in `Pacific/Kiritimati` while the sandbox server runs in UTC. One plain load lets the browser save the `orbit-time-zone` cookie. Then it opens the newest chat with the `/_next/static/chunks/**` scripts held, so the page shows its server HTML, moves the pointer over the hover target row, releases the scripts, and reads the sidebar ten animation frames after hydration. The pointer does not move again. Last, it clears the cookie and repeats the held load to check the first-visit path. It needs no mock provider.
