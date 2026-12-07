@@ -207,6 +207,8 @@ export default async function tools({ page, origin, step, shot, useProvider, see
   async function openToolsPopover(target = page) {
     await trigger(target).click();
     await popover(target).waitFor();
+    // The popover opens at once and its switches follow when their code arrives.
+    await popover(target).getByRole("status", { name: "Loading", exact: true }).waitFor({ state: "hidden", timeout: 10_000 });
     return popover(target);
   }
 

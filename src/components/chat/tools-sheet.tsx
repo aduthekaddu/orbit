@@ -221,19 +221,26 @@ export function useToolsState(store: ToolsStore) {
  * What the panel shows while its code downloads: the panel's own rows, switch for switch, and its footer, so the popover,
  * which opens above its trigger, does not grow upward when the code arrives. The tools are known without that code.
  */
-function ToolsLoading({ count, layout }: { count: number; layout: "popover" | "sheet" }) {
+function ToolsLoading({ tools, layout }: { tools: AvailableTool[]; layout: "popover" | "sheet" }) {
   return (
     <>
       <div role="status" aria-label="Loading" className="min-h-0 flex-1 overflow-hidden p-1.5">
-        {count === 0 ? (
+        {tools.length === 0 ? (
           <p aria-hidden className="invisible px-3 py-3 text-meta">No tools available</p>
         ) : (
           <div aria-hidden>
-            {Array.from({ length: count }, (_, index) => (
-              <div key={index} className={cn("flex items-center gap-3 rounded-md px-2", layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch")}>
-                <Skeleton className="h-4 w-2/5" />
-              </div>
-            ))}
+            {tools.map((tool) => {
+              // A tool that needs attention shows its status, Test and next step under its switch: about 56px.
+              const attention = tool.view?.status.state === "limited" || tool.view?.status.state === "failing";
+              return (
+                <div key={tool.id} className={cn("flex flex-col rounded-md px-2", attention && "gap-1.5 pb-2")}>
+                  <div className={cn("flex items-center gap-3", layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch")}>
+                    <Skeleton className="h-4 w-2/5" />
+                  </div>
+                  {attention ? <div className="h-[56px]" /> : null}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -282,7 +289,7 @@ function Trigger({ store, availableTools }: Tools) {
           data-tools-sheet="popover"
           className="flex max-h-[min(var(--spacing-picker-height),var(--radix-popover-content-available-height))] w-64 flex-col overflow-hidden"
         >
-          <FeatureBoundary loading={<ToolsLoading count={availableTools.length} layout="popover" />}>
+          <FeatureBoundary loading={<ToolsLoading tools={availableTools} layout="popover" />}>
             <toolsPanel.Feature layout="popover" />
           </FeatureBoundary>
         </PopoverContent>
@@ -294,7 +301,7 @@ function Trigger({ store, availableTools }: Tools) {
       <SheetTrigger asChild>{button}</SheetTrigger>
       <SheetContent data-tools-sheet="sheet">
         <SheetTitle className="border-b px-4 py-3">Tools</SheetTitle>
-        <FeatureBoundary loading={<ToolsLoading count={availableTools.length} layout="sheet" />}>
+        <FeatureBoundary loading={<ToolsLoading tools={availableTools} layout="sheet" />}>
           <toolsPanel.Feature layout="sheet" />
         </FeatureBoundary>
       </SheetContent>

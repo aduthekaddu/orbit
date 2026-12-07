@@ -210,7 +210,9 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     const sheet = sheetOf(target, phone);
     if (!(await sheet.isVisible())) await (phone ? trigger(target).tap() : trigger(target).click());
     await sheet.waitFor();
-    await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    // The sheet opens at once and its switches follow when their code arrives; the loading rows pulse until then.
+    await sheet.getByRole("status", { name: "Loading", exact: true }).waitFor({ state: "hidden", timeout: 10_000 });
+    await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished)));
     return sheet;
   }
 
