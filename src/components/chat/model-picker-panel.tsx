@@ -3,7 +3,8 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { CheckIcon, MagnifyingGlassIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { EffortGrid } from "@/components/effort-grid";
+import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
+import { EFFORTS } from "@/lib/effort";
 import { ModelBadges } from "@/components/model-badges";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,8 +16,24 @@ import type { ListedModel } from "@/lib/model-list";
 import { SEARCH_AFTER_ROWS, shownModels, switchModel, type ModelList } from "@/lib/model-picker";
 import type { Loaded } from "@/lib/request-json";
 import { cn } from "@/lib/utils";
-import { useOpeningFocus } from "@/components/lazy-feature";
 import { choiceLevels, usePicker, type Layout } from "./model-picker";
+
+// The effort buttons bring the toggle-group code with them, so they load on demand. Until then the grid keeps its
+// cells' classes, so the panel is as tall before the buttons arrive as after.
+const effortGrid = lazyFeature(() => import("@/components/effort-grid").then((module) => module.EffortGrid));
+
+/** Starts the download of the effort buttons, on hover or focus of the chip that opens the picker. */
+export const preloadEffortGrid = effortGrid.preload;
+
+function EffortGridLoading({ layout }: { layout: Layout }) {
+  return (
+    <div role="status" aria-label="Loading" className={cn("grid w-full grid-cols-3 gap-1.5", layout === "sheet" ? "[&>div]:h-touch" : "[&>div]:h-8")}>
+      {EFFORTS.map((level) => (
+        <div key={level} className="rounded-md border" />
+      ))}
+    </div>
+  );
+}
 
 export function PickerPanel({ layout }: { layout: Layout }) {
   const picker = usePicker();
@@ -27,7 +44,6 @@ export function PickerPanel({ layout }: { layout: Layout }) {
     return count + (list ? shownModels(list).length : 0);
   }, 0);
   const levels = choiceLevels(picker);
-  const panel = useOpeningFocus<HTMLDivElement>(layout === "popover");
 
   return (
     <>
@@ -48,7 +64,7 @@ export function PickerPanel({ layout }: { layout: Layout }) {
           </div>
         </div>
       ) : null}
-      <div ref={panel} className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
         {connections.length === 0 ? (
           <div className="flex justify-center p-3">
             {canManageConnections ? (
@@ -72,7 +88,9 @@ export function PickerPanel({ layout }: { layout: Layout }) {
         ))}
       </div>
       <div className="border-t p-2">
-        <EffortGrid aria-label="Effort" value={choice?.effort ?? DEFAULT_EFFORT} levels={levels} onChange={(effort) => choice && choose({ ...choice, effort })} className={layout === "sheet" ? "[&>button]:h-touch" : undefined} />
+        <FeatureBoundary loading={<EffortGridLoading layout={layout} />}>
+          <effortGrid.Feature aria-label="Effort" value={choice?.effort ?? DEFAULT_EFFORT} levels={levels} onChange={(effort) => choice && choose({ ...choice, effort })} className={layout === "sheet" ? "[&>button]:h-touch" : undefined} />
+        </FeatureBoundary>
       </div>
       <div className="flex justify-end border-t px-2 py-1.5">
         <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground">

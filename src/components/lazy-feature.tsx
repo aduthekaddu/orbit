@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, lazy, Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { Component, lazy, Suspense, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -75,18 +75,13 @@ export function lazyFeature<P extends object>(load: () => Promise<ComponentType<
   };
 }
 
-/**
- * A popover focuses its first control as it opens. Content whose code arrives later finds the focus on the popover
- * itself, so it takes it, as the popover would have given it. Attach the ref to any element inside the content.
- */
-export function useOpeningFocus<T extends HTMLElement>(enabled: boolean) {
-  const ref = useRef<T>(null);
-  useLayoutEffect(() => {
-    const popover = ref.current?.closest<HTMLElement>('[role="dialog"]');
-    if (!enabled || !popover || document.activeElement !== popover) return;
-    popover.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled), a[href]")?.focus();
-  }, [enabled]);
-  return ref;
+/** Keeps the 24px of the Thinking row while a message part's code downloads, so a prompt pinned above it never moves. */
+export function PartLoading() {
+  return (
+    <div role="status" aria-label="Loading" className="flex h-6 items-center">
+      <div className="shimmer h-2 w-40 rounded-full" />
+    </div>
+  );
 }
 
 /** What a feature shows in its open container while its code downloads. */

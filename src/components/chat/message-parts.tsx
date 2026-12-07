@@ -1,25 +1,14 @@
 "use client";
 
 import type { UIMessage } from "ai";
-import type { ToolCallMessagePartProps } from "@assistant-ui/react";
-import { isToolPartType } from "@/lib/chat-parts";
-import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
+import { FeatureBoundary, lazyFeature, PartLoading } from "@/components/lazy-feature";
+import { ensureRenderUi, useRenderUiSettled } from "@/components/tools/run-card";
 
-// The code that draws a reply's parts loads the first time a chat needs it: markdown with highlighted code, and the
-// tool cards with their widgets. A new chat ships neither until the reader types a message.
+// The code that draws a reply's text loads the first time a chat needs it: markdown with highlighted code. A new chat
+// ships it only when the reader types a message. A tool's row, with its name and status, is not lazy; only its widget is.
 const markdown = lazyFeature(() => import("./markdown-text").then((module) => module.MarkdownText));
-const toolCards = lazyFeature(() => import("@/components/tools/run-card").then((module) => module.RunCard));
 /** Starts the download of the code every reply needs, for a reader who has begun to write one. */
 export const preloadReplyCode = markdown.preload;
-
-/** Keeps the 24px of the Thinking row while a part's code downloads, so a prompt pinned above it never moves. */
-function PartLoading() {
-  return (
-    <div role="status" aria-label="Loading" className="flex h-6 items-center">
-      <div className="shimmer h-2 w-40 rounded-full" />
-    </div>
-  );
-}
 
 export function LazyMarkdownText(props: { className?: string; editable?: boolean }) {
   return (
@@ -29,20 +18,15 @@ export function LazyMarkdownText(props: { className?: string; editable?: boolean
   );
 }
 
-export function LazyRunCard(props: ToolCallMessagePartProps) {
-  return (
-    <FeatureBoundary loading={<PartLoading />}>
-      <toolCards.Feature {...props} />
-    </FeatureBoundary>
-  );
-}
-
 /** What a saved chat's messages need drawn before they show. */
-export type SavedParts = "none" | "text" | "tools";
+// A tool part's type is `tool-` and the tool's name.
+const RENDER_UI_PART = "tool-render_ui";
+
+export type SavedParts = "none" | "text" | "widget";
 
 export function savedParts(messages: readonly { message: UIMessage }[]): SavedParts {
   if (messages.length === 0) return "none";
-  return messages.some(({ message }) => message.parts.some((part) => isToolPartType(part.type))) ? "tools" : "text";
+  return messages.some(({ message }) => message.parts.some((part) => part.type === RENDER_UI_PART)) ? "widget" : "text";
 }
 
 /**
@@ -54,10 +38,10 @@ export function useSavedPartsReady(parts: SavedParts) {
   // starts one download.
   if (typeof window !== "undefined" && parts !== "none") {
     markdown.ensure();
-    if (parts === "tools") toolCards.ensure();
+    if (parts === "widget") ensureRenderUi();
   }
   const text = markdown.useSettled();
-  const tools = toolCards.useSettled();
+  const widget = useRenderUiSettled();
   if (parts === "none") return true;
-  return text && (parts === "text" || tools);
+  return text && (parts === "text" || widget);
 }

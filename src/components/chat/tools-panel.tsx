@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
-import { useOpeningFocus } from "@/components/lazy-feature";
 import { isOff, locked, ToolsContext, useToolsState, type AvailableTool, type ToolsStore } from "./tools-sheet";
 
 /** Reads the status when the sheet opens, which mounts this panel, and again when the tab is shown. */
@@ -32,7 +31,6 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   const { store, availableTools } = tools;
   const state = useToolsState(store);
   const current = useCurrentViews(store);
-  const panel = useOpeningFocus<HTMLDivElement>(layout === "popover");
   // A Test that leaves the tool with nothing to fix takes its Test button away, so the tool's switch takes focus,
   // unless the person moved focus elsewhere while it ran.
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -44,7 +42,7 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   };
   return (
     <>
-      <div ref={panel} className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
         {availableTools.length === 0 ? (
           <p className="px-3 py-3 text-meta text-muted-foreground">No tools available</p>
         ) : (

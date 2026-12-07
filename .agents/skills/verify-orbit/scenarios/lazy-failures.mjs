@@ -25,8 +25,9 @@ async function coldTab({ page, origin }, url, device = DESKTOP) {
   return { context, tab, open: () => tab.goto(`${origin}${url}`) };
 }
 
-async function savedChat(context, chatId, device) {
+async function savedChat(context, chatId, device, prepare) {
   const cold = await coldTab(context, `/c/${chatId}`, device);
+  await prepare?.(cold.tab);
   await cold.open();
   await cold.tab.locator('[data-message-role="assistant"]').getByRole("heading", { name: "Deploy Orbit to a small server" }).waitFor({ timeout: 30_000 });
   await cold.tab.getByRole("button", { name: /^Open / }).first().waitFor({ timeout: 30_000 });
@@ -238,38 +239,69 @@ export default async function lazyFailures(context) {
       }
     }, step);
 
-    // A panel's skeleton keeps the height of the panel, so a popover that opens above its trigger does not grow upward.
-    for (const spec of [
-      {
-        name: "Tools",
-        trigger: (tab) => tab.getByRole("button", { name: /^Tools/ }),
-        container: "[data-tools-sheet]",
-      },
-      {
-        name: "Model picker",
-        trigger: (tab) => tab.locator("[data-model-chip]"),
-        container: "[data-model-picker]",
-      },
-    ]) {
-      const { context: browser, tab } = await savedChat(context, chatId, DESKTOP);
+    // A tool's row keeps its name and status while the code of its card is held.
+    await guard("the tool row", async () => {
+      const fresh = await coldTab(context, "/new");
       try {
-        const gate = await gateScripts(tab, origin);
-        const container = tab.locator(spec.container);
-        await spec.trigger(tab).click();
-        await container.waitFor({ timeout: 5_000 });
-        await frames(tab, 3);
-        const held = await top(container);
-        await shot(`${spec.name.toLowerCase().replace(" ", "-")}-height-before`, tab);
-        await gate.release();
-        await eventually(() => container.locator('[role="status"][aria-label="Loading"]').count(), (count) => count === 0, { timeoutMs: 10_000, what: `${spec.name} code to arrive` });
-        await frames(tab, 10);
-        const after = await top(container);
-        await shot(`${spec.name.toLowerCase().replace(" ", "-")}-height-after`, tab);
-        step(`${spec.name}: the popover's top edge stays put when its code arrives`, Math.abs(after - held) <= 1, `top ${held}px while loading, ${after}px after`);
-      } catch (error) {
-        step(`${spec.name}: ran to the end`, false, String(error.message).split("\n")[0]);
+        await fresh.open();
+        await fresh.tab.getByRole("button", { name: "Make a table" }).waitFor({ timeout: 30_000 });
+        await fresh.tab.waitForLoadState("networkidle");
+        const gate = await gateScripts(fresh.tab, origin);
+        try {
+          const composer = fresh.tab.getByPlaceholder("Ask anything");
+          await composer.fill("[qa:all] a dashboard");
+          await composer.press("Enter");
+          const row = fresh.tab.locator('[data-tool-name="render_ui"]');
+          const seen = await eventually(
+            async () => ((await row.count()) > 0 ? { name: true, status: await row.first().getAttribute("data-tool-status") } : null),
+            (value) => value !== null && value.status !== null,
+            { timeoutMs: 15_000, what: "the render_ui row to show its status" },
+          ).catch(() => null);
+          step("a tool's row shows its name and status while its card's code is held", seen !== null, `held ${gate.requests.length} scripts`);
+          await shot("tool-row-held", fresh.tab);
+        } finally {
+          await gate.release();
+        }
+        const chat = new URL(fresh.tab.url()).pathname.split("/").pop();
+        if (/^[\w-]+$/.test(chat)) await page.request.delete(`${origin}/api/chats/${chat}`);
       } finally {
-        await browser.close();
+        await fresh.context.close();
+      }
+    }, step);
+
+    // A popover opens above its trigger, so its top edge moves if its height changes when its code arrives. Its panel
+    // and its loading rows must stay as tall as each other whatever the text size and the fonts.
+    const variants = [
+      { label: "", prepare: undefined },
+      { label: " at the largest text size", prepare: (tab) => tab.addInitScript(() => document.addEventListener("DOMContentLoaded", () => document.documentElement.setAttribute("data-text-size", "xl"))) },
+      { label: " with the font files blocked", prepare: (tab) => tab.route("**/*.woff2", (route) => route.abort()) },
+    ];
+    for (const variant of variants) {
+      for (const spec of [
+        { name: "Tools", trigger: (tab) => tab.getByRole("button", { name: /^Tools/ }), container: "[data-tools-sheet]" },
+        { name: "Model picker", trigger: (tab) => tab.locator("[data-model-chip]"), container: "[data-model-picker]" },
+      ]) {
+        const { context: browser, tab } = await savedChat(context, chatId, DESKTOP, variant.prepare);
+        try {
+          const gate = await gateScripts(tab, origin);
+          const container = tab.locator(spec.container);
+          await spec.trigger(tab).click();
+          await container.waitFor({ timeout: 5_000 });
+          await frames(tab, 3);
+          const held = await top(container);
+          const slug = `${spec.name.toLowerCase().replace(" ", "-")}${variant.label.replaceAll(" ", "-")}`;
+          await shot(`${slug}-height-before`, tab);
+          await gate.release();
+          await eventually(() => container.locator('[role="status"][aria-label="Loading"]').count(), (count) => count === 0, { timeoutMs: 10_000, what: `${spec.name} code to arrive` });
+          await frames(tab, 10);
+          const after = await top(container);
+          await shot(`${slug}-height-after`, tab);
+          step(`${spec.name}${variant.label}: the popover's top edge stays put when its code arrives`, Math.abs(after - held) <= 1, `top ${held}px while loading, ${after}px after`);
+        } catch (error) {
+          step(`${spec.name}${variant.label}: ran to the end`, false, String(error.message).split("\n")[0]);
+        } finally {
+          await browser.close();
+        }
       }
     }
   } finally {

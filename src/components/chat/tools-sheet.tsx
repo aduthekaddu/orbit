@@ -9,12 +9,7 @@ import { useDesktop } from "@/components/use-desktop";
 import { toolListSchema } from "@/components/tools/tool-status";
 import { requestJson } from "@/lib/request-json";
 import type { ToolView } from "@/lib/tools/status";
-import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
-import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
-
-// The tool switches load the first time the + menu opens.
-const toolsPanel = lazyFeature(() => import("./tools-panel").then((module) => module.ToolsPanel));
+import { ToolsPanel } from "./tools-panel";
 
 /**
  * A tool the chat may turn off. Not limited to built-in ids, so Slice 23 can add `mcp:<serverId>` entries. A built-in
@@ -217,40 +212,6 @@ export function useToolsState(store: ToolsStore) {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
 
-/**
- * What the panel shows while its code downloads: the panel's own rows, switch for switch, and its footer, so the popover,
- * which opens above its trigger, does not grow upward when the code arrives. The tools are known without that code.
- */
-function ToolsLoading({ tools, layout }: { tools: AvailableTool[]; layout: "popover" | "sheet" }) {
-  return (
-    <>
-      <div role="status" aria-label="Loading" className="min-h-0 flex-1 overflow-hidden p-1.5">
-        {tools.length === 0 ? (
-          <p aria-hidden className="invisible px-3 py-3 text-meta">No tools available</p>
-        ) : (
-          <div aria-hidden>
-            {tools.map((tool) => {
-              // A tool that needs attention shows its status, Test and next step under its switch: about 56px.
-              const attention = tool.view?.status.state === "limited" || tool.view?.status.state === "failing";
-              return (
-                <div key={tool.id} className={cn("flex flex-col rounded-md px-2", attention && "gap-1.5 pb-2")}>
-                  <div className={cn("flex items-center gap-3", layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch")}>
-                    <Skeleton className="h-4 w-2/5" />
-                  </div>
-                  {attention ? <div className="h-[56px]" /> : null}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      <div className="border-t px-2 py-1.5">
-        <div className="h-7 max-sm:min-h-touch" />
-      </div>
-    </>
-  );
-}
-
 /** The composer's + button. It opens a popover on desktop and a bottom sheet on phones. */
 export function ToolsTrigger() {
   const tools = useContext(ToolsContext);
@@ -267,9 +228,7 @@ function Trigger({ store, availableTools }: Tools) {
     <button
       type="button"
       data-tools-trigger
-      onPointerEnter={toolsPanel.preload}
-      onFocus={toolsPanel.preload}
-      aria-label={offCount > 0 ? `Tools (${offCount} off)` : "Tools"}
+            aria-label={offCount > 0 ? `Tools (${offCount} off)` : "Tools"}
       className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:border-border-strong data-[state=open]:text-foreground"
     >
       <PlusIcon weight="regular" className="size-4" />
@@ -289,9 +248,7 @@ function Trigger({ store, availableTools }: Tools) {
           data-tools-sheet="popover"
           className="flex max-h-[min(var(--spacing-picker-height),var(--radix-popover-content-available-height))] w-64 flex-col overflow-hidden"
         >
-          <FeatureBoundary loading={<ToolsLoading tools={availableTools} layout="popover" />}>
-            <toolsPanel.Feature layout="popover" />
-          </FeatureBoundary>
+          <ToolsPanel layout="popover" />
         </PopoverContent>
       </Popover>
     );
@@ -301,9 +258,7 @@ function Trigger({ store, availableTools }: Tools) {
       <SheetTrigger asChild>{button}</SheetTrigger>
       <SheetContent data-tools-sheet="sheet">
         <SheetTitle className="border-b px-4 py-3">Tools</SheetTitle>
-        <FeatureBoundary loading={<ToolsLoading tools={availableTools} layout="sheet" />}>
-          <toolsPanel.Feature layout="sheet" />
-        </FeatureBoundary>
+        <ToolsPanel layout="sheet" />
       </SheetContent>
     </Sheet>
   );

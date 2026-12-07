@@ -74,6 +74,8 @@ export default async function mcp({ page, origin, useProvider, step, shot }) {
     const lastReply = (target = page) => target.locator('[data-message-role="assistant"]').last();
     const turnDone = async (target = page) => {
       await sendButton(target).waitFor(WAIT);
+      // An MCP card's code loads on demand. Until it arrives the row shows the tool's name and status, not the card.
+      await target.locator("[data-tool-loading]").first().waitFor({ state: "hidden", timeout: 30_000 });
     };
 
     // A new chat that asks for `prompt` and waits for the `tool` card to wait for an answer.

@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 import { OrbitMark } from "@/components/orbit-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { IconAction, iconActionClass } from "./icon-action";
-import { LazyMarkdownText, LazyRunCard } from "./message-parts";
+import { LazyMarkdownText } from "./message-parts";
+import { RunCard } from "@/components/tools/run-card";
 import { MessageTextEditor } from "./message-editor";
 import { Reasoning } from "./reasoning";
 import { ReplyEnd } from "./reply-end";
@@ -60,7 +61,7 @@ const assistantParts: PartComponents = {
   Text: AssistantText,
   Reasoning,
   Empty: Pending,
-  tools: { Override: LazyRunCard },
+  tools: { Override: RunCard },
   data: { by_name: { "reply-end": ReplyEnd, "file-context": FileContextLine } },
 };
 
