@@ -64,12 +64,12 @@ export function FileRow({ file, showChat, onDelete, onNavigate }: { file: Listed
     <li data-file-row={file.id} className="flex items-start gap-3 rounded-lg px-2 py-2">
       <FileTile kind={file.kind} src={file.kind === "image" ? `${fileUrl(file.id)}?preview=1` : null} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Link href={messageHref(file)} onClick={onNavigate} className="min-w-0 rounded-sm text-sm font-medium break-words text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-focus focus-visible:ring-ring/50">
+        <Link href={messageHref(file)} onClick={onNavigate} className="min-w-0 rounded-sm text-sm font-medium break-words text-foreground underline-offset-2 hover:underline">
           {file.name}
         </Link>
         <span className="flex min-w-0 flex-wrap gap-x-1 text-meta text-muted-foreground">
-          <span className="num shrink-0">{formatSize(file.size)}</span>
-          {inBrowser ? <><span aria-hidden>·</span><span className="num shrink-0">{formatDay(file.createdAt)}</span></> : null}
+          <span className="tabular-nums shrink-0">{formatSize(file.size)}</span>
+          {inBrowser ? <><span aria-hidden>·</span><span className="tabular-nums shrink-0">{formatDay(file.createdAt)}</span></> : null}
           {showChat ? <><span aria-hidden>·</span><span className="min-w-0 break-words">{chatLabel(file.chatTitle)}</span></> : null}
         </span>
       </div>
@@ -125,7 +125,7 @@ export function FileListView({ list, emptyText, filtered, showChat, onRetry, onS
   }
   return (
     <>
-      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px transition-opacity duration-150 ease-orbit", list.status === "revalidating" && "opacity-60")}>
+      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px transition-opacity duration-150 ease-out", list.status === "revalidating" && "opacity-60")}>
         {items.map((file) => <FileRow key={file.id} file={file} showChat={showChat} onDelete={onDelete} onNavigate={onNavigate} />)}
       </ul>
       {list.status === "done" && list.data.more === "failed" ? (

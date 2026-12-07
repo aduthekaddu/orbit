@@ -212,7 +212,7 @@ export function MemoryList({
       <h1 className="mb-6 text-xl font-semibold tracking-tight">Memory</h1>
       {dreamStatus.state === "never" ? null : (
         // Before hydration a no-break space holds the line, so the page does not move when the time appears.
-        <p className={dreamStatus.state === "failed" ? "mb-4 text-sm text-destructive num" : "mb-4 text-sm text-muted-foreground num"}>
+        <p className={dreamStatus.state === "failed" ? "mb-4 text-sm text-destructive tabular-nums" : "mb-4 text-sm text-muted-foreground tabular-nums"}>
           {inBrowser ? dreamLine(dreamStatus) : "\u00a0"}
         </p>
       )}
@@ -231,7 +231,7 @@ export function MemoryList({
           const href = sourceHref(memory);
           const open = editing === memory.id;
           return (
-            <li key={memory.id} className="rounded-xl border bg-card p-4 shadow-card">
+            <li key={memory.id} className="rounded-xl border bg-card p-4">
               {open ? (
                 <form
                   className="flex flex-col gap-3"
@@ -245,13 +245,13 @@ export function MemoryList({
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     rows={3}
-                    className="w-full rounded-md border border-input bg-surface-sunken px-3 py-2 text-field text-foreground outline-none focus-visible:border-ring focus-visible:ring-focus focus-visible:ring-ring/25"
+                    className="w-full rounded-md border border-input bg-sunken px-3 py-2 text-field text-foreground"
                   />
                   <select
                     aria-label="Kind"
                     value={kind}
                     onChange={(event) => setKind(event.target.value as MemoryKind)}
-                    className="h-9 rounded-md border border-input bg-surface-sunken px-3 text-field"
+                    className="h-9 rounded-md border border-input bg-sunken px-3 text-field"
                   >
                     {Object.entries(KIND_LABEL).map(([value, label]) => (
                       <option key={value} value={value}>
@@ -272,14 +272,14 @@ export function MemoryList({
                 <div className="flex flex-col gap-2">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="text-meta font-medium text-muted-foreground">{KIND_LABEL[memory.kind]}</span>
-                    <span className="num text-meta text-muted-foreground">
+                    <span className="tabular-nums text-meta text-muted-foreground">
                       {inBrowser && (memory.lastUsedAt ? `Used ${formatWhen(memory.lastUsedAt)}` : formatWhen(memory.createdAt))}
                     </span>
                   </div>
                   <p className="break-words text-sm text-foreground">{memory.text}</p>
                   <div className="flex items-center justify-between gap-3">
                     {href ? (
-                      <Link href={href} className="truncate text-sm text-foreground underline decoration-sun underline-offset-4">
+                      <Link href={href} className="truncate text-sm text-foreground underline decoration-brand underline-offset-4">
                         {memory.sourceTitle || "Chat"}
                       </Link>
                     ) : (

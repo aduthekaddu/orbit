@@ -34,7 +34,7 @@ function LinkRow({ share, now, onRevoke }: { share: ShareSummary; now: number; o
     <li data-share-row data-expired={expired || undefined} className="grid grid-cols-1 gap-x-4 gap-y-2 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0">
         <p className="flex min-w-0 items-center gap-2 text-sm">
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", expired ? "bg-muted-foreground" : "bg-positive")} />
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", expired ? "bg-muted-foreground" : "bg-success")} />
           <span className="truncate">{share.title}</span>
         </p>
         <p className="mt-0.5 pl-4 text-meta text-muted-foreground">{statusText(share, now)}</p>
@@ -85,7 +85,7 @@ export function SharedLinksView({ list, now, onRetry, onRevoke }: {
     );
   }
   return (
-    <section id="shared-links" aria-labelledby="shared-links-heading" className="scroll-mt-6 rounded-xl border bg-card shadow-card">
+    <section id="shared-links" aria-labelledby="shared-links-heading" className="scroll-mt-6 rounded-xl border bg-card">
       <div className="border-b px-5 py-2.5">
         <h2 id="shared-links-heading" className="text-sm font-medium">Shared links</h2>
       </div>

@@ -84,11 +84,11 @@ export function ToolLine({ kind, props, end }: { kind: LineKind; props: ToolCall
       {sources.length > 0 && (
         <span className="ml-0.5 flex shrink-0 -space-x-1.5 max-sm:[&>:nth-child(n+4)]:hidden">
           {sources.map((source) => (
-            <DomainTile key={source.url} url={source.url} className="size-5 rounded-full text-meta leading-none ring-2 ring-surface-sunken" />
+            <DomainTile key={source.url} url={source.url} className="size-5 rounded-full text-meta leading-none ring-2 ring-sunken" />
           ))}
         </span>
       )}
-      {body && <CaretRightIcon weight="regular" className="size-3 shrink-0 transition-transform duration-200 ease-orbit group-open/line:rotate-90" />}
+      {body && <CaretRightIcon weight="regular" className="size-3 shrink-0 transition-transform duration-200 ease-out group-open/line:rotate-90" />}
     </>
   );
   const pill = cn(disclosureTrigger, "w-fit", failed && "text-destructive hover:text-destructive");

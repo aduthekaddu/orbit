@@ -63,7 +63,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
       if (!(el instanceof HTMLElement)) return;
       observer.disconnect();
       el.scrollIntoView({ block: "center" });
-      el.style.boxShadow = "0 0 0 2px var(--sun)";
+      el.style.boxShadow = "0 0 0 2px var(--accent)";
       ring = window.setTimeout(() => {
         el.style.boxShadow = "";
       }, 1600);
@@ -110,7 +110,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, hasHistory, 
                     {view === "messages" && (
                       <ThreadPrimitive.ScrollToBottom
                         data-scroll-to-bottom
-                        className="flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-meta text-muted-foreground shadow-card transition-opacity duration-200 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-0"
+                        className="flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-meta text-muted-foreground transition-opacity duration-200 ease-out hover:text-foreground disabled:pointer-events-none disabled:opacity-0"
                       >
                         <ArrowDownIcon weight="regular" className="size-3.5" />
                         Jump to latest

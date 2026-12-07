@@ -35,7 +35,7 @@ export function MessageTextEditor({
           onClose();
         }
       }}
-      className="overflow-hidden rounded-xl border border-primary/40 bg-card shadow-card"
+      className="overflow-hidden rounded-xl border border-primary/40 bg-card"
     >
       <textarea
         autoFocus

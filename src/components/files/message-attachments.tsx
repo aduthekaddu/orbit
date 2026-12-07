@@ -39,15 +39,15 @@ export function SentFileChip({ view }: { view: SentFileView }) {
     </a>
   ) : null;
   return (
-    <li className="flex w-56 max-w-full min-w-0 items-center gap-2.5 rounded-xl border bg-surface-raised py-1.5 pr-1 pl-1.5">
+    <li className="flex w-56 max-w-full min-w-0 items-center gap-2.5 rounded-xl border bg-card py-1.5 pr-1 pl-1.5">
       {sent && preview ? (
         <Dialog>
-          <DialogTrigger aria-label={`Preview ${view.name}`} className="shrink-0 cursor-zoom-in rounded-lg outline-none focus-visible:ring-focus focus-visible:ring-ring/50">
+          <DialogTrigger aria-label={`Preview ${view.name}`} className="shrink-0 cursor-zoom-in rounded-lg">
             <FileTile kind="image" src={preview} />
           </DialogTrigger>
           <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 p-3 sm:max-w-3xl">
             <DialogTitle className="min-w-0 pr-8 text-sm leading-snug font-medium break-words">{view.name}</DialogTitle>
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-canvas">
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-sunken">
               <img src={preview} alt={view.name} className="max-h-[70dvh] max-w-full object-contain" />
             </div>
             <div className="flex justify-end gap-2">

@@ -50,7 +50,7 @@ function SheetContent({ className, children, onOpenAutoFocus, ...props }: Omit<R
         onClickCapture={followLink}
         onOpenAutoFocus={focusContentOnOpen(onOpenAutoFocus)}
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 flex max-h-sheet-height flex-col rounded-t-2xl border-t bg-popover pb-[env(safe-area-inset-bottom)] text-popover-foreground shadow-float outline-none duration-200 ease-orbit data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom",
+          "fixed inset-x-0 bottom-0 z-50 flex max-h-sheet-height flex-col rounded-t-2xl border-t bg-popover pb-[env(safe-area-inset-bottom)] text-popover-foreground shadow-float outline-none duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom",
           className,
         )}
         {...props}

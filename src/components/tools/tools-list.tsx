@@ -214,7 +214,7 @@ export function ToolsListView({ list }: { list: ToolsListStore }) {
   return (
     <>
       {readFailed ? <Alert text="Could not read tools." /> : null}
-      <ul className="divide-y rounded-xl border bg-card shadow-card">
+      <ul className="divide-y rounded-xl border bg-card">
         {rows.map((row) => (
           <ToolRowItem key={row.tool.id} row={row} list={list} />
         ))}
@@ -270,7 +270,7 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
     );
   }
   const time = lastGoodAt && now !== null ? (
-    <time dateTime={lastGoodAt} className="num text-meta text-muted-foreground">
+    <time dateTime={lastGoodAt} className="tabular-nums text-meta text-muted-foreground">
       {relativeTime(lastGoodAt, now)}
     </time>
   ) : null;
@@ -284,11 +284,11 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => void list.toggle(tool.id)}
-          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-focus focus-visible:ring-ring/50 max-sm:min-h-touch max-sm:w-full"
+          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left max-sm:min-h-touch max-sm:w-full"
         >
           <CaretRightIcon
             weight="regular"
-            className={cn("size-3.5 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 ease-orbit group-hover:text-foreground", open && "rotate-90")}
+            className={cn("size-3.5 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 ease-out group-hover:text-foreground", open && "rotate-90")}
           />
           <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-sm font-medium text-foreground">{tool.label}</span>
@@ -307,7 +307,7 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
           {error ? <Alert text={error} /> : null}
           {fix}
           {test.status === "passed" ? (
-            <p role="status" className="num text-meta text-muted-foreground">
+            <p role="status" className="tabular-nums text-meta text-muted-foreground">
               {test.summary} · {formatMs(test.ms)}
             </p>
           ) : null}
@@ -368,7 +368,7 @@ function ToolDetails({ row, list }: { row: ToolRow; list: ToolsListStore }) {
       {instruction !== null ? (
         <div className="flex flex-col gap-1.5">
           <h3 className="text-meta font-medium text-muted-foreground">System instruction</h3>
-          <p className="rounded-lg border bg-surface-sunken px-3 py-2 text-meta whitespace-pre-wrap break-words">{instruction}</p>
+          <p className="rounded-lg border bg-sunken px-3 py-2 text-meta whitespace-pre-wrap break-words">{instruction}</p>
         </div>
       ) : null}
       {configureLink}

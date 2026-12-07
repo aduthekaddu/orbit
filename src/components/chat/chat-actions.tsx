@@ -107,7 +107,7 @@ function FilesAction({ chatId }: { chatId: string }) {
           <DialogPrimitive.Content
             aria-describedby={undefined}
             onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus(); }}
-            className="fixed inset-y-0 right-0 z-50 flex w-[min(24rem,100vw)] flex-col border-l bg-popover text-popover-foreground shadow-float outline-none duration-200 ease-orbit data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:slide-in-from-right"
+            className="fixed inset-y-0 right-0 z-50 flex w-[min(24rem,100vw)] flex-col border-l bg-popover text-popover-foreground shadow-float outline-none duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:slide-in-from-right"
           >
             <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">
               <DialogPrimitive.Title className="min-w-0 flex-1 text-sm font-medium">Files</DialogPrimitive.Title>

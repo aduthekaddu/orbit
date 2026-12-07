@@ -37,7 +37,7 @@ type List<T> = { state: Loaded<T>; load: () => void; replace: (next: Loaded<T>) 
 
 const invitesUrl = "/api/admin/invites";
 const usersUrl = "/api/admin/users";
-const card = "min-w-0 rounded-xl border bg-card shadow-card";
+const card = "min-w-0 rounded-xl border bg-card";
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const expiryDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -278,7 +278,7 @@ function InviteLink({ link }: { link: string }) {
   useEffect(() => field.current?.focus(), []);
 
   return (
-    <div className="border-b bg-surface-sunken px-5 py-3.5">
+    <div className="border-b bg-sunken px-5 py-3.5">
       <div className="flex min-w-0 items-center gap-2">
         <Input ref={field} aria-label="Invite link" data-evidence-redact readOnly value={link} className="min-w-0 bg-card font-mono pointer-coarse:min-h-touch" onFocus={(event) => event.target.select()} />
         <Button variant="outline" size="sm" className="shrink-0 pointer-coarse:min-h-touch" onClick={() => copy(link)}>
@@ -312,7 +312,7 @@ export function UserSettings({ users: { state: list, load, replace } }: { users:
 
   return (
     <section aria-labelledby="users-heading" className={card} aria-busy={list.status === "pending"}>
-      <div className="border-b px-5 py-3.5"><h2 ref={focus.register("heading")} id="users-heading" tabIndex={-1} className="rounded-sm text-sm font-medium outline-none focus-visible:ring-focus focus-visible:ring-ring/50">Users</h2></div>
+      <div className="border-b px-5 py-3.5"><h2 ref={focus.register("heading")} id="users-heading" tabIndex={-1} className="rounded-sm text-sm font-medium">Users</h2></div>
       {list.status === "pending" ? <Skeleton aria-label="Loading users" role="status" className="m-5 h-4 w-32" /> : null}
       {list.status === "failed" ? (
         <LoadError error={requestError(list.failure, "Could not load users.")} retry={load} />

@@ -397,7 +397,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
             ))}
           </ToggleGroup>
         </div>
-        <ScrollFade axis="y" fade="var(--background)" className="flex min-h-0 flex-1 flex-col" scrollerClassName="min-h-0 flex-1 pb-3">
+        <ScrollFade axis="y" fade="var(--bg-page)" className="flex min-h-0 flex-1 flex-col" scrollerClassName="min-h-0 flex-1 pb-3">
           <ArtifactList
             list={listed}
             filtered={filtered}

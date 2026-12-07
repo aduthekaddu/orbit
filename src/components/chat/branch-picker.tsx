@@ -48,7 +48,7 @@ export function BranchPicker() {
       <BranchPickerPrimitive.Previous ref={previous} aria-label="Previous" disabled={busy} onClick={press("previous")} className={iconActionClass}>
         <CaretLeftIcon />
       </BranchPickerPrimitive.Previous>
-      <span className="num"><BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count /></span>
+      <span className="tabular-nums"><BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count /></span>
       <BranchPickerPrimitive.Next ref={next} aria-label="Next" disabled={busy} onClick={press("next")} className={iconActionClass}>
         <CaretRightIcon />
       </BranchPickerPrimitive.Next>

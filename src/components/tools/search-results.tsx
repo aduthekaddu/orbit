@@ -31,7 +31,7 @@ export function SearchResults({ run }: { run: SearchRun }) {
           <li key={result.url} className="flex min-w-0 gap-3">
             <DomainTile url={result.url} className="size-7 rounded-md text-meta" />
             <div className="min-w-0 text-sm">
-              <a href={result.url} target="_blank" rel="noopener noreferrer nofollow" className="break-words text-foreground underline decoration-sun/50 underline-offset-4 hover:decoration-sun">{result.title || domain}</a>
+              <a href={result.url} target="_blank" rel="noopener noreferrer nofollow" className="break-words text-foreground underline decoration-brand/50 underline-offset-4 hover:decoration-brand">{result.title || domain}</a>
               <p className="mt-0.5 truncate text-meta text-muted-foreground">{domain}</p>
               {result.snippet && <p className="mt-1 break-words text-meta text-muted-foreground">{result.snippet}</p>}
             </div>

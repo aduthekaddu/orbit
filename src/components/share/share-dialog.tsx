@@ -26,8 +26,8 @@ const STATUS: Record<LinkStatus, { label: string; dot: string }> = {
   checking: { label: "Checking link", dot: "bg-muted-foreground/40" },
   unknown: { label: "Could not check the link", dot: "bg-destructive" },
   none: { label: "Not shared", dot: "bg-muted-foreground/40" },
-  current: { label: "Shared", dot: "bg-positive" },
-  live: { label: "Shared", dot: "bg-positive" },
+  current: { label: "Shared", dot: "bg-success" },
+  live: { label: "Shared", dot: "bg-success" },
   unsaved: { label: "Shared, expiry not saved", dot: "bg-warning" },
   outdated: { label: "Shared, older version", dot: "bg-warning" },
   expired: { label: "Link expired", dot: "bg-muted-foreground" },
@@ -101,7 +101,7 @@ const askButton = "flex-1 pointer-coarse:h-11 aria-disabled:cursor-default aria-
 
 function Ask({ label, text, children }: { label: string; text: string; children: ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-col gap-3 rounded-lg border bg-surface-raised p-3 lg:mt-auto">
+    <div role="group" aria-label={label} className="flex flex-col gap-3 rounded-lg border bg-card p-3 lg:mt-auto">
       <p className="text-sm">{text}</p>
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>
@@ -113,7 +113,7 @@ function LinkField({ share, primary, copyRef }: { share: ChatShare; primary: boo
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 items-center gap-2">
-        <p data-evidence-redact className="h-9 min-w-0 flex-1 truncate rounded-md border bg-surface-sunken px-3 font-mono text-meta leading-9 select-all">{share.url}</p>
+        <p data-evidence-redact className="h-9 min-w-0 flex-1 truncate rounded-md border bg-sunken px-3 font-mono text-meta leading-9 select-all">{share.url}</p>
         <Button ref={copyRef} variant={primary ? "default" : "outline"} onClick={() => copy(share.url)} className="shrink-0 pointer-coarse:h-11">
           {copied ? <CheckIcon weight="regular" className="size-3.5" /> : null}
           Copy link
@@ -324,7 +324,7 @@ function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatc
       break;
   }
   return (
-    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 outline-none scrollbar-thin focus-visible:ring-focus focus-visible:ring-ring/50 sm:px-6", className)}>
+    <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border bg-background px-4 py-6 scrollbar-thin sm:px-6", className)}>
       {body}
     </div>
   );

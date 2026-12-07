@@ -190,7 +190,7 @@ export function QuietLink({ href, children }: { href: string; children: React.Re
   return (
     <Link
       href={href}
-      className="self-center text-sm text-muted-foreground underline-offset-4 transition-colors duration-150 ease-orbit hover:text-foreground hover:underline"
+      className="self-center text-sm text-muted-foreground underline-offset-4 transition-colors duration-150 ease-out hover:text-foreground hover:underline"
     >
       {children}
     </Link>

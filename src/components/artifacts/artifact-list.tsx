@@ -14,7 +14,7 @@ import type { CursorList } from "@/components/use-cursor-list";
 function KindLine({ item }: { item: ArtifactListItem }) {
   const kind = ARTIFACT_KIND_LABEL[item.kind];
   if (item.versionCount < 2) return kind;
-  return <>{kind} · <span className="num">{item.versionCount}</span> versions</>;
+  return <>{kind} · <span className="tabular-nums">{item.versionCount}</span> versions</>;
 }
 
 function plainClick(event: MouseEvent) {
@@ -41,19 +41,19 @@ function ArtifactRow({ item, selected, inBrowser, onOpen }: { item: ArtifactList
           onOpen(item);
         }}
         className={cn(
-          "relative flex min-h-touch items-center gap-3 rounded-md px-2.5 py-2 outline-none transition-colors duration-150 ease-orbit focus-visible:ring-focus focus-visible:ring-ring/50",
+          "relative flex min-h-touch items-center gap-3 rounded-md px-2.5 py-2 transition-colors duration-150 ease-out",
           selected
-            ? "bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-sun"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            ? "bg-fill-selected text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
+            : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >
-        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-surface-sunken text-muted-foreground">
+        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-sunken text-muted-foreground">
           <KindIcon weight="light" className="size-[18px]" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-baseline gap-2">
             <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{item.title}</span>
-            <span className="num shrink-0 text-meta text-muted-foreground">{inBrowser ? formatDay(item.updatedAt) : null}</span>
+            <span className="tabular-nums shrink-0 text-meta text-muted-foreground">{inBrowser ? formatDay(item.updatedAt) : null}</span>
           </span>
           <span className="flex min-w-0 gap-1 text-meta text-muted-foreground">
             <span className="shrink-0"><KindLine item={item} /></span>
@@ -105,7 +105,7 @@ export function ArtifactList({ list, filtered, selectedLineageId, onOpen, onRetr
   }
   return (
     <>
-      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px px-1 transition-opacity duration-150 ease-orbit", list.status === "revalidating" && "opacity-60")}>
+      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px px-1 transition-opacity duration-150 ease-out", list.status === "revalidating" && "opacity-60")}>
         {items.map((item) => (
           <ArtifactRow key={item.lineageId} item={item} selected={item.lineageId === selectedLineageId} inBrowser={inBrowser} onOpen={onOpen} />
         ))}

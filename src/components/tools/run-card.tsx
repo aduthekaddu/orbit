@@ -16,7 +16,7 @@ const statusLabels: Record<ToolRunStatus, string> = {
 };
 
 const statusColors: Record<ToolRunStatus, string> = {
-  running: "text-muted-foreground", succeeded: "text-positive", failed: "text-destructive", cancelled: "text-muted-foreground",
+  running: "text-muted-foreground", succeeded: "text-success", failed: "text-destructive", cancelled: "text-muted-foreground",
 };
 
 const languageLabels = { python: "Python", javascript: "JavaScript" };
@@ -28,7 +28,7 @@ function CodeCard({ props, end }: { props: ToolCallMessagePartProps; end: ToolRu
   const unloaded = useRunResultUnloaded(props.toolCallId);
   const output = end.status === "cancelled" ? (end.saved ?? (unloaded ? RESULT_UNLOADED : undefined)) : props.result;
   return (
-    <section data-tool-name={props.toolName} className="my-3 min-w-0 max-w-chat rounded-lg border bg-card shadow-card first:mt-0">
+    <section data-tool-name={props.toolName} className="my-3 min-w-0 max-w-chat rounded-lg border bg-card first:mt-0">
       <div className="flex min-w-0 items-center gap-2 border-b px-3 py-2.5 text-meta">
         {status === "running" && <OrbitMark busy tone="mono" className="size-4 shrink-0" />}
         <span className="min-w-0 truncate font-medium">{titleFor(props.toolName)}</span>

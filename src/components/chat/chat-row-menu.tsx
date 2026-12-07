@@ -50,7 +50,7 @@ function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
       type="button"
       {...props}
       className={cn(
-        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-surface-raised hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
+        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
         className,
       )}
     >
@@ -89,7 +89,7 @@ function SheetActions({ label, active, onChoose, choose, run, noteInput }: {
             else closeNow(() => choose(action));
           }}
           className={cn(
-            "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-accent focus-visible:bg-accent",
+            "flex min-h-touch cursor-pointer items-center gap-3 rounded-md px-3 text-sm outline-none hover:bg-fill-hover focus-visible:bg-fill-selected",
             className,
           )}
         >
@@ -208,8 +208,8 @@ export const ChatRow = memo(function ChatRow({
         // the link's padding plus its line, and the clip margin keeps the focus ring.
         "[content-visibility:auto] [contain-intrinsic-block-size:auto_--spacing(8)] pointer-coarse:[contain-intrinsic-block-size:auto_--spacing(11)] [overflow-clip-margin:var(--ring-width-focus)]",
         active
-          ? "bg-accent text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-sun"
-          : cn("text-muted-foreground hover:bg-accent hover:text-foreground", (menuOpen || pending) && "bg-accent text-foreground", pending && "transition-none"),
+          ? "bg-fill-selected text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
+          : cn("text-muted-foreground hover:bg-fill-hover hover:text-foreground", (menuOpen || pending) && "bg-fill-selected text-foreground", pending && "transition-none"),
       )}
     >
       {renaming ? (
@@ -231,7 +231,7 @@ export const ChatRow = memo(function ChatRow({
             }
           }}
           onBlur={() => endRename(true, false)}
-          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11"
+          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-sunken px-2 text-field text-foreground placeholder:text-muted-foreground pointer-coarse:h-11"
         />
       ) : (
         <Link
@@ -241,7 +241,7 @@ export const ChatRow = memo(function ChatRow({
           data-chat-link={chat.id}
           aria-current={active ? "page" : undefined}
           aria-busy={pending || undefined}
-          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:py-3"
+          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm pointer-coarse:py-3"
         >
           {label}
         </Link>

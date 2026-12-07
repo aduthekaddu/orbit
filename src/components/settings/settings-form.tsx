@@ -81,7 +81,7 @@ export function SettingsForm({ initial }: { initial: PublicUserGithub }) {
   }
 
   return (
-    <form id="github" aria-labelledby="github-heading" onSubmit={onSubmit} className="min-w-0 scroll-mt-6 rounded-xl border bg-card shadow-card">
+    <form id="github" aria-labelledby="github-heading" onSubmit={onSubmit} className="min-w-0 scroll-mt-6 rounded-xl border bg-card">
       <div className="border-b px-5 py-3.5">
         <h2 id="github-heading" className="text-sm font-medium">GitHub</h2>
       </div>
@@ -124,7 +124,7 @@ function GithubCheckStatus({ check }: { check: GithubCheck }) {
       {check.status === "checking" ? (
         <OrbitMark busy tone="mono" className="size-3.5" />
       ) : (
-        <span className={cn("size-1.5 shrink-0 rounded-full", check.status === "connected" ? "bg-positive" : "bg-destructive")} />
+        <span className={cn("size-1.5 shrink-0 rounded-full", check.status === "connected" ? "bg-success" : "bg-destructive")} />
       )}
       {check.status === "checking" ? "Checking" : null}
       {check.status === "connected" ? <span className="min-w-0 wrap-anywhere">Connected <span className="text-foreground">{check.login}</span></span> : null}

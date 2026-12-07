@@ -233,10 +233,10 @@ function Trigger({ store, availableTools }: Tools) {
       type="button"
       data-tools-trigger
       aria-label={offCount > 0 ? `Tools (${offCount} off)` : "Tools"}
-      className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:border-border-strong data-[state=open]:text-foreground"
+      className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition-colors duration-150 ease-out hover:border-border-strong hover:text-foreground data-[state=open]:border-border-strong data-[state=open]:text-foreground"
     >
       <PlusIcon weight="regular" className="size-4" />
-      {offCount > 0 ? <span aria-hidden className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-sun" /> : null}
+      {offCount > 0 ? <span aria-hidden className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-brand" /> : null}
     </button>
   );
 

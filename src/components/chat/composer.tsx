@@ -15,7 +15,7 @@ import { useTakeBack } from "./take-back";
 import { ToolsTrigger } from "./tools-sheet";
 
 const roundAction =
-  "flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-[background-color,color,scale] duration-150 ease-orbit hover:bg-primary/90 enabled:active:scale-90 disabled:bg-surface-raised disabled:text-muted-foreground/60";
+  "flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-[background-color,color,scale] duration-150 ease-out hover:bg-primary/90 enabled:active:scale-90 disabled:bg-card disabled:text-muted-foreground/60";
 
 const noSubscribe = () => () => {};
 
@@ -53,7 +53,7 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
         if (!files.ready) event.preventDefault();
       }}
       className={cn(
-        "relative rounded-2xl border bg-card shadow-card transition-[border-color,background-color] duration-200 ease-orbit focus-within:border-border-strong focus-within:bg-popover",
+        "relative rounded-2xl border bg-card transition-[border-color,background-color] duration-200 ease-out focus-within:border-border-strong focus-within:bg-popover",
         !ready && "border-dashed bg-transparent shadow-none",
       )}
     >

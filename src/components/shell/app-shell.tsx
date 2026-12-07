@@ -426,7 +426,7 @@ export function AppShell({
         <a
           href="#content"
           onClick={skipToContent}
-          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none focus-visible:ring-focus focus-visible:ring-ring/50"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float focus:outline-none"
         >
           {pathname.startsWith("/c/") ? "Skip to chat" : "Skip to content"}
         </a>
@@ -434,7 +434,7 @@ export function AppShell({
           inert={sidebar.collapsed}
           className={cn(
             "hidden shrink-0 overflow-hidden md:block",
-            sidebar.animate && "transition-[width] duration-200 ease-orbit",
+            sidebar.animate && "transition-[width] duration-200 ease-out",
             sidebar.collapsed ? "w-0" : "w-64 border-r",
           )}
         >
@@ -455,7 +455,7 @@ export function AppShell({
                 // Escape in a rename field cancels the rename and keeps the drawer open.
                 if (event.target instanceof HTMLElement && event.target.closest("[data-chat-rename]")) event.preventDefault();
               }}
-              className="fixed inset-y-0 left-0 z-50 border-r bg-background shadow-float outline-none duration-200 ease-orbit data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
+              className="fixed inset-y-0 left-0 z-50 border-r bg-background shadow-float outline-none duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
             >
               <DialogTitle className="sr-only">Chats</DialogTitle>
               <Sidebar {...sidebarProps} />

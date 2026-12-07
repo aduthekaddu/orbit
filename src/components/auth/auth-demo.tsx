@@ -98,7 +98,7 @@ export function AuthDemo() {
         poster={poster}
         script={script}
         cursor={{ at: REST }}
-        tokens={{ "--ss-font": "var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif" }}
+        tokens={{ "--ss-font": "var(--font-schibsted), ui-sans-serif, system-ui, sans-serif" }}
       >
         {(s) => (
           <Window className="ad-win" title="Lisbon trip" sidebar={<Sidebar />} sidebarWidth={168} lights="grey">

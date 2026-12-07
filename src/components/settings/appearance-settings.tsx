@@ -112,7 +112,7 @@ export function AppearanceSettings({ initial }: { initial: Appearance }) {
   const shown = shownAppearance(queue);
 
   return (
-    <section aria-labelledby="appearance-heading" className="rounded-xl border bg-card shadow-card">
+    <section aria-labelledby="appearance-heading" className="rounded-xl border bg-card">
       <div className="border-b px-5 py-3.5">
         <h2 id="appearance-heading" className="text-sm font-medium">
           Appearance
@@ -166,7 +166,7 @@ function Choice<K extends keyof Appearance>({
         value={value}
         onValueChange={onChange}
         aria-labelledby={`${id}-label`}
-        className="w-full rounded-full border bg-surface-sunken p-0.5 sm:w-fit"
+        className="w-full rounded-full border bg-sunken p-0.5 sm:w-fit"
       >
         {options.map((option) => (
           <ToggleGroupItem

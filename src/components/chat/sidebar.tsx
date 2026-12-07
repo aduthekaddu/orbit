@@ -25,7 +25,7 @@ function useToday(serverToday: Today | null) {
 }
 
 const footerLinkClass =
-  "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11";
+  "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors pointer-coarse:h-11";
 
 export function Sidebar({
   chats,
@@ -95,7 +95,7 @@ export function Sidebar({
           data-home-link=""
           onNavigate={(event) => onNavigate(homeHref, event)}
           aria-busy={leaving === homeHref || undefined}
-          className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1 outline-none focus-visible:ring-focus focus-visible:ring-ring/50", leaving === homeHref && "bg-accent")}
+          className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1", leaving === homeHref && "bg-fill-selected")}
         >
           <OrbitMark className="size-5" busy={leaving !== null} />
           <span className="text-sm font-medium tracking-tight">orbit</span>
@@ -120,7 +120,7 @@ export function Sidebar({
               onClick={onNewChat}
               aria-label="New chat"
               aria-busy={leaving === "/new" || undefined}
-              className={cn("text-muted-foreground hover:text-foreground", leaving === "/new" && "bg-accent text-foreground transition-none")}
+              className={cn("text-muted-foreground hover:text-foreground", leaving === "/new" && "bg-fill-selected text-foreground transition-none")}
             >
               <NotePencilIcon weight="light" className="size-[18px]" />
             </Button>
@@ -134,7 +134,7 @@ export function Sidebar({
       <button
         type="button"
         onClick={onSearch}
-        className="mx-2 flex h-8 pointer-coarse:h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-surface-sunken pr-1.5 pl-2.5 text-sm text-muted-foreground transition-colors outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
+        className="mx-2 flex h-8 pointer-coarse:h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-sunken pr-1.5 pl-2.5 text-sm text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
       >
         <MagnifyingGlassIcon weight="regular" className="size-3.5" />
         <span className="flex-1 text-left">Search</span>
@@ -187,7 +187,7 @@ export function Sidebar({
             aria-busy={leaving === href || undefined}
             className={cn(
               footerLinkClass,
-              pathname === href || leaving === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              pathname === href || leaving === href ? "bg-fill-selected text-foreground" : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
               // A press shows at once. A fade would keep the old fill on screen for the first frames after the tap.
               leaving === href && "transition-none",
             )}
@@ -197,7 +197,7 @@ export function Sidebar({
           </Link>
         ))}
         <div className="mt-1 flex items-center gap-2 pl-1.5">
-          <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border bg-surface-raised text-meta font-medium text-foreground uppercase">
+          <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border bg-card text-meta font-medium text-foreground uppercase">
             {email.charAt(0)}
           </span>
           <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{email}</span>

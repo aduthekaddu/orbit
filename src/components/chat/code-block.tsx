@@ -15,7 +15,7 @@ import { codeHeaderClass, HighlightedCode } from "./highlighted-code";
 import { useCopy } from "./use-copy";
 import { useReturnFocus } from "./use-return-focus";
 
-const headerButton = "flex h-6 pointer-coarse:h-11 items-center rounded-md px-2 text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50";
+const headerButton = "flex h-6 pointer-coarse:h-11 items-center rounded-md px-2 text-meta text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground";
 
 type BlockNode = CodeHeaderProps["node"] | SyntaxHighlighterProps["node"];
 
@@ -95,7 +95,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
               type="button"
               aria-pressed={wrapped}
               onClick={() => edit.toggleWrap(index)}
-              className={cn(headerButton, "aria-pressed:bg-surface-raised aria-pressed:text-foreground")}
+              className={cn(headerButton, "aria-pressed:bg-card aria-pressed:text-foreground")}
             >
               Wrap
             </button>
@@ -109,7 +109,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
             type="button"
             onClick={() => copy(code)}
             aria-label={copied ? "Copied" : failed ? "Copy failed" : "Copy code"}
-            className="flex size-6 pointer-coarse:size-11 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
+            className="flex size-6 pointer-coarse:size-11 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground"
           >
             {copied ? <CheckIcon weight="regular" className="size-3.5" /> : failed ? <WarningCircleIcon className="size-3.5 text-destructive" /> : <CopyIcon weight="regular" className="size-3.5" />}
           </button>
@@ -148,7 +148,7 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
   }
 
   return (
-    <div onKeyDown={onEditorKeyDown} className="mb-4 overflow-hidden rounded-b-lg border border-primary/40 bg-surface-sunken">
+    <div onKeyDown={onEditorKeyDown} className="mb-4 overflow-hidden rounded-b-lg border border-primary/40 bg-sunken">
       <textarea
         autoFocus
         spellCheck={false}

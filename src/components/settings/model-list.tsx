@@ -32,13 +32,13 @@ export function ModelListSettings({
   const rows = connections.reduce((count, connection) => count + (loadedList(listOf(lists, connection.id))?.models.length ?? 0), 0);
   if (connections.length === 0) return null;
   return (
-    <section id="models" aria-labelledby="models-heading" className="scroll-mt-6 rounded-xl border bg-card shadow-card">
+    <section id="models" aria-labelledby="models-heading" className="scroll-mt-6 rounded-xl border bg-card">
       <div className="flex items-center justify-between gap-3 border-b px-5 py-2.5">
         <h2 id="models-heading" className="py-1 text-sm font-medium">
           Models
         </h2>
         {rows > SEARCH_AFTER_ROWS ? (
-          <div className="flex min-w-0 max-w-56 flex-1 items-center gap-2 rounded-md border bg-surface-sunken px-2.5 focus-within:border-border-strong">
+          <div className="flex min-w-0 max-w-56 flex-1 items-center gap-2 rounded-md border bg-sunken px-2.5 focus-within:border-border-strong">
             <MagnifyingGlassIcon weight="regular" className="size-3.5 shrink-0 text-muted-foreground" />
             <input
               type="search"
@@ -160,8 +160,8 @@ function ConnectionModels({
 const STATUS_DOT: Record<Loaded<ModelList>["status"], string | null> = {
   idle: null,
   pending: null,
-  revalidating: "bg-positive",
-  done: "bg-positive",
+  revalidating: "bg-success",
+  done: "bg-success",
   failed: "bg-destructive",
 };
 
@@ -173,7 +173,7 @@ function ListStatus({ list }: { list: Loaded<ModelList> }) {
       {dot ? <span className={cn("size-1.5 rounded-full", dot)} /> : <OrbitMark busy tone="mono" className="size-3.5" />}
       {list.status === "failed" ? "Failed" : loaded ? (
         <span>
-          <span className="num text-foreground">{loaded.models.length}</span> {loaded.models.length === 1 ? "model" : "models"}
+          <span className="tabular-nums text-foreground">{loaded.models.length}</span> {loaded.models.length === 1 ? "model" : "models"}
         </span>
       ) : "Checking"}
     </span>

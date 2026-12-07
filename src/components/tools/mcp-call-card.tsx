@@ -40,7 +40,7 @@ export const formatArgs = (args: unknown) => (args === undefined ? null : visibl
 
 const statusTone = (call: McpCallView) => {
   switch (call.state.status) {
-    case "succeeded": return "text-positive";
+    case "succeeded": return "text-success";
     case "failed":
     case "unknown":
     case "not-sent": return "text-destructive";
@@ -96,7 +96,7 @@ export function McpCallCardView({
     );
   };
   return (
-    <section data-mcp-call={call.callId} data-mcp-status={call.state.status} className="my-3 min-w-0 max-w-chat rounded-lg border bg-card shadow-card first:mt-0">
+    <section data-mcp-call={call.callId} data-mcp-status={call.state.status} className="my-3 min-w-0 max-w-chat rounded-lg border bg-card first:mt-0">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2.5 text-meta">
         {call.state.status === "dispatching" ? (
           <OrbitMark busy tone="mono" className="size-4 shrink-0" />
@@ -124,7 +124,7 @@ export function McpCallCardView({
           </span>
         ) : null}
         {args !== null ? (
-          <ScrollFade axis="y" fade="var(--surface-sunken)" className="rounded-md bg-surface-sunken" scrollerClassName="max-h-tool-content" scrollerLabel="Arguments">
+          <ScrollFade axis="y" fade="var(--bg-sunken)" className="rounded-md bg-sunken" scrollerClassName="max-h-tool-content" scrollerLabel="Arguments">
             <pre data-mcp-args className="p-3 font-mono text-code whitespace-pre-wrap text-foreground wrap-anywhere">{args}</pre>
           </ScrollFade>
         ) : null}
@@ -132,7 +132,7 @@ export function McpCallCardView({
           <details className="group/output min-w-0">
             <summary className={cn(disclosureTrigger, "w-fit group-open/output:text-foreground")}>
               Output
-              <CaretRightIcon weight="regular" className="size-3 shrink-0 transition-transform duration-200 ease-orbit group-open/output:rotate-90" />
+              <CaretRightIcon weight="regular" className="size-3 shrink-0 transition-transform duration-200 ease-out group-open/output:rotate-90" />
             </summary>
             <div className={disclosureBody}>
               <GenericOutput output={model.output} />
