@@ -143,7 +143,8 @@ function features(device) {
               await dialog(tab, "Command palette").waitFor({ timeout: 5_000 }).catch(() => {});
               await tab.keyboard.type("Settings");
             },
-            warm: (tab) => tab.mouse.move(400, 300),
+            // The Search button in the sidebar opens the palette too, and hovering it starts the download.
+            warm: (tab) => tab.getByRole("button", { name: /^Search/ }).hover(),
             container: (tab) => dialog(tab, "Command palette"),
             selector: '[role="dialog"]',
             content: (tab) => dialog(tab, "Command palette").getByRole("option", { name: "Settings" }),

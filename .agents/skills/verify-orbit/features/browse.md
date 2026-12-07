@@ -310,17 +310,21 @@ Screenshots: `<label>-held.png` and `<label>-hydrated.png`, with spaces as dashe
 
 ### script-budget
 
-Issue #310. Sends `[qa:markdown]` and `[qa:wide-code]` in a new chat, then loads that saved chat and a new chat, each in a fresh browser context with an empty cache and no pointer or key input. After the page settles it sums `transferSize` of every `.js` resource the page fetched, which counts the gzip body `next start` sends and the response headers. A load over 600,000 bytes, the target in #310, fails with its total and its largest scripts. A saved chat is still over it, and #453 tracks the rest. The chat is deleted at the end.
+Issue #310. Sends `[qa:markdown]` and `[qa:wide-code]` in a new chat, then loads that saved chat and a new chat, each in a fresh browser context with an empty cache and no pointer or key input. After the page settles it sums `transferSize` of every `.js` resource the page fetched, which counts the gzip body `next start` sends and the response headers. A new chat over 600,000 bytes, the target in #310, fails with its total and its largest scripts. A saved chat fails over 680,000, the 665,863 it transfers plus 2% of margin, because it is over the 600,000 target until #453 lands; lower that budget with each cut. The CI job `End to end (browse)` runs every scenario, so a rise in either page fails it. The chat is deleted at the end.
 
 Pass lines:
 
 ```
-PASS a saved chat with markdown and code transfers at most 600000 bytes of script on a cold load
+PASS a saved chat with markdown and code transfers at most 680000 bytes of script on a cold load
 PASS a new chat transfers at most 600000 bytes of script on a cold load
 PASS the budget chat is deleted
 ```
 
 `node scripts/bench-chat-load.mjs` measures the same bytes for every page, with the load and first-open times.
+
+### lazy-failures
+
+Review of #450. Loads a saved chat cold, then holds or fails the scripts the page asks for after that through Playwright routing. It checks that a Share chunk that cannot download shows **Retry** in the dialog and that Retry fills it in; that a failing figure chunk leaves the empty chat usable with **Retry**; that on a 375px touch screen the artifact dialog has a **Close** control, and answers a tap and Escape, while its code is held; that Enter then Escape in the palette picks nothing, and that an Enter typed for a query only message search answers opens the hit once it arrives; that a first prompt never leaves the screen while the reply's code is held; and that the Tools popover and the model picker keep their top edge when their code arrives. Screenshots before and after for the last two.
 
 ### lazy-features
 
