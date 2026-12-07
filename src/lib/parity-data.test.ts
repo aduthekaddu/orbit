@@ -9,7 +9,7 @@ import { findBlock, Tokens, type Rgba, type Theme } from "./css-tokens";
 // A length in the app is rem at a 16px root (the text size setting scales the root), so it is compared times 16.
 
 type Easing = { kind: string; points: number[] };
-type Fixture = { tokens: Record<Theme, Record<string, Record<string, Rgba | number | Easing | unknown[]>>> };
+type Fixture = { source: { files: { path: string; sha256: string }[] }; tokens: Record<Theme, Record<string, Record<string, Rgba | number | Easing | unknown[]>>> };
 
 const fixture: Fixture = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".agents/skills/verify-orbit/data/prototype-core.json"), "utf8"));
 const tokens = new Tokens();
@@ -93,4 +93,20 @@ test("a duration that is not a number is a mismatch", () => {
   assert.equal(numberProblem("--dur-4", "320ms", timeMs("320ms"), 320), null);
   assert.match(numberProblem("--dur-4", "bogus", timeMs("bogus"), 320) ?? "", /--dur-4/);
   assert.match(numberProblem("--r-8", "bogusrem", Number.NaN, 8) ?? "", /--r-8/);
+});
+
+// A path and its digest are separate fields. A map from "tokens.css" to a 64-digit hex string reads as an API key to
+// the secret scanner, because the key holds the word "token" beside a high-entropy value.
+test("the prototype files are a list of path and sha256 objects sorted by path", () => {
+  const files = fixture.source.files;
+  assert.ok(Array.isArray(files), "source.files is not a list");
+  assert.ok(files.length > 0, "source.files is empty");
+  for (const file of files) {
+    assert.deepEqual(Object.keys(file).sort(), ["path", "sha256"]);
+    assert.match(file.sha256, /^[0-9a-f]{64}$/);
+  }
+  const paths = files.map((file) => file.path);
+  assert.deepEqual(paths, [...paths].sort((a, b) => a.localeCompare(b)));
+  assert.equal(new Set(paths).size, paths.length);
+  assert.ok(paths.includes("tokens.css"));
 });
