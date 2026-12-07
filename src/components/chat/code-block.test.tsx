@@ -199,7 +199,7 @@ function saved(userTitle: string | null, versions: ArtifactVersionSummary[]): Re
 test("an artifact card in a lineage of several versions shows which version it is", () => {
   const markup = renderToStaticMarkup(<ArtifactCard kind="html" title="Tally" version={2} streaming={false} onOpen={() => {}} />);
   assert.match(text(markup), /HTML · v2/);
-  assert.match(markup, /<span[^>]*class="[^"]*\bnum\b[^"]*"[^>]*>v2<\/span>/, "the version uses tabular figures");
+  assert.match(markup, /<span[^>]*class="[^"]*\btabular-nums\b[^"]*"[^>]*>v2<\/span>/, "the version uses tabular figures");
 });
 
 test("an artifact card without a version shows its kind alone", () => {

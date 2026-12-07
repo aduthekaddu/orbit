@@ -80,7 +80,8 @@ test("a denied, succeeded, expired or unknown call shows the server's text and n
     const call = view("a", state);
     const { model, html } = card([user, reply(...pair(call, toolState))], "tc-a", idle, true);
     assert.equal(model.canDecide, false, text);
-    assert.equal(/role="status"[^>]*>([^<]*)</.exec(html)?.[1], text);
+    // A succeeded call's word follows a decorative success dot.
+    assert.equal(/role="status"[^>]*>(?:<span aria-hidden="true"[^>]*><\/span>)?([^<]*)</.exec(html)?.[1], text);
     assert.ok(!buttons(html).some((button) => ["Allow once", "Deny"].includes(button.text)), `${text} has no answers`);
     assert.match(decode(html), /"id": "1"/, `${text} keeps the arguments`);
   }
