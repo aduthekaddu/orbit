@@ -312,8 +312,9 @@ export default async function designPrimitives({ page, origin, step, shot }) {
       const deleteControl = page.locator("#connections").getByRole("button", { name: /^Delete / }).first();
       const dialog = page.getByRole("dialog");
       const want = FIXTURE.calmDialog;
-      const records = await motion(page, ['[data-slot="dialog-content"]', '[data-slot="dialog-overlay"]'], () => deleteControl.click(), (list) => list.length >= 2);
+      await deleteControl.click();
       await dialog.waitFor();
+      await settled(page);
       const box = await read(dialog);
       const c = checker()
         .len("width", box.width, want.width)
@@ -343,40 +344,49 @@ export default async function designPrimitives({ page, origin, step, shot }) {
       for (const property of ["background-color", "color", "scale"]) c.transition(`Cancel ${property} transition`, cancelBox.transitions[property], CONTROLS.button.transitions[property]);
       step("calm dialog: the connection's Delete confirm is the prototype's confirm (400 wide, radius 16, 20 20 16, title 16/22, neutral buttons, Cancel first)", c.problems.length === 0, c.text());
 
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+
+      // The motion runs on the Sign out confirm, whose content stays mounted while it closes. The connection's confirm
+      // renders its content only while open, so it has no exit to read.
+      const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+      const m = checker();
+      const records = await motion(page, ['[data-slot="dialog-content"]', '[data-slot="dialog-overlay"]'], () => signOut.click(), (list) => list.length >= 2);
+      await dialog.waitFor();
+      await settled(page);
       const overlay = await read(page.locator('[data-slot="dialog-overlay"]'));
-      const m = checker().color("scrim", overlay.background, TOKENS["--scrim"]).equal("scrim blur", overlay.backdropFilter, "none");
+      m.color("scrim", overlay.background, TOKENS["--scrim"]).equal("scrim blur", overlay.backdropFilter, "none");
       checkOverlayMotion(m, "dialog in", records, '[data-slot="dialog-content"]', enterExit(want).enter, want.rest);
       const scrimIn = records.find((record) => record.on === '[data-slot="dialog-overlay"]');
       m.ok(`scrim in: ${scrimIn ? `${scrimIn.duration}ms on ${scrimIn.easing}` : "no animation"}, prototype ${want.backdrop.enter.opacity.duration}ms`, scrimIn && Math.abs(scrimIn.duration - want.backdrop.enter.opacity.duration) <= 5 && isCurve(parseEasing(scrimIn.easing)));
+      m.equal("first focus", await page.evaluate(() => document.activeElement?.textContent?.trim()), PARTS.calmDialog.firstFocus);
+
+      // A press scales Cancel over 120ms. The pointer leaves before it lets go, so nothing is clicked.
+      const signOutCancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+      const bounds = await signOutCancel.boundingBox();
+      const press = await motion(page, ['[data-slot="dialog-content"] [data-slot="button"]'], async () => {
+        await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        await page.mouse.down();
+      }, (list) => list.some((record) => record.name === "scale"));
+      const pressed = await read(signOutCancel);
+      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y - 24);
+      await page.mouse.up();
+      const scale = press.find((record) => record.name === "scale");
+      m.ok(`press: ${scale ? `${scale.duration}ms` : "no scale transition"}, prototype ${CONTROLS.button.transitions.scale.duration}ms`, scale && Math.abs(scale.duration - CONTROLS.button.transitions.scale.duration) <= 5);
+      m.len("pressed scale", Number(pressed.scale === "none" ? 1 : pressed.scale), TOKENS["--press-scale"], 0.001);
+
+      await signOutCancel.focus();
       const out = await motion(page, ['[data-slot="dialog-content"]', '[data-slot="dialog-overlay"]'], () => page.keyboard.press("Escape"), (list) => list.length >= 2);
       checkOverlayMotion(m, "dialog out", out, '[data-slot="dialog-content"]', enterExit(want).exit, want.rest);
       const scrimOut = out.find((record) => record.on === '[data-slot="dialog-overlay"]');
       m.ok(`scrim out: ${scrimOut ? `${scrimOut.duration}ms on ${scrimOut.easing}` : "no animation"}, prototype ${want.backdrop.exit.opacity.duration}ms`, scrimOut && Math.abs(scrimOut.duration - want.backdrop.exit.opacity.duration) <= 5 && isCurve(parseEasing(scrimOut.easing)));
       await dialog.waitFor({ state: "detached" });
-      m.equal("focus after Escape", await page.evaluate(() => document.activeElement?.textContent?.trim()), "Delete");
-
-      // A press scales Cancel over 120ms. The pointer leaves before it lets go, so nothing is clicked.
-      await deleteControl.click();
-      await dialog.waitFor();
-      await settled(page);
-      const bounds = await cancel.boundingBox();
-      const press = await motion(page, ['[data-slot="dialog-content"] [data-slot="button"]'], async () => {
-        await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-        await page.mouse.down();
-      }, (list) => list.some((record) => record.name === "scale"));
-      const pressed = await read(cancel);
-      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height + 40);
-      await page.mouse.up();
-      const scale = press.find((record) => record.name === "scale");
-      m.ok(`press: ${scale ? `${scale.duration}ms` : "no scale transition"}, prototype ${CONTROLS.button.transitions.scale.duration}ms`, scale && Math.abs(scale.duration - CONTROLS.button.transitions.scale.duration) <= 5);
-      m.len("pressed scale", Number(pressed.scale === "none" ? 1 : pressed.scale), TOKENS["--press-scale"], 0.001);
-      step("calm dialog motion: in 160ms and out 110ms like the prototype's confirm, from 0.96, the scrim with no blur, focus back on Delete, a 120ms press", m.problems.length === 0, m.text());
+      m.ok("focus after Escape is not on Sign out", await signOut.evaluate((node) => node === document.activeElement));
+      step("calm dialog motion: the Sign out confirm comes in over 160ms and leaves over 110ms like the prototype's confirm, from 0.96, the scrim with no blur, Cancel first, focus back on Sign out, a 120ms press", m.problems.length === 0, m.text());
 
       // An error from the dialog's action shows inside the dialog, not behind its scrim.
-      if (!(await dialog.isVisible())) {
-        await deleteControl.click();
-        await dialog.waitFor();
-      }
+      await deleteControl.click();
+      await dialog.waitFor();
       await page.route("**/api/connections/**", (route) => (route.request().method() === "DELETE" ? route.abort() : route.fallback()));
       await dialog.getByRole("button", { name: "Delete", exact: true }).click();
       await page.getByRole("alert").first().waitFor({ timeout: 10_000 });
@@ -447,7 +457,11 @@ export default async function designPrimitives({ page, origin, step, shot }) {
     await part("switch", async () => {
       await goto(page, "/settings");
       const toggle = page.getByRole("switch", { name: "Memory" });
-      const state = async () => ({ checked: (await toggle.getAttribute("aria-checked")) === "true", track: await read(toggle), knob: await read(toggle.locator("span").first()) });
+      const state = async () => {
+        await page.mouse.move(720, 450);
+        await settled(page);
+        return { checked: (await toggle.getAttribute("aria-checked")) === "true", track: await read(toggle), knob: await read(toggle.locator("span").first()) };
+      };
       const c = checker();
       const compare = ({ checked, track, knob }) => {
         const want = checked ? PARTS.switchOn : PARTS.switchOff;
@@ -637,8 +651,13 @@ export default async function designPrimitives({ page, origin, step, shot }) {
         .len("item size", itemBox.fontSize, want.item.fontSize)
         .color("item icon", (await read(item.locator("svg"))).color, want.icon.color)
         .color("danger item", (await read(menu.getByRole("menuitem", { name: "Delete" }))).color, want.danger.color);
-      const origin = await menu.evaluate((node) => ({ origin: getComputedStyle(node).transformOrigin, corner: getComputedStyle(node).getPropertyValue("--radix-dropdown-menu-content-transform-origin").trim() }));
-      c.ok(`opens from ${origin.origin}, the trigger's corner is ${origin.corner}`, origin.corner !== "" && origin.origin === origin.corner);
+      const origin = await menu.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const point = (text) => text.trim().split(/\s+/).slice(0, 2).map((part, i) => (part.endsWith("%") ? (parseFloat(part) / 100) * (i ? box.height : box.width) : parseFloat(part)));
+        const corner = getComputedStyle(node).getPropertyValue("--radix-dropdown-menu-content-transform-origin");
+        return { origin: point(getComputedStyle(node).transformOrigin), corner: corner.trim() ? point(corner) : null };
+      });
+      c.ok(`opens from ${origin.origin.join(" ")}, the trigger's corner is ${origin.corner?.join(" ")}`, origin.corner !== null && origin.origin.every((value, i) => Math.abs(value - origin.corner[i]) <= 0.5));
       checkOverlayMotion(c, "menu in", records, '[data-slot="dropdown-menu-content"]', enterExit(FIXTURE.menu).enter, FIXTURE.menu.rest);
       const out = await motion(page, ['[data-slot="dropdown-menu-content"]'], () => page.keyboard.press("Escape"));
       checkOverlayMotion(c, "menu out", out, '[data-slot="dropdown-menu-content"]', enterExit(FIXTURE.menu).exit, FIXTURE.menu.rest);
@@ -883,6 +902,7 @@ export default async function designPrimitives({ page, origin, step, shot }) {
         const tipBox = await tip.boundingBox();
         await shot(`tooltip-1440-${theme}`, sharp, { clip: { x: Math.max(0, tipBox.x - 120), y: Math.max(0, tipBox.y - 30), width: 280, height: 110 } });
         await sharp.mouse.move(720, 450);
+        await sharp.locator('[data-slot="tooltip-content"]').waitFor({ state: "detached" });
         await shot(`settings-1440-${theme}`, sharp);
         await sharp.locator("#connections").getByRole("button", { name: /^Delete / }).first().click();
         await sharp.getByRole("dialog").waitFor();

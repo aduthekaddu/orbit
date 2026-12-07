@@ -376,6 +376,8 @@ try {
   parts.switchOn = await switchState();
   await settings.page.locator("#s-memory").click();
   await settings.page.waitForSelector('#s-memory[aria-checked="false"]');
+  // The pointer leaves the switch, so the off track is read without its hover fill.
+  await settings.page.mouse.move(0, 0);
   await settings.page.evaluate(settled);
   parts.switchOff = await switchState();
   await settings.page.locator("[data-tip]").first().hover();
