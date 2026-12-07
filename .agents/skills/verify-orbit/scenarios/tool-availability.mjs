@@ -147,10 +147,17 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     return memory ?? null;
   };
   // A Test of the same tool less than 10 seconds ago answers 429, so this asks until one runs.
-  const testByApi = (id = "memory") => eventually(async () => {
-    const response = await request.post(`${origin}/api/tools/${id}/test`);
-    return { status: response.status(), body: await response.json().catch(() => null) };
-  }, (answer) => answer.status === 200, { timeoutMs: 30_000, intervalMs: 1_000, what: `a Test of ${id} to run` });
+  let lastTestAt = 0;
+  const testByApi = async (id = "memory") => {
+    const answer = await eventually(async () => {
+      const response = await request.post(`${origin}/api/tools/${id}/test`);
+      return { status: response.status(), body: await response.json().catch(() => null) };
+    }, (reply) => reply.status === 200, { timeoutMs: 30_000, intervalMs: 1_000, what: `a Test of ${id} to run` });
+    lastTestAt = Date.now();
+    return answer;
+  };
+  // A Test that must start on its first press waits until the last one is more than 10 seconds old.
+  const restAfterTest = () => eventually(() => Date.now() - lastTestAt, (ms) => ms >= 10_500, { timeoutMs: 15_000, intervalMs: 500, what: "10 seconds since the last Test" });
 
   const original = { instance: await readJson(adminSettings), memory: (await readJson(preferences)).memory };
   // A saved Tavily key never comes back from the server, so the scenario could not put it back.
@@ -245,12 +252,14 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
   async function pressTest(scope, target, id = "memory") {
     const button = scope.getByRole("button", { name: "Test", exact: true });
     if (!(await button.count())) return { status: "no Test", body: null };
-    return eventually(async () => {
+    const ran = await eventually(async () => {
       const answered = target.waitForResponse((response) => pathOf(response) === `/api/tools/${id}/test` && response.request().method() === "POST", { timeout: 30_000 });
       await button.click();
       const response = await answered;
       return { status: response.status(), body: await response.json().catch(() => null) };
     }, (answer) => answer.status === 200, { timeoutMs: 30_000, intervalMs: 1_000, what: `Test on ${id} to run` }).catch((error) => ({ status: error.message, body: null }));
+    if (ran.status === 200) lastTestAt = Date.now();
+    return ran;
   }
 
   // Where keyboard focus is: the focused control's role and text, whether it sits in the tools sheet, and the tool row.
@@ -366,7 +375,8 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     const broke = await pressTest(itemIn(brokenSheet, "Memory"), page);
     const brokeSeen = await eventually(() => observe(itemIn(brokenSheet, "Memory")), (seen) => seen.word === "Failing", { timeoutMs: 15_000, what: "Memory to read Failing after Test" })
       .catch(() => observe(itemIn(brokenSheet, "Memory")));
-    const brokeFocus = await focused(page);
+    // Focus is read once the busy Test has given its label back.
+    const brokeFocus = await eventually(() => focused(page), (focus) => focus.text !== "Testing", { timeoutMs: 15_000, what: "the Test button to stop reading Testing" }).catch(() => focused(page));
     await shot("sheet-failing-desktop");
     step(
       "with the full-text index gone, Test in the sheet turns Text search only into Failing with its reason, keeps the switch, and keeps focus on Test",
@@ -377,7 +387,7 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     const fixed = await pressTest(itemIn(brokenSheet, "Memory"), page);
     const fixedSeen = await eventually(() => observe(itemIn(brokenSheet, "Memory")), (seen) => seen.word === LIMITED, { timeoutMs: 15_000, what: "Memory to read Text search only after Test" })
       .catch(() => observe(itemIn(brokenSheet, "Memory")));
-    const fixedFocus = await focused(page);
+    const fixedFocus = await eventually(() => focused(page), (focus) => focus.text !== "Testing", { timeoutMs: 15_000, what: "the Test button to stop reading Testing" }).catch(() => focused(page));
     await closeSheet(page, false);
     step(
       "with the index back and Ollama still refusing, Test in the sheet turns Failing into Text search only, and focus stays on Test",
@@ -618,6 +628,7 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
 
     // --- Focus stays where the person moved it while Test ran ----------------------------------------------
     await ollama("ok");
+    await restAfterTest();
     let release = () => {};
     const held = new Promise((resolve) => {
       release = resolve;
