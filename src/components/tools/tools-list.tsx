@@ -40,9 +40,13 @@ const failureText = (failure: RequestFailure, fallback: string) => (failure.kind
 const needsLoad = (details: Loaded<ToolInspection>) =>
   details.status === "idle" || details.status === "failed" || (details.status === "done" && details.data.error !== undefined);
 
+// What a status says and when, so a view that differs from another one is a later look at the tool.
+const stampOf = ({ status }: ToolView) =>
+  [status.state, "setup" in status ? status.setup.state : "", "lastGoodAt" in status ? status.lastGoodAt : "", "failedAt" in status ? status.failedAt : ""].join("|");
+
 /**
  * The /tools rows. `toggle`, `test`, and `retry` each settle once their request has. `onTested` runs after a Test
- * answers, so the page can refresh what other places show. `adopt` takes the views of a later server render.
+ * answers, so the page can refresh what other places show. `adopt` takes the views of a later server render and drops a Test result they replace.
  */
 export function createToolsList(initial: ToolView[], onTested?: () => void) {
   let rows: readonly ToolRow[] = initial.map((tool) => ({ tool, open: false, details: { status: "idle" }, test: { status: "idle" } }));
@@ -117,7 +121,9 @@ export function createToolsList(initial: ToolView[], onTested?: () => void) {
       for (const view of views) {
         const row = rowOf(view.id);
         if (!row || row.tool === view) continue;
-        update(view.id, (current) => ({ ...current, tool: view }));
+        // A Test result older than the status adopted no longer says what the row shows.
+        const older = stampOf(row.tool) !== stampOf(view);
+        update(view.id, (current) => ({ ...current, tool: view, test: older && current.test.status !== "pending" ? { status: "idle" } : current.test }));
         reloadAfter(view.id, row.tool, view);
       }
     },

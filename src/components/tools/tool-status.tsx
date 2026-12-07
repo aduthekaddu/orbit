@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type Ref } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { WarningCircleIcon } from "@phosphor-icons/react";
 import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
 import { requestJson } from "@/lib/request-json";
-import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
+import type { ToolId } from "@/lib/tools/metadata";
 import type { ToolCheckResponse, ToolStatus, ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 
@@ -23,25 +23,29 @@ const notReady = [
 
 export const setupSchema = z.discriminatedUnion("state", [z.object({ state: z.literal("ready") }), ...notReady]);
 
-const off = z.object({ state: z.literal("off"), setup: z.discriminatedUnion("state", [...notReady]) });
+// Strict, so a field this response no longer carries, such as the old `health`, is refused instead of dropped.
+const off = z.strictObject({ state: z.literal("off"), setup: z.discriminatedUnion("state", [...notReady]) });
 const health = [
-  z.object({ state: z.literal("untested") }),
-  z.object({ state: z.literal("working"), lastGoodAt: z.string() }),
-  z.object({ state: z.literal("failing"), lastGoodAt: z.string().nullable(), failedAt: z.string(), error: z.string() }),
+  z.strictObject({ state: z.literal("untested") }),
+  z.strictObject({ state: z.literal("working"), lastGoodAt: z.string() }),
+  z.strictObject({ state: z.literal("failing"), lastGoodAt: z.string().nullable(), failedAt: z.string(), error: z.string() }),
 ] as const;
-const limited = z.object({ state: z.literal("limited"), reason: z.literal("no-embeddings"), lastGoodAt: z.string().nullable(), docsHref: z.string().nullable() });
-const view = { label: z.string(), scope: z.enum(["instance", "personal", "built-in"]), toggleable: z.boolean(), configureHref: z.string().nullable() };
+const limited = z.strictObject({ state: z.literal("limited"), reason: z.literal("no-embeddings"), lastGoodAt: z.string().nullable(), docsHref: z.string().nullable() });
+const view = { label: z.string(), scope: z.enum(["instance", "personal", "built-in"]), configureHref: z.string().nullable() };
 
 // Each tool's own statuses, so a view whose parts contradict each other never reaches a page.
 const toolViewSchema: z.ZodType<ToolView> = z.discriminatedUnion("id", [
-  z.object({ ...view, id: z.literal("render_ui"), status: z.object({ state: z.literal("ready") }) }),
-  z.object({ ...view, id: z.enum(["web_search", "run_code", "github"]), status: z.discriminatedUnion("state", [off, ...health]) }),
-  z.object({ ...view, id: z.literal("memory"), status: z.discriminatedUnion("state", [off, ...health, limited]) }),
+  z.strictObject({ ...view, id: z.literal("render_ui"), toggleable: z.literal(false), status: z.strictObject({ state: z.literal("ready") }) }),
+  z.strictObject({ ...view, id: z.enum(["web_search", "run_code", "github"]), toggleable: z.literal(true), status: z.discriminatedUnion("state", [off, ...health]) }),
+  z.strictObject({ ...view, id: z.literal("memory"), toggleable: z.literal(true), status: z.discriminatedUnion("state", [off, ...health, limited]) }),
 ]);
 
+/** `GET /api/tools`: the tools as the server reads them now. */
+export const toolListSchema: z.ZodType<ToolView[]> = z.strictObject({ tools: z.array(toolViewSchema) }).transform((body) => body.tools);
+
 export const checkSchema: z.ZodType<ToolCheckResponse> = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), ms: z.number(), summary: z.string(), tool: toolViewSchema }),
-  z.object({ ok: z.literal(false), ms: z.number(), error: z.string(), tool: toolViewSchema }),
+  z.strictObject({ ok: z.literal(true), ms: z.number(), summary: z.string(), tool: toolViewSchema }),
+  z.strictObject({ ok: z.literal(false), ms: z.number(), error: z.string(), tool: toolViewSchema }),
 ]);
 
 /** A tool that is set up and has a check. */
@@ -110,9 +114,10 @@ export function useToolTest(id: ToolId, onTested?: (tool: ToolView) => void) {
 const touch = "max-sm:min-h-touch pointer-coarse:min-h-touch";
 
 // A busy Test keeps focus: it is marked aria-disabled, not disabled, and ignores presses while it runs.
-export function TestButton({ testing, onClick }: { testing: boolean; onClick: () => void }) {
+export function TestButton({ testing, onClick, ref }: { testing: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
   return (
     <Button
+      ref={ref}
       variant="outline"
       size="xs"
       aria-disabled={testing || undefined}

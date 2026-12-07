@@ -57,13 +57,13 @@ export type MemoryLimited = { state: "limited"; reason: "no-embeddings"; lastGoo
 /** What every place shows for a tool. A failure carries its reason, so a tool cannot read as on and failing at once. */
 export type ToolStatus = ToolOff | { state: "ready" } | ToolHealth | MemoryLimited;
 
-type ToolViewBase = { label: string; scope: ToolScope; toggleable: boolean; configureHref: string | null };
+type ToolViewBase = { label: string; scope: ToolScope; configureHref: string | null };
 
-/** One tool as every place shows it. Only Generated UI reads On, and only Memory can read Text search only. */
+/** One tool as every place shows it. Only Generated UI reads On and has no switch, and only Memory can read Text search only. */
 export type ToolView = ToolViewBase & (
-  | { id: "render_ui"; status: { state: "ready" } }
-  | { id: "web_search" | "run_code" | "github"; status: ToolOff | ToolHealth }
-  | { id: "memory"; status: ToolOff | ToolHealth | MemoryLimited }
+  | { id: "render_ui"; toggleable: false; status: { state: "ready" } }
+  | { id: "web_search" | "run_code" | "github"; toggleable: true; status: ToolOff | ToolHealth }
+  | { id: "memory"; toggleable: true; status: ToolOff | ToolHealth | MemoryLimited }
 );
 
 export type ModelToolSchema = {

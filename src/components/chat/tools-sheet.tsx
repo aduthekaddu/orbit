@@ -1,17 +1,17 @@
 "use client";
 
-import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { toolIcon } from "@/components/tools/tool-icon";
-import { Alert, canTest, FixLink, StatusWord, TestButton, useToolTest } from "@/components/tools/tool-status";
+import { Alert, canTest, FixLink, StatusWord, TestButton, toolListSchema, useToolTest } from "@/components/tools/tool-status";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useDesktop } from "@/components/use-desktop";
-import { requestJson } from "@/lib/request-json";
+import { requestJson, useLoaded } from "@/lib/request-json";
 import type { ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 
@@ -225,15 +225,36 @@ function Trigger({ store, availableTools }: Tools) {
   );
 }
 
+/**
+ * The tools' status as the server reads it now. The panel mounts when the sheet opens, so each opening reads it, and so
+ * does each time this tab is shown again, since a Test in another tab changes it. Until a read answers, the chat page's
+ * own view stands. The read never waits on a backend.
+ */
+function useCurrentViews() {
+  const [loaded, , reload] = useLoaded<ToolView[]>({ status: "idle" });
+  useEffect(() => {
+    reload("/api/tools", {}, toolListSchema);
+    const shown = () => {
+      if (document.visibilityState === "visible") reload("/api/tools", {}, toolListSchema);
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [reload]);
+  return { views: loaded.status === "done" || loaded.status === "revalidating" ? loaded.data : null, failed: loaded.status === "failed", reload: () => reload("/api/tools", {}, toolListSchema) };
+}
+
 export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   const tools = useContext(ToolsContext);
   if (!tools) throw new Error("ToolsPanel needs a ToolsProvider");
   const { store, availableTools } = tools;
   const state = useToolsState(store);
-  // A Test that leaves the tool with nothing to fix takes its Test button away, so the tool's switch takes focus.
+  const current = useCurrentViews();
+  // A Test that leaves the tool with nothing to fix takes its Test button away, so the tool's switch takes focus,
+  // unless the person moved focus elsewhere while it ran.
   const [focusId, setFocusId] = useState<string | null>(null);
-  const afterTest = (after: ToolView) => {
-    if (!needsAttention(after)) setFocusId(after.id);
+  const afterTest = (after: ToolView, focused: boolean) => {
+    current.reload();
+    if (focused && !needsAttention(after)) setFocusId(after.id);
   };
   return (
     <>
@@ -245,7 +266,7 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
             {availableTools.map((tool) => (
               <ToolSwitch
                 key={tool.id}
-                tool={tool}
+                tool={{ ...tool, view: current.views?.find((view) => view.id === tool.id) ?? tool.view }}
                 on={!isOff(state, tool.id)}
                 locked={locked(state)}
                 layout={layout}
@@ -263,6 +284,7 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
             Could not save tools.
           </div>
         ) : null}
+        {current.failed ? <Alert text="Could not read tools." /> : null}
       </div>
       <div className="flex justify-end border-t px-2 py-1.5">
         <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground max-sm:min-h-touch">
@@ -277,13 +299,18 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
 const needsAttention = (view: ToolView) => view.status.state === "limited" || view.status.state === "failing";
 
 /** Test, its own error, and the link that fixes the tool's problem, under the tool's row. */
-function ToolChecks({ view, onTested }: { view: ToolView; onTested?: (after: ToolView) => void }) {
-  const { testing, error, test } = useToolTest(view.id, onTested);
+function ToolChecks({ view, onTested }: { view: ToolView; onTested?: (after: ToolView, focused: boolean) => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  // Focus is still the pressed Test button's, or fell to the page when a newer status took that button away.
+  const { testing, error, test } = useToolTest(view.id, (after) => {
+    const active = document.activeElement;
+    onTested?.(after, active === null || active === document.body || active === button.current);
+  });
   return (
     <>
       {error ? <Alert text={error} /> : null}
       <div className="flex flex-wrap items-center gap-2">
-        {canTest(view.status) ? <TestButton testing={testing} onClick={test} /> : null}
+        {canTest(view.status) ? <TestButton ref={button} testing={testing} onClick={test} /> : null}
         <FixLink tool={view} />
       </div>
     </>
@@ -307,7 +334,7 @@ function ToolSwitch({
   onChange: (on: boolean) => void;
   focus: boolean;
   onFocused: () => void;
-  onTested?: (after: ToolView) => void;
+  onTested?: (after: ToolView, focused: boolean) => void;
 }) {
   const id = useId();
   const Icon = toolIcon(tool.id);
