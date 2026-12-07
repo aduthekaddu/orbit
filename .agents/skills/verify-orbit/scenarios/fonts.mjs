@@ -282,6 +282,92 @@ export default async function fonts({ page, origin, step, shot }) {
     console.log(`glyphs for "${EXTENDED}": ${used.map((font) => `${font.familyName}${font.isCustomFont ? " (web font)" : " (system)"} ${font.glyphCount}`).join(", ")}`);
     step("the font that draws Polish and Vietnamese letters is reported", used.length > 0, JSON.stringify(used));
     await shot("glyphs");
+
+    // 7. The serif reply. Its bold and heading weights are weights a loaded file provides, a letter outside basic Latin is drawn
+    // in Newsreader from the subset files, and a reply of basic Latin requests none of them.
+    await prefs({ replyFont: "serif" });
+    const accents = await make(["[qa:accents] say it"]);
+    chats.push(accents);
+    const serifFamily = (face) => /newsreader/i.test(face.family) && !/fallback/i.test(face.family);
+    {
+      const { context, tab: view } = await fresh();
+      await view.goto(`${origin}/c/${accents}`);
+      await view.locator('[data-message-role="assistant"] strong').first().waitFor({ timeout: 20_000 });
+      await view.evaluate(() => document.fonts.ready);
+      const read = await view.evaluate(() => {
+        const root = getComputedStyle(document.documentElement);
+        const reply = document.querySelector('[data-message-role="assistant"]');
+        const weight = (el) => Number(getComputedStyle(el).fontWeight);
+        const faces = [...document.fonts].filter((face) => /newsreader/i.test(face.family) && !/fallback/i.test(face.family));
+        return {
+          tokens: { bold: Number(root.getPropertyValue("--font-weight-read-bold")), heading: Number(root.getPropertyValue("--font-weight-heading")) },
+          strong: [...reply.querySelectorAll("strong")].map(weight),
+          headings: [...reply.querySelectorAll("h1, h2, h3")].map(weight),
+          body: weight(reply.querySelector("p")),
+          loaded: [...new Set(faces.filter((face) => face.status === "loaded").map((face) => Number(face.weight)))].sort(),
+        };
+      });
+      console.log(`serif reply weights: ${JSON.stringify(read)}`);
+      const served = (weight) => read.loaded.includes(weight);
+      step(
+        "in a serif reply, bold and heading weights are tokens a loaded file provides, and bold stands apart from regular",
+        served(read.tokens.bold) && served(read.tokens.heading) && read.strong.length > 0 && read.headings.length > 0 && read.strong.every(served) && read.headings.every(served) && read.strong.every((weight) => weight > read.body),
+        JSON.stringify(read),
+      );
+      await context.close();
+    }
+    for (const theme of ["dark", "light"]) {
+      await prefs({ theme });
+      await page.goto(`${origin}/c/${accents}`);
+      await page.locator('[data-message-role="assistant"] strong').first().waitFor({ timeout: 20_000 });
+      await page.evaluate(() => document.fonts.ready);
+      await shot(`serif-bold-${theme}`);
+    }
+    await prefs({ theme: "dark" });
+
+    const platformFonts = async (view, selector) => {
+      const cdp = await view.context().newCDPSession(view);
+      await cdp.send("DOM.enable");
+      await cdp.send("CSS.enable");
+      const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+      const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+      return (await cdp.send("CSS.getPlatformFontsForNode", { nodeId })).fonts;
+    };
+    const fontFiles = (rows) => rows.map((row) => row.file.replace(/^newsreader-|\.woff2$/g, ""));
+    {
+      const { context, tab: view } = await fresh();
+      await view.goto(`${origin}/c/${accents}`);
+      const reply = view.locator('[data-message-role="assistant"] p').first();
+      await reply.getByText("tiếng Việt", { exact: false }).waitFor({ timeout: 20_000 });
+      await view.evaluate(() => document.fonts.ready);
+      await reply.evaluate((el) => el.setAttribute("data-glyph-probe", ""));
+      const used = await platformFonts(view, "[data-glyph-probe]");
+      const checks = await view.evaluate(() => ["ế", "Ł", "ź", "ó"].map((letter) => [letter, document.fonts.check("16px Newsreader", letter)]));
+      const files = (await view.evaluate(fontTransfers)).filter((row) => /newsreader/i.test(row.file));
+      console.log(`serif reply with tiếng and Łódź: ${used.map((font) => `${font.familyName}${font.isCustomFont ? " (web font)" : " (system)"} ${font.glyphCount}`).join(", ")}; check ${JSON.stringify(checks)}; Newsreader files ${files.map((row) => `${row.file} ${row.transfer} B`).join(", ")}`);
+      step(
+        "a serif reply with tiếng and Łódź draws every letter in Newsreader and no fallback face",
+        used.length > 0 && used.every((font) => font.isCustomFont && /newsreader/i.test(font.familyName)) && checks.every(([, loaded]) => loaded),
+        `${used.map((font) => `${font.familyName}${font.isCustomFont ? "" : " (system)"} ${font.glyphCount}`).join(", ")}; check ${JSON.stringify(checks)}`,
+      );
+      const names = fontFiles(files);
+      step("the Latin Extended and Vietnamese files are requested when a reply needs them", names.some((name) => name.startsWith("latin-ext")) && names.some((name) => name.startsWith("vietnamese")), names.join(", "));
+      await context.close();
+    }
+    {
+      const { context, tab: view } = await fresh();
+      await view.goto(`${origin}/c/${plain}`);
+      await view.locator('[data-message-role="assistant"] p').first().waitFor({ timeout: 20_000 });
+      await view.evaluate(() => document.fonts.ready);
+      const files = (await view.evaluate(fontTransfers)).filter((row) => /newsreader/i.test(row.file));
+      const names = fontFiles(files);
+      console.log(`serif reply of basic Latin: Newsreader files ${files.map((row) => `${row.file} ${row.transfer} B`).join(", ")}`);
+      step("a serif reply of basic Latin requests no Latin Extended or Vietnamese file", names.length > 0 && !names.some((name) => /^(latin-ext|vietnamese)/.test(name)), names.join(", ") || "no Newsreader file");
+      const raw = await (await page.request.get(`${origin}/c/${plain}`)).text();
+      step("the page preloads none of the subset files", !/rel="preload"[^>]*(latin-ext|vietnamese)|(latin-ext|vietnamese)[^>]*rel="preload"/.test(raw), "checked the raw HTML");
+      await context.close();
+    }
+    await prefs({ replyFont: "sans" });
   } finally {
     await page.request.patch(`${origin}/api/preferences`, { data: { theme: saved.theme, replyFont: saved.replyFont, textSize: saved.textSize } });
     for (const id of chats) await page.request.delete(`${origin}/api/chats/${id}`);

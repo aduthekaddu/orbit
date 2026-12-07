@@ -1404,6 +1404,10 @@ const server = http.createServer((req, res) => {
       textResponse(res, seen ? `Received ${seen.images} images, ${seen.pdfs} PDFs, and ${seen.attachments} attachment notes.` : "Received no files.");
       return;
     }
+    if (scenario === "accents") {
+      textResponse(res, "## A heading in tiếng Việt\n\nSay tiếng Việt and Łódź, then **bold tiếng** in a sentence.");
+      return;
+    }
     if (scenario === "plain" || scenario === "recover") {
       textResponse(res, scenario === "recover" ? "Recovered after the failed stream." : "pong");
       return;

@@ -101,6 +101,17 @@ async function readKeyboardRow({ row, other }) {
   };
 }
 
+// Each row's outline and fill, for the steps that move the pointer after the keyboard has the highlight. Forced colors make a
+// transparent outline visible, so a row counts as outlined on its style and width alone when `forced` is set.
+function rowStates({ rows, forced }) {
+  const clear = (color) => /rgba?\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)|\/\s*0\s*\)/.test(color);
+  return [...document.querySelectorAll(rows)].map((node, index) => {
+    const style = getComputedStyle(node);
+    const outlined = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2;
+    return { index, drawn: outlined && (forced || !clear(style.outlineColor)), filled: !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(style.backgroundColor) };
+  });
+}
+
 // Reads the outline on the focused control, or on a blurred control marked invalid. The expected colors are read from
 // probes in the page, so a token that does not resolve fails the color check. The outline's outer box is the border box
 // grown by offset plus width (shrunk for an inside outline); it must lie inside every ancestor that clips its overflow.
@@ -398,6 +409,8 @@ export default async function focusRings({ page, origin, step, shot }) {
           arrow: () => page.keyboard.press("ArrowDown"),
           focused: '[role="menu"] [role="menuitem"]:focus',
           unfocused: '[role="menu"] [role="menuitem"]:not(:focus)',
+          // A point over the page behind the menu, on no row.
+          empty: async () => page.mouse.move(4, 4),
         },
         {
           name: "select",
@@ -425,6 +438,11 @@ export default async function focusRings({ page, origin, step, shot }) {
           arrow: () => page.keyboard.press("ArrowDown"),
           focused: '[cmdk-item][data-selected="true"]',
           unfocused: '[cmdk-item][data-selected="false"]',
+          // The search field above the results, which is no row.
+          empty: async () => {
+            const box = await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").boundingBox();
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          },
         },
         {
           name: "model picker",
@@ -496,6 +514,23 @@ export default async function focusRings({ page, origin, step, shot }) {
           reading.missing ? `no ${surface.name} row had the keyboard` : `${reading.tag} "${reading.name}" outline ${JSON.stringify(reading.outline)}, contrast ${reading.contrast}, an unfocused sibling draws one: ${reading.siblingDrawn}, outline-color transitions running: ${reading.fading}`,
         );
         if (surface.name !== "sidebar row" && surface.name !== "tools sheet") step(`${label}: the keyboard-focused ${surface.name} row's outline is inside the row`, !reading.missing && reading.inset, `offset ${reading.outline?.offset}`);
+        if (surface.empty) {
+          // The keyboard moved the highlight. The pointer then moves over no row, which must change nothing, and then onto another
+          // row, where hover takes over: that row shows the fill and no row shows the keyboard's outline.
+          const rowsOf = () => page.evaluate(rowStates, { rows: surface.rows });
+          const keyed = (await rowsOf()).filter((row) => row.drawn).map((row) => row.index);
+          await surface.empty();
+          const afterEmpty = (await rowsOf()).filter((row) => row.drawn).map((row) => row.index);
+          step(`${label}: a ${surface.name} row the keyboard highlighted keeps its outline when the pointer moves over no row`, keyed.length === 1 && afterEmpty.length === 1 && afterEmpty[0] === keyed[0], `outlined before ${JSON.stringify(keyed)}, after ${JSON.stringify(afterEmpty)}`);
+          const other = keyed[0] === 0 ? 1 : 0;
+          await page.locator(surface.rows).nth(other).hover();
+          const hovered = await eventually(
+            rowsOf,
+            (states) => states.filter((row) => row.drawn).length === 0,
+            { timeoutMs: 3_000, what: `the ${surface.name} outline to leave when the pointer reaches a row` },
+          ).catch(rowsOf);
+          step(`${label}: moving the pointer onto another ${surface.name} row gives it the fill and leaves no outline`, hovered.filter((row) => row.drawn).length === 0 && hovered[other]?.filled === true, JSON.stringify(hovered.slice(0, 4)));
+        }
         await page.keyboard.press("Escape");
       }
     }
@@ -509,6 +544,42 @@ export default async function focusRings({ page, origin, step, shot }) {
     // A fill does not survive forced colors, so only the composer, the palette, a frame and a script-focused container may lack an outline.
     const unpainted = forced.stops.filter((stop) => (stop.outline.style === "none" || stop.outline.width === 0) && !(stop.composer || stop.palette || stop.tag === "iframe" || stop.tabindex === "-1"));
     step("forced colors: every /settings stop has an outline the system can paint", forced.missing.length === 0 && unpainted.length === 0, unpainted.map((stop) => `${stop.tag} "${stop.name}" ${JSON.stringify(stop.outline)}`).join("; ") || `unreached ${forced.missing.join(", ")}`);
+    // A menu or a select opened by the mouse has no keyboard highlight, so no row may carry an outline; forced colors paint a
+    // transparent one. After an arrow key exactly one row has it.
+    for (const [name, open, rows, arrow] of [
+      [
+        "menu",
+        async () => {
+          await page.goto(`${origin}/c/${id}`);
+          await page.getByRole("button", { name: /^Actions for / }).first().click();
+          await page.getByRole("menu").waitFor({ timeout: 10_000 });
+        },
+        '[role="menu"] [role="menuitem"]',
+        "ArrowDown",
+      ],
+      [
+        "select",
+        async () => {
+          await page.goto(`${origin}/settings`);
+          await page.waitForLoadState("networkidle").catch(() => {});
+          await page.locator('[data-slot="select-trigger"]').first().click();
+          await page.getByRole("listbox").waitFor({ timeout: 10_000 });
+        },
+        '[role="listbox"] [role="option"]',
+        "ArrowUp",
+      ],
+    ]) {
+      await open();
+      const byMouse = (await page.evaluate(rowStates, { rows, forced: true })).filter((row) => row.drawn);
+      await page.keyboard.press(arrow);
+      const byKey = await eventually(
+        async () => (await page.evaluate(rowStates, { rows, forced: true })).filter((row) => row.drawn),
+        (drawn) => drawn.length === 1,
+        { timeoutMs: 3_000, what: `one ${name} row to take the keyboard outline` },
+      ).catch(async () => (await page.evaluate(rowStates, { rows, forced: true })).filter((row) => row.drawn));
+      step(`forced colors: a ${name} opened by the mouse has no row with an outline, and after an arrow key exactly one has`, byMouse.length === 0 && byKey.length === 1, `rows outlined after the mouse opened it: ${byMouse.length}; after ${arrow}: ${byKey.length}`);
+      await page.keyboard.press("Escape");
+    }
     await page.goto(`${origin}/c/${id}`);
     await page.getByRole("button", { name: /^Actions for / }).first().click();
     await page.getByRole("menu").waitFor({ timeout: 10_000 });
