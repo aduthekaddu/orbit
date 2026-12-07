@@ -170,15 +170,15 @@ describe("a composer's draft in this browser", () => {
     four.close();
   });
 
-  test("a new chat takes the text of the never-sent chat its account left, and that chat no longer holds it", () => {
+  test("a new chat gets a copy of the text in the never-sent chat its account left, and that chat keeps it", () => {
     save(alice, "d1", "half a question", neverSent);
     const second = openDraft(alice, "d2", neverSent);
     assert.equal(second.text, "");
     assert.equal(second.adopt(), "half a question");
     second.close();
-    assert.equal(reopen(alice, "d1"), "");
+    assert.equal(reopen(alice, "d1"), "half a question");
     assert.equal(reopen(alice, "d2"), "half a question");
-    assert.equal(copiesOf("half a question"), 1);
+    assert.equal(copiesOf("half a question"), 2);
 
     const third = openDraft(alice, "d3", neverSent);
     assert.equal(third.adopt(), "half a question", "the text follows to each new chat");
@@ -204,6 +204,39 @@ describe("a composer's draft in this browser", () => {
     assert.equal(reopen(alice, "d1"), "follow-up typed while the reply runs");
   });
 
+  test("a send removes the chat's draft, also one another tab saved after this composer opened empty", () => {
+    const tabOne = openDraft(alice, "c1", sentBefore);
+    save(alice, "c1", "saved in tab two");
+    tabOne.change("pasted and sent at once");
+    tabOne.change("");
+    assert.equal(reopen(alice, "c1"), "");
+    tabOne.close();
+  });
+
+  test("after Sign out, a composer opened before it saves nothing, and one opened after saves", () => {
+    const typing = openDraft(alice, "c1", sentBefore);
+    typing.change("typed just before Sign out");
+    forgetDrafts();
+    page.dispatchEvent(new Event("pagehide"));
+    typing.close();
+    mock.timers.tick(5_000);
+    assert.equal(copiesOf("typed just before Sign out"), 0);
+    save(alice, "c1", "typed after signing in again");
+    assert.equal(reopen(alice, "c1"), "typed after signing in again");
+  });
+
+  test("an id with a colon in it never shares a key with another account's chat", () => {
+    const colonAccount = "a:b" as UserId;
+    const plainAccount = "a" as UserId;
+    save(colonAccount, "c", "draft of account a:b in chat c");
+    save(plainAccount, "b:c", "draft of account a in chat b:c");
+    assert.equal(reopen(colonAccount, "c"), "draft of account a:b in chat c");
+    assert.equal(reopen(plainAccount, "b:c"), "draft of account a in chat b:c");
+    forgetOtherAccounts(plainAccount);
+    assert.equal(copiesOf("draft of account a:b"), 0);
+    assert.equal(reopen(plainAccount, "b:c"), "draft of account a in chat b:c");
+  });
+
   test("a saved chat never takes another chat's text", () => {
     save(alice, "d1", "left in a new chat", neverSent);
     const saved = openDraft(alice, "c9", sentBefore);
@@ -221,6 +254,16 @@ describe("a composer's draft in this browser", () => {
     assert.equal(reopen(alice, "c0"), "", "the oldest draft goes first");
     for (let index = 1; index <= MAX_DRAFTS; index += 1) assert.equal(reopen(alice, `c${index}`), `draft ${index}`);
     assert.equal(reopen(bob, "b0"), "bob's draft");
+  });
+
+  test("the first save below the cap reads none of the account's other drafts", () => {
+    for (let index = 0; index < 5; index += 1) save(alice, `c${index}`, `draft ${index}`);
+    const read = storage.getItem.bind(storage);
+    const keys: string[] = [];
+    storage.getItem = (key: string) => (keys.push(key), read(key));
+    save(alice, "latest", "one more draft");
+    storage.getItem = read;
+    assert.deepEqual(keys.filter((key) => key.startsWith("orbit-draft:") && !key.endsWith(":latest")), []);
   });
 
   test("the draft just saved stays when the clock moved back since the others were saved", () => {

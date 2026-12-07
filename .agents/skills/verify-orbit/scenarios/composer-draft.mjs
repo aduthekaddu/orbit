@@ -179,7 +179,9 @@ const storedTexts = (page, texts) => page.evaluate((texts) => {
 
 const copiesStored = (page, text) => page.evaluate((text) => {
   let copies = 0;
-  for (let index = 0; index < localStorage.length; index += 1) if (localStorage.getItem(localStorage.key(index))?.includes(text)) copies += 1;
+  for (const area of [localStorage, sessionStorage]) {
+    for (let index = 0; index < area.length; index += 1) if (area.getItem(area.key(index))?.includes(text)) copies += 1;
+  }
   return copies;
 }, text);
 
@@ -264,7 +266,7 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   const secondDraftId = await newChat(page);
   const offered = await holds(page, draftNew);
   const copies = await copiesStored(page, draftNew);
-  step("the next New chat takes the text of the new chat left unsent", offered.ok && secondDraftId !== firstDraftId && copies === 1, `${offered.detail}, chat ids ${firstDraftId} then ${secondDraftId}, stored copies ${copies}`);
+  step("the next New chat offers the text of the new chat left unsent, which keeps its own copy", offered.ok && secondDraftId !== firstDraftId && copies === 2, `${offered.detail}, chat ids ${firstDraftId} then ${secondDraftId}, stored copies ${copies}`);
   await page.reload();
   const newReloaded = await holds(page, draftNew);
   step("that text is back after a reload", newReloaded.ok, newReloaded.detail);
@@ -297,7 +299,7 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   await composer.press("Enter");
   await firstLeft;
   await composer.fill(followUp);
-  await storedSoon(page, [followUp]);
+  const followUpSaved = (await storedSoon(page, [followUp])).length === 1;
   await releaseFirst();
   await page.waitForURL((url) => !url.searchParams.has("new"), { timeout: 15_000 }).catch(() => {});
   const firstReplied = await replyTo(page, firstOfChat, 0).catch(() => false);
@@ -305,7 +307,17 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   const followUpKept = await holds(page, followUp);
   await newChat(page);
   const newChatClean = await isEmpty(page);
-  step("a follow-up typed before the first reply stays with its chat, not with New chat", firstReplied && followUpKept.ok && newChatClean.ok, `reply ${firstReplied}; saved chat after a reload: ${followUpKept.detail}; next New chat: ${newChatClean.detail}`);
+  step("a follow-up typed before the first reply stays with its chat, not with New chat", followUpSaved && firstReplied && followUpKept.ok && newChatClean.ok, `saved while the answer was held ${followUpSaved}; reply ${firstReplied}; saved chat after a reload: ${followUpKept.detail}; next New chat: ${newChatClean.detail}`);
+
+  // A new chat whose first message the server refused was never saved, so nothing in the sidebar leads back to it.
+  const refusedFirst = `[qa:plain] first message refused in a new chat ${stamp} ${"word ".repeat(12_000)}`;
+  await composer.fill(refusedFirst);
+  const refusedNew = await send(page, refusedFirst);
+  const refusedBack = await holds(page, refusedFirst);
+  await leaveFor(page, origin, "Files");
+  await newChat(page);
+  const refusedOffered = await holds(page, refusedFirst);
+  step("a new chat's first message that the server refused comes back in the next New chat", refusedNew.status === 413 && refusedBack.ok && refusedOffered.ok, `HTTP ${refusedNew.status}, after the refusal: ${refusedBack.detail}; next New chat: ${refusedOffered.detail}`);
 
   await openChat(page, origin, chatB);
   const tooLong = `${draftB} ${"word ".repeat(12_000)}`;
@@ -354,6 +366,29 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   const twoStill = await holds(second, tabTwo);
   step("a send in one tab leaves the other tab's text on screen", sentFromOne.replied && twoStill.ok, `reply in tab one ${sentFromOne.replied}; tab two: ${twoStill.detail}`);
   await second.close();
+
+  // A new chat open in two tabs is saved by a send in one. The other tab, refreshed in place, keeps later text in that chat.
+  const sharedId = await newChat(page);
+  await composer.fill("");
+  const other = await page.context().newPage();
+  other.on("pageerror", (error) => errors.push(`other tab: ${error.message}`));
+  await other.goto(`${origin}/c/${sharedId}?new`);
+  await settled(other);
+  const firstShared = `[qa:plain] first message of a chat open in two tabs ${stamp}`;
+  await settled(page);
+  await composer.fill(firstShared);
+  const sentShared = await send(page, firstShared);
+  const renamedShared = await renameInSidebar(other, chatA, `Renamed from the other tab ${stamp}`);
+  const refreshed = await other.waitForURL((url) => !url.searchParams.has("new"), { timeout: 15_000 }).then(() => true, () => false);
+  const later = `[qa:plain] typed after the chat was saved in the other tab ${stamp}`;
+  await composerOf(other).fill(later);
+  const laterSaved = (await storedSoon(other, [later])).length === 1;
+  await newChat(page);
+  const notTaken = await isEmpty(page);
+  await other.reload();
+  const laterKept = await holds(other, later);
+  step("text typed in a chat saved from another tab stays with that chat, and New chat does not take it", sentShared.replied && refreshed && laterSaved && notTaken.ok && laterKept.ok, `reply ${sentShared.replied}; rename ${renamedShared}, other tab refreshed ${refreshed}; saved ${laterSaved}; next New chat: ${notTaken.detail}; other tab after a reload: ${laterKept.detail}`);
+  await other.close();
 
   // 7. A 375 px phone moves through the drawer.
   const phoneDraft = `[qa:plain] phone draft for B ${stamp}`;
@@ -502,12 +537,17 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   const afterExpiry = await holds(page, beforeExpiry);
   step("after the session ends, signing in again as the same account brings the draft back", keptBeforeExpiry && afterExpiry.ok, `kept before the session ended ${keptBeforeExpiry}; ${afterExpiry.detail}`);
 
-  // Sign out is the person's own choice, so it removes the account's drafts.
+  // Sign out is the person's own choice, so it removes the account's drafts, and the text still waiting to be saved
+  // when it runs is not saved after it.
   const adminKept = `[qa:plain] admin draft before Sign out ${stamp}`;
   await composer.fill(adminKept);
   const keptBefore = (await storedSoon(page, [adminKept])).length === 1;
-  await signOut(page);
-  const afterSignOut = await goneSoon(page, [adminKept]);
-  step("Sign out leaves none of the account's drafts on this browser", keptBefore && afterSignOut.length === 0, `kept before Sign out ${keptBefore}; still stored: ${afterSignOut.join(" | ")}`);
+  const typedLast = `[qa:plain] typed just before Sign out ${stamp}`;
+  await whileClockStands(page, async () => {
+    await composer.fill(typedLast);
+    await signOut(page);
+  });
+  const afterSignOut = await goneSoon(page, [adminKept, typedLast]);
+  step("Sign out leaves none of the account's drafts on this browser, also text typed just before it", keptBefore && afterSignOut.length === 0, `kept before Sign out ${keptBefore}; still stored: ${afterSignOut.join(" | ")}`);
   step("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 }
