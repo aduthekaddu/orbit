@@ -38,6 +38,12 @@ test("parseAppearance keeps known values and falls back per field", () => {
   assert.deepEqual(parseAppearance("dark"), DEFAULT_APPEARANCE);
 });
 
+test("parseAppearance reads a new accent name as the nearest old accent and keeps the old names", () => {
+  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"], ["sun", "sun"], ["sky", "sky"], ["rose", "rose"], ["sand", "sand"], ["violet", "sun"], ["toString", "sun"]]) {
+    assert.equal(parseAppearance({ accent: stored }).accent, shown, stored);
+  }
+});
+
 test("themeColorFor gives one color per fixed theme and two media entries for system", () => {
   assert.equal(themeColorFor("dark"), "#0b0c0f");
   const system = themeColorFor("system");

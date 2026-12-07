@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { eq } from "drizzle-orm";
-import { DEFAULT_APPEARANCE } from "./appearance";
+import { DEFAULT_APPEARANCE, type Appearance } from "./appearance";
 import { getDb } from "./db";
 import * as schema from "./db/schema";
 import { getMemoryEnabled, getPreferences, savePreferences } from "./preferences";
@@ -9,6 +9,7 @@ import type { UserId } from "./session";
 
 const memberA = "u-a" as UserId;
 const memberB = "u-b" as UserId;
+const memberC = "u-c" as UserId;
 const defaults = { ...DEFAULT_APPEARANCE, memory: "on" };
 
 function addUser(id: string) {
@@ -23,6 +24,7 @@ function rowsFor(userId: string) {
 before(() => {
   addUser(memberA);
   addUser(memberB);
+  addUser(memberC);
 });
 
 after(() => {
@@ -69,4 +71,21 @@ test("switching memory off preserves other settings and only affects that user",
 test("deleting the user deletes their preferences", () => {
   getDb().delete(schema.user).where(eq(schema.user.id, memberA)).run();
   assert.equal(rowsFor(memberA).length, 0);
+});
+
+test("a row stored with a new accent name reads as the nearest old accent", () => {
+  getDb().insert(schema.userPreferences).values({ userId: memberC, accent: "ink", updatedAt: new Date() }).run();
+  assert.equal(getPreferences(memberC).accent, "sand");
+  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["rose", "rose"]]) {
+    getDb().update(schema.userPreferences).set({ accent: stored }).where(eq(schema.userPreferences.userId, memberC)).run();
+    assert.equal(getPreferences(memberC).accent, shown, stored);
+  }
+});
+
+test("saving a new accent name stores it as sent and returns the nearest old accent", () => {
+  for (const [sent, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"]] as const) {
+    assert.equal(savePreferences(memberC, { accent: sent as Appearance["accent"] }).accent, shown, sent);
+    assert.equal(rowsFor(memberC)[0].accent, sent);
+    assert.equal(getPreferences(memberC).accent, shown, sent);
+  }
 });
