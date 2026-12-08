@@ -34,3 +34,15 @@ test("an unsubscribed listener hears nothing", () => {
   leaving.write("/a");
   assert.equal(heard, 0);
 });
+
+test("an href keeps no entry once its last listener has left", () => {
+  const leaving = createLeaving();
+  const stopFirst = leaving.subscribe("/a", () => {});
+  const stopSecond = leaving.subscribe("/a", () => {});
+  leaving.subscribe(null, () => {});
+  assert.equal(leaving.watched(), 2);
+  stopFirst();
+  assert.equal(leaving.watched(), 2, "one listener is left on /a");
+  stopSecond();
+  assert.equal(leaving.watched(), 1);
+});
