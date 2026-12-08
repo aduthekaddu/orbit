@@ -188,9 +188,18 @@ ol.fig-outline-list {
 .flow-wrap {
   position: relative;
 }
-/* The trace button keeps inside the figure; a long label ends in an ellipsis. */
+/* The trace button keeps inside the figure; a long label ends in an ellipsis. Like the prototype's head button
+   (figure.css, .fig-tools > .fig-btn), it hangs over the title's line rather than make the head taller. */
 .fig[data-figure="flow"] .fig-tools {
   max-width: 100%;
+}
+.fig-tools > .fig-btn {
+  margin-block: -0.375rem;
+}
+@media (pointer: coarse) {
+  .fig-tools > .fig-btn {
+    margin-block: -0.625rem;
+  }
 }
 .flow-svg {
   touch-action: manipulation;
