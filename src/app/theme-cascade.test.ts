@@ -8,9 +8,6 @@ import { LIGHT_SET, Tokens } from "@/lib/css-tokens";
 
 const tokens = new Tokens();
 const DIM_ROLES = ["--bg-page", "--bg-sidebar", "--bg-raised", "--bg-sunken", "--scrim", "--ink-2", "--ink-3"];
-// The segmented thumb's edge is a plain color, not a mix: the model-picker scenario reads it from the computed style as
-// rgb(), which a color-mix() does not serialize to. Dim is lighter than Dark, so it needs its own value for 3:1.
-const DIM_EXTRA = ["--seg-thumb-edge"];
 
 test("the two light-set blocks declare the same properties with the same values", () => {
   const [themed, system] = LIGHT_SET.map((path) => tokens.block(...path));
@@ -21,28 +18,28 @@ test("the two light-set blocks declare the same properties with the same values"
 
 test("the light set holds the scheme, the floating shadows and the text smoothing", () => {
   const light = tokens.block(...LIGHT_SET[0]);
-  for (const name of ["color-scheme", "--shadow-float", "--shadow-tooltip", "--seg-thumb-shadow", "--smoothing"]) assert.ok(light.has(name), `the light set has no ${name}`);
+  for (const name of ["color-scheme", "--shadow-float", "--shadow-tooltip", "--smoothing"]) assert.ok(light.has(name), `the light set has no ${name}`);
   assert.equal(light.get("color-scheme"), "light");
   assert.equal(light.get("--smoothing"), "auto");
   const root = tokens.block(":root");
   assert.equal(root.get("color-scheme"), "dark");
   assert.equal(root.get("--smoothing"), "antialiased");
-  for (const name of ["--shadow-float", "--shadow-tooltip", "--seg-thumb-shadow"]) assert.ok(root.has(name), `:root has no dark ${name}`);
+  for (const name of ["--shadow-float", "--shadow-tooltip"]) assert.ok(root.has(name), `:root has no dark ${name}`);
 });
 
 test("no color is set in the light set: colors follow the scheme through light-dark()", () => {
   const light = tokens.block(...LIGHT_SET[0]);
-  const colors = [...light.keys()].filter((name) => /^--(bg-|ink|line|fill-|accent|status-|data-|syn-|switch-|seg-track|seg-thumb$|scrim)/.test(name));
+  const colors = [...light.keys()].filter((name) => /^--(bg-|ink|line|fill-|accent|status-|data-|syn-|switch-|seg-track|scrim)/.test(name));
   assert.deepEqual(colors, []);
 });
 
-test("Dim overrides exactly the seven surface and ink roles, and the segmented thumb's edge", () => {
+test("Dim overrides exactly the seven surface and ink roles", () => {
   const dim = tokens.block(':root[data-theme="dim"]');
-  assert.deepEqual([...dim.keys()].sort(), [...DIM_ROLES, ...DIM_EXTRA].sort());
+  assert.deepEqual([...dim.keys()].sort(), [...DIM_ROLES].sort());
 });
 
 test("the mixes that read a surface differ between Dark and Dim", () => {
-  for (const name of ["--seg-thumb", "--switch-knob-off", "--accent-press"]) {
+  for (const name of ["--switch-knob-off", "--accent-press"]) {
     const [dark, dim] = (["dark", "dim"] as const).map((theme) => tokens.color(`var(${name})`, theme).map((channel) => Math.round(channel)).join());
     assert.notEqual(dark, dim, `${name} is the same in Dark and Dim`);
   }
