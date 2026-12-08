@@ -52,7 +52,7 @@ function TooltipContent({
         // The first fades in over --dur-2 and a warm one (instant-open) does not. The prototype hides a tooltip at once;
         // this keeps a --dur-1 fade-out, during which browse tooltip-refocus brings focus back.
         className={cn(
-          "z-50 w-fit origin-(--radix-tooltip-content-transform-origin) rounded-md bg-popover px-2 py-[0.3125rem] text-meta font-label text-balance text-popover-foreground shadow-tooltip duration-(--dur-2) ease-out data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-(--dur-1) [&_[data-slot=kbd]]:p-0 [&_[data-slot=kbd]]:inset-ring-0",
+          "z-50 w-fit origin-(--radix-tooltip-content-transform-origin) rounded-md bg-popover px-2 py-[0.3125rem] text-meta font-label text-balance text-popover-foreground shadow-tooltip duration-(--dur-2) ease-out data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=closed]:pointer-events-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-(--dur-1) [&_[data-slot=kbd]]:p-0 [&_[data-slot=kbd]]:inset-ring-0",
           className,
         )}
         {...props}

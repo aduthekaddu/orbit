@@ -50,7 +50,7 @@ function SelectContent({
         data-slot="select-content"
         className={cn(
           menuSurface,
-          "relative max-h-(--radix-select-content-available-height) max-w-(--radix-select-content-available-width) min-w-32 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto",
+          "relative max-h-(--radix-select-content-available-height) max-w-(--radix-select-content-available-width) min-w-[min(8rem,var(--radix-select-content-available-width))] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto",
           className,
         )}
         position={position}
@@ -60,7 +60,7 @@ function SelectContent({
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
-          className={cn("p-1", position === "popper" && "h-(--radix-select-trigger-height) w-full min-w-(--radix-select-trigger-width) scroll-my-1")}
+          className={cn("p-1", position === "popper" && "h-(--radix-select-trigger-height) w-full min-w-[min(var(--radix-select-trigger-width),var(--radix-select-content-available-width))] scroll-my-1")}
         >
           {children}
         </SelectPrimitive.Viewport>

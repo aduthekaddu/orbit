@@ -815,8 +815,8 @@
   /* A touch item is its own 44 by 44 target, so the rows of a grid never share a hit area. */
   @media (pointer: coarse) {
     [data-slot="toggle-group-item"] {
-      min-height: 2.75rem;
-      min-width: 2.75rem;
+      min-height: var(--spacing-touch);
+      min-width: var(--spacing-touch);
     }
   }
 
@@ -845,6 +845,13 @@
     }
     [data-slot="switch"][data-state="checked"] > span {
       background-color: Canvas;
+    }
+    /* The hover rules above name a state and :hover, so these name them too and the system fills win under the pointer. */
+    [data-slot="switch"]:not(:disabled):hover {
+      background-color: Canvas;
+    }
+    [data-slot="switch"][data-state="checked"]:not(:disabled):hover {
+      background-color: ButtonText;
     }
   }
 }
