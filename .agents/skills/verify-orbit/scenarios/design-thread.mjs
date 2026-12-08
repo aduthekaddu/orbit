@@ -17,6 +17,7 @@ const HEIGHTS = [375, 812];
 const CSS_EASE = { kind: "cubic-bezier", points: [0.25, 0.1, 0.25, 1] };
 const CURVES = ["--ease-out", "--ease-out-strong", "--ease-move", "--ease-standard", "--ease-pop"].map((name) => TOKENS[name]);
 const MARKDOWN = "[qa:markdown] Write a deploy guide for Orbit.";
+const EDGE = "[qa:edge] Show the cases that overflow a column.";
 const LAST_WORDS = "only a guess about the future";
 const LONG_PROMPT = `[qa:plain] ${Array.from({ length: 24 }, (_, i) => `Line ${i + 1} of a long prompt that asks for a plan and keeps going so the bubble wraps.`).join("\n")}`;
 
@@ -235,6 +236,107 @@ function scrollerOf() {
 }
 
 // Runs in the page: what a reader would call broken in the thread at this size.
+
+// Runs in the page: a long unbroken value in the held first column must not cover the others. Each column is scrolled
+// to the held column's right edge (or as far as it goes) and its cells are hit-tested.
+function tableReach() {
+  const reply = [...document.querySelectorAll('[data-message-role="assistant"]')].at(-1);
+  const table = reply?.querySelector("table");
+  if (!table) return ["no table"];
+  const scroller = table.parentElement;
+  scroller.scrollIntoView({ block: "center" });
+  const problems = [];
+  const port = () => scroller.getBoundingClientRect();
+  const heldWidth = table.rows[0].cells[0].getBoundingClientRect().width;
+  if (heldWidth > port().width * 0.5 + 0.5) problems.push(`the held column is ${Math.round(heldWidth)}px of a ${Math.round(port().width)}px scroller`);
+  for (let col = 1; col < table.rows[0].cells.length; col += 1) {
+    scroller.scrollLeft += table.rows[0].cells[col].getBoundingClientRect().left - table.rows[0].cells[0].getBoundingClientRect().right;
+    for (const row of table.rows) {
+      const held = row.cells[0].getBoundingClientRect();
+      const box = row.cells[col].getBoundingClientRect();
+      const x = Math.max(box.left, held.right) + 4;
+      const y = box.top + box.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (x >= Math.min(box.right, port().right) || !hit || !row.cells[col].contains(hit)) {
+        problems.push(`column ${col + 1} is covered by ${hit ? hit.tagName.toLowerCase() : "nothing"} when scrolled to it (${Math.round(box.left)} to ${Math.round(box.right)}, held column ends ${Math.round(held.right)})`);
+        break;
+      }
+    }
+  }
+  return problems;
+}
+
+// Runs in the page: the collapsed block's cap shows whole lines, and the button counts the rest.
+function collapsedCode() {
+  const reply = [...document.querySelectorAll('[data-message-role="assistant"]')].at(-1);
+  const more = [...(reply?.querySelectorAll("button") ?? [])].find((button) => /more lines/.test(button.textContent));
+  if (!more) return null;
+  const body = more.parentElement;
+  const capped = [...body.querySelectorAll("*")].find((el) => getComputedStyle(el).maxHeight !== "none");
+  if (!capped) return { problem: "nothing caps the block" };
+  const cap = capped.getBoundingClientRect();
+  const rects = [...body.querySelectorAll("pre code > div")].map((line) => line.getBoundingClientRect());
+  const shown = rects.filter((box) => box.top < cap.bottom - 0.5).length;
+  const partial = rects.filter((box) => box.top < cap.bottom - 0.5 && box.bottom > cap.bottom + 0.5).length;
+  return { total: rects.length, shown, partial, claimed: Number(more.querySelector(".tabular-nums").textContent), line: rects[0].height };
+}
+
+// Runs in the page: where a tap lands near the four edges of each control (1px in from each side).
+function tapTargets() {
+  const problems = [];
+  const seen = [];
+  const scroller = (() => {
+    for (let node = document.querySelector("[data-message-id]")?.parentElement; node; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
+    return null;
+  })();
+  const port = scroller.getBoundingClientRect();
+  // Links in the reply's own text are lines of words, not boxes; the jump strip belongs to the composer.
+  const controls = [...scroller.querySelectorAll("button, a[href], [role=button]")].filter((el) => el.checkVisibility() && !el.closest(".sr-only, [data-jump-strip], .font-reply a") && !el.disabled);
+  const name = (el) => `"${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 20)}"`;
+  for (const control of controls) {
+    control.scrollIntoView({ block: "center" });
+    const box = control.getBoundingClientRect();
+    if (box.width === 0 || box.bottom < port.top || box.top > port.bottom) continue;
+    const points = [[box.left + 1, box.top + box.height / 2], [box.right - 1, box.top + box.height / 2], [box.left + box.width / 2, box.top + 1], [box.left + box.width / 2, box.bottom - 1]];
+    for (const [x, y] of points) {
+      const hit = document.elementFromPoint(x, y);
+      const owner = hit?.closest("button, a[href], [role=button]");
+      if (owner !== control) problems.push(`${name(control)} loses a tap ${Math.round(x - box.left)},${Math.round(y - box.top)} inside it to ${owner ? name(owner) : hit?.tagName.toLowerCase()}`);
+    }
+    // A control under 30px is meant to take a tap 20px out from its middle each way, as the 44px hit area promises,
+    // unless another control's own box is there.
+    if (box.width < 30 || box.height < 30) {
+      seen.push(name(control));
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const x = box.left + box.width / 2 + dx * 20;
+        const y = box.top + box.height / 2 + dy * 20;
+        const hit = document.elementFromPoint(x, y);
+        const owner = hit?.closest("button, a[href], [role=button]");
+        if (owner === control) continue;
+        const theirs = owner ? owner.getBoundingClientRect() : null;
+        const inTheirBox = theirs && x >= theirs.left && x <= theirs.right && y >= theirs.top && y <= theirs.bottom;
+        if (!inTheirBox) problems.push(`${name(control)}: a tap 20px ${dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "above" : "below"} its middle reaches ${owner ? `${name(owner)} outside its box` : "nothing"}`);
+      }
+    }
+  }
+  window.__tapSeen = seen;
+  return [...new Set(problems)];
+}
+
+// Runs in the page: an element inside every ancestor that clips it, up to its chip.
+function unclipped(el) {
+  const root = el.closest("li");
+  const box = el.getBoundingClientRect();
+  if (box.width === 0) return false;
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const clips = getComputedStyle(node).overflowX !== "visible";
+    const edge = node.getBoundingClientRect();
+    if (clips && (box.left < edge.left - 0.5 || box.right > edge.right + 0.5)) return false;
+    if (node === root) break;
+  }
+  return true;
+}
+
 function auditThread({ touch }) {
   const problems = [];
   const width = innerWidth;
@@ -309,6 +411,22 @@ function auditThread({ touch }) {
       if (action.closest("[data-branch-picker]") || /Show (more|less)/.test(action.textContent)) continue;
       const box = action.getBoundingClientRect();
       if (text && Math.min(box.right, textBox.right) - Math.max(box.left, textBox.left) > 1 && Math.min(box.bottom, textBox.bottom) - Math.max(box.top, textBox.top) > 1) problems.push(`${name(action)} lies on the message text`);
+    }
+  }
+  // Text that runs past the reply's column: inline code, links and words that cannot break, outside the boxes that scroll.
+  const columnBox = column;
+  for (const reply of replies) {
+    for (const el of reply.querySelectorAll(".font-reply :is(p, li, h1, h2, h3, h4, blockquote) *, .font-reply > :is(p, li, h1, h2, h3, h4, blockquote)")) {
+      if (el.closest("pre, table, .code-head, .code-body")) continue;
+      for (const box of el.getClientRects()) if (box.width > 0 && (box.right > columnBox.right + 0.5 || box.left < columnBox.left - 0.5)) { problems.push(`${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 24)}" runs out of the column (${Math.round(box.left)} to ${Math.round(box.right)}, column ${Math.round(columnBox.left)} to ${Math.round(columnBox.right)})`); break; }
+    }
+    for (const head of reply.querySelectorAll(".code-head")) {
+      const edge = head.getBoundingClientRect();
+      if (head.scrollWidth > head.clientWidth + 1) problems.push(`a code head scrolls sideways (${head.scrollWidth} in ${head.clientWidth})`);
+      for (const button of head.querySelectorAll("button")) {
+        const box = button.getBoundingClientRect();
+        if (box.right > edge.right + 0.5 || box.left < edge.left - 0.5) problems.push(`${name(button)} runs out of its code head (${Math.round(box.left)} to ${Math.round(box.right)}, head ${Math.round(edge.left)} to ${Math.round(edge.right)})`);
+      }
     }
   }
   // At least four reply lines stay visible above the composer.
@@ -905,6 +1023,197 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
         console.log(`sizes ${label}: ${unique.length ? unique.slice(0, 6).join("; ") : "ok"}`);
       }
       step(`sizes: nothing clips, overlaps or scrolls sideways, tables scroll in their own box, 40px targets on touch and four lines above the composer at ${sizes.length} sizes from 320 to 2560 wide, 375 and 812 tall, Medium and XL`, failures.length === 0, failures.slice(0, 6).join(" | "));
+    });
+
+    // 15b. The cases that overflow a column, in a chat of their own.
+    const edge = { path: null };
+    const edgeChat = async () => {
+      if (edge.path) return edge.path;
+      const edgeId = await newChat();
+      await page.goto(`${origin}/c/${edgeId}`);
+      await send(page, EDGE);
+      edge.path = `/c/${edgeId}`;
+      return edge.path;
+    };
+
+    await part("edge-table", async () => {
+      const path = await edgeChat();
+      const failures = [];
+      for (const size of [{ width: 375, touch: true }, { width: 1440, touch: false }]) {
+        const view = await open({ viewport: { width: size.width, height: 812 }, hasTouch: size.touch, isMobile: size.touch });
+        await goto(view, path);
+        const problems = await view.evaluate(tableReach);
+        const far = await view.evaluate(() => {
+          const scroller = [...document.querySelectorAll('[data-message-role="assistant"]')].at(-1).querySelector("table").parentElement;
+          scroller.scrollLeft = scroller.scrollWidth;
+          return scroller.scrollLeft;
+        });
+        await settle(view);
+        if (problems.length) failures.push(`${size.width}: ${problems.slice(0, 2).join("; ")}`);
+        await view.context().close();
+        console.log(`edge-table ${size.width}: ${problems.length ? problems[0] : "ok"} (far right ${Math.round(far)})`);
+      }
+      step("table: a first cell of one 80-character string does not cover the other columns at 375 and 1440, each column scrolls clear of the held one", failures.length === 0, failures.join(" | "));
+    });
+
+    await part("edge-code", async () => {
+      const path = await edgeChat();
+      const failures = [];
+      for (const size of ["sm", "md", "lg", "xl"]) {
+        for (const width of [320, 375, 1440]) {
+          await prefs({ ...BASE, textSize: size });
+          const view = await open({ viewport: { width, height: 812 } });
+          await goto(view, path);
+          const read = await view.evaluate(collapsedCode);
+          if (!read || read.problem) failures.push(`${size} ${width}: ${read?.problem ?? "no collapsed block"}`);
+          else if (read.partial !== 0 || read.shown !== 14 || read.claimed !== read.total - read.shown) failures.push(`${size} ${width}: ${read.shown} lines shown, ${read.partial} cut through, the button counts ${read.claimed} more of ${read.total}`);
+          console.log(`edge-code ${size} ${width}: ${JSON.stringify(read)}`);
+          await view.context().close();
+        }
+      }
+      step("code: a collapsed block shows exactly 14 whole lines and counts the rest, at every text size and at 320, 375 and 1440", failures.length === 0, failures.slice(0, 4).join(" | "));
+    });
+
+    await part("edge-sizes", async () => {
+      const path = await edgeChat();
+      const failures = [];
+      for (const replyFont of ["sans", "serif"]) {
+        for (const textSize of ["sm", "md", "lg", "xl"]) {
+          for (const width of [320, 1440]) {
+            await prefs({ ...BASE, replyFont, textSize });
+            const touch = width <= 480;
+            const view = await open({ viewport: { width, height: 812 }, hasTouch: touch, isMobile: touch });
+            await goto(view, path);
+            const problems = [];
+            for (const at of ["top", "bottom"]) {
+              await view.evaluate((where) => {
+                let node = document.querySelector("[data-message-id]")?.parentElement;
+                while (node && !/(auto|scroll)/.test(getComputedStyle(node).overflowY)) node = node.parentElement;
+                if (node) node.scrollTop = where === "top" ? 0 : node.scrollHeight;
+              }, at);
+              await settle(view);
+              problems.push(...(await view.evaluate(auditThread, { touch })));
+            }
+            await view.context().close();
+            const unique = [...new Set(problems)];
+            if (unique.length) failures.push(`${replyFont} ${textSize} ${width}: ${unique.slice(0, 2).join("; ")}`);
+            console.log(`edge-sizes ${replyFont} ${textSize} ${width}: ${unique.length ? unique.slice(0, 3).join("; ") : "ok"}`);
+          }
+        }
+      }
+      step("edge sizes: a long URL, a long word, wide inline code and a long fence language stay in the column, in sans and serif, at every text size, at 320 and 1440", failures.length === 0, failures.slice(0, 4).join(" | "));
+    });
+
+    // A sent file whose name is long keeps its status visible.
+    await part("chip", async () => {
+      const name = `${"quarterly-budget-".repeat(6)}2026.csv`;
+      const chatId = await newChat();
+      await page.goto(`${origin}/c/${chatId}`);
+      const composer = page.getByPlaceholder("Ask anything");
+      await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer to accept input" });
+      const choosing = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: "Attach files", exact: true }).click();
+      await (await choosing).setFiles({ name, mimeType: "text/csv", buffer: Buffer.from("month,amount\nJan,200\n") });
+      await composer.fill("[qa:plain] Use my budget.");
+      await eventually(() => page.getByRole("button", { name: "Send", exact: true }).isEnabled(), Boolean, { timeoutMs: 15_000, what: "the upload to be ready" });
+      await send(page, "[qa:plain] Use my budget.");
+      const href = await page.getByRole("link", { name: `Download ${name}` }).getAttribute("href");
+      const removed = await page.request.delete(`${origin}${href}`);
+      const failures = [];
+      for (const width of [320, 1440]) {
+        const view = await open({ viewport: { width, height: 812 } });
+        await goto(view, `/c/${chatId}`);
+        const status = view.getByText("File deleted", { exact: false }).first();
+        await status.waitFor({ timeout: 15_000 });
+        const seen = await status.evaluate(unclipped);
+        const chipBox = await view.locator('ul[aria-label="Files"] li').first().boundingBox();
+        const statusBox = await status.boundingBox();
+        if (!seen || !statusBox || statusBox.x + statusBox.width > chipBox.x + chipBox.width + 0.5) failures.push(`${width}: File deleted is clipped`);
+        await view.context().close();
+      }
+      step("file chip: File deleted stays visible beside a 95-character file name at 320 and 1440", removed.ok() && failures.length === 0, failures.join(" | ") || `delete ${removed.status()}`);
+    });
+
+    // Edit, then Cancel, brings the bubble back without its send animation.
+    await part("landing-edit", async () => {
+      const chatId = await newChat();
+      const tab = await open();
+      await tab.goto(`${origin}/c/${chatId}`);
+      await send(tab, "[qa:plain] edit then cancel");
+      await settle(tab);
+      await tab.evaluate(() => {
+        window.__lands = 0;
+        new MutationObserver(() => {
+          for (const animation of document.getAnimations()) if (animation.animationName === "message-land" && !animation.__seen) { animation.__seen = true; window.__lands += 1; }
+        }).observe(document.body, { subtree: true, childList: true, attributes: true });
+      });
+      await tab.locator("[data-turn-id]").first().hover();
+      await tab.getByRole("button", { name: "Edit", exact: true }).first().click();
+      await tab.getByRole("button", { name: "Cancel", exact: true }).click();
+      await tab.locator(".bubble").first().waitFor();
+      await settle(tab);
+      const lands = await tab.evaluate(() => window.__lands);
+      await tab.close();
+      step("landing: Edit then Cancel does not play the prompt's send animation again", lands === 0, `message-land started ${lands} times`);
+    });
+
+    // Lists keep list semantics for assistive technology.
+    await part("lists", async () => {
+      const path = await edgeChat();
+      const view = await open();
+      await goto(view, path);
+      const lists = await view.evaluate(() => [...document.querySelectorAll(".font-reply ul")].map((list) => ({ role: list.getAttribute("role"), style: getComputedStyle(list).listStyleType, marker: getComputedStyle(list.querySelector("li"), "::marker").content })));
+      await view.context().close();
+      step("lists: a bullet list drawn with custom bullets carries role=list", lists.length > 0 && lists.every((list) => list.role === "list" || list.style !== "none"), JSON.stringify(lists));
+    });
+
+    // On a coarse pointer a tap near any edge of a control reaches that control, not a neighbor or the box around it.
+    await part("touch", async () => {
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+      const chatId = await newChat();
+      await page.goto(`${origin}/c/${chatId}`);
+      const composer = page.getByPlaceholder("Ask anything");
+      await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer to accept input" });
+      const choosing = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: "Attach files", exact: true }).click();
+      await (await choosing).setFiles({ name: "pixel.png", mimeType: "image/png", buffer: png });
+      await composer.fill("[qa:plain] Look at this.");
+      await eventually(() => page.getByRole("button", { name: "Send", exact: true }).isEnabled(), Boolean, { timeoutMs: 15_000, what: "the upload to be ready" });
+      await send(page, "[qa:plain] Look at this.");
+      const failures = [];
+      for (const [label, path] of [["file chip", `/c/${chatId}`], ["markdown reply", chatPath], ["edge reply", await edgeChat()]]) {
+        for (const width of [375, 390]) {
+          const view = await open({ viewport: { width, height: 812 }, hasTouch: true, isMobile: true });
+          await goto(view, path);
+          const problems = await view.evaluate(tapTargets);
+          if (problems.length) failures.push(`${label} ${width}: ${problems.slice(0, 3).join("; ")}`);
+          console.log(`touch ${label} ${width}: ${problems.length ? problems.slice(0, 4).join("; ") : "ok"} (small controls ${(await view.evaluate(() => window.__tapSeen)).join(", ")})`);
+          await view.context().close();
+        }
+      }
+      step("touch: a tap 1px inside each edge of every message action, code control, file preview and download reaches that control; a 24px one keeps its reach", failures.length === 0, failures.slice(0, 3).join(" | "));
+    });
+
+    // Reduced motion: the Copy check fades in without scaling, and the reasoning opens without travel.
+    await part("reduced", async () => {
+      const view = await open({ reducedMotion: "reduce" });
+      await goto(view, chatPath);
+      await view.evaluate(replyParts, 0);
+      await probe(view, "code-head").scrollIntoViewIfNeeded();
+      const keys = await probe(view, "code-copy").evaluate(async (button) => {
+        button.click();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        return document.getAnimations().filter((a) => a.animationName === "code-copied").flatMap((a) => a.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "easing", "composite", "computedOffset"].includes(key))));
+      });
+      const thought = view.getByRole("button", { name: /^Thought/ }).first();
+      await thought.scrollIntoViewIfNeeded();
+      const opened = await thought.evaluate(async (line) => {
+        line.click();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        return document.getAnimations().filter((a) => ["act-open", "act-close"].includes(a.animationName)).flatMap((a) => a.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "easing", "composite", "computedOffset"].includes(key))));
+      });
+      await view.context().close();
+      step("reduced motion: the Copy check fades in without scaling and the reasoning opens by opacity only", keys.length > 0 && keys.every((key) => key === "opacity") && opened.every((key) => key === "opacity"), `copy ${JSON.stringify(keys)}, reasoning ${JSON.stringify(opened)}`);
     });
 
     // 16. Screenshots for the side-by-side with the prototype's shots.

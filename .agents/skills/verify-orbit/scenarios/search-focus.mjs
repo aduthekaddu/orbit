@@ -33,15 +33,20 @@ export default async function searchFocus({ page, origin, step, shot }) {
     const viewport = el.closest(".overflow-y-auto");
     const rect = el.getBoundingClientRect();
     const bounds = viewport.getBoundingClientRect();
-    // The hit is marked for a moment: an outline on its bubble (stage 27), or a ring on the message.
-    const bubble = el.querySelector(".bubble") ?? el;
-    const marked = getComputedStyle(bubble).outlineStyle !== "none" || getComputedStyle(el).boxShadow !== "none";
+    const bubble = el.querySelector(".bubble");
+    const marked = bubble !== null && getComputedStyle(bubble).outlineStyle !== "none" && parseFloat(getComputedStyle(bubble).outlineWidth) > 0;
     return rect.top >= bounds.top && rect.bottom <= bounds.bottom && marked;
   }, targetId, { timeout: 3_000 }).then(() => true, () => false);
   await shot("user-hit");
   step("user search hit scrolls into view and is highlighted", focused, "target is outside the viewport or has no ring");
   const after = await (await page.request.get(`${origin}/api/chats/${id}`)).json();
   step("user search hit keeps the stored head", after.headId === before.headId);
+  const cleared = await page.waitForFunction((id) => {
+    const el = document.querySelector(`[data-turn-id="${id}"] .bubble`);
+    return el !== null && getComputedStyle(el).outlineStyle === "none";
+  }, targetId, { timeout: 6_000 }).then(() => true, () => false);
+  step("the mark on the hit clears again", cleared, "the bubble still has its outline after 6s");
+
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("textbox").fill(`[qa:slow] ${longPrompt}`);
@@ -126,4 +131,38 @@ export default async function searchFocus({ page, origin, step, shot }) {
   await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 20_000 });
   await shot("off-branch-sent");
   step("prompt from the hit view follows the end of its branch", sent?.parentId === expected.at(-1), `parent=${sent?.parentId} expected=${expected.at(-1)}`);
+
+  // A prompt that has only a file has no bubble: the mark is an outline on its files.
+  const fileChat = (await (await page.request.post(`${origin}/api/chats`)).json()).id;
+  await page.goto(`${origin}/c/${fileChat}`);
+  const composer = page.getByPlaceholder("Ask anything");
+  await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer to accept input" });
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files", exact: true }).click();
+  await (await choosing).setFiles({ name: "only-a-file.txt", mimeType: "text/plain", buffer: Buffer.from("a file and nothing else") });
+  await eventually(() => page.getByRole("button", { name: "Send", exact: true }).isEnabled(), Boolean, { timeoutMs: 15_000, what: "the upload to be ready" });
+  await composer.press("Enter");
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
+  const fileTurn = await page.locator("[data-turn-id]").first().getAttribute("data-turn-id");
+  await composer.fill("[qa:plain] a later question");
+  await composer.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("[data-turn-id]").length === 2, null, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
+  await page.goto(`${origin}/c/${fileChat}?m=${fileTurn}`);
+  await page.locator(`[data-turn-id="${fileTurn}"]`).waitFor();
+  const shown = await page.waitForFunction((id) => {
+    const el = document.querySelector(`[data-turn-id="${id}"]`);
+    const mark = el?.querySelector(".bubble") ?? el?.querySelector('ul[aria-label="Files"]');
+    if (!mark) return false;
+    const style = getComputedStyle(mark);
+    return !el.querySelector(".bubble") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0;
+  }, fileTurn, { timeout: 3_000 }).then(() => true, () => false);
+  await shot("file-only-hit");
+  step("a search hit on a prompt that has only a file shows its mark on the files", shown, "the files have no outline");
+  const fileCleared = await page.waitForFunction((id) => {
+    const mark = document.querySelector(`[data-turn-id="${id}"] ul[aria-label="Files"]`);
+    return mark !== null && getComputedStyle(mark).outlineStyle === "none";
+  }, fileTurn, { timeout: 6_000 }).then(() => true, () => false);
+  step("the mark on the file-only hit clears again", shown && fileCleared, "the files still have their outline after 6s");
+  await page.request.delete(`${origin}/api/chats/${fileChat}`);
 }

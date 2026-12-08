@@ -1,5 +1,7 @@
 // The one looping loader while a reply thinks, at every width: a busy OrbitMark (three satellite animations on one
 // svg) or the shimmer-text sweep on the running label. Each loader counts once, whatever number of animations it runs.
+import { eventually } from "../../../../src/lib/eventually.mjs";
+
 const LOADER = new Set(["orbit-x", "orbit-y", "orbit-z", "shimmer-text"]);
 const VIEWS = [
   { name: "desktop", viewport: { width: 1280, height: 800 }, touch: false, reduced: false },
@@ -86,8 +88,19 @@ export default async function thinkingIndicator({ page, origin, mockUrl, step, s
       const done = await thought.evaluate(readLine, [...LOADER]);
       await shot(`${view.name.replace(" ", "-")}-thought`, thought);
       const loops = done.line.filter((r) => r.active === Infinity);
+      // The line settles from secondary to tertiary ink over 300ms. After that it is still: nothing runs on it.
+      const settle = done.line.filter((r) => r.active !== Infinity && r.active > 320);
+      const quiet = await eventually(() => thought.evaluate(readLine, [...LOADER]), (read) => read.line.length === 0, { timeoutMs: 2_000, what: "the Thought line to settle" }).catch(() => null);
+      const lingering = quiet ? [] : (await thought.evaluate(readLine, [...LOADER])).line;
       step(`${view.name} the Thought line is still: no OrbitMark and no loop`, !done.mark && loops.length === 0,
         `${done.mark ? "OrbitMark still shown" : "no OrbitMark"}, line loops ${list(loops)}`);
+      step(`${view.name} after the settle nothing runs on the Thought line`, settle.length === 0 && lingering.length === 0, `settle ${list(settle)}, still running ${list(lingering)}`);
+      const opened = await thought.evaluate(async (line) => {
+        line.click();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        return document.getAnimations().filter((a) => ["act-open", "act-close"].includes(a.animationName)).flatMap((a) => a.effect.getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "easing", "composite", "computedOffset"].includes(key))));
+      });
+      if (view.reduced) step(`${view.name} the reasoning opens without travel: opacity only`, opened.every((key) => key === "opacity"), JSON.stringify(opened));
     } finally {
       await context.close();
     }
