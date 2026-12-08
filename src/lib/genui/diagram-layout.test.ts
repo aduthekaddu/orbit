@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { layoutFlow, layoutMachine, type Box, type FlowInput, type MachineInput, type Measure, type Point } from "./diagram-layout";
 
@@ -24,6 +24,12 @@ const propsOf = (file: string) => {
   const spec = read(file);
   return spec.elements[spec.root].props;
 };
+
+/** The gallery's fixture of a graph figure, then every stress fixture of the same type. */
+function graphFiles(type: "StateMachine" | "Flow") {
+  const stress = readdirSync("scripts/qa/fixtures/figures/stress").filter((file) => file.endsWith(".json")).map((file) => `stress/${file}`);
+  return [type === "Flow" ? "05-flow.json" : "04-states.json", ...stress.filter((file) => read(file).elements[read(file).root].type === type)];
+}
 
 function machineInput(file: string): MachineInput {
   const props = propsOf(file);
@@ -286,6 +292,23 @@ test("laid out in rows, twenty transitions from one state to the next never run 
       assert.equal(layout.mode, "row", `${width} with a ${root} px root`);
       const shared = sharedLine(layout.transitions);
       assert.equal(shared, null, `at ${width} with a ${root} px root, ${shared}`);
+    }
+  }
+});
+
+test("every Flow edge runs at least 1 px inside the drawing, under its last row and along its sides", () => {
+  const files = ["stress/flow-detour.json", ...graphFiles("Flow").filter((file) => file !== "stress/flow-detour.json")];
+  for (const file of files) {
+    const input = flowInput(file);
+    for (const root of [16, 20]) {
+      for (const width of [880, 1440, 640, 480, 360, 320, 280]) {
+        const layout = layoutFlow(input, flowOptions(width, root));
+        for (const [n, edge] of layout.edges.entries()) {
+          for (const [x, y] of edge.points) {
+            assert.ok(x >= 1 && x <= layout.width - 1 && y >= 1 && y <= layout.height - 1, `${file} at ${width} with a ${root} px root: edge ${n + 1} runs to (${x}, ${y}), less than 1 px inside the ${layout.width} x ${layout.height} drawing`);
+          }
+        }
+      }
     }
   }
 });
