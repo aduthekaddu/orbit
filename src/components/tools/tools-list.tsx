@@ -362,7 +362,7 @@ function ToolDetails({ row, list }: { row: ToolRow; list: ToolsListStore }) {
       ))}
       {instruction !== null ? (
         <div className="flex flex-col gap-1.5">
-          <h3 className="text-xs font-label text-tertiary">System instruction</h3>
+          <h3 className="text-meta font-label text-tertiary">System instruction</h3>
           <p className="rounded-lg bg-sunken px-3 py-2 text-sm whitespace-pre-wrap break-words shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ink)_5%,transparent)]">{instruction}</p>
         </div>
       ) : null}

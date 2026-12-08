@@ -100,7 +100,7 @@ function ConnectionModels({
   return (
     <div data-connection-models={connection.id} className="pt-3 first:pt-0">
       <div className="flex items-center justify-between gap-3 pb-1.5">
-        <h3 className="min-w-0 wrap-anywhere text-xs font-label text-tertiary">{connection.label}</h3>
+        <h3 className="min-w-0 wrap-anywhere text-meta font-label text-tertiary">{connection.label}</h3>
         <ListStatus list={list} />
       </div>
       {list.status === "failed" ? (

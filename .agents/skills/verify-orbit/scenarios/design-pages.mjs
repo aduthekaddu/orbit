@@ -158,11 +158,11 @@ function readRows(min) {
 
 // Runs in the page: each status word, its dot and where it sits.
 function readStatuses() {
-  return [...document.querySelectorAll("[data-status]")].map((el) => {
+  return [...document.querySelectorAll("[data-tone]")].map((el) => {
     const dot = el.querySelector("[data-status-dot]");
     const style = dot ? getComputedStyle(dot) : null;
     return {
-      state: el.getAttribute("data-status"),
+      state: el.getAttribute("data-tone"),
       word: (el.textContent ?? "").trim(),
       dot: dot ? { width: dot.getBoundingClientRect().width, height: dot.getBoundingClientRect().height, background: style.backgroundColor, radius: parseFloat(style.borderTopLeftRadius), animation: style.animationName, duration: style.animationDuration } : null,
       gap: parseFloat(getComputedStyle(el).columnGap),
@@ -379,7 +379,7 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
       const busy = await row.evaluate(async (el) => {
         // The dot's color moves to neutral over 220ms, so it is read once that transition has ended.
         await Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => null)));
-        const status = el.querySelector("[data-status]");
+        const status = el.querySelector("[data-tone]");
         const dot = status?.querySelector("[data-status-dot]");
         const style = dot ? getComputedStyle(dot) : null;
         return {

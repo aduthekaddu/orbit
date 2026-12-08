@@ -964,9 +964,6 @@
     min-width: 0;
     flex: 1 1 0;
   }
-  [data-set-row][data-fill] > [data-set-ctl] {
-    flex: 1 1 100%;
-  }
   [data-set-actions] {
     display: flex;
     flex-wrap: wrap;
@@ -986,7 +983,7 @@
   }
 
   /* A status: a word with a 6px dot, never a pill. While a test runs the dot goes neutral and breathes. */
-  [data-status] {
+  [data-tone] {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
@@ -1001,20 +998,20 @@
     background-color: var(--status-dot, var(--ink-3));
     transition: background-color var(--dur-4) var(--ease-out);
   }
-  [data-status="working"] {
+  [data-tone="working"] {
     --status-dot: var(--status-success);
   }
-  [data-status="limited"] {
+  [data-tone="limited"] {
     --status-dot: var(--status-warning);
   }
-  [data-status="unreachable"] {
+  [data-tone="unreachable"] {
     --status-dot: var(--status-error);
   }
-  [data-status][data-busy],
-  [data-set-row][aria-busy="true"] [data-status] {
+  [data-tone][data-busy],
+  [data-set-row][aria-busy="true"] [data-tone] {
     --status-dot: var(--ink-3);
   }
-  [data-status][data-busy] > [data-status-dot],
+  [data-tone][data-busy] > [data-status-dot],
   [data-set-row][aria-busy="true"] [data-status-dot] {
     animation: status-breathe var(--dur-6) var(--ease-move) infinite alternate;
   }
