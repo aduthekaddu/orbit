@@ -340,6 +340,12 @@ export default async function lazyFailures(context) {
       { label: "", prepare: undefined },
       { label: " at the largest text size", prepare: (tab) => tab.addInitScript(() => document.addEventListener("DOMContentLoaded", () => document.documentElement.setAttribute("data-text-size", "xl"))) },
       { label: " with the font files blocked", prepare: (tab) => tab.route("**/*.woff2", (route) => route.abort()) },
+      // A slow machine reads the popover early in its 150ms open animation. Stretching the animation does that on any machine.
+      { label: " with a slow open animation", prepare: (tab) => tab.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = '[data-slot="popover-content"] { animation-duration: 2s !important; }';
+        document.head.append(style);
+      })) },
     ];
     for (const variant of variants) {
       for (const spec of [
