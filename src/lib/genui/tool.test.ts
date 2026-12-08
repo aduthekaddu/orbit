@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asSchema } from "ai";
+import { FIGURE_TYPES } from "./component-names";
+import { ADVERTISED_COMPONENTS, FIGURES } from "./figures";
+import { ARTIFACT_INSTRUCTIONS, RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION } from "./prompt";
+import { parseRenderSpec } from "./spec";
 import { renderUiTool } from "./tool";
 
 const options = { toolCallId: "call", messages: [], context: {} };
@@ -34,7 +38,7 @@ test("more than 2,000 elements from the model are refused", async () => {
   const elements = Object.fromEntries(Array.from({ length: 2001 }, (_, index) => [`t${index}`, { type: "Text", props: { content: "x" }, children: [] }]));
   const result = await run({ root: "t0", elements });
   assert.equal(result.ok, false);
-  assert.match(result.error ?? "", /2001 elements/);
+  assert.match(result.error ?? "", /2,001 elements/);
 });
 
 test("an input the tool refuses is handed on from the schema check as it came, without a deep copy", async () => {
@@ -52,4 +56,76 @@ test("an input the tool refuses is handed on from the schema check as it came, w
 test("a view without a repeat passes", async () => {
   const result = await run({ root: "item", elements: { item: { type: "Text", props: { content: "x" }, children: [] } } });
   assert.equal(result.ok, true);
+});
+
+type Schema = { properties?: Record<string, Schema>; additionalProperties?: Schema; anyOf?: Schema[]; const?: unknown; required?: string[] };
+
+async function advertised() {
+  return (await asSchema(renderUiTool.inputSchema).jsonSchema) as Schema;
+}
+
+test("the advertised schema offers one branch per advertised component, and nothing else", async () => {
+  const schema = await advertised();
+  const branches = schema.properties?.elements?.additionalProperties?.anyOf ?? [];
+  const names = branches.map((branch) => branch.properties?.type?.const);
+  assert.deepEqual(names, [...ADVERTISED_COMPONENTS], `expected ${ADVERTISED_COMPONENTS.length} advertised branches, got ${branches.length ? names.join(", ") : "the open-record schema"}`);
+  assert.doesNotMatch(JSON.stringify(schema), /"repeat"|"v":/);
+});
+
+test("the model reads root before elements, and type before props", async () => {
+  const schema = await advertised();
+  assert.deepEqual(Object.keys(schema.properties ?? {}), ["root", "elements"]);
+  for (const branch of schema.properties?.elements?.additionalProperties?.anyOf ?? []) {
+    assert.deepEqual(Object.keys(branch.properties ?? {}).slice(0, 2), ["type", "props"]);
+  }
+});
+
+test("Card and the other accepted-only types are never offered or named", async () => {
+  const contract = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised())].join("\n");
+  for (const name of ["Card", "KeyValue", "List", "Text", "Button"]) {
+    assert.doesNotMatch(contract, new RegExp(`\\b${name}\\b`), `the contract names ${name}`);
+  }
+});
+
+test("every example the tool shows the model is accepted", () => {
+  const examples = renderUiTool.inputExamples ?? [];
+  assert.ok(examples.length >= FIGURE_TYPES.length, `expected an example per figure, got ${examples.length}`);
+  for (const { input } of examples) {
+    const parsed = parseRenderSpec(input, "new");
+    assert.equal(parsed.ok, true, parsed.ok ? "" : parsed.error);
+  }
+});
+
+test("the contract the model reads is at most 10,000 characters", async () => {
+  const size = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised()), JSON.stringify(renderUiTool.inputExamples ?? [])].join("").length;
+  console.log(`render_ui contract: ${size} characters`);
+  assert.ok(size <= 10_000, `the contract is ${size} characters`);
+});
+
+test("the artifact line keeps charts and parts of a whole in render_ui, and names nothing not built", () => {
+  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart or a part-of-whole figure; use render_ui\./);
+  assert.doesNotMatch(ARTIFACT_INSTRUCTIONS, /diagram|state machine|lesson|quiz|flashcard|comparison|timeline|plot/i);
+});
+
+test("the system text says when a figure helps, once per built figure", () => {
+  for (const type of FIGURE_TYPES) assert.ok(RENDER_UI_SYSTEM.includes(FIGURES[type].decision) && FIGURES[type].decision.length > 0, `no decision sentence for ${type}`);
+  assert.doesNotMatch(RENDER_UI_SYSTEM, /Card/);
+});
+
+test("a line chart's advertised rows hold numbers only, and its contract says x rises", async () => {
+  const schema = await advertised();
+  const chart = (schema.properties?.elements?.additionalProperties?.anyOf ?? []).find((branch) => branch.properties?.type?.const === "Chart");
+  const line = (chart?.properties?.props?.anyOf ?? []).find((form) => (form.properties?.kind as { const?: unknown } | undefined)?.const === "line");
+  const cell = (line?.properties?.rows as { items?: { items?: unknown } } | undefined)?.items?.items;
+  assert.deepEqual(cell, { type: "number" }, `a line chart's row cell is advertised as ${JSON.stringify(cell)}`);
+  assert.match(FIGURES.Chart.decision, /x .*number.*rises|rises.*number/i);
+});
+
+test("a bar chart's advertised notes keep their three forms, each with the fields it needs", async () => {
+  const schema = await advertised();
+  const chart = (schema.properties?.elements?.additionalProperties?.anyOf ?? []).find((branch) => branch.properties?.type?.const === "Chart");
+  const bar = (chart?.properties?.props?.anyOf ?? []).find((form) => (form.properties?.kind as { const?: unknown } | undefined)?.const === "bar");
+  const note = (bar?.properties?.annotations as { items?: { anyOf?: { properties?: Record<string, { const?: unknown }>; required?: string[] }[] } } | undefined)?.items;
+  const forms = Object.fromEntries((note?.anyOf ?? []).map((form) => [String(form.properties?.kind?.const), [...(form.required ?? [])].sort()]));
+  assert.deepEqual(forms, { mean: ["kind"], point: ["kind", "label", "x"], y: ["at", "kind", "label"] }, `a bar chart's note is advertised as ${JSON.stringify(note)}`);
 });

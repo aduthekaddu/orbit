@@ -1,0 +1,98 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_table",
+    "state": "output-available",
+    "input": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Table",
+          "props": {
+            "columns": [
+              "Name",
+              "Role",
+              "Score"
+            ],
+            "rows": [
+              [
+                "Ada",
+                "Engineer",
+                98
+              ],
+              [
+                "Grace",
+                "Admiral",
+                91
+              ]
+            ]
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "only",
+        "elements": {
+          "only": {
+            "type": "Table",
+            "props": {
+              "columns": [
+                "Name",
+                "Role",
+                "Score"
+              ],
+              "rows": [
+                [
+                  "Ada",
+                  "Engineer",
+                  98
+                ],
+                [
+                  "Grace",
+                  "Admiral",
+                  91
+                ]
+              ]
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Table",
+          "props": {
+            "columns": [
+              "Name",
+              "Role",
+              "Score"
+            ],
+            "rows": [
+              [
+                "Ada",
+                "Engineer",
+                98
+              ],
+              [
+                "Grace",
+                "Admiral",
+                91
+              ]
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Name Role Score Ada Engineer 98 Grace Admiral 91"
+}

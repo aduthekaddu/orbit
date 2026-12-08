@@ -1,0 +1,65 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_metric",
+    "state": "output-available",
+    "input": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Metric",
+          "props": {
+            "label": "Active users",
+            "value": 1234,
+            "hint": "Up 12% from last week",
+            "change": 12.5,
+            "changeFormat": "percent",
+            "changeTone": null
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "only",
+        "elements": {
+          "only": {
+            "type": "Metric",
+            "props": {
+              "label": "Active users",
+              "value": 1234,
+              "hint": "Up 12% from last week",
+              "change": 12.5,
+              "changeFormat": "percent",
+              "changeTone": null
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Metric",
+          "props": {
+            "label": "Active users",
+            "value": 1234,
+            "hint": "Up 12% from last week",
+            "change": 12.5,
+            "changeFormat": "percent",
+            "changeTone": null
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Active users 1234 +12.5% Up 12% from last week"
+}

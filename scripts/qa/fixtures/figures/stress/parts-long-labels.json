@@ -1,0 +1,30 @@
+{
+  "root": "longparts",
+  "elements": {
+    "longparts": {
+      "type": "Parts",
+      "props": {
+        "title": "Parts whose labels are as long as a label can be in xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "format": {
+          "kind": "number"
+        },
+        "items": [
+          {
+            "label": "The first part with a long label xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "value": 500
+          },
+          {
+            "label": "The second part with a long label xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "value": 300
+          },
+          {
+            "label": "The third part xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "value": 200
+          }
+        ],
+        "caption": "Three parts"
+      },
+      "children": []
+    }
+  }
+}

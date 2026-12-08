@@ -1,0 +1,56 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_text-code",
+    "state": "output-available",
+    "input": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Text",
+          "props": {
+            "label": null,
+            "content": "const total = rows.length;",
+            "format": "code"
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "only",
+        "elements": {
+          "only": {
+            "type": "Text",
+            "props": {
+              "content": "const total = rows.length;",
+              "format": "code",
+              "label": null
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Text",
+          "props": {
+            "content": "const total = rows.length;",
+            "format": "code",
+            "label": null
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "const total = rows.length;"
+}

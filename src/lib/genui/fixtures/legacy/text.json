@@ -1,0 +1,56 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_text",
+    "state": "output-available",
+    "input": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Text",
+          "props": {
+            "label": "Draft",
+            "content": "A sentence the model wrote.\nA second line.",
+            "format": "plain"
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "only",
+        "elements": {
+          "only": {
+            "type": "Text",
+            "props": {
+              "content": "A sentence the model wrote.\nA second line.",
+              "format": "plain",
+              "label": "Draft"
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Text",
+          "props": {
+            "content": "A sentence the model wrote.\nA second line.",
+            "format": "plain",
+            "label": "Draft"
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Draft A sentence the model wrote. A second line."
+}

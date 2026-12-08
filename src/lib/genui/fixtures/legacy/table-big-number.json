@@ -1,0 +1,117 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_table-big-number",
+    "state": "output-available",
+    "input": {
+      "root": "t",
+      "elements": {
+        "t": {
+          "type": "Table",
+          "props": {
+            "columns": [
+              "Account",
+              "Balance"
+            ],
+            "rows": [
+              [
+                "National debt",
+                1000000000001
+              ],
+              [
+                "Petty cash",
+                12
+              ]
+            ]
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "t",
+        "elements": {
+          "t": {
+            "type": "Table",
+            "props": {
+              "columns": [
+                "Account",
+                "Balance"
+              ],
+              "rows": [
+                [
+                  "National debt",
+                  1000000000001
+                ],
+                [
+                  "Petty cash",
+                  12
+                ]
+              ]
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "t",
+      "elements": {
+        "t": {
+          "type": "Table",
+          "props": {
+            "columns": [
+              "Account",
+              "Balance"
+            ],
+            "rows": [
+              [
+                "National debt",
+                1000000000001
+              ],
+              [
+                "Petty cash",
+                12
+              ]
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Account Balance National debt 1,000,000,000,001 Petty cash 12",
+  "share": {
+    "spec": {
+      "root": "e0",
+      "elements": {
+        "e0": {
+          "type": "Table",
+          "props": {
+            "columns": [
+              "Account",
+              "Balance"
+            ],
+            "rows": [
+              [
+                "National debt",
+                1000000000001
+              ],
+              [
+                "Petty cash",
+                12
+              ]
+            ]
+          },
+          "children": []
+        }
+      }
+    },
+    "text": "Account Balance National debt 1,000,000,000,001 Petty cash 12"
+  }
+}

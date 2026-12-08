@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { admissionIssue, assistantHasVisiblePart, calloutShowsNote, parseRenderSpec, settleInterruptedParts } from "./spec";
+import { assistantHasVisiblePart, calloutShowsNote, parseRenderSpec, settleInterruptedParts } from "./spec";
 
 function table(columns: string[], rows: Array<Array<string | number>>) {
   return {
@@ -28,7 +28,7 @@ const card = {
 };
 
 test("a card and a metric pass", () => {
-  const outcome = parseRenderSpec(card);
+  const outcome = parseRenderSpec(card, "stored");
   assert.equal(outcome.ok, true);
   if (!outcome.ok) return;
   assert.equal(outcome.spec.root, "card");
@@ -37,14 +37,14 @@ test("a card and a metric pass", () => {
 test("a numeric metric value stays a number, so the widget can format it", () => {
   const spec = structuredClone(card);
   spec.elements.metric.props.value = 42000 as unknown as string;
-  const outcome = parseRenderSpec(spec);
+  const outcome = parseRenderSpec(spec, "stored");
   assert.equal(outcome.ok, true);
   if (!outcome.ok) return;
   assert.equal(outcome.spec.elements.metric.props.value, 42000);
 });
 
 test("a stored metric with a text value and no change still parses", () => {
-  const outcome = parseRenderSpec(structuredClone(card));
+  const outcome = parseRenderSpec(structuredClone(card), "stored");
   assert.equal(outcome.ok, true);
   if (!outcome.ok) return;
   assert.equal(outcome.spec.elements.metric.props.value, card.elements.metric.props.value);
@@ -53,7 +53,7 @@ test("a stored metric with a text value and no change still parses", () => {
 test("a bad prop fails and does not throw", () => {
   const bad = structuredClone(card);
   bad.elements.card.props.title = 1 as unknown as string;
-  const outcome = parseRenderSpec(bad);
+  const outcome = parseRenderSpec(bad, "stored");
   assert.equal(outcome.ok, false);
   if (outcome.ok) return;
   assert.match(outcome.error, /title/);
@@ -64,7 +64,7 @@ test("an unknown component fails", () => {
   const outcome = parseRenderSpec({
     root: "a",
     elements: { a: { type: "Nope", props: {}, children: [] } },
-  });
+  }, "stored");
   assert.equal(outcome.ok, false);
 });
 
@@ -78,7 +78,7 @@ test("a dangling child fails", () => {
         children: ["missing"],
       },
     },
-  });
+  }, "stored");
   assert.equal(outcome.ok, false);
   if (outcome.ok) return;
   assert.match(outcome.error, /missing/);
@@ -100,7 +100,7 @@ test("children that loop back to an ancestor fail, so the view shows its fallbac
     cards({ card: ["a"], a: ["b"], b: ["a"] }),
     cards({ card: ["leaf", "a"], leaf: [], a: ["b"], b: ["card"] }),
   ]) {
-    const outcome = parseRenderSpec(loop);
+    const outcome = parseRenderSpec(loop, "stored");
     assert.equal(outcome.ok, false, JSON.stringify(loop.elements));
     if (outcome.ok) return;
     assert.match(outcome.error, /loop|ancestor/);
@@ -110,8 +110,8 @@ test("children that loop back to an ancestor fail, so the view shows its fallbac
 
 test("a child that two parents share is not a loop", () => {
   const diamond = cards({ card: ["left", "right"], left: ["shared"], right: ["shared"], shared: [] });
-  assert.equal(parseRenderSpec(diamond).ok, true);
-  assert.equal(parseRenderSpec(cards({ card: ["a", "a"], a: [] })).ok, true);
+  assert.equal(parseRenderSpec(diamond, "stored").ok, true);
+  assert.equal(parseRenderSpec(cards({ card: ["a", "a"], a: [] }), "stored").ok, true);
 });
 
 test("editable text passes and keeps its format", () => {
@@ -124,7 +124,7 @@ test("editable text passes and keeps its format", () => {
         children: [],
       },
     },
-  });
+  }, "stored");
   assert.equal(outcome.ok, true);
   if (!outcome.ok) return;
   assert.equal(outcome.spec.elements.text.props.format, "code");
@@ -136,12 +136,12 @@ test("a text format outside plain and code fails", () => {
     elements: {
       text: { type: "Text", props: { content: "x", format: "markdown" }, children: [] },
     },
-  });
+  }, "stored");
   assert.equal(outcome.ok, false);
 });
 
 test("a table row with more cells than columns fails", () => {
-  const outcome = parseRenderSpec(table(["A", "B"], [["1", "2", "3"]]));
+  const outcome = parseRenderSpec(table(["A", "B"], [["1", "2", "3"]]), "stored");
   assert.equal(outcome.ok, false);
   if (outcome.ok) return;
   assert.match(outcome.error, /elements\.table\.props\.rows\.0/);
@@ -149,7 +149,7 @@ test("a table row with more cells than columns fails", () => {
 });
 
 test("a table row with fewer cells than columns fails", () => {
-  const outcome = parseRenderSpec(table(["A", "B"], [["1"]]));
+  const outcome = parseRenderSpec(table(["A", "B"], [["1"]]), "stored");
   assert.equal(outcome.ok, false);
   if (outcome.ok) return;
   assert.match(outcome.error, /elements\.table\.props\.rows\.0/);
@@ -197,7 +197,7 @@ function noteView(callout: Record<string, unknown> | null) {
       ...(callout ? { callout: { type: "Callout", props: { tone: "info", text: "Saved", ...callout }, children: [] } } : {}),
       button: { type: "Button", props: { label: "Save note", action: "note", note: "Saved." }, children: [] },
     },
-  });
+  }, "stored");
   assert.ok(outcome.ok, outcome.ok ? "" : outcome.error);
   return outcome.spec;
 }
@@ -225,7 +225,7 @@ function layeredRepeats(layers: number) {
 
 test("layers of repeats that share children are checked in time that grows with their size (#300)", () => {
   const started = performance.now();
-  const outcome = parseRenderSpec(layeredRepeats(20));
+  const outcome = parseRenderSpec(layeredRepeats(20), "stored");
   assert.ok(performance.now() - started < 2000, `took ${Math.round(performance.now() - started)} ms`);
   assert.equal(outcome.ok, true);
 });
@@ -237,12 +237,12 @@ test("a repeat over the note passes, since the view holds no list to repeat over
       card: { type: "Card", props: { title: "Notes" }, children: ["item"], repeat: { statePath: "/note" } },
       item: { type: "Text", props: { content: "x" }, children: [] },
     },
-  });
+  }, "stored");
   assert.equal(outcome.ok, true);
 });
 
 test("a repeat with no child still fails the check", () => {
-  const outcome = parseRenderSpec({ root: "card", elements: { card: { type: "Card", props: { title: "Notes" }, children: [], repeat: { statePath: "/items" } } } });
+  const outcome = parseRenderSpec({ root: "card", elements: { card: { type: "Card", props: { title: "Notes" }, children: [], repeat: { statePath: "/items" } } } }, "stored");
   assert.equal(outcome.ok, false);
   if (!outcome.ok) assert.match(outcome.error, /repeat/);
 });
@@ -252,29 +252,15 @@ function siblingMetrics(count: number) {
   return { root: "card", elements: { card: { type: "Card", props: { title: "Inventory" }, children: Object.keys(metrics) }, ...metrics } };
 }
 
-test("a stored view of 2,001 elements still passes", () => {
-  assert.equal(parseRenderSpec(siblingMetrics(2000)).ok, true);
+test("a stored view of 2,001 elements still passes when each element has at most 200 children", () => {
+  const elements = Object.fromEntries(Array.from({ length: 2001 }, (_, index) => [`m${index}`, { type: "Metric", props: { label: `Metric ${index}`, value: index }, children: [] }]));
+  assert.equal(parseRenderSpec({ root: "m0", elements }, "stored").ok, true);
 });
 
-test("a view a model sends is admitted with at most 2,000 elements and no repeat", () => {
-  assert.equal(admissionIssue(siblingMetrics(1999)), null);
-  assert.match(admissionIssue(siblingMetrics(2000)) ?? "", /2001 elements.*2000/);
-  const repeating = { root: "card", elements: { card: { type: "Card", props: { title: "T" }, children: ["item"], repeat: { statePath: "/items" } }, item: { type: "Text", props: { content: "x" }, children: [] } } };
-  assert.match(admissionIssue(repeating) ?? "", /elements\.card\.repeat/);
-  assert.equal(admissionIssue({ ...repeating, elements: { ...repeating.elements, card: { ...repeating.elements.card, repeat: undefined } } }), null);
-});
-
-test("admission reads only the shape of a view, so a malformed one is left to the full check", () => {
-  for (const input of [null, "text", 3, [], {}, { elements: [] }]) {
-    assert.equal(admissionIssue(input), null, JSON.stringify(input));
-  }
-});
-
-test("admission refuses an element that is not an object, used or not", () => {
-  const card = { type: "Card", props: { title: "T" }, children: [] };
-  for (const stray of [null, "text", 3, []]) {
-    assert.match(admissionIssue({ root: "card", elements: { card, stray } }) ?? "", /elements\.stray/, JSON.stringify(stray));
-  }
+test("a stored card that draws more than 2,000 elements is refused, so a view never draws past its bounds", () => {
+  const outcome = parseRenderSpec(siblingMetrics(2000), "stored");
+  assert.equal(outcome.ok, false);
+  if (!outcome.ok) assert.match(outcome.error, /more than the 2,000 a view can draw/);
 });
 
 test("a repeat's children are not in the drawn view, since the view holds no rows to repeat them over", () => {
@@ -285,7 +271,7 @@ test("a repeat's children are not in the drawn view, since the view holds no row
       rows: { type: "Card", props: { title: "Rows" }, children: ["day", "card"], repeat: { statePath: "/items" } },
       day: { type: "Text", props: { content: "Row text" }, children: [] },
     },
-  });
+  }, "stored");
   assert.equal(outcome.ok, true);
   if (outcome.ok) assert.deepEqual(outcome.spec.elements.rows.children, []);
 });
@@ -297,8 +283,14 @@ function cardChain(length: number) {
   };
 }
 
-test("a long chain of cards is checked without stalling", () => {
+test("a stored chain of cards longer than a view can draw is refused without stalling", () => {
+  // The gate reads each element once, so 20,000 of them cost tens of milliseconds; a walk per path would never end.
+  const chain = cardChain(20_000);
   const started = performance.now();
-  assert.equal(parseRenderSpec(cardChain(2000)).ok, true);
-  assert.ok(performance.now() - started < 2000, `took ${Math.round(performance.now() - started)} ms`);
+  const outcome = parseRenderSpec(chain, "stored");
+  assert.equal(outcome.ok, false);
+  if (!outcome.ok) assert.match(outcome.error, /more than the 2,000 a view can draw/);
+  assert.ok(performance.now() - started < 2_000, `took ${Math.round(performance.now() - started)} ms`);
+  assert.equal(parseRenderSpec(cardChain(9), "stored").ok, true);
+  assert.equal(parseRenderSpec(cardChain(9), "new").ok, false);
 });

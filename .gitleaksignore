@@ -8,3 +8,12 @@ ac6cef44ad748b5e16e9a1427344f42c396f7e5b:src/lib/db/base-url-migration.test.ts:g
 b5851c056bb40a455e97a510eab0df48d73631c4:.agents/skills/verify-orbit/data/prototype-core.json:generic-api-key:50
 aa7231b6121ae73d6b4796185d52cbc96c04ca03:.agents/skills/verify-orbit/data/prototype-core.json:generic-api-key:50
 8c32184973206963866c26544d591e6bd9c56322:.agents/skills/verify-orbit/data/prototype-core.json:generic-api-key:50
+# The values on lines 15 and 20 in these commits are the SHA-256 of the prototype's tokens.css and figure-tokens.css, flagged because the key held the word "token". The file now stores path and digest as separate fields.
+4202665eb779b7ed43f86e0e1940f5a119631ec5:.agents/skills/verify-orbit/data/prototype-figures.json:generic-api-key:15
+4202665eb779b7ed43f86e0e1940f5a119631ec5:.agents/skills/verify-orbit/data/prototype-figures.json:generic-api-key:20
+826814e570d5190116bbe3f3e2462b7bd0722c91:.agents/skills/verify-orbit/data/prototype-figures.json:generic-api-key:15
+826814e570d5190116bbe3f3e2462b7bd0722c91:.agents/skills/verify-orbit/data/prototype-figures.json:generic-api-key:20
+91ea1e37bcc6a2cca8d1c529c7d33b62a33275d6:.agents/skills/verify-orbit/data/prototype-figures.json:generic-api-key:15
+91ea1e37bcc6a2cca8d1c529c7d33b62a33275d6:.agents/skills/verify-orbit/data/prototype-figures.json:generic-api-key:20
+beb0318bac880dd1e5cb140db11a85efcc042920:.agents/skills/verify-orbit/data/prototype-figures.json:generic-api-key:15
+beb0318bac880dd1e5cb140db11a85efcc042920:.agents/skills/verify-orbit/data/prototype-figures.json:generic-api-key:20

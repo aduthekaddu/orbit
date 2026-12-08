@@ -3,65 +3,17 @@
 import { JSONUIProvider, Renderer, createStateStore, type ComponentRegistry } from "@json-render/react";
 import type { Spec } from "@json-render/core";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
-import { CaretRightIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { Component, useMemo, type ReactNode } from "react";
-import { disclosureBody, disclosureTrigger } from "@/components/chat/disclosure";
-import { CalloutShowsNote, readOnlyRegistry, registry } from "@/components/genui/registry";
-import { ScrollFade } from "@/components/ui/scroll-fade";
-import { Skeleton } from "@/components/ui/skeleton";
-import { calloutShowsNote, parseRenderSpec, type RenderOutcome } from "@/lib/genui/spec";
-import { toolCallRunEnd, type ToolRunEnd } from "@/lib/tools/run-status";
-import { cn } from "@/lib/utils";
-
-function pretty(value: unknown) {
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
-  }
-}
-
-function StoppedFallback() {
-  return <p data-genui-fallback className="text-sm text-muted-foreground">Stopped</p>;
-}
-
-/** A spec that cannot be drawn: one line, with the error and the raw JSON one tap away. */
-function Fallback({ error, raw }: { error: string; raw: unknown }) {
-  const text = pretty(raw);
-  return (
-    <details data-genui-fallback className="group/line min-w-0">
-      <summary className={cn(disclosureTrigger, "w-fit text-destructive hover:text-destructive")}>
-        <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-        <span className="truncate">Could not show this view</span>
-        <span className="text-muted-foreground">Details</span>
-        <CaretRightIcon weight="regular" className="size-3 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-open/line:rotate-90" />
-      </summary>
-      <div className={disclosureBody}>
-        <p className="text-meta whitespace-pre-wrap break-words text-destructive">{error}</p>
-        {text ? (
-          <ScrollFade axis="y" fade="var(--bg-sunken)" className="mt-2 rounded-md bg-sunken" scrollerClassName="max-h-tool-content" scrollerLabel="Spec">
-            <pre className="p-3 font-mono text-code whitespace-pre-wrap break-words text-foreground">{text}</pre>
-          </ScrollFade>
-        ) : null}
-      </div>
-    </details>
-  );
-}
-
-const surface = "rounded-xl border bg-card p-4 text-card-foreground [overflow-wrap:anywhere] max-sm:p-3";
-
-function Building() {
-  return (
-    <div data-genui className={surface}>
-      <span role="status" className="sr-only">Building view</span>
-      <Skeleton className="h-5 w-2/5" />
-      <Skeleton className="mt-4 h-3.5 w-full" />
-      <Skeleton className="mt-2.5 h-3.5 w-11/12" />
-      <Skeleton className="mt-2.5 h-3.5 w-3/5" />
-    </div>
-  );
-}
+import { Component, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { CalloutShowsNote, registry } from "@/components/genui/registry";
+import { isFigureType, nounFor } from "@/lib/genui/component-names";
+import type { FigureState } from "@/lib/genui/figure-state";
+import { calloutShowsNote, parseRenderSpec, rootHead } from "@/lib/genui/spec";
+import { toolCallRunEnd } from "@/lib/tools/run-status";
+import { FigureFrame, FigureHost, FrameOutline } from "./figure-frame";
+import { preloadFigure } from "./figures/index";
+import { RefusedLine } from "./refused-line";
+import { useFigureBleed } from "./use-figure-bleed";
+import { useFigureState } from "./use-figure-state";
 
 class RenderBoundary extends Component<{ children: ReactNode; fallback: (error: string) => ReactNode }, { error: string | null }> {
   state = { error: null as string | null };
@@ -88,75 +40,80 @@ export function SpecView({ spec, components = registry }: { spec: Spec; componen
   );
 }
 
-/** A shared copy shows no raw spec, so a view that fails to draw is one line with nothing behind it. */
-export function ReadOnlyWidget({ spec }: { spec: Spec }) {
+/** A spec that cannot be drawn keeps the frame's title, if it is a figure, above one quiet line. */
+function Refused({ type, title, error, raw, shared }: { type: string | null; title: string | null; error: string; raw: unknown; shared: boolean }) {
+  const line = <RefusedLine noun={nounFor(type)} error={error} raw={raw} shared={shared} />;
+  if (!isFigureType(type)) return <div data-genui-state="refused" className="min-w-0">{line}</div>;
+  return <FigureFrame type={type} state="refused" title={title}>{line}</FigureFrame>;
+}
+
+/** A drawn spec: a figure root draws in its own frame; any other root is a view of the original components. */
+function Drawn({ spec, toolCallId, shared = false }: { spec: Spec; toolCallId?: string; shared?: boolean }) {
+  const root = spec.elements[spec.root];
+  const figure = isFigureType(root?.type);
+  const fallback = (error: string) => <Refused type={root?.type ?? null} title={typeof root?.props?.title === "string" ? root.props.title : null} error={error} raw={spec} shared={shared} />;
   return (
-    <RenderBoundary
-      fallback={() => (
-        <p data-genui-fallback className="flex items-center gap-1.5 text-sm text-destructive">
-          <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-          Could not show this view
-        </p>
-      )}
-    >
-      <div data-genui className={surface}>
-        <SpecView spec={spec} components={readOnlyRegistry} />
-      </div>
+    <RenderBoundary key={toolCallId} fallback={fallback}>
+      {figure ? <SpecView spec={spec} /> : <div data-genui data-genui-state="ready" className="min-w-0"><SpecView spec={spec} /></div>}
     </RenderBoundary>
   );
 }
 
-function readOutcome(result: unknown): RenderOutcome | null {
-  if (!result || typeof result !== "object") return null;
-  const record = result as { ok?: unknown; spec?: unknown; error?: unknown; raw?: unknown };
-  if (record.ok === true) return { ok: true, spec: record.spec as Spec };
-  if (record.ok === false && typeof record.error === "string") {
-    return { ok: false, error: record.error, raw: record.raw };
+/** A shared copy parses before it draws, so a snapshot edited in the database cannot skip the gate. */
+export function ReadOnlyWidget({ spec }: { spec: Spec }) {
+  const parsed = useMemo(() => parseRenderSpec(spec, "stored"), [spec]);
+  // Whatever host it sits in, a shared figure shows no Expand or Copy image, and no error text if its drawing breaks.
+  const host = useContext(FigureHost);
+  const shared = useMemo(() => ({ ...host, shared: true }), [host]);
+  if (!parsed.ok) {
+    const head = rootHead(spec);
+    return <Refused type={head.type} title={head.title} error={parsed.error} raw={null} shared />;
   }
-  return null;
+  return <FigureHost.Provider value={shared}><Drawn spec={parsed.spec} shared /></FigureHost.Provider>;
 }
 
-/** A generated view renders in the reply itself: one surface, no run frame, no status word. */
+function PartView({ state, toolCallId }: { state: FigureState; toolCallId: string }) {
+  switch (state.kind) {
+    case "waiting":
+      return (
+        <div data-genui-state="waiting" className="h-6">
+          <span role="status" className="sr-only">Building view</span>
+        </div>
+      );
+    case "frame":
+      return (
+        <FigureFrame type={state.type} chart={state.chart} state="frame" title={state.title}>
+          <FrameOutline type={state.type} chart={state.chart} />
+        </FigureFrame>
+      );
+    case "ready":
+      return <Drawn spec={state.spec} toolCallId={toolCallId} />;
+    case "refused":
+      return <Refused type={state.type} title={state.title} error={state.error} raw={state.raw} shared={false} />;
+    case "stopped": {
+      const line = <p data-genui-fallback className="text-sm text-muted-foreground">Stopped</p>;
+      if (!isFigureType(state.type)) return <div data-genui-state="stopped">{line}</div>;
+      return <FigureFrame type={state.type} state="stopped" title={state.title}>{line}</FigureFrame>;
+    }
+  }
+}
+
+/**
+ * A render_ui part in a reply: frame first, draw on completion. The frame shows once the streamed head names a
+ * figure; its drawing's code starts loading then, and the figure draws once the spec is complete and admitted.
+ */
 export function RenderUiPart(props: ToolCallMessagePartProps) {
   const end = toolCallRunEnd(props);
+  const state = useFigureState(props);
+  const host = useRef<HTMLDivElement>(null);
+  useFigureBleed(host);
+  const preload = state.kind === "frame" ? state.type : null;
+  useEffect(() => {
+    if (preload) preloadFigure(preload);
+  }, [preload]);
   return (
-    <div data-tool-name={props.toolName} data-tool-status={end.status} className="my-3 min-w-0 max-w-chat first:mt-0">
-      <View props={props} end={end} />
+    <div ref={host} data-tool-name={props.toolName} data-tool-status={end.status} data-fig-host className="my-6 min-w-0 max-w-chat first:mt-0">
+      <PartView state={state} toolCallId={props.toolCallId} />
     </div>
   );
-}
-
-function View({ props, end }: { props: ToolCallMessagePartProps; end: ToolRunEnd }) {
-  const { result, args, argsText, status, toolCallId } = props;
-  if (end.status === "running") return <Building />;
-  if (end.status === "cancelled") return <StoppedFallback />;
-  if (end.status === "failed" && end.error !== undefined) {
-    return <Fallback error={end.error.trim() ? end.error : "The spec was rejected"} raw={argsText || args} />;
-  }
-
-  const outcome = readOutcome(result);
-  if (outcome?.ok === false) {
-    return <Fallback error={outcome.error} raw={outcome.raw ?? argsText ?? args} />;
-  }
-
-  const candidate = outcome?.ok ? outcome.spec : status.type === "complete" ? args : null;
-  if (candidate) {
-    const checked = parseRenderSpec(candidate);
-    if (checked.ok) {
-      return (
-        <RenderBoundary key={toolCallId} fallback={(error) => <Fallback error={error} raw={checked.spec} />}>
-          <div data-genui className={surface}>
-            <SpecView spec={checked.spec} />
-          </div>
-        </RenderBoundary>
-      );
-    }
-    return <Fallback error={checked.error} raw={checked.raw} />;
-  }
-
-  if (status.type === "incomplete") {
-    return <StoppedFallback />;
-  }
-
-  return <Fallback error="No tool result" raw={argsText || args} />;
 }

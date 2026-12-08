@@ -96,17 +96,25 @@ test("a duration that is not a number is a mismatch", () => {
 });
 
 // A path and its digest are separate fields. A map from "tokens.css" to a 64-digit hex string reads as an API key to
-// the secret scanner, because the key holds the word "token" beside a high-entropy value.
-test("the prototype files are a list of path and sha256 objects sorted by path", () => {
-  const files = fixture.source.files;
-  assert.ok(Array.isArray(files), "source.files is not a list");
-  assert.ok(files.length > 0, "source.files is empty");
-  for (const file of files) {
-    assert.deepEqual(Object.keys(file).sort(), ["path", "sha256"]);
-    assert.match(file.sha256, /^[0-9a-f]{64}$/);
-  }
-  const paths = files.map((file) => file.path);
-  assert.deepEqual(paths, [...paths].sort((a, b) => a.localeCompare(b)));
-  assert.equal(new Set(paths).size, paths.length);
-  assert.ok(paths.includes("tokens.css"));
+// the secret scanner, because the key holds the word "token" beside a high-entropy value. Every extractor's fixture
+// in the verify-orbit data folder is held to it, so a new one cannot bring the false positive back.
+const DATA_DIR = path.join(process.cwd(), ".agents/skills/verify-orbit/data");
+for (const name of fs.readdirSync(DATA_DIR).filter((file) => file.endsWith(".json")).sort()) {
+  test(`${name}: the prototype files are a list of path and sha256 objects sorted by path`, () => {
+    const data: { source?: { files?: unknown } } = JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), "utf8"));
+    const files = data.source?.files;
+    assert.ok(Array.isArray(files), "source.files is not a list");
+    assert.ok(files.length > 0, "source.files is empty");
+    for (const file of files) {
+      assert.deepEqual(Object.keys(file).sort(), ["path", "sha256"]);
+      assert.match(file.sha256, /^[0-9a-f]{64}$/);
+    }
+    const paths = files.map((file: { path: string }) => file.path);
+    assert.deepEqual(paths, [...paths].sort((a, b) => a.localeCompare(b)));
+    assert.equal(new Set(paths).size, paths.length);
+  });
+}
+
+test("the core fixture lists tokens.css among its prototype files", () => {
+  assert.ok(fixture.source.files.some((file) => file.path === "tokens.css"));
 });

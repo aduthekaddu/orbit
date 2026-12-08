@@ -11,7 +11,7 @@ import { user } from "../db/schema";
 import { eventually } from "../eventually.mjs";
 import { saveInstance } from "../instance-settings";
 import { REMEMBER_INSTRUCTIONS } from "../memory/recall";
-import { RENDER_UI_SYSTEM } from "../genui/catalog";
+import { RENDER_UI_SYSTEM } from "../genui/prompt";
 import { parseViewer } from "../policy";
 import { languageModelFor } from "../provider";
 import { saveGithub } from "../user-github";

@@ -5,7 +5,7 @@ import { REMEMBER_INSTRUCTIONS } from "../memory/recall";
 import type { UserId, Viewer } from "../policy";
 import { requestRedactor } from "../request-redactor";
 import type { UserGithubRecord } from "../user-github";
-import { RENDER_UI_SYSTEM } from "../genui/catalog";
+import { RENDER_UI_SYSTEM } from "../genui/prompt";
 import { renderUiTool } from "../genui/tool";
 import { MCP_INSTRUCTION, mcpTurn, type McpTurn, type McpTurnContext } from "../mcp/turn";
 import type { McpNetwork } from "../mcp/policy";

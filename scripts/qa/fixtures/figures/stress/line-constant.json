@@ -1,0 +1,81 @@
+{
+  "root": "flat",
+  "elements": {
+    "flat": {
+      "type": "Chart",
+      "props": {
+        "kind": "line",
+        "title": "A value that never moves",
+        "columns": [
+          {
+            "key": "x",
+            "label": "Day"
+          },
+          {
+            "key": "y",
+            "label": "Level"
+          }
+        ],
+        "x": "x",
+        "y": [
+          "y"
+        ],
+        "scales": [
+          "linear",
+          "log"
+        ],
+        "rows": [
+          [
+            1,
+            7
+          ],
+          [
+            2,
+            7
+          ],
+          [
+            3,
+            7
+          ],
+          [
+            4,
+            7
+          ],
+          [
+            5,
+            7
+          ],
+          [
+            6,
+            7
+          ],
+          [
+            7,
+            7
+          ],
+          [
+            8,
+            7
+          ],
+          [
+            9,
+            7
+          ],
+          [
+            10,
+            7
+          ],
+          [
+            11,
+            7
+          ],
+          [
+            12,
+            7
+          ]
+        ]
+      },
+      "children": []
+    }
+  }
+}

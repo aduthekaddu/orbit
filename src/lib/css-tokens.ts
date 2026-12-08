@@ -11,6 +11,8 @@ export type Rgba = [number, number, number, number];
 export type CssNode = { prelude: string; declarations: Map<string, string>; children: CssNode[] };
 
 export const GLOBALS_CSS_PATH = path.join(process.cwd(), "src/app/globals.css");
+/** The figure tokens, which globals.css imports. */
+export const FIGURE_TOKENS_CSS_PATH = path.join(process.cwd(), "src/app/figure-tokens.css");
 
 export function parseCss(css: string): CssNode {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -94,12 +96,15 @@ function fromOklab([lightness, a, b]: number[]): number[] {
 export class Tokens {
   readonly root: CssNode;
 
-  constructor(css = fs.readFileSync(GLOBALS_CSS_PATH, "utf8")) {
+  constructor(css = [GLOBALS_CSS_PATH, FIGURE_TOKENS_CSS_PATH].map((file) => fs.readFileSync(file, "utf8")).join("\n")) {
     this.root = parseCss(css);
   }
 
+  /** The declarations of every block at this path, in source order, so an imported file's `:root` adds to the first. */
   block(...preludes: string[]): Map<string, string> {
-    return findBlock(this.root, ...preludes)?.declarations ?? new Map();
+    let nodes: CssNode[] = [this.root];
+    for (const prelude of preludes) nodes = nodes.flatMap((node) => node.children.filter((child) => child.prelude === prelude));
+    return new Map(nodes.flatMap((node) => [...node.declarations]));
   }
 
   /** The declared text of a custom property after the theme and accent overrides, or undefined. */

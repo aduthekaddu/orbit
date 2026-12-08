@@ -183,6 +183,7 @@ class Checkout {
       ".agents/skills/verify-orbit/verify.mjs",
       "scripts/qa/mock-provider.mjs",
       "scripts/qa/share-fixture.mjs",
+      "scripts/qa/figure-replies.mjs",
       "scripts/qa/mock-ollama.mjs",
       "scripts/qa/connect-provider.mjs",
       "scripts/qa/ci-e2e.sh",
@@ -192,6 +193,7 @@ class Checkout {
       fs.mkdirSync(path.dirname(path.join(this.dir, file)), { recursive: true });
       fs.copyFileSync(path.join(repo, file), path.join(this.dir, file));
     }
+    fs.cpSync(path.join(repo, "scripts/qa/fixtures"), path.join(this.dir, "scripts/qa/fixtures"), { recursive: true });
     fs.symlinkSync(path.join(repo, "node_modules"), path.join(this.dir, "node_modules"));
     fs.mkdirSync(path.join(this.dir, ".next"));
     fs.writeFileSync(path.join(this.dir, "stub-app.mjs"), STUB_APP);

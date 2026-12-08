@@ -1,0 +1,157 @@
+// The figure replies of the mock provider: one render_ui call per `[qa:fig-...]` tag, from the fixtures in
+// scripts/qa/fixtures/figures/, with the pacing a tag asks for. mock-provider.mjs streams what `figureCall` returns.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const dir = path.join(here, "fixtures", "figures");
+const read = (file) => JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+
+export const FIGURE_FIXTURES = {
+  line: read("01-line.json"),
+  bar: read("02-bar.json"),
+  parts: read("03-parts.json"),
+  invalid: read("14-invalid.json"),
+};
+export const STRESS_FIXTURES = Object.fromEntries(
+  fs.readdirSync(path.join(dir, "stress")).filter((file) => file.endsWith(".json")).sort().map((file) => [file.slice(0, -5), read(path.join("stress", file))]),
+);
+
+/** A Card whose children are the given one-element specs, each figure once. */
+function cardOf(title, specs) {
+  const elements = { card: { type: "Card", props: { title, description: null }, children: [] } };
+  for (const [name, spec] of Object.entries(specs)) {
+    const key = `${name.replace(/[^A-Za-z0-9_-]/g, "")}`;
+    elements[key] = spec.elements[spec.root];
+    elements.card.children.push(key);
+  }
+  return { root: "card", elements };
+}
+
+const chart = (props) => ({ root: "chart", elements: { chart: { type: "Chart", props, children: [] } } });
+
+function lineRows(count, columns = 2) {
+  return Array.from({ length: count }, (_, i) => [i, ...Array.from({ length: columns - 1 }, (_, k) => Math.round(1000 + 300 * Math.sin(i / (5 + k)) + i * (k + 1)))]);
+}
+
+function bigLine(count) {
+  return chart({ kind: "line", title: `${count} rows`, columns: [{ key: "x", label: "Step" }, { key: "y", label: "Value" }], x: "x", y: ["y"], rows: lineRows(count) });
+}
+
+// A valid 500-row, 8-column line chart near the 100,000-character cap: numbers with every digit a double keeps.
+function maxLine() {
+  const columns = [{ key: "x", label: "Step" }, ...Array.from({ length: 7 }, (_, k) => ({ key: `c${k}`, label: `Column ${k + 1}` }))];
+  const rows = Array.from({ length: 500 }, (_, i) => [i, ...Array.from({ length: 7 }, (_, k) => -(999_999_999_000 - i * 1_000_003.123456 - k * 77_777.654321))]);
+  return chart({ kind: "line", title: "The largest chart", columns, x: "x", y: ["c0", "c1", "c2", "c3"], rows });
+}
+
+// #407: layers of elements that each list every element of the next layer.
+function layers(depth, width, leaf) {
+  const elements = {};
+  const name = (layer, i) => `l${layer}_${i}`;
+  for (let layer = 0; layer < depth; layer++) {
+    const count = layer === 0 ? 1 : width;
+    for (let i = 0; i < count; i++) {
+      const last = layer === depth - 1;
+      elements[name(layer, i)] = last
+        ? leaf
+        : { type: "Card", props: { title: `Layer ${layer + 1}` }, children: Array.from({ length: width }, (_, j) => name(layer + 1, j)) };
+    }
+  }
+  return { root: name(0, 0), elements };
+}
+
+const metric = { type: "Metric", props: { label: "Leaf", value: 1 }, children: [] };
+
+/** The arguments of each figure tag, as the text the mock streams. */
+export function figureArgs(scenario) {
+  const spec = {
+    "fig-line": FIGURE_FIXTURES.line,
+    "fig-bar": FIGURE_FIXTURES.bar,
+    "fig-parts": FIGURE_FIXTURES.parts,
+    "fig-line-slow": FIGURE_FIXTURES.line,
+    "fig-bar-slow": FIGURE_FIXTURES.bar,
+    "fig-parts-slow": FIGURE_FIXTURES.parts,
+    "fig-line-stall": FIGURE_FIXTURES.line,
+    // A line chart whose caption fits one line at every width, and a bar chart with no note: nothing in their data
+    // decides their height, so the drawing is as tall as the frame.
+    "fig-line-short-slow": chart({ ...FIGURE_FIXTURES.line.elements.line.props, caption: "US dollars" }),
+    "fig-bar-plain-slow": chart({ ...FIGURE_FIXTURES.bar.elements.bar.props, caption: "US dollars", annotations: [{ kind: "mean" }] }),
+    // A line chart with no scales field: its one scale is the default.
+    "fig-line-one-scale": chart({ ...FIGURE_FIXTURES.line.elements.line.props, scales: null }),
+    // The note on the tallest bar, so it needs room above the plot.
+    "fig-bar-note-slow": chart({ ...FIGURE_FIXTURES.bar.elements.bar.props, annotations: [{ kind: "mean" }, { kind: "point", x: "Q4", label: "Best quarter: the launch and the holiday sales both landed in it" }] }),
+    "fig-line-cut": FIGURE_FIXTURES.line,
+    "fig-partial-number": chart({ ...FIGURE_FIXTURES.bar.elements.bar.props, rows: [["Q1", 12], ["Q2", 14], ["Q3", 9], ["Q4", 16]], format: { kind: "number" }, annotations: [{ kind: "mean" }] }),
+    "fig-invalid": FIGURE_FIXTURES.invalid,
+    "fig-diamond": layers(40, 2, metric),
+    "fig-diamond-wide": layers(8, 3, metric),
+    "fig-diamond-ok": { root: "top", elements: {
+      top: { type: "Card", props: { title: "Two parents" }, children: ["left", "right"] },
+      left: { type: "Card", props: { title: "Left" }, children: ["shared"] },
+      right: { type: "Card", props: { title: "Right" }, children: ["shared"] },
+      shared: FIGURE_FIXTURES.bar.elements.bar,
+    } },
+    // A Metric root and a Card no element reaches that lists itself: a model's call is refused for the loop.
+    "fig-unused-loop": { root: "m", elements: {
+      m: { type: "Metric", props: { label: "Shipped", value: 7 }, children: [] },
+      loop: { type: "Card", props: { title: "Never drawn" }, children: ["loop"] },
+    } },
+    // A log scale over a value above 0 that a double cannot halve: the axis would have no positive end.
+    "fig-log-tiny": chart({ kind: "line", title: "Too small for a log axis", columns: [{ key: "x", label: "X" }, { key: "y", label: "Y" }], x: "x", y: ["y"], scales: ["log"], rows: [[0, 5e-324], [1, 5e-324]] }),
+    // A table whose first cell is one long unbroken word, with more columns than a phone shows at once.
+    "fig-table-sticky": { root: "t", elements: { t: { type: "Table", props: {
+      columns: ["Item", "January", "February", "March", "April", "May"],
+      rows: [["Pneumonoultramicroscopicsilicovolcanoconiosis-and-its-whole-family", 1200, 1350, 1100, 1480, 1520], ["Rent", 900, 900, 900, 900, 900]],
+    }, children: [] } } },
+    "fig-huge-text": chart({ kind: "line", title: "Too long", caption: "x".repeat(100_001), columns: [{ key: "x", label: "X" }, { key: "y", label: "Y" }], x: "x", y: ["y"], rows: [[0, 1], [1, 2]] }),
+    "fig-big": bigLine(500),
+    "fig-big-over": bigLine(501),
+    "fig-max": maxLine(),
+    "fig-share": FIGURE_FIXTURES.line,
+    "fig-below": FIGURE_FIXTURES.line,
+    "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts }),
+    "fig-stress": cardOf("Stress", STRESS_FIXTURES),
+    "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts"].map((name) => {
+      const spec = structuredClone(FIGURE_FIXTURES[name]);
+      delete spec.elements[spec.root].props.title;
+      return [name, spec];
+    }))),
+  }[scenario];
+  if (spec) return JSON.stringify(spec);
+  // JSON.parse keeps these keys as own properties; an object literal would not.
+  if (scenario === "fig-proto") return '{"root":"constructor","elements":{"constructor":{"type":"Chart","props":{"kind":"bar","title":"Proto"},"children":[]}}}';
+  if (scenario === "fig-proto-child") return '{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Proto child"},"children":["__proto__"]},"__proto__":{"type":"Metric","props":{"label":"x","value":1},"children":[]}}}';
+  return null;
+}
+
+/** Where the head of a figure call ends: just past the root element's title, or its kind, or its type. */
+export function headEnd(args) {
+  for (const key of ['"title":', '"kind":', '"type":']) {
+    const at = args.indexOf(key);
+    if (at < 0) continue;
+    const value = args.indexOf('"', at + key.length);
+    const close = args.indexOf('"', value + 1);
+    if (value >= 0 && close > value) return close + 1;
+  }
+  return Math.min(args.length, 64);
+}
+
+/** How a tag paces its stream: chunk size, delay, pauses after given offsets, and whether it drops the connection. */
+export function figurePacing(scenario, args) {
+  const head = headEnd(args);
+  if (scenario.endsWith("-slow")) return { step: 4, every: 30, pauses: [{ at: head, ms: 600 }] };
+  if (scenario.endsWith("-stall")) return { step: 48, every: 1, pauses: [{ at: head, ms: 4_000 }] };
+  if (scenario.endsWith("-cut")) return { step: 48, every: 1, pauses: [], cutAt: head };
+  if (scenario === "fig-partial-number") {
+    const cuts = ['["Q3",9', '["Q4",16'].map((text) => args.indexOf(text) + text.length);
+    return { step: 4, every: 20, pauses: cuts.map((at) => ({ at, ms: 800 })) };
+  }
+  if (scenario === "fig-max" || scenario === "fig-huge-text") return { step: 400, every: 1, pauses: [] };
+  return { step: 48, every: 1, pauses: [] };
+}
+
+/** The second figure of `[qa:fig-below]`, after the first figure's result and a paragraph. */
+export const BELOW_TEXT = "The balance grows faster each decade, because each year adds interest on the interest before it.";
+export const BELOW_SECOND = FIGURE_FIXTURES.bar;
