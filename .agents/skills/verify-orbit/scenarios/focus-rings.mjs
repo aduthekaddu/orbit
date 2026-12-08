@@ -191,6 +191,7 @@ async function inspectRing({ mode, selector }) {
   const name = (el.getAttribute("aria-label") ?? labelled ?? "") || labels || el.textContent?.trim().slice(0, 60) || el.getAttribute("placeholder") || el.getAttribute("title") || "";
   return {
     tag: el.tagName.toLowerCase(),
+    slot: el.dataset?.slot ?? null,
     role,
     name,
     background: fill.some((delta) => delta >= 4),
@@ -270,7 +271,9 @@ const FILE_NAME = `focus-ring-${FIXTURE}.txt`;
 export default async function focusRings({ page, origin, step, shot }) {
   const check = async (label, targets, within) => {
     const { stops, missing } = await walk(page, targets, within);
-    const shows = (stop) => stop.outline.style === "solid" && stop.outline.width === 2 && (stop.outline.offset === 2 || stop.outline.offset === -2) && stop.outline.color === stop.accent;
+    // A segmented item's outline sits on its track's 2px edge, offset 0 (proto/core/css/base.css .seg).
+    const offsetFits = (stop) => stop.outline.offset === 2 || stop.outline.offset === -2 || (stop.outline.offset === 0 && stop.slot === "toggle-group-item");
+    const shows = (stop) => stop.outline.style === "solid" && stop.outline.width === 2 && offsetFits(stop) && stop.outline.color === stop.accent;
     const bare = stops.filter((stop) => !shows(stop) && !OTHER_MARKS.some((mark) => mark.test(stop)));
     const cut = stops.filter((stop) => shows(stop) && stop.cut.length > 0 && stop.clipCase);
     const clippedElsewhere = stops.filter((stop) => shows(stop) && stop.cut.length > 0 && !stop.clipCase);

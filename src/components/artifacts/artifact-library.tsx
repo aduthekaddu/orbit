@@ -153,7 +153,7 @@ function openedRow(root: HTMLElement | null) {
 function BackBar({ onBack }: { onBack: () => void }) {
   return (
     <div className="flex shrink-0 items-center border-b p-2 lg:hidden">
-      <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={onBack} className="pointer-coarse:size-11"><ArrowLeftIcon /></Button>
+      <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className="pointer-coarse:size-11"><ArrowLeftIcon /></Button>
     </div>
   );
 }
@@ -383,15 +383,13 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
           />
           <ToggleGroup
             type="single"
-            variant="pill"
-            size="sm"
             aria-label="Kind"
             value={filter.kind}
             // Radix's single ToggleGroup sends "" when the chosen pill is pressed again.
             onValueChange={(value) => { if (value) applyFilter({ ...filter, kind: value as KindFilter }, 0); }}
           >
             {KIND_FILTERS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value} className="px-3 pointer-coarse:h-11 pointer-coarse:min-w-11">
+              <ToggleGroupItem key={option.value} value={option.value}>
                 {option.label}
               </ToggleGroupItem>
             ))}

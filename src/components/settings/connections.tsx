@@ -115,7 +115,7 @@ function ConnectionDialog({ pending, ...props }: React.ComponentProps<typeof Dia
     <DialogContent
       {...props}
       aria-describedby={undefined}
-      showCloseButton={!pending}
+      showCloseButton={!pending && props.variant !== "calm"}
       onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}
       onInteractOutside={(event) => { if (pending) event.preventDefault(); }}
     />
@@ -139,13 +139,13 @@ function DeleteConnection({ connection, onCancel, onDeleted }: { connection: Pub
     });
   }
   return (
-    <ConnectionDialog pending={pending} className="sm:max-w-sm">
+    <ConnectionDialog pending={pending} variant="calm">
       <DialogHeader>
         <DialogTitle className="leading-snug break-words">Delete {connection.label}?</DialogTitle>
       </DialogHeader>
       {state.status === "failed" ? <FormError error={state.error} /> : null}
       <DialogFooter>
-        <Button data-autofocus variant="ghost" onClick={onCancel} disabled={pending}>
+        <Button data-autofocus onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
         <Button variant="destructive" disabled={pending} onClick={remove}>

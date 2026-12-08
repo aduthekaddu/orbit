@@ -104,7 +104,7 @@ function LinkField({ share, primary, copyRef }: { share: ChatShare; primary: boo
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 items-center gap-2">
         <p data-evidence-redact className="h-9 min-w-0 flex-1 truncate rounded-md border bg-sunken px-3 font-mono text-meta leading-9 select-all">{share.url}</p>
-        <Button ref={copyRef} variant={primary ? "default" : "outline"} onClick={() => copy(share.url)} className="shrink-0 pointer-coarse:h-11">
+        <Button ref={copyRef} variant={primary ? "default" : "ghost"} onClick={() => copy(share.url)} className="shrink-0 pointer-coarse:h-11">
           {copied ? <CheckIcon weight="regular" className="size-3.5" /> : null}
           Copy link
         </Button>
@@ -131,7 +131,7 @@ function ExpiryField({ state, share, now, dispatch }: { state: ShareFlow; share:
             if (expiry) dispatch({ type: "choose-expiry", expiry });
           }}
         >
-          <SelectTrigger id={id} size="sm" className="w-28 pointer-coarse:min-h-touch"><SelectValue placeholder="Never" /></SelectTrigger>
+          <SelectTrigger id={id} className="w-28 pointer-coarse:min-h-touch"><SelectValue placeholder="Never" /></SelectTrigger>
           <SelectContent>
             {SHARE_EXPIRIES.map((expiry) => (
               <SelectItem key={expiry} value={expiry} className="pointer-coarse:min-h-touch">{EXPIRY_LABEL[expiry]}</SelectItem>

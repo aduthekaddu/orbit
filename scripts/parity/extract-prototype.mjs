@@ -86,21 +86,31 @@ function normalizeTokens(specs, raw, where) {
   return out;
 }
 
-// Runs in the page: the transitions or animations that started on `selector` since `window.__known` was taken.
-async function newMotion(selector) {
+// Runs in the page: the transitions or animations that started on `selector` since `window.__known` was taken. It keeps
+// every one it sees across frames, because an animation that ends before a later effect starts (the panel's before its
+// backdrop's) is gone from `document.getAnimations()` by then. It waits until every effect in `pseudos` (null is the
+// element itself, "::backdrop" a dialog's scrim) has one, and throws at the deadline if one never came.
+async function newMotion([selector, pseudos]) {
   const seen = new Set(window.__known ?? []);
+  const found = [];
   const deadline = performance.now() + 2000;
+  const describe = (animation) => ({
+    property: animation.transitionProperty ?? animation.animationName,
+    pseudo: animation.effect.pseudoElement ?? null,
+    duration: animation.effect.getTiming().duration,
+    easing: animation.effect.getTiming().easing,
+  });
+  const missing = () => pseudos.filter((pseudo) => !found.some((animation) => (animation.effect.pseudoElement ?? null) === pseudo));
   for (;;) {
     const target = document.querySelector(selector);
-    const found = document.getAnimations().filter((animation) => !seen.has(animation) && animation.effect?.target === target);
-    if (found.length) {
-      return found.map((animation) => ({
-        property: animation.transitionProperty ?? animation.animationName,
-        duration: animation.effect.getTiming().duration,
-        easing: animation.effect.getTiming().easing,
-      }));
+    for (const animation of document.getAnimations()) {
+      if (!seen.has(animation) && animation.effect?.target === target) {
+        seen.add(animation);
+        found.push(animation);
+      }
     }
-    if (performance.now() > deadline) return [];
+    if (found.length > 0 && missing().length === 0) return found.map(describe);
+    if (performance.now() > deadline) throw new Error(`no animation on ${selector}${missing().map((pseudo) => pseudo ?? " itself").join(", ")} within 2s`);
     await new Promise(requestAnimationFrame);
   }
 }
@@ -113,10 +123,10 @@ function settled() {
 }
 
 const VISUAL = new Set(["opacity", "scale", "transform", "translate"]);
-const motionOf = (records) =>
+const motionOf = (records, pseudo = null) =>
   Object.fromEntries(
     records
-      .filter((record) => VISUAL.has(record.property))
+      .filter((record) => VISUAL.has(record.property) && record.pseudo === pseudo)
       .sort((a, b) => a.property.localeCompare(b.property))
       .map((record) => [record.property, { duration: record.duration, easing: parseEasing(record.easing) }]),
   );
@@ -159,6 +169,41 @@ function withTransitions(box) {
   return { ...rest, shadow: parseShadow(boxShadow).length > 0, transitions: transitionsOf({ transitionProperty: transition.property, transitionDuration: transition.duration, transitionTimingFunction: transition.easing }) };
 }
 
+// Runs in the page: the style a primitive check compares, for the first element that matches.
+function styleOf({ selector, pseudo }) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  const style = getComputedStyle(el, pseudo ?? null);
+  const rect = el.getBoundingClientRect();
+  const px = (value) => parseFloat(value) || 0;
+  return {
+    width: pseudo ? px(style.width) : rect.width,
+    height: pseudo ? px(style.height) : rect.height,
+    minHeight: px(style.minHeight),
+    maxWidth: px(style.maxWidth),
+    radius: px(style.borderTopLeftRadius),
+    padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(px),
+    margin: [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft].map(px),
+    gap: px(style.columnGap),
+    fontSize: px(style.fontSize),
+    lineHeight: px(style.lineHeight),
+    fontWeight: Number(style.fontWeight),
+    textTransform: style.textTransform,
+    letterSpacing: style.letterSpacing,
+    justify: style.justifyContent,
+    translate: style.translate,
+    color: style.color,
+    background: style.backgroundColor,
+    boxShadow: style.boxShadow,
+  };
+}
+
+async function partOf(page, selector, pseudo) {
+  const part = await page.evaluate(styleOf, { selector, pseudo });
+  if (!part) throw new Error(`no ${selector}${pseudo ?? ""} in the prototype`);
+  return { ...part, color: parseColor(part.color), background: parseColor(part.background), boxShadow: parseShadow(part.boxShadow) };
+}
+
 async function open(browser, file, query, options = {}) {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, reducedMotion: options.reduced ? "reduce" : "no-preference" });
   const page = await context.newPage();
@@ -168,18 +213,30 @@ async function open(browser, file, query, options = {}) {
 }
 
 // Opens a part, reads its motion in and out, and returns both with the part's box while open.
-async function overlayMotion(page, selector, openIt, closeIt) {
+async function overlayMotion(page, selector, openIt, closeIt, readOpen = async () => null, pseudos = [null]) {
   const known = () => page.evaluate(() => { window.__known = document.getAnimations(); });
+  // Where the part starts from and returns to: its closed opacity and scale.
+  const restOf = () =>
+    page.evaluate((selector) => {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const style = getComputedStyle(el);
+      return { opacity: Number(style.opacity), scale: Number(style.scale) };
+    }, selector);
+  let rest = await restOf();
   await known();
   await openIt();
-  const enter = await page.evaluate(newMotion, selector);
+  const enter = await page.evaluate(newMotion, [selector, pseudos]);
   await page.evaluate(settled);
   const box = await boxOf(page, selector);
+  const parts = await readOpen();
   await known();
   await closeIt();
-  const exit = await page.evaluate(newMotion, selector);
+  const exit = await page.evaluate(newMotion, [selector, pseudos]);
   await page.evaluate(settled);
-  return { box, enter: motionOf(enter), exit: motionOf(exit) };
+  rest ??= await restOf();
+  if (!rest) throw new Error(`${selector} has no closed state to read`);
+  return { box, parts, rest, enter: motionOf(enter), exit: motionOf(exit), backdrop: { enter: motionOf(enter, "::backdrop"), exit: motionOf(exit, "::backdrop") } };
 }
 
 async function overlays(browser, reduced) {
@@ -189,23 +246,54 @@ async function overlays(browser, reduced) {
     "#menu-row",
     () => page.locator(".sb-menu-btn").first().click(),
     () => page.keyboard.press("Escape"),
+    async () => ({
+      // How far the menu opens from its trigger.
+      gap: await page.evaluate(() => document.querySelector("#menu-row").getBoundingClientRect().top - document.querySelector('.sb-menu-btn[aria-expanded="true"]').getBoundingClientRect().bottom),
+      surface: await partOf(page, "#menu-row"),
+      item: await partOf(page, "#menu-row .menu-item"),
+      icon: await partOf(page, "#menu-row .menu-item > .ico"),
+      separator: await partOf(page, "#menu-row .menu-sep"),
+      danger: await partOf(page, "#menu-row .menu-item.danger"),
+    }),
   );
-  const item = await boxOf(page, "#menu-row .menu-item");
+  await page.locator("#model-btn").click();
+  await page.waitForSelector("#menu-model:popover-open");
+  await page.evaluate(settled);
+  const menuLabel = await partOf(page, "#menu-model .menu-label");
+  await page.keyboard.press("Escape");
+  await page.evaluate(settled);
+  await page.locator(".sb-search").click();
+  await page.waitForSelector(".palette[open]");
+  await page.evaluate(settled);
+  const palette = { kbd: await partOf(page, ".pal-input kbd"), field: await partOf(page, ".pal-input input"), placeholder: await partOf(page, ".pal-input input", "::placeholder") };
+  await page.keyboard.press("Escape");
+  await page.evaluate(settled);
   await page.evaluate(() => import("./js/confirm.js").then((module) => { window.__confirm = module.confirmDialog; }));
   const calm = await overlayMotion(
     page,
     "dialog.dlg-confirm",
     () => page.evaluate(() => { window.__confirm({ title: "Delete chat?", body: "This removes the chat." }); }),
     () => page.evaluate(() => document.querySelector("dialog.dlg-confirm").close()),
+    async () => ({
+      title: await partOf(page, ".cf-title"),
+      body: await partOf(page, ".cf-body"),
+      actions: await partOf(page, ".cf-actions"),
+      button: await partOf(page, ".cf-actions .btn"),
+      danger: await partOf(page, ".cf-actions .btn.danger"),
+      firstFocus: await page.evaluate(() => document.activeElement?.textContent?.trim() ?? null),
+    }),
+    [null, "::backdrop"],
   );
   const large = await overlayMotion(
     page,
     "dialog.dlg:not(.dlg-confirm)",
     () => page.locator('[data-act="expand"]').first().click(),
     () => page.evaluate(() => document.querySelector("dialog.dlg:not(.dlg-confirm)").close()),
+    async () => ({ title: await partOf(page, "dialog.dlg:not(.dlg-confirm) .dlg-title") }),
+    [null, "::backdrop"],
   );
   await context.close();
-  return { menu, item, calm, large };
+  return { menu, menuLabel, palette, calm, large };
 }
 
 const server = http.createServer((req, res) => {
@@ -273,6 +361,8 @@ try {
     const style = getComputedStyle(document.querySelector(".reply p"));
     return { family: style.fontFamily, size: parseFloat(style.fontSize), lineHeight: parseFloat(style.lineHeight), weight: Number(style.fontWeight) };
   });
+  const tableFade = await chat.page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".tb-scroll")).getPropertyValue("--fade")));
+  if (!(tableFade > 0)) throw new Error("the table's edge fade width did not resolve");
   const columnNormal = await chat.page.evaluate(() => document.querySelector(".column").getBoundingClientRect().width);
   await chat.context.close();
   const wideChat = await open(browser, "chat.html", { theme: "dark", accent: "pear", width: "wide" });
@@ -284,7 +374,6 @@ try {
   const controls = {
     button: withTransitions(await boxOf(settings.page, ".btn.set-test")),
     iconButton: withTransitions(await boxOf(settings.page, ".icon-btn.sb-collapse")),
-    textButton: withTransitions(await boxOf(settings.page, ".text-btn")),
     segmented: withTransitions(await boxOf(settings.page, '.seg[data-pref="theme"]')),
     segmentedItem: withTransitions(await boxOf(settings.page, '.seg[data-pref="theme"] button')),
     segmentedThumb: withTransitions(await boxOf(settings.page, '.seg[data-pref="theme"] .seg-thumb')),
@@ -292,10 +381,25 @@ try {
     switchKnob: withTransitions(await boxOf(settings.page, ".switch", "::after")),
     select: withTransitions(await boxOf(settings.page, ".sel")),
   };
+  const parts = { label: await partOf(settings.page, ".set-label"), selectList: await partOf(settings.page, "#s-model", "::picker(select)") };
+  // The Memory switch starts on; a click turns it off.
+  const switchState = async () => ({ track: await partOf(settings.page, "#s-memory > .switch"), knob: await partOf(settings.page, "#s-memory > .switch", "::after") });
+  parts.switchOn = await switchState();
+  await settings.page.locator("#s-memory").click();
+  await settings.page.waitForSelector('#s-memory[aria-checked="false"]');
+  // The pointer leaves the switch, so the off track is read without its hover fill.
+  await settings.page.mouse.move(0, 0);
+  await settings.page.evaluate(settled);
+  parts.switchOff = await switchState();
   await settings.page.locator("[data-tip]").first().hover();
   await settings.page.waitForSelector(".tip.on");
   controls.tooltip = withTransitions(await boxOf(settings.page, ".tip"));
+  parts.tooltipKbd = await partOf(settings.page, ".tip kbd");
   await settings.context.close();
+  // The prototype bar's own text button is shorter, so the code block's Copy stands for the part.
+  const chatControls = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  controls.textButton = withTransitions(await boxOf(chatControls.page, ".text-btn.copy-btn"));
+  await chatControls.context.close();
 
   const reducedSettings = await open(browser, "settings.html", { theme: "dark", accent: "pear" }, { reduced: true });
   const reducedControls = {
@@ -309,7 +413,7 @@ try {
   const motion = await overlays(browser, false);
   say("reduced overlays");
   const reducedMotion = await overlays(browser, true);
-  const summarize = ({ box, enter, exit }) => ({ ...withTransitions(box), enter, exit });
+  const summarize = ({ box, rest, enter, exit, backdrop }) => ({ ...withTransitions(box), rest, enter, exit, backdrop });
 
   const data = {
     source: {
@@ -325,13 +429,14 @@ try {
     column: { normal: columnNormal, wide: columnWide },
     focusRing,
     controls,
-    menu: { ...summarize(motion.menu), item: withTransitions(motion.item) },
+    parts: { ...parts, tableFade, menu: motion.menu.parts, menuLabel: motion.menuLabel, palette: motion.palette, calmDialog: motion.calm.parts, largeDialog: motion.large.parts },
+    menu: summarize(motion.menu),
     calmDialog: summarize(motion.calm),
     largeDialog: summarize(motion.large),
     reducedMotion: {
       menu: { enter: reducedMotion.menu.enter, exit: reducedMotion.menu.exit },
-      calmDialog: { enter: reducedMotion.calm.enter, exit: reducedMotion.calm.exit },
-      largeDialog: { enter: reducedMotion.large.enter, exit: reducedMotion.large.exit },
+      calmDialog: { enter: reducedMotion.calm.enter, exit: reducedMotion.calm.exit, backdrop: reducedMotion.calm.backdrop },
+      largeDialog: { enter: reducedMotion.large.enter, exit: reducedMotion.large.exit, backdrop: reducedMotion.large.backdrop },
       controls: reducedControls,
     },
   };

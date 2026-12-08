@@ -8,6 +8,9 @@ import { LIGHT_SET, Tokens } from "@/lib/css-tokens";
 
 const tokens = new Tokens();
 const DIM_ROLES = ["--bg-page", "--bg-sidebar", "--bg-raised", "--bg-sunken", "--scrim", "--ink-2", "--ink-3"];
+// The segmented thumb's edge is a plain color, not a mix: the model-picker scenario reads it from the computed style as
+// rgb(), which a color-mix() does not serialize to. Dim is lighter than Dark, so it needs its own value for 3:1.
+const DIM_EXTRA = ["--seg-thumb-edge"];
 
 test("the two light-set blocks declare the same properties with the same values", () => {
   const [themed, system] = LIGHT_SET.map((path) => tokens.block(...path));
@@ -33,9 +36,9 @@ test("no color is set in the light set: colors follow the scheme through light-d
   assert.deepEqual(colors, []);
 });
 
-test("Dim overrides exactly the seven surface and ink roles", () => {
+test("Dim overrides exactly the seven surface and ink roles, and the segmented thumb's edge", () => {
   const dim = tokens.block(':root[data-theme="dim"]');
-  assert.deepEqual([...dim.keys()].sort(), [...DIM_ROLES].sort());
+  assert.deepEqual([...dim.keys()].sort(), [...DIM_ROLES, ...DIM_EXTRA].sort());
 });
 
 test("the mixes that read a surface differ between Dark and Dim", () => {

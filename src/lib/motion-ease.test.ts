@@ -62,3 +62,23 @@ test("every animate-in and animate-out in src runs on a curve token, and nothing
   });
   assert.deepEqual(problems, []);
 });
+
+// The primitives time every enter and exit with the prototype's durations (proto/core/tokens.css), so a part never
+// falls back to tw-animate-css's 150ms or keeps a number of its own.
+test("every animate-in and animate-out in src/components/ui runs for a motion token, and no primitive names a duration in ms", () => {
+  const files = [...globSync("src/components/ui/*.tsx"), ...globSync("src/components/ui/*.ts")].filter((file) => !/\.test\.tsx?$/.test(file)).sort();
+  assert.ok(files.length >= 10, `the scan found only ${files.length} primitives`);
+  const problems = files.flatMap((file) => {
+    const source = readFileSync(file, "utf8");
+    return [...source.matchAll(STRING)].flatMap((match) => {
+      const tokens = match[0].slice(1, -1).split(/\s+/);
+      const line = source.slice(0, match.index).split("\n").length;
+      const animates = tokens.some((token) => /(^|:)animate-(in|out)!?$/.test(token));
+      return [
+        ...(animates && !tokens.some((token) => /(^|:)duration-\(--dur-[\w-]+\)$/.test(token)) ? [`${file}:${line} animates with no duration-(--dur-N)`] : []),
+        ...tokens.filter((token) => /(^|:)duration-\d+$/.test(token)).map((token) => `${file}:${line} ${token} found; use duration-(--dur-N)`),
+      ];
+    });
+  });
+  assert.deepEqual(problems, []);
+});

@@ -21,17 +21,16 @@ export function EffortGrid({
   return (
     <ToggleGroup
       type="single"
-      variant="outline"
-      size="sm"
+      columns={3}
       value={selected}
       onValueChange={(next) => {
         if (isEffort(next)) onChange(next);
       }}
-      className={cn("grid w-full grid-cols-3 gap-1.5", className)}
+      className={cn("w-full", className)}
       {...labelling}
     >
       {EFFORTS.map((level) => (
-        <ToggleGroupItem key={level} value={level} disabled={levels !== null && !levels.includes(level)} className="w-full px-1">
+        <ToggleGroupItem key={level} value={level} disabled={levels !== null && !levels.includes(level)}>
           {EFFORT_LABELS[level]}
         </ToggleGroupItem>
       ))}

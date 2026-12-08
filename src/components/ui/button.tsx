@@ -3,26 +3,34 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+// The prototype's buttons (proto/core/css/base.css): a variant paints the button and a size boxes it. Labelled buttons
+// are the neutral .btn, quiet ones the .text-btn and .icon-btn, and the accent fill is kept for Send.
+const neutral =
+  "bg-fill-hover text-foreground inset-ring inset-ring-line hover:not-disabled:not-aria-disabled:bg-fill-press disabled:text-tertiary aria-disabled:text-tertiary";
+
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity] select-none disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm font-label whitespace-nowrap select-none transition-press motion-safe:active:not-disabled:not-aria-disabled:scale-(--press-scale) disabled:cursor-default aria-disabled:cursor-default [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive: "bg-destructive text-primary-foreground hover:bg-destructive/90",
-        outline: "border bg-transparent text-foreground hover:border-border-strong hover:bg-fill-hover",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-fill-press",
-        ghost: "text-foreground hover:bg-fill-hover",
+        default: neutral,
+        outline: neutral,
+        secondary: neutral,
+        destructive:
+          "bg-fill-hover text-destructive inset-ring inset-ring-line hover:not-disabled:not-aria-disabled:bg-destructive/12 disabled:text-tertiary aria-disabled:text-tertiary",
+        ghost:
+          "text-muted-foreground hover:not-disabled:bg-fill-hover hover:not-disabled:text-foreground active:not-disabled:bg-fill-press active:not-disabled:text-foreground aria-expanded:bg-fill-selected aria-expanded:text-foreground disabled:text-tertiary disabled:opacity-50",
+        primary:
+          "bg-brand text-on-brand hover:not-disabled:not-aria-disabled:bg-(--accent-hover) active:not-disabled:not-aria-disabled:bg-(--accent-press) disabled:bg-fill-disabled disabled:text-tertiary",
         link: "h-auto px-0 text-foreground underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-9 px-4 has-[>svg]:px-3",
-        sm: "h-8 gap-1.5 px-3 has-[>svg]:px-2.5",
-        xs: "h-7 gap-1.5 px-2.5 text-meta has-[>svg]:px-2 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-10 px-6 has-[>svg]:px-4",
-        icon: "size-9",
-        "icon-sm": "size-8",
-        "icon-xs": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
+        default: "h-8 px-3",
+        // An alias of default until slices 26 to 31 rebuild its callers.
+        sm: "h-8 px-3",
+        xs: "h-7 px-2 text-meta [&_svg:not([class*='size-'])]:size-3.5",
+        icon: "size-8",
+        "icon-sm": "size-7",
       },
     },
     defaultVariants: { variant: "default", size: "default" },
