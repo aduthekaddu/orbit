@@ -803,6 +803,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
         }
         await sharp.keyboard.press("Control+k");
         await sharp.getByRole("dialog", { name: "Command palette" }).waitFor();
+        await sharp.locator("[cmdk-item]").first().waitFor({ timeout: 10_000 });
         await settled(sharp);
         await shot(`palette-1440-${theme}`, sharp);
         await sharp.keyboard.press("Escape");
@@ -813,6 +814,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
         await shot(`drawer-open-375-${theme}`, phone);
         await phone.getByRole("dialog", { name: "Chats" }).getByRole("button", { name: /^Search/ }).click();
         await phone.getByRole("dialog", { name: "Command palette" }).waitFor();
+        await phone.locator("[cmdk-item]").first().waitFor({ timeout: 10_000 });
         await settled(phone);
         await shot(`palette-375-${theme}`, phone);
         await phone.keyboard.press("Escape");
