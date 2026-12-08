@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- On a slow phone, a tap on a chat row, **New chat**, a result in the command palette or **Delete** on the open chat shows its waiting mark sooner, in 54 to 93 ms instead of 100 to 224 ms with the CPU slowed 4 times and the machine busy. The palette and the row menu close one frame after the mark shows, and a tap on a button no longer flashes its tooltip. (#466)
 - A chat page downloads about 27 KB less script: a new chat 572 KB instead of 599 KB, a saved chat 646 KB instead of 673 KB. The AI Gateway client, which only the server uses, no longer ships to the browser.
 - New colors, fonts and type scale. Accent choices are Pear, Cobalt and Ink; earlier choices map to the nearest one. The reading column is wider.
 - Buttons, menus, dialogs, tooltips, switches, selects and inputs have a new look and motion. Confirm dialogs are smaller and calmer, and a segmented control such as **Theme** shows the choice with a sliding thumb, and a tooltip stays open while the pointer is on it.
