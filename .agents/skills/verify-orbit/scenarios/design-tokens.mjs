@@ -13,8 +13,9 @@ const THEMES = ["dark", "dim", "light"];
 const ACCENTS = ["pear", "cobalt", "ink"];
 const NAMES = { dark: "Dark", dim: "Dim", light: "Light", pear: "Pear", cobalt: "Cobalt", ink: "Ink" };
 const RENAMED = { "--spring-snap": "--ease-snap" };
-// Spacing equals Tailwind's scale, --hit sits under the 44px touch rule, and type is checked on real text below.
-const NOT_PORTED = /^--(s-\d+|hit|t-|lh-|w-|track-)/;
+// Spacing equals Tailwind's scale, --hit sits under the 44px touch rule, and type is checked on real text below. The
+// selected segment's chip (--seg-thumb, --seg-thumb-shadow) is an ink line by the operator's decision of 2026-12-08.
+const NOT_PORTED = /^--(?:(?:s-\d+|hit|t-|lh-|w-|track-)|(?:seg-thumb|seg-thumb-edge|seg-thumb-shadow)$)/;
 const SENTINEL = [255, 0, 255, 1];
 const OLD_CURVE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
 const LAST_WORDS = "only a guess about the future";
@@ -61,10 +62,7 @@ function compareTokens(expected, raw) {
         if (got.every((value, i) => value === SENTINEL[i])) problems.push(`${app} does not resolve`);
         else if (!closeColor(got, want)) problems.push(`${app} ${got.join(",")} against ${want.join(",")}`);
       } else if (kind === "shadow") {
-        // Slice 24b draws the segmented thumb's edge as its own border (--seg-thumb-edge), so the prototype's 0.5px ring layer
-        // would double it and is left out of this one token.
-        const layers = name === "--seg-thumb-shadow" ? want.filter((layer) => !(!layer.inset && layer.x === 0 && layer.y === 0 && layer.blur === 0 && layer.spread === 0.5)) : want;
-        if (!sameShadow(parseShadow(text), layers)) problems.push(`${app} ${text} against ${JSON.stringify(want)}`);
+        if (!sameShadow(parseShadow(text), want)) problems.push(`${app} ${text} against ${JSON.stringify(want)}`);
       } else if (kind === "easing") {
         const got = parseEasing(text);
         if (got.kind !== want.kind || got.points.length !== want.points.length || got.points.some((point, i) => Math.abs(point - want.points[i]) > 0.001)) problems.push(`${app} ${text}`);
@@ -338,12 +336,12 @@ export default async function designTokens({ page, origin, step, shot }) {
     const mixes = async (theme) => {
       await prefs({ theme });
       await page.goto(`${origin}/settings`);
-      return page.evaluate(probeTokens, ["--seg-thumb", "--switch-knob-off", "--accent-press"].map((name) => ({ name, kind: "color" })));
+      return page.evaluate(probeTokens, ["--switch-knob-off", "--accent-press"].map((name) => ({ name, kind: "color" })));
     };
     const darkMixes = await mixes("dark");
     const dimMixes = await mixes("dim");
     const unchanged = Object.keys(darkMixes).filter((name) => darkMixes[name] === dimMixes[name]);
-    step("Dim: the thumb, the switch knob and the pressed accent differ from Dark's", unchanged.length === 0, `same in both: ${unchanged.join(", ") || "none"}`);
+    step("Dim: the switch knob and the pressed accent differ from Dark's", unchanged.length === 0, `same in both: ${unchanged.join(", ") || "none"}`);
 
     // 7. The server HTML carries the saved theme and accent with scripts off.
     await prefs({ theme: "light", accent: "cobalt" });

@@ -16,9 +16,12 @@ type ToggleGroupProps = Omit<ToggleGroupPrimitive.ToggleGroupSingleProps, "type"
 };
 
 /**
- * The prototype's segmented control (proto/core/css/base.css .seg): a track with one thumb under the checked item. The
+ * The prototype's segmented control (proto/core/css/base.css .seg): a track with one thumb over the checked item's cell.
+ * The mark is an ink line under that item's label, drawn on the thumb's ::after, where the prototype has a chip. The
  * thumb's look and motion are CSS (`[data-slot="toggle-group-thumb"]` in globals.css), placed by its column and row,
  * which come from the checked index, so nothing is measured.
+ * Labels are one line, a caller sets the row gap of a `columns` group with `--seg-row-gap`, and a caller must not style the
+ * thumb or draw its own selected fill on an item.
  */
 function ToggleGroup({ className, style, children, columns, value, onKeyDownCapture, onPointerDownCapture, onFocus, ...props }: ToggleGroupProps) {
   const values = React.Children.toArray(children).flatMap((child) => (React.isValidElement<{ value?: string }>(child) && child.props.value !== undefined ? [child.props.value] : []));

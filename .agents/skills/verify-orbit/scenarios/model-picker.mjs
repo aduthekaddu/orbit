@@ -32,38 +32,117 @@ function modelRequests(since) {
 const holdsKey = (text) => KEYS.some((key) => text.includes(key));
 const words = (text) => text.match(/\bword\d+\b/g) ?? [];
 
-// The part of a control that shows its state needs 3:1 against the surface around it.
+// Runs in a page: waits until no animation under `root` is left. An animation a pointer or a tap cuts short rejects
+// `finished` with an AbortError, and only that is tolerated; one that replaces it is waited for on the next pass.
+async function settleAnimations(root) {
+  for (let pass = 0; pass < 20; pass += 1) {
+    const running = root.getAnimations({ subtree: true });
+    if (running.length === 0) return true;
+    await Promise.all(running.map((animation) => animation.finished.catch((error) => { if (error?.name !== "AbortError") throw error; })));
+  }
+  return false;
+}
+
+async function settled(target) {
+  if (!(await target.evaluate(settleAnimations))) throw new Error("animations kept starting and never settled");
+}
+
+// The selected segment's mark is a 2px bar on the thumb's ::after. This reads what is drawn: the bar's color with its alpha
+// and every opacity above it, over the track, over the host surface, and compares the unrounded ratios with 3 (WCAG 1.4.11).
 async function selectedEffortContrast(grid) {
-  await grid.evaluate((root) => Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  await settled(grid);
   return grid.evaluate((root) => {
-    const channels = (color) => (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-    const luminance = (color) =>
-      channels(color)
-        .map((value) => value / 255)
-        .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
-        .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
-    const ratio = (a, b) => {
-      const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-      return (high + 0.05) / (low + 0.05);
+    // A computed color comes back as rgb(), rgba() or color(srgb ...); anything else is a failure to read, not a guess.
+    const parse = (text) => {
+      const srgb = /^color\(srgb\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)(?:\s*\/\s*([\d.e+%-]+))?\s*\)$/.exec(text);
+      if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, srgb[4] === undefined ? 1 : srgb[4].endsWith("%") ? parseFloat(srgb[4]) / 100 : Number(srgb[4])];
+      const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.%]+))?\s*\)$/.exec(text);
+      if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : rgb[4].endsWith("%") ? parseFloat(rgb[4]) / 100 : Number(rgb[4])];
+      throw new Error(`cannot read the color ${text}`);
     };
-    let surface = root.parentElement;
-    while (surface && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
-    const background = surface ? getComputedStyle(surface).backgroundColor : "";
-    const on = root.querySelector("[role=radio][data-state=on]");
-    const off = [...root.querySelectorAll("[role=radio][data-state=off]")].find((element) => !element.disabled);
-    if (!on || !off) return { selected: Boolean(on), unselected: Boolean(off) };
-    // A segmented control shows the checked item with the thumb under it, so the thumb's edge is the part to read.
-    const indicator = root.querySelector('[data-slot="toggle-group-thumb"]') ?? on;
+    const over = (top, bottom, alpha = top[3]) => [0, 1, 2].map((i) => top[i] * alpha + bottom[i] * (1 - alpha)).concat(1);
+    const luminance = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+    // The host surface: the backgrounds above the grid, composited from the first opaque one down.
+    const layers = [];
+    for (let node = root.parentElement; node; node = node.parentElement) {
+      const color = parse(getComputedStyle(node).backgroundColor);
+      if (color[3] > 0) layers.push(color);
+      if (color[3] === 1) break;
+    }
+    const surface = layers.reduceRight((below, layer) => over(layer, below), [0, 0, 0, 1]);
+    const track = over(parse(getComputedStyle(root).backgroundColor), surface);
+    const radios = [...root.querySelectorAll("[role=radio]")];
+    const on = radios.filter((radio) => radio.getAttribute("aria-checked") === "true");
+    const thumb = root.querySelector('[data-slot="toggle-group-thumb"]');
+    if (on.length !== 1 || !thumb) return { selected: on.length === 1 ? on[0].textContent.trim() : null, thumb: Boolean(thumb) };
+    const after = getComputedStyle(thumb, "::after");
+    let opacity = Number(after.opacity);
+    for (let node = thumb; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+    const drawn = after.display !== "none" && after.visibility !== "hidden" && after.content !== "none";
+    const barColor = parse(after.backgroundColor);
+    const bar = drawn ? over(barColor, track, barColor[3] * opacity) : track;
+    const [t, o] = [thumb.getBoundingClientRect(), on[0].getBoundingClientRect()];
+    const near = (a, b, tolerance = 1) => Math.abs(a - b) <= tolerance;
+    // The resolved --ink of the page's theme, and the checked label's weight against an unchecked label's.
+    const probe = document.createElement("i");
+    probe.style.color = "var(--ink)";
+    root.append(probe);
+    const ink = parse(getComputedStyle(probe).color);
+    probe.remove();
+    const unchecked = radios.find((radio) => radio !== on[0]);
+    const marked = (radio) => {
+      const style = getComputedStyle(radio);
+      const edge = Number.parseFloat(style.borderTopWidth) > 0 && parse(style.borderTopColor)[3] > 0;
+      const tail = getComputedStyle(radio, "::after");
+      return edge || parse(style.backgroundColor)[3] > 0.3 || (tail.content !== "none" && parse(tail.backgroundColor)[3] > 0.3);
+    };
     return {
-      selected: on.textContent.trim(),
-      background,
-      selectedBorder: Number(ratio(getComputedStyle(indicator).borderTopColor, background).toFixed(2)),
-      unselectedBorder: Number(ratio(getComputedStyle(off).borderTopColor, background).toFixed(2)),
+      selected: on[0].textContent.trim(),
+      surface: surface.map(Math.round).join(","),
+      barVsTrack: ratio(bar, track),
+      barVsSurface: ratio(bar, surface),
+      underChecked: near(t.left, o.left) && near(t.top, o.top) && near(t.width, o.width) && near(t.height, o.height),
+      // The bar is 2px high, the checked item's width less 10px each side, and flush with the bottom of its cell.
+      barBox: { width: Number.parseFloat(after.width), height: Number.parseFloat(after.height), item: o.width },
+      barMoved: after.translate !== "none" || after.transform !== "none",
+      barIsInk: [0, 1, 2].every((i) => Math.abs(barColor[i] - ink[i]) <= 0.5) && Math.abs(barColor[3] - 1) < 0.001,
+      sameWeight: Boolean(unchecked) && getComputedStyle(on[0]).fontWeight === getComputedStyle(unchecked).fontWeight,
+      barFlush: near(t.bottom - Number.parseFloat(after.bottom), o.bottom, 0.5),
+      // The rows of the grid are 4px apart so a top-row bar belongs to its own row.
+      rowGap: radios.length > 3 ? Number((radios[3].getBoundingClientRect().top - radios[0].getBoundingClientRect().bottom).toFixed(2)) : null,
+      unmarked: radios.filter((radio) => radio !== on[0]).every((radio) => !marked(radio)),
     };
   });
 }
 
-const standsOut = (measured) => measured.selectedBorder >= 3 && measured.unselectedBorder < measured.selectedBorder;
+// `expected` is the choice the scenario just made, so a click that did not take cannot pass on the old selection.
+const standsOut = (measured, expected, { grid = true } = {}) =>
+  measured.selected === expected &&
+  measured.barVsTrack >= 3 &&
+  measured.barVsSurface >= 3 &&
+  measured.underChecked &&
+  Math.abs(measured.barBox.height - 2) <= 0.1 &&
+  Math.abs(measured.barBox.width - (measured.barBox.item - 20)) <= 1 &&
+  !measured.barMoved &&
+  measured.barIsInk &&
+  measured.sameWeight &&
+  measured.barFlush &&
+  measured.unmarked &&
+  (grid ? Math.abs(measured.rowGap - 4) <= 0.5 : true);
+
+// The thumb glides on a pointer change: a translate animation over --dur-snap on --ease-snap, from the tokens.
+async function thumbGlide(page, grid, choose) {
+  // An easing prints its stops with or without their positions, so the positions are dropped before the values are compared.
+  const numbers = (text) => text.replace(/\s+[\d.]+%/g, "").match(/-?\d*\.?\d+(?:e-?\d+)?/g)?.map(Number) ?? [];
+  const tokens = await page.evaluate(() => ({ duration: getComputedStyle(document.documentElement).getPropertyValue("--dur-snap").trim(), easing: getComputedStyle(document.documentElement).getPropertyValue("--ease-snap").trim() }));
+  await choose();
+  const animations = await grid.locator('[data-slot="toggle-group-thumb"]').evaluate((thumb) => thumb.getAnimations().map((animation) => ({ property: animation.transitionProperty, duration: animation.effect.getTiming().duration, easing: animation.effect.getTiming().easing })));
+  const glide = animations.find((animation) => animation.property === "translate");
+  const duration = tokens.duration.endsWith("ms") ? parseFloat(tokens.duration) : parseFloat(tokens.duration) * 1000;
+  const same = glide && numbers(glide.easing).length === numbers(tokens.easing).length && numbers(glide.easing).every((value, i) => Math.abs(value - numbers(tokens.easing)[i]) < 0.001);
+  return { ok: Boolean(glide) && Math.abs(glide.duration - duration) <= 5 && same, detail: JSON.stringify({ animations, tokens }) };
+}
 
 export default async function modelPicker({ page, origin, mockUrl, step, shot, useProvider }) {
   const browser = page.context().browser();
@@ -186,8 +265,23 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
   await option(popover, "claude-opus-5-5").click();
   step("None is disabled", await effort(popover, "None").isDisabled(), "None is enabled for claude-opus-5-5");
   await effort(popover, "High").click();
-  const popoverEffort = await selectedEffortContrast(popover.getByRole("radiogroup", { name: "Effort", exact: true }));
-  step("the selected effort stands out in the popover", standsOut(popoverEffort), JSON.stringify(popoverEffort));
+  const effortGrid = popover.getByRole("radiogroup", { name: "Effort", exact: true });
+  const popoverEffort = await selectedEffortContrast(effortGrid);
+  step("the selected effort stands out in the popover", standsOut(popoverEffort, "High"), JSON.stringify(popoverEffort));
+  // The same read in Dim and Light; the page's theme is set on <html> for the read and put back.
+  for (const theme of ["dim", "light", "dark"]) {
+    const read = await page.evaluate((next) => { const was = document.documentElement.dataset.theme; document.documentElement.dataset.theme = next; return was; }, theme).then(async (was) => {
+      const measured = await selectedEffortContrast(effortGrid);
+      await page.evaluate((previous) => { document.documentElement.dataset.theme = previous; }, was);
+      return measured;
+    });
+    step(`the selected effort reads at 3:1 on its track and the surface in ${theme}`, standsOut(read, "High"), JSON.stringify(read));
+  }
+  const glide = await thumbGlide(page, effortGrid, () => effort(popover, "Low").click());
+  step("a click on an effort glides the thumb over --dur-snap on --ease-snap", glide.ok, glide.detail);
+  const topRowEffort = await selectedEffortContrast(effortGrid);
+  step("a top-row effort stands out in the popover", standsOut(topRowEffort, "Low"), JSON.stringify(topRowEffort));
+  await effort(popover, "High").click();
   await shot("popover");
   await closePicker();
 
@@ -325,7 +419,7 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
       const sheet = phone.locator("[data-model-picker=sheet]");
       await sheet.waitFor();
       await option(sheet, "claude-opus-5-5").waitFor({ timeout: 20_000 });
-      await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+      await settled(sheet);
       const box = await sheet.boundingBox();
       if (width === 390) {
         step("bottom sheet on phone", Boolean(box && Math.round(box.width) === width && Math.abs(box.y + box.height - height) <= 1 && box.height <= height * 0.8 + 1), `sheet ${JSON.stringify(box)}`);
@@ -338,7 +432,7 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
         await phone.evaluate((size) => (size === null ? delete document.documentElement.dataset.textSize : (document.documentElement.dataset.textSize = size)), textSize);
         step("rows are at least 44px at Small text size", smallRows.length > 0 && smallRows.every((rowHeight) => rowHeight >= 44), `row heights ${JSON.stringify(smallRows)}`);
         const sheetEffort = await selectedEffortContrast(sheet.getByRole("radiogroup", { name: "Effort", exact: true }));
-        step("the selected effort stands out in the sheet", standsOut(sheetEffort), JSON.stringify(sheetEffort));
+        step("the selected effort stands out in the sheet", standsOut(sheetEffort, "High"), JSON.stringify(sheetEffort));
       } else {
         const cells = await sheet.getByRole("radio").evaluateAll((elements) => elements.map((element) => {
           const rect = element.getBoundingClientRect();
@@ -407,7 +501,7 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
   await defaultsForm.locator("[role=combobox][aria-labelledby=default-model-label]").click();
   await page.getByRole("option", { name: "claude-opus-5-5", exact: true }).click();
   const settingsEffort = await selectedEffortContrast(defaultsForm.getByRole("radiogroup", { name: "Effort", exact: true }));
-  step("the selected effort stands out in Settings", standsOut(settingsEffort), JSON.stringify(settingsEffort));
+  step("the selected effort stands out in Settings", standsOut(settingsEffort, "Low"), JSON.stringify(settingsEffort));
   await shot("settings-default-model");
   await page.getByRole("button", { name: "Delete Anthropic", exact: true }).click();
   await page.getByRole("heading", { name: "Delete Anthropic?" }).waitFor();
@@ -513,7 +607,7 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
   picker = await openPicker();
   const addConnection = picker.getByRole("link", { name: "Add connection", exact: true });
   const offered = none.length === 0 && (await visible(addConnection, 5_000));
-  await picker.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  await settled(picker);
   await shot("no-connection");
   if (offered) {
     await addConnection.click();
