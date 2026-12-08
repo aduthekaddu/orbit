@@ -155,8 +155,43 @@ function normalize(raw) {
 
 const read = async (locator, pseudo) => normalize(await locator.evaluate(styleIn, pseudo));
 
+// Runs in the page: for each visible segmented control with a checked item, the room between the bar and the checked
+// item's content, the ink of its text (from the font's own metrics, not its line box) and the box of a dot beside it.
+function barClearance() {
+  const canvas = document.createElement("canvas").getContext("2d");
+  return [...document.querySelectorAll('[data-slot="toggle-group"]')]
+    .filter((group) => group.checkVisibility() && group.querySelector('[data-slot="toggle-group-thumb"]') && group.querySelector('[data-state="on"]'))
+    .map((group) => {
+      const thumb = group.querySelector('[data-slot="toggle-group-thumb"]');
+      const on = group.querySelector('[data-state="on"]');
+      const t = thumb.getBoundingClientRect();
+      const after = getComputedStyle(thumb, "::after");
+      const barTop = t.bottom - parseFloat(after.bottom) - parseFloat(after.height);
+      const bottoms = [];
+      const walker = document.createTreeWalker(on, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent.trim();
+        if (!text) continue;
+        const style = getComputedStyle(node.parentElement);
+        canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const m = canvas.measureText(text);
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const r of range.getClientRects()) bottoms.push(r.bottom - (m.fontBoundingBoxDescent - m.actualBoundingBoxDescent));
+      }
+      for (const dot of on.querySelectorAll('span[aria-hidden="true"]')) bottoms.push(dot.getBoundingClientRect().bottom);
+      const label = group.getAttribute("aria-labelledby") ? document.getElementById(group.getAttribute("aria-labelledby"))?.textContent : group.getAttribute("aria-label");
+      return { label, checked: on.getAttribute("aria-label") ?? on.textContent.trim(), gap: bottoms.length ? barTop - Math.max(...bottoms) : NaN };
+    });
+}
+
+// The bar clears the checked label's ink and the Accent dot by 2px or more, in every visible row.
+async function checkClearance(c, what, page) {
+  for (const row of await page.evaluate(barClearance)) c.ok(`${what}: the bar clears ${row.label} (${row.checked}) by ${Number.isNaN(row.gap) ? "no content" : `${row.gap.toFixed(1)}px`}`, row.gap >= 2);
+}
+
 // The segmented control's selection mark is a 2px ink bar on the thumb's ::after, under the checked item: the item's width
-// less 10px each side, 3px above the item's bottom, round ends. The thumb itself is the checked item's box and draws
+// less 10px each side, flush with the item's bottom, round ends. The thumb itself is the checked item's box and draws
 // nothing. This look deliberately differs from the prototype's chip (.seg-thumb) by the operator's decision of 2026-12-08.
 async function checkBar(c, what, thumb, item) {
   const [t, bar, i] = [await read(thumb), await read(thumb, "::after"), await read(item)];
@@ -168,7 +203,7 @@ async function checkBar(c, what, thumb, item) {
     .len(`${what}: bar width`, bar.width, i.width - 20, 1)
     .len(`${what}: bar height`, bar.height, 2, 0.1)
     .len(`${what}: bar inset from the item's left`, t.left + bar.insetLeft - i.left, 10, 1)
-    .len(`${what}: bar above the item's bottom`, i.bottom - (t.bottom - bar.insetBottom), 3, 1)
+    .len(`${what}: bar above the item's bottom`, i.bottom - (t.bottom - bar.insetBottom), 0, 0.5)
     .ok(`${what}: bar ends are round (radius ${bar.radius})`, bar.radius >= bar.height / 2)
     .color(`${what}: bar is the ink of the checked label`, bar.background, i.color);
   return { thumb: t, bar, item: i };
@@ -486,6 +521,13 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       if (thumbs !== 1) c.ok(`one thumb element: found ${thumbs}`, false);
       else {
         await checkBar(c, "Dark", thumb, checkedItem());
+        await checkClearance(c, "md", page);
+        const accent = page.getByRole("radiogroup", { name: "Accent" });
+        for (const name of ["Cobalt", "Ink", "Pear"]) {
+          await accent.getByRole("radio", { name, exact: true }).click();
+          await settled(page);
+          await checkClearance(c, `md, accent ${name}`, page);
+        }
         c.transition("thumb translate", (await read(thumb)).transitions.translate, want.segmentedThumb.transitions.translate);
       }
       step("segmented control: the Theme group is the prototype's .seg (28 high, 2 padding, radius 8), its thumb a 2px ink bar under the checked item that moves on the prototype's spring", c.problems.length === 0, c.text());
@@ -1105,6 +1147,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
           await eventually(() => radio.getAttribute("aria-checked"), (value) => value === "true", { timeoutMs: 5_000, what: `${name} checked` });
           await settled(touch);
           await checkBar(s, name, thumb, radio);
+          await checkClearance(s, `largest text, ${name}`, touch);
         }
         await group.getByRole("radio", { name: "Dark", exact: true }).focus();
         const jump = await motion(touch, ['[data-slot="toggle-group-thumb"]'], () => touch.keyboard.press("ArrowRight"), () => false);

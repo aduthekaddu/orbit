@@ -61,11 +61,17 @@ async function selectedEffortContrast(grid) {
       background,
       selectedBar: barColor && barColor !== "rgba(0, 0, 0, 0)" ? Number(ratio(barColor, background).toFixed(2)) : 0,
       underChecked: Boolean(t) && near(t.left, o.left) && near(t.top, o.top) && near(t.width, o.width) && near(t.height, o.height),
+      // The bar is flush with the bottom of its cell, and the rows of the grid are 4px apart so a top-row bar belongs to its own row.
+      barFlush: Boolean(t) && Boolean(thumb) && Math.abs(t.bottom - parseFloat(getComputedStyle(thumb, "::after").bottom) - o.bottom) <= 0.5,
+      rowGap: (() => {
+        const radios = [...root.querySelectorAll("[role=radio]")];
+        return radios.length > 3 ? Number((radios[3].getBoundingClientRect().top - radios[0].getBoundingClientRect().bottom).toFixed(1)) : null;
+      })(),
     };
   });
 }
 
-const standsOut = (measured) => measured.selectedBar >= 3 && measured.underChecked;
+const standsOut = (measured) => measured.selectedBar >= 3 && measured.underChecked && measured.barFlush && (measured.rowGap === null || measured.rowGap >= 3.5);
 
 export default async function modelPicker({ page, origin, mockUrl, step, shot, useProvider }) {
   const browser = page.context().browser();
