@@ -391,10 +391,12 @@ async function below(page, origin, step) {
       await context.addInitScript(instrument);
       await context.addInitScript(() => {
         window.__belowTops = [];
+        // From the paragraph's first paint: a copy the page holds unseen until the diagrams above it are laid out is not
+        // on screen yet.
         const look = () => {
           const text = [...document.querySelectorAll("p")].find((node) => node.textContent.startsWith("The balance grows faster"));
           const message = text?.closest("[data-message-role]");
-          if (text && message) window.__belowTops.push(Math.round((text.getBoundingClientRect().top - message.getBoundingClientRect().top) * 10) / 10);
+          if (text && message && text.checkVisibility({ visibilityProperty: true })) window.__belowTops.push(Math.round((text.getBoundingClientRect().top - message.getBoundingClientRect().top) * 10) / 10);
           if (window.__belowTops.length < 120) requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
@@ -413,6 +415,41 @@ async function below(page, origin, step) {
   }
 }
 
+/** A lesson of 16 six-letter cells at 360 px: the values stay whole inside their cells, the row scrolls sideways and
+ * follows the step, and no two pointer labels ever touch. */
+async function wideLesson(page, origin, step) {
+  const figure = await show(page, origin, "fig-stress", "steps");
+  if (!figure) return step("the 16-cell lesson draws", false, '[data-figure="steps"] not found in the stress set');
+  await hostWidth(page, 360);
+  const stage = figure.locator("[data-steps-stage]");
+  const fit = await figure.locator("[data-cell]").evaluateAll((cells) => cells.map((cell) => {
+    const box = cell.getBoundingClientRect();
+    const value = cell.querySelector("[data-cell-value]");
+    const text = value.getBoundingClientRect();
+    return { value: value.textContent, size: parseFloat(getComputedStyle(value).fontSize), inside: text.left >= box.left - 0.5 && text.right <= box.right + 0.5 };
+  }));
+  step("at 360 px every cell holds its whole value at 12 px or more", fit.length === 16 && fit.every((cell) => cell.inside && cell.size >= 12), JSON.stringify(fit.filter((cell) => !cell.inside || cell.size < 12).slice(0, 4)));
+  const scroll = await stage.evaluate((node) => ({ overflow: getComputedStyle(node).overflowX, wide: node.scrollWidth - node.clientWidth }));
+  step("the row scrolls sideways when its cells do not fit", scroll.overflow === "auto" && scroll.wide > 1, JSON.stringify(scroll));
+  const read = () => figure.evaluate((fig) => {
+    const view = fig.querySelector("[data-steps-stage]").getBoundingClientRect();
+    const labels = [...fig.querySelectorAll("[data-pointer]:not([data-gone]) [data-pointer-name]")].map((node) => ({ name: node.closest("[data-pointer]").getAttribute("data-pointer"), box: node.getBoundingClientRect() }));
+    const touching = labels.flatMap((a, i) => labels.slice(i + 1).filter((b) => Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 0.5 && Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 0.5).map((b) => `${a.name}/${b.name}`));
+    const mid = labels.find((label) => label.name === "mid")?.box;
+    return { count: fig.querySelector("[data-steps-count] span").textContent, touching, midInView: Boolean(mid) && mid.left >= view.left - 0.5 && mid.right <= view.right + 0.5 };
+  });
+  await stage.focus();
+  await page.keyboard.press("Home");
+  const seen = [];
+  for (let k = 1; k <= 12; k++) {
+    seen.push(await eventually(read, (state) => state.count === `Step ${k} of 12` && state.midInView, { timeoutMs: 3_000, what: `step ${k} with its probe in view` }).catch(read));
+    if (k < 12) await page.keyboard.press("ArrowRight");
+  }
+  step("at every step the probe's label is in view", seen.every((state) => state.midInView), JSON.stringify(seen.filter((state) => !state.midInView).map((state) => state.count)));
+  step("at every step no two pointer labels touch", seen.every((state) => state.touching.length === 0), JSON.stringify(seen.filter((state) => state.touching.length).map((state) => `${state.count}: ${state.touching.join(" ")}`).slice(0, 4)));
+  await hostWidth(page, null);
+}
+
 export default async function figuresDiagrams({ page, origin, step, shot }) {
   await page.addInitScript(() => {
     window.__arrowDraws = [];
@@ -426,6 +463,7 @@ export default async function figuresDiagrams({ page, origin, step, shot }) {
   await stateMachine(page, origin, step, shot);
   await flow(page, origin, step, shot);
   await steps(page, origin, step, shot);
+  await wideLesson(page, origin, step);
   await sequence(page, origin, step, shot);
   await touch(page, origin, step);
   await copyImage(page, origin, step);
