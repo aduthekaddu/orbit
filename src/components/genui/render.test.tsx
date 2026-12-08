@@ -92,14 +92,14 @@ test("stopped: a run that ended early is the muted Stopped line under the title 
   assert.doesNotMatch(html, /aria-busy="true"/);
 });
 
-test("the original eight draw in the new style: no card surface, no editable text, numbers grouped", () => {
+test("the original eight draw in the new style: no card surface, editable text, numbers grouped", () => {
   const spec = {
     root: "card",
     elements: {
       card: { type: "Card", props: { title: "Quarterly report", description: "Every component" }, children: ["metric", "table", "text", "callout"] },
       metric: { type: "Metric", props: { label: "Active users", value: 42000, change: 12, changeFormat: "percent" }, children: [] },
       table: { type: "Table", props: { columns: ["Team", "Budget"], rows: [["Ada", 42000]] }, children: [] },
-      text: { type: "Text", props: { content: "Read-only words", format: "plain" }, children: [] },
+      text: { type: "Text", props: { content: "Editable words", format: "plain" }, children: [] },
       callout: { type: "Callout", props: { tone: "warning", title: "Heads up", text: "Over budget" }, children: [] },
     },
   };
@@ -108,7 +108,15 @@ test("the original eight draw in the new style: no card surface, no editable tex
   const html = renderToStaticMarkup(<SpecView spec={parsed.spec} />);
   assert.match(html, />42,000</);
   assert.match(html, /<span class="sr-only">Warning<\/span>/);
-  assert.doesNotMatch(html, /contenteditable|role="textbox"|rounded-xl border bg-card/);
+  assert.doesNotMatch(html, /rounded-xl border bg-card/);
+  assert.match(html, /role="textbox" contentEditable="plaintext-only"[^>]*>Editable words<\/div>/);
+});
+
+test("a shared copy draws the text read-only", () => {
+  const spec = { root: "t", elements: { t: { type: "Text", props: { content: "Shared words", format: "plain" }, children: [] }, c: { type: "Text", props: { content: "let x = 1", format: "code" }, children: [] } } };
+  const html = renderToStaticMarkup(<ReadOnlyWidget spec={spec as never} />);
+  assert.match(html, />Shared words</);
+  assert.doesNotMatch(html, /contenteditable|role="textbox"|data-text-field/i);
 });
 
 test("a table of 13 rows opens at 12 with Show all 13 rows", () => {
@@ -126,7 +134,6 @@ for (const file of readdirSync("src/lib/genui/fixtures/legacy")) {
     const html = renderPart({ toolCallId: part.toolCallId, args: part.input, argsText: JSON.stringify(part.input), status: { type: "complete" }, result: part.output });
     // Every word is the one stored replies drew before; visibleText leaves out the Copy action a code block gains.
     assert.equal(visibleText(html), text);
-    assert.doesNotMatch(html, /contenteditable/);
   });
 }
 
