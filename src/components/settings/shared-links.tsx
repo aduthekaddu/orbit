@@ -73,10 +73,10 @@ export function SharedLinksView({ list, now, onRetry, onRevoke }: {
       : <ul>{list.data.shares.map((share) => <LinkRow key={share.chatId} share={share} now={now} onRevoke={onRevoke} />)}</ul>;
   } else {
     body = (
-      <p role="status" className="py-3">
+      <div role="status" className="py-3">
         <Skeleton className="h-4 w-40" />
         <span className="sr-only">Loading shared links</span>
-      </p>
+      </div>
     );
   }
   return (

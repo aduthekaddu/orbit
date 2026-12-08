@@ -106,7 +106,6 @@ function SandboxSettings({ available, initial }: { available: boolean; initial: 
           aria-labelledby="sandbox-switch-label"
           checked={enabled}
           disabled={submit.pending}
-          className="relative before:absolute before:-inset-3"
           onCheckedChange={(checked) => submit.save({ sandbox: checked ? "on" : "off" }, (body) => setEnabled(body.sandbox))}
         /> : null}
       </Row>

@@ -31,7 +31,6 @@ export function MemorySettings({ initial, tool }: { initial: MemoryPreference; t
           aria-labelledby="memory-switch-label"
           checked={memory === "on"}
           disabled={submit.pending}
-          className="relative before:absolute before:-inset-3"
           onCheckedChange={(checked) => submit.save({ memory: checked ? "on" : "off" }, (body) => setMemory(body.memory))}
         />
       </Row>
