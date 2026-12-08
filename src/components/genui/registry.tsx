@@ -9,6 +9,7 @@ import { catalog } from "@/lib/genui/catalog";
 import { NOTE_PATH } from "@/lib/genui/note";
 import { cn } from "@/lib/utils";
 import { formatValue, numericColumns, TABLE_ROW_CAP, type Cell } from "@/lib/genui/format";
+import { EditableField, fieldText } from "./editable-field";
 import { Figure, FigureHost } from "./figure-frame";
 import { CalloutView } from "./figures/callout";
 import { DataTable } from "./figures/data-table";
@@ -63,31 +64,22 @@ function TableView({ columns, rows }: { columns: string[]; rows: Cell[][] }) {
 
 // A dashed border at rest, solid on hover, the accent on focus. The mark on focus is the border, so the outline is off.
 const CODE_BODY = "w-max min-w-full px-4 pb-3 font-mono text-code";
+// Forced colors map both borders to one system color, so focus keeps a system-colored outline that hover lacks.
+const FORCED_FOCUS = "forced-colors:focus:outline-2 forced-colors:focus:outline-solid forced-colors:focus:outline-[Highlight] forced-colors:focus:-outline-offset-2";
 const FIELD = "border border-dashed border-line-strong transition-colors duration-150 ease-out hover:border-solid";
 
 /**
  * Text or code that the reader can change in place. The edit lives in the page only: it is not sent to the model or
  * saved, and a reload shows the reply as written. `plaintext-only` takes a paste as text, and the content is a React
- * text child, so nothing typed is read as markup. A new `content` mounts a fresh field (`key`).
+ * text child, so nothing typed is read as markup. Source changes reach the field only while it is untouched (`EditableField`).
  */
 function TextView({ label, content, format }: { label?: string | null; content: string; format?: "plain" | "code" | null }) {
   const code = format === "code";
-  const field = useRef<HTMLElement>(null);
+  const field = useRef<HTMLElement | null>(null);
   const [copied, setCopied] = useState(false);
   // A shared copy (the share page and its preview) is read-only: the reader sees the text, with no field to change.
   const { shared } = useContext(FigureHost);
-  const textbox = shared ? {} : {
-    ref: field as React.RefObject<never>,
-    role: "textbox",
-    contentEditable: "plaintext-only" as const,
-    "aria-label": label || (code ? "Generated code" : "Generated text"),
-    "aria-multiline": true,
-    spellCheck: !code,
-    suppressContentEditableWarning: true,
-    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
-      if (event.key === "Escape") event.currentTarget.blur();
-    },
-  };
+  const name = label || (code ? "Generated code" : "Generated text");
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {label ? <p className="text-meta text-muted-foreground">{label}</p> : null}
@@ -99,28 +91,21 @@ function TextView({ label, content, format }: { label?: string | null; content: 
               variant="ghost"
               size="xs"
               className="pointer-coarse:h-10"
-              onClick={() => navigator.clipboard.writeText(field.current?.textContent ?? content).then(() => setCopied(true), () => setCopied(false))}
+              onClick={() => navigator.clipboard.writeText(field.current ? fieldText(field.current) : content).then(() => setCopied(true), () => setCopied(false))}
               onBlur={() => setCopied(false)}
             >
               {copied ? <><CheckIcon weight="bold" aria-hidden className="size-3.5" />Copied</> : "Copy"}
             </Button>
           </div>
           <ScrollFade axis="x" fade="var(--bg-sunken)">
-            <pre key={content} {...textbox} className={shared ? CODE_BODY : `${CODE_BODY} outline-none`}>{content}</pre>
+            {shared ? <pre className={CODE_BODY}>{content}</pre> : <EditableField as="pre" content={content} label={name} fieldRef={field} spellCheck={false} className={`${CODE_BODY} outline-none ${FORCED_FOCUS}`} />}
           </ScrollFade>
         </div>
       ) : (
         shared ? (
           <p className="text-prose whitespace-pre-wrap break-words">{content}</p>
         ) : (
-          <div
-            key={content}
-            data-text-field=""
-            {...textbox}
-            className={cn("rounded-md px-2.5 py-1.5 text-prose whitespace-pre-wrap break-words outline-none focus:border-solid focus:border-brand", FIELD)}
-          >
-            {content}
-          </div>
+          <EditableField as="div" content={content} label={name} fieldRef={field} spellCheck fieldProps={{ "data-text-field": "" }} className={cn("rounded-md px-2.5 py-1.5 text-prose whitespace-pre-wrap break-words outline-none focus:border-solid focus:border-brand", FORCED_FOCUS, FIELD)} />
         )
       )}
     </div>
