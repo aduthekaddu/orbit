@@ -55,15 +55,25 @@ jobs:
         run: npm run build
 
   e2e:
-    name: End to end (${{ matrix.suite }})
+    name: End to end (${{ matrix.suite }}${{ matrix.shard && format(' {0} of {1}', matrix.shard, matrix.shards) || '' }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
     strategy:
       fail-fast: false
+      # The browse suite takes about 40 minutes in one job, so it runs as shards. To add one, raise every "shards" and
+      # list the new shard. src/lib/ci-shards.test.ts fails when a shard is missing.
       matrix:
-        suite: [core, browse, sandbox]
+        include:
+          - suite: core
+          - suite: browse
+            shard: 1
+            shards: 2
+          - suite: browse
+            shard: 2
+            shards: 2
+          - suite: sandbox
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,7 +86,8 @@ jobs:
       - name: Run the suite
         env:
           SUITE: ${{ matrix.suite }}
-        run: scripts/qa/ci-e2e.sh "$SUITE"
+          SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
+        run: scripts/qa/ci-e2e.sh "$SUITE" ${SHARD:+"$SHARD"}
       - name: Show the server logs
         if: failure()
         run: tail -n 150 .verify/evidence/logs/*.log || true
@@ -84,7 +95,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: evidence-${{ matrix.suite }}
+          name: evidence-${{ matrix.suite }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
           path: .verify/evidence
           include-hidden-files: true
           retention-days: 7
