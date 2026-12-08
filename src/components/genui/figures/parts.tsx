@@ -145,13 +145,16 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
       const w = Math.min(room, Math.max(textWidth(name, size, 600), textWidth(money(parts[index].value), size, 450), textWidth(parts[index].shareText, size, 450)));
       return { index, name, cx: g.x + g.w / 2, w, lx: 0, level: 0 };
     });
-    const list = narrow || outside.reduce((sum, label) => sum + label.w, 0) + 14 * Math.max(0, outside.length - 1) > width;
+    // The row ends 2 px short of the figure's edge: a label drawn in SVG can come out a pixel wider than the canvas
+    // measured it.
+    const row = width - 2;
+    const list = narrow || outside.reduce((sum, label) => sum + label.w, 0) + 14 * Math.max(0, outside.length - 1) > row;
     if (list) for (const [index, g] of geo) g.insideName = !g.inside && textWidth(parts[index].label, size, 600) + 2 * padX <= g.w;
     const out = list ? [] : outside;
-    for (const label of out) label.lx = Math.min(width - label.w, Math.max(0, label.cx - label.w / 2));
+    for (const label of out) label.lx = Math.min(row - label.w, Math.max(0, label.cx - label.w / 2));
     for (let k = 1; k < out.length; k++) out[k].lx = Math.max(out[k].lx, out[k - 1].lx + out[k - 1].w + 14);
     for (let k = out.length - 1; k >= 0; k--) {
-      if (out[k].lx + out[k].w > width) out[k].lx = width - out[k].w;
+      if (out[k].lx + out[k].w > row) out[k].lx = row - out[k].w;
       if (k < out.length - 1 && out[k].lx + out[k].w + 14 > out[k + 1].lx) out[k].lx = out[k + 1].lx - out[k].w - 14;
     }
     const runs: { a: number; b: number; level: number }[] = [];
