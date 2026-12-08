@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ShareNetworkIcon } from "@phosphor-icons/react";
+import { ExportIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { headerButton, headerIcon } from "@/components/shell/header-slot";
 import { FeatureLoading, LoadFailureAlert, lazyFeature } from "@/components/lazy-feature";
 import { ShareFrame, shareView } from "./share-frame";
 
@@ -69,23 +71,28 @@ export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): {
   const onReopen = useCallback((value: boolean) => { reopen.current = value; }, []);
   const trigger = useRef<HTMLButtonElement>(null);
   const button = (
-    <Button
-      ref={trigger}
-      variant="ghost"
-      size="icon"
-      aria-label="Share"
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onPointerEnter={preloadShare}
-      onFocus={preloadShare}
-      onClick={() => {
-        if (!reopen.current) setSession((count) => count + 1);
-        setOpen(true);
-      }}
-      className="text-muted-foreground hover:text-foreground"
-    >
-      <ShareNetworkIcon weight="light" className="size-[18px]" />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          ref={trigger}
+          variant="ghost"
+          size="icon"
+          aria-label="Share"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onPointerEnter={preloadShare}
+          onFocus={preloadShare}
+          onClick={() => {
+            if (!reopen.current) setSession((count) => count + 1);
+            setOpen(true);
+          }}
+          className={headerButton}
+        >
+          <ExportIcon weight="bold" className={headerIcon} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">Share</TooltipContent>
+    </Tooltip>
   );
   return {
     button,

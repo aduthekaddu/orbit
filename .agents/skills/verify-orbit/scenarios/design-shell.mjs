@@ -189,6 +189,14 @@ async function motion(target, selector, act, until = (records) => records.length
   return target.evaluate(() => window.__shellMotion.stop());
 }
 
+// tw-animate's --tw-enter-scale as Chromium holds it: a number, a percentage, or calc(N * 1%).
+const scaleValue = (text) => {
+  const value = String(text ?? "").trim();
+  if (!value) return 1;
+  const calc = /calc\(\s*([\d.]+)\s*\*\s*1%\s*\)/.exec(value);
+  if (calc) return Number(calc[1]) / 100;
+  return value.endsWith("%") ? parseFloat(value) / 100 : parseFloat(value);
+};
 const timed = (record) => (record ? { duration: record.duration, easing: parseEasing(record.easing) } : null);
 const pathOf = (target, selector) => target.evaluate((selector) => document.querySelector(selector)?.querySelector("path")?.getAttribute("d") ?? null, selector);
 const overlaps = (a, b) => Boolean(a && b) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
@@ -231,7 +239,10 @@ export default async function designShell({ page, origin, step, shot, useProvide
     contexts.push(context);
     return context.newPage();
   };
+  // DESIGN_SHELL_PARTS=rail,toast runs only those parts, for a quick check while restyling.
+  const only = process.env.DESIGN_SHELL_PARTS?.split(",").map((name) => name.trim());
   const part = async (name, run) => {
+    if (only && !only.includes(name)) return;
     try {
       await prefs(BASE);
       await run();
@@ -267,7 +278,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
     // Two chats: the open one, and one more for a row at rest, its menu button and the toast.
     for (const marker of ["Shell other row", "Shell open row"]) {
       const { id } = await (await page.request.post(`${origin}/api/chats`)).json();
-      await page.goto(`${origin}/c/${id}?new`);
+      await page.goto(`${origin}/c/${id}`);
       await send(page, `[qa:plain] ${marker}`);
       ids.push(new URL(page.url()).pathname.split("/").pop());
     }
@@ -426,19 +437,32 @@ export default async function designShell({ page, origin, step, shot, useProvide
       // Tooltips by rule: the collapse button's opens to the right over the empty top bar; Share and Files open below.
       const t = checker();
       const tipOf = async (selector) => {
-        await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
+        // A tooltip the pointer may enter closes as the pointer leaves its way, which takes more than one move.
+        await desk.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2, { steps: 8 });
         await desk.locator('[data-slot="tooltip-content"]').waitFor({ state: "detached", timeout: 3_000 }).catch(() => {});
         if ((await desk.locator(selector).count()) === 0) return null;
         await desk.locator(selector).hover({ timeout: 5_000 });
-        const tip = desk.locator('[data-slot="tooltip-content"]').first();
+        // A tooltip that is closing stays in the page for its fade, so only an open one counts.
+        const tip = desk.locator('[data-slot="tooltip-content"][data-state$="open"]').first();
         const shown = await tip.waitFor({ timeout: 3_000 }).then(() => true, () => false);
-        if (!shown) return null;
+        if (!shown) {
+          console.log(`no tooltip on ${selector}: ${JSON.stringify(await desk.locator('[data-slot="tooltip-content"]').evaluateAll((nodes) => nodes.map((node) => `${node.dataset.state} ${node.textContent}`)))}, trigger ${JSON.stringify(await desk.locator(selector).evaluate((node) => ({ state: node.dataset.state, expanded: node.getAttribute("aria-expanded"), hovered: node.matches(":hover") })))}`);
+          return null;
+        }
         await settled(desk);
-        return { tip: await tip.boundingBox(), text: (await tip.innerText()).trim(), trigger: await desk.locator(selector).boundingBox() };
+        return { tip: await tip.boundingBox({ timeout: 3_000 }), text: (await tip.innerText({ timeout: 3_000 })).trim(), trigger: await desk.locator(selector).boundingBox({ timeout: 3_000 }) };
       };
       const box = (b) => b && { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
-      const close = await tipOf('aside button[aria-label="Close sidebar"]');
-      if (t.has("Close sidebar tooltip", close)) {
+      const tipOrNote = async (selector) => {
+        try {
+          return await tipOf(selector);
+        } catch (error) {
+          t.ok(`the tooltip of ${selector} could not be read: ${String(error.message).split("\n")[0]}`, false);
+          return undefined;
+        }
+      };
+      const close = await tipOrNote('aside button[aria-label="Close sidebar"]');
+      if (close !== undefined && t.has("Close sidebar tooltip", close)) {
         t.ok(`the Close sidebar tooltip opens at ${Math.round(close.tip.x)}, not right of its button`, close.tip.x >= close.trigger.x + close.trigger.width);
         for (const [what, selector] of [["New chat", S.newChat], ["Search", S.search]]) {
           const row = (await desk.locator(selector).count()) ? await desk.locator(selector).boundingBox() : null;
@@ -446,8 +470,8 @@ export default async function designShell({ page, origin, step, shot, useProvide
         }
       }
       for (const [what, selector, text] of [["Share", S.share, "Share"], ["Files", S.headerFiles, "Files in this chat"]]) {
-        const tip = await tipOf(selector);
-        if (!t.has(`${what} tooltip`, tip)) continue;
+        const tip = await tipOrNote(selector);
+        if (tip === undefined || !t.has(`${what} tooltip`, tip)) continue;
         t.ok(`the ${what} tooltip opens above its button`, tip.tip.y >= tip.trigger.y + tip.trigger.height);
         t.ok(`the ${what} tooltip reads "${tip.text}"`, tip.text.startsWith(text));
       }
@@ -472,7 +496,17 @@ export default async function designShell({ page, origin, step, shot, useProvide
       await settled(desk);
       await desk.evaluate(() => {
         window.__shifts = [];
-        new PerformanceObserver((list) => window.__shifts.push(...list.getEntries().map((entry) => entry.value))).observe({ type: "layout-shift" });
+        const describe = (node) => (node instanceof Element ? `${node.tagName.toLowerCase()}${node.getAttribute("data-slot") ? `[${node.getAttribute("data-slot")}]` : ""}${node.textContent ? ` "${node.textContent.trim().slice(0, 20)}"` : ""}` : String(node?.nodeName));
+        const rect = (r) => `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+        // Where the composer, the first message and the header title are drawn, every frame.
+        window.__frames = [];
+        const parts = { composer: () => document.querySelector("textarea[data-chat-composer]")?.closest("form"), message: () => document.querySelector("[data-message-role]"), title: () => document.querySelector('[data-slot="header-title"]') };
+        const sample = () => {
+          window.__frames.push(Object.fromEntries(Object.entries(parts).map(([name, find]) => [name, Math.round((find()?.getBoundingClientRect().left ?? 0) * 10) / 10])));
+          if (window.__frames.length < 600) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+        new PerformanceObserver((list) => window.__shifts.push(...list.getEntries().map((entry) => ({ value: entry.value, sources: entry.sources.map((source) => `${describe(source.node)} ${rect(source.previousRect)} to ${rect(source.currentRect)}`) })))).observe({ type: "layout-shift" });
       });
       const c = checker();
       const collapse = desk.locator('aside button[aria-label="Close sidebar"]');
@@ -493,8 +527,18 @@ export default async function designShell({ page, origin, step, shot, useProvide
         }
       }
       await eventually(() => desk.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming().activeDuration !== Infinity).length), (count) => count === 0, { timeoutMs: 3_000, what: "the collapse to end" });
-      const shifts = await desk.evaluate(() => window.__shifts);
-      c.ok(`the collapse shifted the layout ${shifts.length} times (${shifts.map(round).join(", ")})`, shifts.length === 0);
+      const [shifts, frames] = await desk.evaluate(() => [window.__shifts, window.__frames]);
+      const said = shifts.map((shift) => `${shift.value.toExponential(2)}: ${shift.sources.join(", ")}`).join("; ");
+      console.log(`collapse layout shifts: ${shifts.length}${said ? ` (${said})` : ""}`);
+      // A part that is moved by transform and then snapped to its new place shows no jump between two frames: the
+      // largest step is the motion's own, well under the 104px a snap without the motion would take.
+      const steps = Object.fromEntries(["composer", "message", "title"].map((name) => [name, Math.max(0, ...frames.slice(1).map((frame, i) => Math.abs(frame[name] - frames[i][name])))]));
+      console.log(`collapse largest step between frames: ${JSON.stringify(steps)} over ${frames.length} frames`);
+      for (const [name, step] of Object.entries(steps)) c.ok(`the ${name} jumps ${step}px between two frames`, step < Math.abs(P.paneMove[0].dx) / 2);
+      // Every shift Chromium reports must come from a part whose drawn place did not change: the composer inside the
+      // thread's sticky footer is reported at its layout place under the moved page, not where it is drawn.
+      const unexplained = shifts.filter((shift) => shift.sources.some((source) => !/^form /.test(source)));
+      c.ok(`the collapse shifted the layout ${unexplained.length} times outside the composer (${said})`, unexplained.length === 0);
       const panel = await read(desk, S.panel);
       if (c.has("sidebar panel", panel)) c.len("rail width (the panel's visible edge)", panel.right, P.rail.width);
       const expand = await read(desk, 'aside button[aria-label="Open sidebar"]');
@@ -509,10 +553,11 @@ export default async function designShell({ page, origin, step, shot, useProvide
       c.ok("the rail's Settings link is inert or hidden", settingsLink && !settingsLink.inert);
       // A rail row's tooltip opens to the right of its square.
       if (await desk.locator(S.newChat).count()) await desk.locator(S.newChat).hover({ timeout: 5_000 });
-      const tip = desk.locator('[data-slot="tooltip-content"]').first();
+      const tip = desk.locator('[data-slot="tooltip-content"][data-state$="open"]').first();
       if (await tip.waitFor({ timeout: 3_000 }).then(() => true, () => false)) {
-        const [tipBox, searchBox] = [await tip.boundingBox(), await desk.locator(S.search).boundingBox()];
-        c.ok(`the rail New chat tooltip opens at ${Math.round(tipBox.x)}, not right of the rail`, tipBox.x >= P.rail.width);
+        const [tipBox, searchBox, icon] = [await tip.boundingBox(), await desk.locator(S.search).boundingBox(), await desk.locator(`${S.newChat} svg`).boundingBox()];
+        // The prototype opens a rail tooltip 18px right of the row's icon (js/tooltip.js).
+        c.len("rail New chat tooltip from its icon", tipBox.x - (icon.x + icon.width), 18, 1);
         c.ok("the rail New chat tooltip covers Search", !overlaps({ left: tipBox.x, right: tipBox.x + tipBox.width, top: tipBox.y, bottom: tipBox.y + tipBox.height }, searchBox && { left: searchBox.x, right: P.rail.width, top: searchBox.y, bottom: searchBox.y + searchBox.height }));
       } else c.ok("no tooltip on the rail's New chat", false);
       await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
@@ -540,7 +585,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
       }
       const content = enter.find((record) => record.target === "dialog-content");
       c.timing("palette in", timed(content), P.palette.enter.opacity);
-      c.len("palette starts at scale", parseFloat(content?.enter.scale || "1"), P.palette.rest.scale, 0.001);
+      c.len("palette starts at scale", scaleValue(content?.enter.scale), P.palette.rest.scale, 0.001);
       c.timing("scrim in", timed(enter.find((record) => record.target === "dialog-overlay")), P.palette.backdrop.enter.opacity);
       const row = await read(desk, '[data-slot="palette-search"]');
       if (c.has("palette search row", row)) c.len("search row height", row.height, P.palette.parts.input.height).lens("search row padding", row.padding, P.palette.parts.input.padding).len("search row gap", row.gap, P.palette.parts.input.gap);
@@ -664,7 +709,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
     await part("live dot", async () => {
       const desk = await open();
       const { id } = await (await desk.request.post(`${origin}/api/chats`)).json();
-      await goto(desk, `/c/${id}?new`);
+      await goto(desk, `/c/${id}`);
       const composer = desk.getByPlaceholder("Ask anything");
       await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer" });
       await composer.fill("[qa:slow-long] Shell live dot");

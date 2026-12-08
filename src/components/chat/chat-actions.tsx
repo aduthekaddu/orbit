@@ -3,11 +3,12 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { PaperclipIcon, XIcon } from "@phosphor-icons/react";
+import { FolderSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { useHeaderSlot } from "@/components/shell/header-slot";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { headerButton, headerIcon, useHeaderSlot } from "@/components/shell/header-slot";
 import { useDesktop } from "@/components/use-desktop";
 import { useShareAction } from "@/components/share/share-dialog";
 import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
@@ -15,30 +16,22 @@ import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
 // The file list and its delete dialog load the first time Files opens.
 const filesPanel = lazyFeature(() => import("@/components/files/chat-files-panel").then((module) => module.ChatFilesPanel));
 
-const headerButton = "text-muted-foreground hover:text-foreground";
-
 /**
  * The actions of a saved chat. It renders for a chat with no files too, and `children` holds the actions other slices
  * add beside Files, such as Share. It needs no provider and loads nothing until a panel opens.
  */
 export function ChatActions({ chatId, children }: { chatId: string; children?: ReactNode }) {
   return (
-    <div role="toolbar" aria-label="Chat actions" className="flex items-center gap-1">
-      <FilesAction chatId={chatId} />
+    <div role="toolbar" aria-label="Chat actions" className="flex items-center gap-0.5">
       {children}
+      <FilesAction chatId={chatId} />
     </div>
   );
 }
 
-const displayed = (element: Element | null) => element !== null && element.getClientRects().length > 0;
-
-/**
- * Puts ChatActions in the shell header while it shows, and over the thread's top edge, outside the scrolling messages,
- * when the desktop sidebar hides the header. Unknown until measured, so the server renders nothing here.
- */
+/** Puts ChatActions in the shell header. The server renders nothing here, because the header slot exists only in the browser. */
 export function ChatActionsMount({ chatId, savedIds }: { chatId: string; savedIds: ReadonlySet<string> }) {
   const headerSlot = useHeaderSlot();
-  const [place, setPlace] = useState<"header" | "thread" | null>(null);
   // The toolbar's own box leads the slot, so it keeps its place before Prompts however the two mount.
   const [box, setBox] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -52,24 +45,11 @@ export function ChatActionsMount({ chatId, savedIds }: { chatId: string; savedId
       setBox(null);
     };
   }, [headerSlot]);
-  useLayoutEffect(() => {
-    const header = headerSlot?.parentElement ?? null;
-    const measure = () => setPlace(headerSlot && displayed(header) ? "header" : "thread");
-    measure();
-    if (!header) return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, [headerSlot]);
   const share = useShareAction(chatId, savedIds);
-  const toolbar = <ChatActions chatId={chatId}>{share.button}</ChatActions>;
-  let placed: ReactNode = null;
-  if (place === "header") placed = box ? createPortal(toolbar, box) : null;
-  else if (place === "thread") placed = <div className="absolute top-1.5 right-3 z-10 rounded-lg bg-background">{toolbar}</div>;
-  // The session sits beside the toolbar, not in it, so moving the toolbar never remounts an open dialog or its write.
+  // The session sits beside the toolbar, not in it, so a remount of the toolbar never remounts an open dialog or its write.
   return (
     <>
-      {placed}
+      {box ? createPortal(<ChatActions chatId={chatId}>{share.button}</ChatActions>, box) : null}
       {share.session}
     </>
   );
@@ -80,9 +60,14 @@ function FilesAction({ chatId }: { chatId: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const button = (
-    <Button ref={trigger} variant="ghost" size="icon" aria-label="Files" aria-haspopup="dialog" aria-expanded={open} onPointerEnter={filesPanel.preload} onFocus={filesPanel.preload} onClick={() => setOpen(true)} className={headerButton}>
-      <PaperclipIcon weight="light" className="size-[18px]" />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button ref={trigger} variant="ghost" size="icon" aria-label="Files" aria-haspopup="dialog" aria-expanded={open} onPointerEnter={filesPanel.preload} onFocus={filesPanel.preload} onClick={() => setOpen(true)} className={headerButton}>
+          <FolderSimpleIcon weight="bold" className={headerIcon} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">Files in this chat</TooltipContent>
+    </Tooltip>
   );
   const panel = open ? (
     <FeatureBoundary>
@@ -117,8 +102,8 @@ function FilesAction({ chatId }: { chatId: string }) {
             <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">
               <DialogPrimitive.Title className="min-w-0 flex-1 text-sm font-medium">Files</DialogPrimitive.Title>
               <DialogPrimitive.Close asChild>
-                <Button variant="ghost" size="icon" aria-label="Close" className={headerButton}>
-                  <XIcon weight="light" className="size-4" />
+                <Button variant="ghost" size="icon" aria-label="Close">
+                  <XIcon weight="bold" className="size-4" />
                 </Button>
               </DialogPrimitive.Close>
             </div>

@@ -4,7 +4,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useRef } from "react";
 import { z } from "zod";
 import { cn } from "@/lib/utils";
 import { Command, defaultFilter } from "cmdk";
-import { BrainIcon, ChatCircleIcon, CubeIcon, GearSixIcon, PaperclipIcon, NotePencilIcon, ShieldCheckIcon, WrenchIcon } from "@phosphor-icons/react";
+import { BooksIcon, BrainIcon, ChatCircleIcon, CubeIcon, GearSixIcon, NotePencilIcon, ShieldCheckIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 import { ScrollFade } from "@/components/ui/scroll-fade";
 import { chatLabel, type ChatSummary } from "@/components/chat/chat-row-menu";
 import { ShortcutKbd } from "./shortcuts";
@@ -16,9 +16,10 @@ import { SearchRow, searchField } from "./command-palette";
 // cmdk keeps DOM focus on the search field and marks the highlighted row, so :focus-visible never reaches a row. A row the
 // keyboard highlights (data-input on <html>, from InputModality) draws the accent outline inside itself.
 const keyboardMark = "in-data-[input=keyboard]:data-[selected=true]:outline-2 in-data-[input=keyboard]:data-[selected=true]:-outline-offset-2 in-data-[input=keyboard]:data-[selected=true]:outline-brand";
+// proto/core/css/overlays.css .pal-row and .pal-label: 40px rows (44 on touch) in ink with secondary icons, 12/16 labels.
 const itemClass =
-  "flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground select-none data-[selected=true]:bg-fill-selected data-[selected=true]:text-foreground " + keyboardMark;
-const groupClass = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground";
+  "flex h-10 cursor-pointer items-center gap-3 rounded-md px-2.5 text-sm text-foreground select-none pointer-coarse:h-11 data-[selected=true]:bg-fill-selected [&_svg]:text-muted-foreground " + keyboardMark;
+const groupClass = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-label [&_[cmdk-group-heading]]:text-tertiary";
 
 // Chat items use the id as their cmdk value so duplicate titles stay distinct; match on the title alone.
 function filter(value: string, search: string, keywords?: string[]) {
@@ -53,9 +54,9 @@ const ChatItem = memo(function ChatItem({ chat, onPick }: { chat: ChatSummary; o
       value={chat.id}
       keywords={[chatLabel(chat.title)]}
       onSelect={() => onPick(`/c/${chat.id}`)}
-      className={cn(itemClass, "[content-visibility:auto] [contain-intrinsic-block-size:auto_--spacing(9)]")}
+      className={cn(itemClass, "[content-visibility:auto] [contain-intrinsic-block-size:auto_--spacing(10)]")}
     >
-      <ChatCircleIcon weight="light" className="size-4 shrink-0" />
+      <ChatCircleIcon weight="bold" className="size-4 shrink-0" />
       <span className="min-w-0 truncate">{chatLabel(chat.title)}</span>
     </Command.Item>
   );
@@ -116,44 +117,44 @@ export function PaletteList({ open, search, onSearch, enterQueued, onEnterHandle
   }, [open, search, loadSearch, resetSearch]);
 
   return (
-    <Command filter={filter} loop className="min-w-0">
+    <Command filter={filter} loop className="flex min-h-0 min-w-0 flex-1 flex-col">
       <SearchRow>
         <Command.Input ref={input} data-autofocus value={search} onValueChange={onSearch} placeholder="Search" className={searchField} />
       </SearchRow>
-      <ScrollFade axis="y" fade="var(--bg-raised)" scrollerClassName="max-h-[min(24rem,60vh)]">
-        <Command.List className="p-1.5">
+      <ScrollFade axis="y" fade="var(--bg-raised)" className="flex min-h-0 flex-1 flex-col" scrollerClassName="min-h-0 flex-1 scroll-py-2">
+        <Command.List className="px-2 pt-1 pb-2">
           {(notice === "empty") && (
-            <Command.Empty className="py-8 text-center text-sm text-muted-foreground">No results</Command.Empty>
+            <Command.Empty className="px-2.5 py-5 text-sm text-tertiary">No results</Command.Empty>
           )}
-          <Command.Group className={groupClass}>
+          <Command.Group heading="Actions" className={groupClass}>
             <Command.Item value="New chat" onSelect={() => run("/new")} className={itemClass}>
-              <NotePencilIcon weight="light" className="size-4" />
+              <NotePencilIcon weight="bold" className="size-4" />
               <span className="flex-1">New chat</span>
               <ShortcutKbd name="newChat" />
             </Command.Item>
             <Command.Item value="Settings" onSelect={() => run("/settings")} className={itemClass}>
-              <GearSixIcon weight="light" className="size-4" />
+              <GearSixIcon weight="bold" className="size-4" />
               Settings
             </Command.Item>
             <Command.Item value="Memory" onSelect={() => run("/memory")} className={itemClass}>
-              <BrainIcon weight="light" className="size-4" />
+              <BrainIcon weight="bold" className="size-4" />
               Memory
             </Command.Item>
             <Command.Item value="Tools" onSelect={() => run("/tools")} className={itemClass}>
-              <WrenchIcon weight="light" className="size-4" />
+              <SlidersHorizontalIcon weight="bold" className="size-4" />
               Tools
             </Command.Item>
             <Command.Item value="Artifacts" onSelect={() => run("/artifacts")} className={itemClass}>
-              <CubeIcon weight="light" className="size-4" />
+              <CubeIcon weight="bold" className="size-4" />
               Artifacts
             </Command.Item>
             <Command.Item value="Files" onSelect={() => run("/files")} className={itemClass}>
-              <PaperclipIcon weight="light" className="size-4" />
+              <BooksIcon weight="bold" className="size-4" />
               Files
             </Command.Item>
             {role === "admin" ? (
               <Command.Item value="Admin" onSelect={() => run("/admin")} className={itemClass}>
-                <ShieldCheckIcon weight="light" className="size-4" />
+                <ShieldCheckIcon weight="bold" className="size-4" />
                 Admin
               </Command.Item>
             ) : null}
@@ -173,12 +174,12 @@ export function PaletteList({ open, search, onSearch, enterQueued, onEnterHandle
                   value={hit.messageId}
                   keywords={[chatLabel(hit.chatTitle), snippetText(hit.snippet), search]}
                   onSelect={() => run(`/c/${hit.chatId}?m=${encodeURIComponent(hit.messageId)}`)}
-                  className={"flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground select-none data-[selected=true]:bg-fill-selected data-[selected=true]:text-foreground " + keyboardMark}
+                  className={"flex cursor-pointer items-start gap-3 rounded-md px-2.5 py-2.5 text-sm text-foreground select-none data-[selected=true]:bg-fill-selected [&_svg]:text-muted-foreground " + keyboardMark}
                 >
-                  <ChatCircleIcon weight="light" className="mt-0.5 size-4 shrink-0" />
+                  <ChatCircleIcon weight="bold" className="mt-0.5 size-4 shrink-0" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{chatLabel(hit.chatTitle)}</span>
-                    <span className="block truncate">
+                    <span className="block truncate text-muted-foreground">
                       {hit.snippet.map((part, index) =>
                         part.match ? (
                           <mark key={index} className="bg-transparent font-medium text-foreground">
@@ -194,7 +195,7 @@ export function PaletteList({ open, search, onSearch, enterQueued, onEnterHandle
               ))}
             </Command.Group>
           )}
-          {notice === "failed" && <p className="py-8 text-center text-sm text-destructive">Could not search</p>}
+          {notice === "failed" && <p className="px-2.5 py-5 text-sm text-destructive">Could not search</p>}
         </Command.List>
       </ScrollFade>
     </Command>

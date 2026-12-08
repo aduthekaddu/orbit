@@ -20,6 +20,7 @@ import { UploadsProvider } from "@/components/files/draft-attachments";
 import { createUploadAdapter } from "@/components/files/upload-adapter";
 import { orbitCreateMessage } from "@/lib/file-message";
 import { ChatActionsMount } from "./chat-actions";
+import { ChatShellLine } from "./chat-shell-line";
 import { ChatHandleProvider } from "./chat-handle";
 import { ChatIdProvider } from "./chat-id";
 import { savedParts } from "./message-parts";
@@ -234,6 +235,7 @@ export function ChatPanel({
                   known={resolvedChoice && { connectionId: resolvedChoice.connectionId, model: resolvedChoice.model, levels: choiceLevels }}
                   onChoose={setPicked}
                 >
+                  <ChatShellLine chatId={chatId} />
                   <ToolsProvider store={tools} availableTools={availableTools}>
                     <ChatFilesProvider store={files}>
                       <UploadsProvider adapter={uploads}>

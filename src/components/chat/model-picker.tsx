@@ -85,6 +85,14 @@ export function useOpenModelPicker(): (() => void) | null {
   };
 }
 
+/** The chip's words for the pending choice, or null with none. The chat header shows them under the title. */
+export function useChoiceLabel(): string | null {
+  const picker = useContext(PickerContext);
+  if (!picker?.choice) return null;
+  const levels = choiceLevels(picker);
+  return choiceLabel(picker.choice.model, levels?.length === 0 ? null : picker.choice.effort);
+}
+
 export function choiceLevels({ choice, connections, lists, known }: Picker): Effort[] | null {
   if (!choice) return [];
   const connection = connections.find((item) => item.id === choice.connectionId);

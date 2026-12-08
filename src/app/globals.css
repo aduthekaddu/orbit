@@ -420,6 +420,8 @@
 
 @theme {
   --default-transition-timing-function: var(--ease-out);
+  /* The phone step ends at 720px (proto/core/css/sidebar.css), so md: starts at 721px. DESKTOP_QUERY matches it. */
+  --breakpoint-md: 45.0625rem;
 
   --container-page: 42.5rem;
   --spacing-tool-content: 15rem;
@@ -854,6 +856,323 @@
     }
     [data-slot="switch"][data-state="checked"]:not(:disabled):hover {
       background-color: ButtonText;
+    }
+  }
+}
+
+/*
+ * The shell (proto/core/css/sidebar.css and header.css). The pane spans the window and the sidebar lies over it;
+ * --offset is the room the sidebar takes: its width, the rail's once collapsed, none on a phone. data-pane changes when
+ * the collapse motion ends (app-shell.tsx), so the pane lays out once per collapse and not on every frame.
+ */
+@layer components {
+  [data-slot="app-shell"] {
+    --offset: var(--sidebar-w);
+    --slide: calc(var(--sidebar-w) - var(--rail-w));
+  }
+  [data-slot="app-shell"][data-pane="rail"] {
+    --offset: var(--rail-w);
+  }
+  @media (width <= 720px) {
+    [data-slot="app-shell"],
+    [data-slot="app-shell"][data-pane="rail"] {
+      --offset: 0px;
+    }
+  }
+
+  /* A page that does not measure itself against the pane yet keeps to the room beside the sidebar. A part that places
+     itself with --offset marks its page root data-pane-frame (stages 27, 28 and 31). */
+  #content > :not([data-pane-frame]) {
+    margin-inline-start: var(--offset);
+  }
+
+  [data-slot="sidebar-panel"] {
+    transition: translate var(--dur-5) var(--ease-move);
+  }
+  [data-sidebar="collapsed"] [data-slot="sidebar-panel"] {
+    translate: calc(-1 * var(--slide)) 0;
+  }
+
+  /* A row: New chat, Search, a chat, a destination. The fill is a layer under the text, so the rail can draw it as a
+     40px square. */
+  [data-slot="sidebar-row"] {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    height: var(--row-h);
+    padding-inline: var(--row-pad);
+    border-radius: var(--r-8);
+    color: var(--ink-2);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--dur-1) var(--ease-out);
+  }
+  [data-slot="sidebar-row"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-color: transparent;
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  [data-slot="sidebar-row"] > * {
+    position: relative;
+  }
+  [data-slot="sidebar-row"] [data-slot="kbd"] {
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  [data-slot="sidebar-row"]:active {
+    color: var(--ink);
+  }
+  [data-slot="sidebar-row"]:active::before {
+    background-color: var(--fill-press);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    [data-slot="sidebar-row"]:hover,
+    [data-chat-row]:hover > [data-slot="sidebar-row"] {
+      color: var(--ink);
+    }
+    [data-slot="sidebar-row"]:hover::before,
+    [data-chat-row]:hover > [data-slot="sidebar-row"]::before {
+      background-color: var(--fill-hover);
+    }
+    [data-slot="sidebar-row"]:hover [data-slot="kbd"] {
+      opacity: 1;
+      color: var(--ink-2);
+    }
+  }
+  [data-slot="sidebar-row"]:focus-visible [data-slot="kbd"] {
+    opacity: 1;
+  }
+  /* The open page, a row whose menu is open, and a row whose page is on its way. The wait shows at once, with no fade. */
+  [data-slot="sidebar-row"][aria-current="page"] {
+    color: var(--ink);
+    font-weight: var(--font-weight-ui-strong);
+  }
+  [data-slot="sidebar-row"][aria-current="page"]::before,
+  [data-chat-row] > [data-slot="sidebar-row"][aria-current="page"]::before,
+  [data-chat-row]:has([aria-expanded="true"]) > [data-slot="sidebar-row"]::before {
+    background-color: var(--fill-selected);
+  }
+  [data-slot="sidebar-row"][aria-busy="true"],
+  [data-chat-row] > [data-slot="sidebar-row"][aria-busy="true"] {
+    color: var(--ink);
+    transition: none;
+  }
+  [data-slot="sidebar-row"][aria-busy="true"]::before,
+  [data-chat-row] > [data-slot="sidebar-row"][aria-busy="true"]::before {
+    background-color: var(--fill-selected);
+    transition: none;
+  }
+
+  /* A chat row: the menu button waits at no strength until the row is hovered or focused or its menu is open, and the
+     title fades out under it. A reply on its way shows a dot, which gives way to the button. */
+  [data-row-menu] {
+    position: absolute;
+    top: calc((var(--row-h) - 1.5rem) / 2);
+    right: 0.375rem;
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--r-6);
+    color: var(--ink-2);
+    opacity: 0;
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+  }
+  [data-chat-row]:focus-within [data-row-menu],
+  [data-row-menu][aria-expanded="true"],
+  [data-row-menu][data-returning] {
+    opacity: 1;
+  }
+  [data-chat-row]:focus-within [data-slot="row-label"],
+  [data-chat-row]:has([aria-expanded="true"]) [data-slot="row-label"] {
+    mask-image: linear-gradient(to left, transparent 1.625rem, #000 2.5rem);
+  }
+  [data-slot="live-dot"] {
+    position: absolute;
+    top: 50%;
+    right: 0.75rem;
+    width: 0.375rem;
+    height: 0.375rem;
+    margin-top: -0.1875rem;
+    border-radius: 50%;
+    background-color: var(--accent);
+    pointer-events: none;
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  [data-chat-row]:focus-within [data-slot="live-dot"] {
+    opacity: 0;
+  }
+  [data-chat-row]:has([data-slot="live-dot"]) [data-slot="row-label"] {
+    mask-image: linear-gradient(to left, transparent 1rem, #000 1.625rem);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    [data-chat-row]:hover [data-row-menu] {
+      opacity: 1;
+    }
+    [data-chat-row]:hover [data-slot="row-label"] {
+      mask-image: linear-gradient(to left, transparent 1.625rem, #000 2.5rem);
+    }
+    [data-chat-row]:hover [data-slot="live-dot"] {
+      opacity: 0;
+    }
+    [data-row-menu]:hover {
+      background-color: var(--fill-press);
+      color: var(--ink);
+    }
+  }
+  /* Touch: a 32px button (the base layer grows its target), and only the open chat shows it. */
+  @media (width <= 720px), (pointer: coarse) {
+    [data-row-menu] {
+      top: calc((var(--row-h) - 2rem) / 2);
+      right: 0.25rem;
+      width: 2rem;
+      height: 2rem;
+    }
+    [data-slot="live-dot"] {
+      right: 2.75rem;
+    }
+  }
+  @media (hover: none) {
+    [data-row-menu] {
+      opacity: 0;
+    }
+    [data-chat-row]:has([aria-current="page"]) [data-row-menu] {
+      opacity: 0.6;
+    }
+    [data-chat-row]:has([aria-current="page"]) [data-slot="row-label"] {
+      mask-image: linear-gradient(to left, transparent 1.875rem, #000 2.75rem);
+    }
+    [data-row-menu][aria-expanded="true"] {
+      opacity: 1;
+    }
+  }
+
+  /* The rail: the panel slides left by the sidebar less the rail, and what stays usable slides back the same way. The
+     labels, the list and the wordmark fade; the fill and the focus ring go around a 40px square. */
+  [data-slot="sidebar-row"][data-rail-item],
+  [data-slot="sidebar-account"] {
+    transition: color var(--dur-1) var(--ease-out), translate var(--dur-5) var(--ease-move);
+  }
+  [data-slot="row-label"],
+  [data-slot="sidebar-wordmark"],
+  [data-slot="account-email"] {
+    transition: opacity var(--dur-2) var(--ease-out);
+  }
+  [data-sidebar="collapsed"] aside [data-sidebar-collapse] {
+    translate: -0.25rem 0;
+  }
+  [data-sidebar="collapsed"] aside :is([data-slot="row-label"], [data-slot="sidebar-wordmark"], [data-slot="account-email"], [data-slot="sidebar-row"] [data-slot="kbd"]) {
+    opacity: 0;
+  }
+  [data-sidebar="collapsed"] aside nav {
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--dur-2) var(--ease-out), visibility 0s var(--dur-5);
+  }
+  [data-sidebar="collapsed"] aside :is([data-rail-item], [data-slot="sidebar-account"]) {
+    translate: calc(var(--slide) + 0.125rem) 0;
+  }
+  [data-sidebar="collapsed"] aside [data-rail-item]::before {
+    inset: 0 auto 0 -0.125rem;
+    width: 2.5rem;
+  }
+  [data-sidebar="collapsed"] aside [data-rail-item]:focus-visible {
+    outline: none;
+  }
+  [data-sidebar="collapsed"] aside [data-rail-item]:focus-visible::before {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  [data-slot="sidebar-foot"] {
+    box-shadow: 0 -1px 0 var(--line);
+  }
+  [data-sidebar="collapsed"] aside [data-slot="sidebar-foot"] {
+    box-shadow: none;
+  }
+  /* The rail's account square holds Sign out, so it stays usable there. */
+  [data-sidebar="collapsed"] aside [data-slot="sidebar-account"] [data-slot="avatar"] {
+    opacity: 0;
+  }
+  [data-sidebar="collapsed"] aside [data-slot="sidebar-account"] [data-sign-out] {
+    position: absolute;
+    left: 0.125rem;
+  }
+
+  /* Short screens: the open sidebar scrolls as one, so the foot stays reachable. */
+  @media (height < 520px) {
+    [data-slot="sidebar-body"] {
+      overflow-y: auto;
+      scroll-padding-block: 0.5rem;
+    }
+    [data-slot="sidebar-body"] nav {
+      flex: none;
+      overflow: visible;
+    }
+  }
+
+  /* The header: the title block moves right by the sidebar and gives up that width. A hairline fades in over the
+     first 12px a page or the thread scrolls (--header-line, from app-shell.tsx). */
+  [data-slot="header-left"] {
+    translate: var(--offset) 0;
+    margin-right: var(--offset);
+  }
+  [data-slot="chat-header"]::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 1px;
+    background-color: var(--line);
+    opacity: var(--header-line, 0);
+    pointer-events: none;
+  }
+
+  /* A toast rises 60% of its height as it fades in (from above on a phone), and its copy fades and sinks back the
+     same way after the toast itself is gone (undo-toast.tsx). Under reduced motion both only fade. */
+  [data-toast] {
+    animation: toast-enter var(--dur-5) var(--ease-standard) both;
+  }
+  [data-edge="top"] [data-toast] {
+    --toast-travel: -60%;
+  }
+  [data-toast-exit] {
+    animation: toast-leave var(--dur-4) var(--ease-standard) forwards;
+  }
+  @keyframes toast-enter {
+    from {
+      opacity: 0;
+      translate: 0 var(--toast-travel, 60%);
+    }
+  }
+  @keyframes toast-leave {
+    to {
+      opacity: 0;
+      translate: 0 var(--toast-travel, 60%);
+    }
+  }
+  @keyframes toast-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes toast-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-toast] {
+      animation-name: toast-fade-in;
+    }
+    [data-toast-exit] {
+      animation-name: toast-fade-out;
     }
   }
 }
