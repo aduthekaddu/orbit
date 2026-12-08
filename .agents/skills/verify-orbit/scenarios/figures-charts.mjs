@@ -122,6 +122,18 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   step("narrow Parts lists every part in a 40 px row with no leader lines", narrow.rows.length === 7 && narrow.rows.every((height) => height === 40) && narrow.leaders === 0, JSON.stringify(narrow));
   await shot("parts-375");
 
+  // A pointer that clicks a row and leaves it must not leave a pick nobody can see: the next click on that row selects
+  // it. The row keeps the focus its click gave it.
+  const mouseRow = parts.locator("[data-parts-row]").first();
+  const mouseOn = () => parts.evaluate((node) => node.querySelectorAll("[data-parts-row][data-on]").length);
+  await mouseRow.click();
+  await page.mouse.move(0, 0);
+  await eventually(mouseOn, (on) => on === 0, { timeoutMs: 3_000, what: "the row's highlight gone after the pointer left" }).catch(() => {});
+  await mouseRow.click();
+  const clicked = await mouseOn();
+  step("a click on a narrow Parts row after the pointer left it selects it", clicked === 1, `${clicked} rows on`);
+  await page.mouse.move(0, 0);
+
   // A tap on a row in a touch browser selects its part and keeps it; a second tap clears it. The browser focuses the
   // row before its click, as touch browsers do.
   const touch = await page.context().browser().newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, storageState: await page.context().storageState() });

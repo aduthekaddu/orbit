@@ -63,5 +63,40 @@ test("a number cut inside its fraction or exponent is still arriving, not an err
       }
     })();
     assert.equal(typeof read === "string" ? read : read.head.title, "Balance over 30 years", `the head of a call cut at "v":${cut}`);
+    assert.equal(typeof read === "string" ? read : read.unreadable, false, `a call cut at "v":${cut} is still being written`);
   }
+});
+
+test("a number cut inside its exponent is read again from its start once the rest arrives, with the title after it", () => {
+  const head = line.slice(0, at('"title":"Balance over 30 years"')).replace(/"title":"Balance over 30 years"$/, "");
+  const scan = newHeadScan();
+  assert.equal(scanHead(scan, `${head}"v":1e`).unreadable, false);
+  const read = scanHead(scan, `${head}"v":1e5,"title":"Balance over 30 years"`);
+  assert.equal(read.unreadable, false);
+  assert.equal(read.head.title, "Balance over 30 years");
+});
+
+test("text with a bad escape, a raw control character in a string or a cut escape stops the read, never with a throw", () => {
+  for (const text of ['{"root":"a\\x"}', '{"\\u12":1}', '{"root":"a\nb"}', '{"root":"a\\u12"}', '{"elements":{"a":{"type":"Chart\t"}}}']) {
+    const read = readHead(text);
+    assert.equal(read.unreadable, true, `the read of ${JSON.stringify(text)}`);
+  }
+});
+
+test("valid JSON that opens with whitespace is read like the same text without it", () => {
+  const bare = readHead(line.slice(0, at('"columns":[')));
+  const spaced = readHead(` \n${line.slice(0, at('"columns":['))}`);
+  assert.equal(spaced.unreadable, false);
+  assert.deepEqual(spaced.head, bare.head);
+});
+
+test("an earlier part of the text that is rewritten in place, as a key the model sent twice does, starts the read over", () => {
+  // The decoded call keeps a repeated key where it first stood with its last value, so the text re-encoded from it
+  // changes far before the scan's place, while the 64 characters before that place stay as they were.
+  const first = '{"root":"a","elements":{"b":{"type":"Parts","props":{"title":"Budget","items":[{"label":"Housing and utilities","value":1200},{"label":"Food and groceries","value":600';
+  const scan = newHeadScan();
+  assert.equal(scanHead(scan, first).head.root, "a");
+  const second = `${first.replace('"root":"a"', '"root":"b"')}}]}}}}`;
+  const read = scanHead(scan, second);
+  assert.deepEqual(read.head, { root: "b", type: "Parts", title: "Budget" });
 });

@@ -132,9 +132,34 @@ export default async function figuresA11y({ page, origin, step, shot }) {
 
   // Arrow keys on a line chart are spoken: the active year and its values reach a live region.
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    // How many change listeners the page puts on the reduced-motion query, to see whether a hover adds one each time.
+    window.__motionListeners = 0;
+    const add = MediaQueryList.prototype.addEventListener;
+    MediaQueryList.prototype.addEventListener = function (type, ...rest) {
+      if (type === "change" && /prefers-reduced-motion/.test(this.media)) window.__motionListeners += 1;
+      return add.call(this, type, ...rest);
+    };
+  });
   await ask(page, origin, "[qa:fig-line] Compound interest.");
   await settled(page);
+  {
+    const plot = page.locator(`${PART} ${FIGURE}[data-chart="line"] svg[data-fig-drawing]`).first();
+    const box = await plot.boundingBox();
+    await page.mouse.move(box.x + 40, box.y + box.height / 2);
+    const before = await page.evaluate(() => window.__motionListeners);
+    for (let n = 1; n <= 12; n++) await page.mouse.move(box.x + 40 + n * 30, box.y + box.height / 2);
+    const added = (await page.evaluate(() => window.__motionListeners)) - before;
+    step("moving over a line chart adds no listener on the reduced-motion query", added === 0, `${added} listeners added in 12 moves`);
+  }
   const spokenLine = page.locator(`${PART} ${FIGURE}[data-chart="line"]`).first();
+  // One Tab from the control before the plot lands on it: the point it opens on is spoken, not only the points after it.
+  const regionsOf = () => spokenLine.evaluate((node) => [...node.querySelectorAll('[aria-live="polite"], [role="status"]')].map((region) => region.textContent.replace(/\s+/g, " ").trim()).filter(Boolean));
+  await spokenLine.getByRole("radio", { name: "Linear" }).focus();
+  await page.keyboard.press("Tab");
+  const landed = await spokenLine.evaluate((node) => document.activeElement === node.querySelector("svg[data-fig-drawing]"));
+  const opening = landed ? await eventually(regionsOf, (texts) => texts.some((text) => /Year 30/.test(text)), { timeoutMs: 3_000, what: "a live region naming year 30" }).catch(() => []) : [];
+  step("Tab onto a line chart's plot speaks the point it opens on", landed && opening.some((text) => /Year 30/.test(text) && /\$/.test(text)), JSON.stringify({ landed, opening }));
   await spokenLine.locator("svg[data-fig-drawing]").focus();
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowLeft");

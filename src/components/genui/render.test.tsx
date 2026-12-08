@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { FigureHost } from "./figure-frame";
 import { STATIC_DRAWINGS } from "./figures/static";
-import { RenderUiPart, SpecView } from "./render-ui";
+import { ReadOnlyWidget, RenderUiPart, SpecView } from "./render-ui";
 import { parseRenderSpec } from "../../lib/genui/spec";
 import { renderUiTool } from "../../lib/genui/tool";
 import { visibleText } from "../../lib/genui/fixtures/visible-text";
@@ -129,3 +129,11 @@ for (const file of readdirSync("src/lib/genui/fixtures/legacy")) {
     assert.doesNotMatch(html, /contenteditable/);
   });
 }
+
+test("a shared figure shows no Expand or Copy image, whatever host it sits in", () => {
+  // The widget is read-only by itself: a host that says shared: false (the chat's default) must not bring the actions back.
+  const html = renderToStaticMarkup(<FigureHost.Provider value={{ drawings: STATIC_DRAWINGS, shared: false }}><ReadOnlyWidget spec={line} /></FigureHost.Provider>);
+  assert.match(html, /data-figure="chart"/);
+  assert.match(html, />Data</);
+  assert.doesNotMatch(html, />Copy image<|>Expand</);
+});
