@@ -92,6 +92,23 @@ export default async function cueBeforeTeardown({ page, origin, step, useProvide
     check(step, "phone palette Settings", await frames(target));
     await target.waitForURL(/\/settings$/, { timeout: 15_000 });
 
+    // A tap focuses the button after the finger lifts. That must not open its tooltip, whose work would delay the click.
+    await target.getByRole("button", { name: "Open sidebar" }).tap();
+    const newChatDrawer = target.getByRole("dialog", { name: "Chats" });
+    await newChatDrawer.waitFor({ timeout: 15_000 });
+    await target.evaluate(() => {
+      const seen = (window.__tooltips = { mounted: 0, clicked: false });
+      new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes) if (node instanceof Element && (node.matches("[data-slot=tooltip-content]") || node.querySelector("[data-slot=tooltip-content]"))) seen.mounted++;
+      }).observe(document.body, { childList: true, subtree: true });
+      document.addEventListener("click", () => (seen.clicked = true), { capture: true, once: true });
+    });
+    await newChatDrawer.getByRole("button", { name: "New chat" }).tap();
+    await target.waitForFunction(() => window.__tooltips.clicked, null, { timeout: 15_000 });
+    const tooltips = await target.evaluate(() => window.__tooltips);
+    step("phone New chat: a tap opens no tooltip before the click", tooltips.mounted === 0, `${tooltips.mounted} tooltips mounted before the click`);
+    await target.waitForURL(/\/c\/[0-9a-f-]{36}\?new$/, { timeout: 30_000 });
+
     // Delete in the open chat's row menu opens a draft. The drawer's orbit mark is the wait.
     const doomed = await (await page.request.post(`${origin}/api/chats`)).json();
     await target.goto(`${origin}/c/${doomed.id}`);
