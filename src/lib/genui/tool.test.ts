@@ -120,3 +120,12 @@ test("a line chart's advertised rows hold numbers only, and its contract says x 
   assert.deepEqual(cell, { type: "number" }, `a line chart's row cell is advertised as ${JSON.stringify(cell)}`);
   assert.match(FIGURES.Chart.decision, /x .*number.*rises|rises.*number/i);
 });
+
+test("a bar chart's advertised notes keep their three forms, each with the fields it needs", async () => {
+  const schema = await advertised();
+  const chart = (schema.properties?.elements?.additionalProperties?.anyOf ?? []).find((branch) => branch.properties?.type?.const === "Chart");
+  const bar = (chart?.properties?.props?.anyOf ?? []).find((form) => (form.properties?.kind as { const?: unknown } | undefined)?.const === "bar");
+  const note = (bar?.properties?.annotations as { items?: { anyOf?: { properties?: Record<string, { const?: unknown }>; required?: string[] }[] } } | undefined)?.items;
+  const forms = Object.fromEntries((note?.anyOf ?? []).map((form) => [String(form.properties?.kind?.const), [...(form.required ?? [])].sort()]));
+  assert.deepEqual(forms, { mean: ["kind"], point: ["kind", "label", "x"], y: ["at", "kind", "label"] }, `a bar chart's note is advertised as ${JSON.stringify(note)}`);
+});
