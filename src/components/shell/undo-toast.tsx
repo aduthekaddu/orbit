@@ -46,13 +46,14 @@ export function useUndoCountdown<T extends object>(subject: T | null, onExpire: 
   return setPaused;
 }
 
-export function focusUndo() {
-  document.querySelector<HTMLElement>("[data-undo-toast] button")?.focus();
+/** Focuses the Undo button of the toast that was shown for chat `id`, if that toast is still on screen. */
+export function focusUndo(id: string) {
+  document.querySelector<HTMLElement>(`[data-undo-toast="${CSS.escape(id)}"] button`)?.focus();
 }
 
 export const DraftLeavesUndoFocus = createContext<RefObject<boolean> | null>(null);
 
-export function UndoToast({ onUndo, onPausedChange }: { onUndo: () => void; onPausedChange: (paused: boolean) => void }) {
+export function UndoToast({ chatId, onUndo, onPausedChange }: { chatId: string; onUndo: (id: string) => void; onPausedChange: (paused: boolean) => void }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const report = useRef(onPausedChange);
@@ -68,7 +69,7 @@ export function UndoToast({ onUndo, onPausedChange }: { onUndo: () => void; onPa
   return (
     <div
       role="status"
-      data-undo-toast=""
+      data-undo-toast={chatId}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -78,7 +79,7 @@ export function UndoToast({ onUndo, onPausedChange }: { onUndo: () => void; onPa
       className={cn(surface, "py-1.5 pr-1.5 text-sm")}
     >
       <span className="px-1">Chat deleted</span>
-      <Button variant="ghost" size="xs" onClick={onUndo} className="text-sm">
+      <Button variant="ghost" size="xs" onClick={() => onUndo(chatId)} className="text-sm">
         Undo
       </Button>
     </div>
