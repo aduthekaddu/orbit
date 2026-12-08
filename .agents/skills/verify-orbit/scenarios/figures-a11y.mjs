@@ -155,6 +155,7 @@ export default async function figuresA11y({ page, origin, step, shot }) {
   const spokenLine = page.locator(`${PART} ${FIGURE}[data-chart="line"]`).first();
   // One Tab from the control before the plot lands on it: the point it opens on is spoken, not only the points after it.
   const regionsOf = () => spokenLine.evaluate((node) => [...node.querySelectorAll('[aria-live="polite"], [role="status"]')].map((region) => region.textContent.replace(/\s+/g, " ").trim()).filter(Boolean));
+  await page.mouse.move(0, 0);
   await spokenLine.getByRole("radio", { name: "Linear" }).focus();
   await page.keyboard.press("Tab");
   const landed = await spokenLine.evaluate((node) => document.activeElement === node.querySelector("svg[data-fig-drawing]"));
