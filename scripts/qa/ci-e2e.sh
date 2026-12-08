@@ -3,6 +3,7 @@
 #
 #   scripts/qa/ci-e2e.sh core     sign up, sign in, and add a provider connection over HTTP
 #   scripts/qa/ci-e2e.sh browse   every mock-provider browser scenario, sandbox off
+#   scripts/qa/ci-e2e.sh browse 1/2   the first of two shards of the browse suite. CI runs each shard as its own job.
 #   scripts/qa/ci-e2e.sh sandbox  every sandbox scenario, sandbox on, with real Docker
 #
 # Run it after `npm run build`, with ORBIT_VERIFY_PORT free on 127.0.0.1 (default 3210).
@@ -10,6 +11,8 @@
 # so two runs on one host need only different ORBIT_VERIFY_PORT values, each outside the OS's
 # automatic port range. The browse and sandbox suites find their scenarios by name, so a new
 # scenario runs in CI without an edit.
+# A shard takes every Nth browse scenario in name order, so the shards stay even as the suite grows,
+# and the last shard also runs launch-mode.
 # Scenarios that need a real provider (`*-real`) are skipped. Every scenario runs even when an
 # earlier one fails, and the script exits 1 if any failed.
 
@@ -22,22 +25,39 @@ fi
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 
+# The arguments are checked before anything starts.
+suite=${1:-}
+usage() {
+  echo "usage: $0 core|browse|sandbox, or $0 browse <shard>/<shards>, for example browse 1/2" >&2
+  exit 2
+}
+
+shard=1
+shards=1
+label=$suite
+case $suite in
+  browse)
+    [ $# -le 2 ] || usage
+    if [ $# -eq 2 ]; then
+      # At most four digits each, so neither number can pass the range Bash arithmetic holds and wrap.
+      [[ $2 =~ ^([1-9][0-9]{0,3})/([1-9][0-9]{0,3})$ ]] || usage
+      shard=${BASH_REMATCH[1]}
+      shards=${BASH_REMATCH[2]}
+      ((shard <= shards)) || usage
+      label="browse $2"
+    fi
+    ;;
+  core | sandbox) [ $# -eq 1 ] || usage ;;
+  *) usage ;;
+esac
+
 export ORBIT_VERIFY_PORT="${ORBIT_VERIFY_PORT:-3210}"
 # Every server and fixture this suite starts labels its sandbox containers with this owner, so the
 # leftover check at the end sees only this suite's containers.
 export ORBIT_SANDBOX_OWNER="${ORBIT_SANDBOX_OWNER:-ci-e2e-$(node -p 'crypto.randomUUID()')}"
 
-suite=${1:-}
 scenarios_dir=.agents/skills/verify-orbit/scenarios
 failures=()
-
-case $suite in
-  core | browse | sandbox) ;;
-  *)
-    echo "usage: $0 core|browse|sandbox" >&2
-    exit 2
-    ;;
-esac
 
 verify() { node .agents/skills/verify-orbit/verify.mjs "$@"; }
 
@@ -95,8 +115,9 @@ check() {
   fi
 }
 
+# Byte order, so every machine lists the scenarios in the same order and the shards of one run never overlap or leave a gap.
 scenario_names() {
-  local file
+  local file LC_ALL=C
   for file in "$scenarios_dir"/*.mjs; do
     basename "$file" .mjs
   done
@@ -123,11 +144,11 @@ finish() {
   cleanup_server > /dev/null 2>&1 || true
   if ((${#failures[@]} > 0)); then
     echo
-    echo "Failed in the $suite suite:"
+    echo "Failed in the $label suite:"
     printf '  %s\n' "${failures[@]}"
     exit 1
   fi
-  echo "The $suite suite passed."
+  echo "The $label suite passed."
 }
 trap finish EXIT
 
@@ -150,12 +171,15 @@ case $suite in
     start_mock_ollama || die "mock ollama"
     verify launch --mock || die "verify launch --mock"
     verify doctor || die "verify doctor"
+    position=0
     for name in $(scenario_names); do
       is_special "$name" && continue
       is_sandbox "$name" && [ "$name" != settings-sandbox ] && continue
+      position=$((position + 1))
+      ((position % shards == shard % shards)) || continue
       check verify browse "$name"
     done
-    check verify browse launch-mode
+    if ((shard == shards)); then check verify browse launch-mode; fi
     ;;
   sandbox)
     ORBIT_SANDBOX=on verify launch --mock || die "launch with the sandbox on"
