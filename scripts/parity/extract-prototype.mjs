@@ -423,6 +423,9 @@ async function threadParts(browser) {
   out.actReason = await read(page, "#reply-1 .act-reason");
   // A running line: the label's sweep.
   await page.evaluate(() => document.querySelector("#reply-1 .act").setAttribute("data-state", "running"));
+  // The line's color moves to secondary over the settle time; the sweep loops and is not waited for.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.evaluate(settled);
   out.actRunning = await read(page, "#reply-1 .act-line");
   out.shimmer = await page.evaluate(() => {
     const animation = document.getAnimations().find((a) => a.animationName && a.effect?.target?.closest?.("#reply-1 .act") && a.effect.pseudoElement === "::after");

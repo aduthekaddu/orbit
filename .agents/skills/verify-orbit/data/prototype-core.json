@@ -8315,9 +8315,9 @@
       "justify": "normal",
       "translate": "none",
       "color": [
-        141,
-        139,
-        130,
+        170,
+        166,
+        157,
         1
       ],
       "background": [
@@ -8346,9 +8346,9 @@
       "textAlign": "start",
       "position": "relative",
       "decorationColor": [
-        141,
-        139,
-        130,
+        170,
+        166,
+        157,
         1
       ],
       "transitions": {
