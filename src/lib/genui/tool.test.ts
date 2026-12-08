@@ -58,7 +58,7 @@ test("a view without a repeat passes", async () => {
   assert.equal(result.ok, true);
 });
 
-type Schema = { properties?: Record<string, Schema>; additionalProperties?: Schema; anyOf?: Schema[]; const?: unknown; required?: string[] };
+type Schema = { type?: string | string[]; properties?: Record<string, Schema>; additionalProperties?: Schema; items?: Schema; anyOf?: Schema[]; const?: unknown; required?: string[] };
 
 async function advertised() {
   return (await asSchema(renderUiTool.inputSchema).jsonSchema) as Schema;
@@ -96,15 +96,77 @@ test("every example the tool shows the model is accepted", () => {
   }
 });
 
-test("the contract the model reads is at most 10,000 characters", async () => {
-  const size = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised()), JSON.stringify(renderUiTool.inputExamples ?? [])].join("").length;
-  console.log(`render_ui contract: ${size} characters`);
-  assert.ok(size <= 10_000, `the contract is ${size} characters`);
+test("every list the model reads says what it holds", async () => {
+  // A tuple's item types live in prefixItems, which the lean schema does not keep: it would advertise `items: false`.
+  const text = JSON.stringify(await advertised());
+  const empty = [...text.matchAll(/"(\w+)":\{[^{}]*"items":false/g)].map((match) => match[1]);
+  assert.deepEqual(empty, [], `lists advertised with no items: ${empty.join(", ")}`);
 });
 
-test("the artifact line keeps charts and parts of a whole in render_ui, and names nothing not built", () => {
-  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart or a part-of-whole figure; use render_ui\./);
-  assert.doesNotMatch(ARTIFACT_INSTRUCTIONS, /diagram|state machine|lesson|quiz|flashcard|comparison|timeline|plot/i);
+test("the system text names the length limits a real model overran: a caption's and a message's values", () => {
+  // The lean schema leaves string lengths to the strict parser, so the model reads these two in the text.
+  const sequence = FIGURES.Sequence.examples[0] as { root: string; elements: Record<string, { props: { caption?: string; messages: { values?: string }[] } }> };
+  const withText = (caption: number, values: number) => {
+    const spec = structuredClone(sequence);
+    spec.elements[spec.root].props.caption = "x".repeat(caption);
+    spec.elements[spec.root].props.messages[0].values = "x".repeat(values);
+    return parseRenderSpec(spec, "new").ok;
+  };
+  assert.equal(withText(160, 60), true, "a 160-character caption and 60-character values are accepted");
+  assert.equal(withText(161, 60) || withText(160, 61), false, "one character more is refused");
+  // "Under 160" would exclude the 160th character, which admission accepts.
+  assert.match(RENDER_UI_SYSTEM, /caption up to 160 characters/);
+  assert.match(RENDER_UI_SYSTEM, /values up to 60 characters/);
+});
+
+test("the contract states what admission holds numbers and cells to: whole indexes and counts, cells of up to 6 characters", async () => {
+  const branches = (await advertised()).properties?.elements?.additionalProperties?.anyOf ?? [];
+  const props = (type: string) => branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props;
+  const node = props("Flow")?.properties?.nodes?.items;
+  const step = props("Steps")?.properties?.steps?.items;
+  const whole = {
+    "Flow node count": node?.properties?.count?.type,
+    "Steps pointer at": step?.properties?.pointers?.items?.properties?.at?.type,
+    "Steps window": step?.properties?.window?.items?.type,
+    "Steps found": step?.properties?.found?.type,
+  };
+  assert.deepEqual(whole, Object.fromEntries(Object.keys(whole).map((key) => [key, "integer"])), "a field admission holds to whole numbers is advertised as a number");
+  const flow = (count: number) => {
+    const spec = structuredClone(FIGURES.Flow.examples[0]) as { root: string; elements: Record<string, { props: { nodes: { count?: number }[] } }> };
+    spec.elements[spec.root].props.nodes[1].count = count;
+    return parseRenderSpec(spec, "new").ok;
+  };
+  assert.equal(flow(2), true, "a count of 2 is accepted");
+  assert.equal(flow(1.5), false, "a count of 1.5 is refused");
+  const steps = (cell: string) => {
+    const spec = structuredClone(FIGURES.Steps.examples[0]) as { root: string; elements: Record<string, { props: { cells: (string | number)[] } }> };
+    spec.elements[spec.root].props.cells[0] = cell;
+    return parseRenderSpec(spec, "new").ok;
+  };
+  assert.equal(steps("abcdef"), true, "a 6-character cell is accepted");
+  assert.equal(steps("abcdefg"), false, "a 7-character cell is refused");
+  assert.match(FIGURES.Steps.decision, /up to 6 characters/, "the Steps line names the cell limit");
+  assert.ok(RENDER_UI_SYSTEM.includes(FIGURES.Steps.decision));
+});
+
+test("the contract the model reads is at most 12,500 characters", async () => {
+  const size = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised()), JSON.stringify(renderUiTool.inputExamples ?? [])].join("").length;
+  console.log(`render_ui contract: ${size} characters`);
+  assert.ok(size <= 12_500, `the contract is ${size} characters`);
+});
+
+test("the artifact line keeps the built figures in render_ui, and names nothing not built", () => {
+  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart, a part-of-whole figure, a state machine, a flow diagram, a step-by-step lesson or a sequence diagram; use render_ui\./);
+  assert.doesNotMatch(ARTIFACT_INSTRUCTIONS, /quiz|flashcard|comparison|timeline|plot/i);
+});
+
+test("each diagram and the lesson is offered with its own shape, not an open record", async () => {
+  const schema = await advertised();
+  const branches = schema.properties?.elements?.additionalProperties?.anyOf ?? [];
+  for (const [type, fields] of [["StateMachine", ["initial", "states", "transitions"]], ["Flow", ["nodes", "edges"]], ["Steps", ["cells", "steps"]], ["Sequence", ["actors", "messages"]]] as const) {
+    const props = branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props;
+    assert.deepEqual(props?.required, fields, `${type} is advertised as ${JSON.stringify(props)?.slice(0, 120)}`);
+  }
 });
 
 test("the system text says when a figure helps, once per built figure", () => {

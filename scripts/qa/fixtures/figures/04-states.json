@@ -1,0 +1,132 @@
+{
+  "root": "states",
+  "elements": {
+    "states": {
+      "type": "StateMachine",
+      "props": {
+        "title": "Order states",
+        "initial": "cart",
+        "states": [
+          {
+            "id": "cart",
+            "label": "Cart",
+            "kind": "active"
+          },
+          {
+            "id": "awaiting",
+            "label": "Awaiting payment",
+            "kind": "active"
+          },
+          {
+            "id": "paid",
+            "label": "Paid",
+            "kind": "active"
+          },
+          {
+            "id": "fulfilling",
+            "label": "Fulfilling",
+            "kind": "active"
+          },
+          {
+            "id": "shipped",
+            "label": "Shipped",
+            "kind": "active"
+          },
+          {
+            "id": "delivered",
+            "label": "Delivered",
+            "kind": "active"
+          },
+          {
+            "id": "completed",
+            "label": "Completed",
+            "kind": "done",
+            "final": true
+          },
+          {
+            "id": "expired",
+            "label": "Expired",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "cancelled",
+            "label": "Cancelled",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "refunded",
+            "label": "Refunded",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "return",
+            "label": "Return requested",
+            "kind": "exit"
+          }
+        ],
+        "transitions": [
+          {
+            "from": "cart",
+            "to": "awaiting",
+            "event": "check out"
+          },
+          {
+            "from": "awaiting",
+            "to": "paid",
+            "event": "pay"
+          },
+          {
+            "from": "paid",
+            "to": "fulfilling",
+            "event": "pack"
+          },
+          {
+            "from": "fulfilling",
+            "to": "shipped",
+            "event": "ship"
+          },
+          {
+            "from": "shipped",
+            "to": "delivered",
+            "event": "deliver"
+          },
+          {
+            "from": "delivered",
+            "to": "completed",
+            "event": "14 days pass"
+          },
+          {
+            "from": "awaiting",
+            "to": "expired",
+            "event": "30 min pass"
+          },
+          {
+            "from": "awaiting",
+            "to": "cancelled",
+            "event": "cancel"
+          },
+          {
+            "from": "paid",
+            "to": "refunded",
+            "event": "cancel"
+          },
+          {
+            "from": "delivered",
+            "to": "return",
+            "event": "ask to return"
+          },
+          {
+            "from": "return",
+            "to": "refunded",
+            "event": "item comes back"
+          }
+        ],
+        "caption": "A typical online shop"
+      },
+      "children": []
+    }
+  }
+}

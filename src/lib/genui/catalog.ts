@@ -82,6 +82,22 @@ export const catalog = defineCatalog(schema, {
       props: FIGURES.Parts.schema,
       description: "One total split into parts.",
     },
+    StateMachine: {
+      props: FIGURES.StateMachine.schema,
+      description: "States and the events that move between them.",
+    },
+    Flow: {
+      props: FIGURES.Flow.schema,
+      description: "Parts of a system in lanes, joined by edges.",
+    },
+    Steps: {
+      props: FIGURES.Steps.schema,
+      description: "A lesson over a row of cells, one step at a time.",
+    },
+    Sequence: {
+      props: FIGURES.Sequence.schema,
+      description: "Messages between two or three actors, in order.",
+    },
   },
   actions: {},
 });

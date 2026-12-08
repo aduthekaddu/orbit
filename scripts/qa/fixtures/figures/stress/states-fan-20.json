@@ -1,0 +1,137 @@
+{
+  "root": "fan",
+  "elements": {
+    "fan": {
+      "type": "StateMachine",
+      "props": {
+        "title": "Twenty ways into review",
+        "initial": "draft",
+        "states": [
+          {
+            "id": "draft",
+            "label": "Draft"
+          },
+          {
+            "id": "review",
+            "label": "In review"
+          },
+          {
+            "id": "live",
+            "label": "Live",
+            "kind": "done",
+            "final": true
+          }
+        ],
+        "transitions": [
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "submit"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "resubmit"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "fix typos"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "add sources"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "shorten"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "update dates"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "new figures"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "retitle"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "split"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "merge"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "rewrite intro"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "add summary"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "cut a section"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "legal edits"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "style pass"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "translate"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "add images"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "swap author"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "late change"
+          },
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "final pass"
+          },
+          {
+            "from": "review",
+            "to": "live",
+            "event": "publish"
+          }
+        ],
+        "caption": "Twenty transitions between one pair of states"
+      },
+      "children": []
+    }
+  }
+}

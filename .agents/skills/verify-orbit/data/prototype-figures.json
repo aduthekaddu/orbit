@@ -209,6 +209,7 @@
           "color": "rgb(141, 139, 130)",
           "text": "10,000 dollars, interest added once a year · Source: computed"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -279,6 +280,7 @@
           "color": "rgb(141, 139, 130)",
           "text": "US dollars, 2026 · Source: your numbers"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -339,6 +341,7 @@
           "color": "rgb(141, 139, 130)",
           "text": "Largest part first · Source: your numbers"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -387,11 +390,773 @@
           "readout": "37.5%"
         }
       },
+      "states": {
+        "figureWidth": 736,
+        "drawingWidth": 880,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Order states"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "A typical online shop"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 166,
+        "minDrawingText": 12,
+        "states": 11,
+        "names": [
+          "Cart",
+          "Awaiting payment",
+          "Paid",
+          "Fulfilling",
+          "Shipped",
+          "Delivered",
+          "Completed",
+          "Expired",
+          "Cancelled",
+          "Refunded",
+          "Return requested"
+        ],
+        "kinds": [
+          "active",
+          "active",
+          "active",
+          "active",
+          "active",
+          "active",
+          "done",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "stateHeight": 32,
+        "nameSize": 13,
+        "nameWeight": 550,
+        "radius": 8,
+        "finals": 4,
+        "arrows": 11,
+        "sideStroke": 1.25,
+        "mainStroke": 1.5,
+        "events": [
+          "check out",
+          "pay",
+          "pack",
+          "ship",
+          "deliver",
+          "14 days pass",
+          "30 min pass",
+          "cancel",
+          "cancel",
+          "ask to return",
+          "item comes back"
+        ],
+        "eventSize": 12,
+        "mode": "row",
+        "hover": {
+          "picked": "Delivered",
+          "faded": [
+            0.3,
+            0.3,
+            0.3,
+            0.3,
+            0.3,
+            0.3,
+            0.3
+          ],
+          "fadedNames": [
+            "Cart",
+            "Awaiting payment",
+            "Paid",
+            "Fulfilling",
+            "Shipped",
+            "Expired",
+            "Cancelled"
+          ],
+          "status": "Delivered can go to Completed (14 days pass), or Return requested (ask to return)."
+        }
+      },
+      "flow": {
+        "figureWidth": 736,
+        "drawingWidth": 736,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Web app architecture"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "A common setup with background jobs"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 286,
+        "minDrawingText": 12,
+        "nodes": 8,
+        "names": [
+          "Browser",
+          "CDN",
+          "Load balancer",
+          "App servers",
+          "Workers",
+          "Cache",
+          "Database",
+          "Queue"
+        ],
+        "lanes": 3,
+        "laneNames": [
+          "Edge",
+          "App",
+          "Data"
+        ],
+        "stacks": 1,
+        "counts": [
+          "×2"
+        ],
+        "icons": 8,
+        "arrows": 7,
+        "edgeStroke": 1.25,
+        "nameSize": 12.5,
+        "radius": 8,
+        "trace": "Trace a request",
+        "traceMs": 80,
+        "hover": {
+          "on": "App servers",
+          "dimmed": [
+            0.4,
+            0.4,
+            0.4
+          ],
+          "status": "App servers (2) Run your code. There are two, so one can fail or update while the other keeps serving."
+        }
+      },
+      "steps": {
+        "figureWidth": 736,
+        "drawingWidth": 736,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Binary search for 23"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "Ten numbers, sorted"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 12,
+        "actions": [
+          "All steps"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 0,
+        "minDrawingText": 12,
+        "cells": 10,
+        "values": [
+          "2",
+          "5",
+          "8",
+          "12",
+          "16",
+          "23",
+          "38",
+          "56",
+          "72",
+          "91"
+        ],
+        "cellHeight": 56,
+        "valueSize": 18,
+        "pointers": [
+          "low",
+          "high"
+        ],
+        "out": 0,
+        "say": "The list is sorted, so we can skip half of it at every look. Start with the whole list: low at 0, high at 9.",
+        "count": "Step 1 of 5·0 comparisons",
+        "segments": 5,
+        "controls": [
+          "Back",
+          "Next",
+          "Autoplay"
+        ],
+        "autoplayMs": 1500,
+        "glideMs": 80,
+        "hover": {
+          "count": "Step 5 of 5·3 comparisons",
+          "found": 5,
+          "out": 9,
+          "say": "Found 23 at index 5 after 3 comparisons. Checking each number in turn would have taken 6."
+        }
+      },
+      "sequence": {
+        "figureWidth": 736,
+        "drawingWidth": 736,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "TCP three-way handshake"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": ""
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 12,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 296,
+        "minDrawingText": 12,
+        "actors": 2,
+        "names": [
+          "Client",
+          "Server"
+        ],
+        "headHeight": 32,
+        "lifelines": [
+          120.5,
+          119.5
+        ],
+        "messages": 3,
+        "messageGap": 78,
+        "labels": [
+          "SYN",
+          "SYN-ACK",
+          "ACK"
+        ],
+        "shownChips": [
+          "CLOSED",
+          "LISTEN",
+          "SYN-SENT",
+          "SYN-RCVD",
+          "ESTABLISHED",
+          "ESTABLISHED"
+        ],
+        "say": "The client acknowledges 301. Each side knows the other's numbers, so data can flow both ways.",
+        "count": "Step 3 of 3",
+        "controls": [
+          "Back",
+          "Next",
+          "Replay"
+        ],
+        "arrowMs": 80,
+        "hover": {
+          "count": "Step 2 of 3",
+          "say": "The server sends its own starting number, 300, and acknowledges 101, the next byte it expects. The client is now connected.",
+          "now": [
+            "SYN-ACK"
+          ]
+        }
+      },
+      "layout": {
+        "width": 880,
+        "flowWidth": 880,
+        "states": {
+          "nodes": [
+            {
+              "id": "cart",
+              "x": 0,
+              "y": 26,
+              "w": 69,
+              "h": 32
+            },
+            {
+              "id": "awaiting",
+              "x": 100.33333333333333,
+              "y": 26,
+              "w": 152,
+              "h": 32
+            },
+            {
+              "id": "paid",
+              "x": 283.6666666666667,
+              "y": 26,
+              "w": 68,
+              "h": 32
+            },
+            {
+              "id": "fulfilling",
+              "x": 383,
+              "y": 26,
+              "w": 95,
+              "h": 32
+            },
+            {
+              "id": "shipped",
+              "x": 509.3333333333333,
+              "y": 26,
+              "w": 93,
+              "h": 32
+            },
+            {
+              "id": "delivered",
+              "x": 633.6666666666666,
+              "y": 26,
+              "w": 103,
+              "h": 32
+            },
+            {
+              "id": "completed",
+              "x": 768,
+              "y": 26,
+              "w": 112,
+              "h": 32
+            },
+            {
+              "id": "expired",
+              "x": 66.33333333333331,
+              "y": 130,
+              "w": 91,
+              "h": 32
+            },
+            {
+              "id": "cancelled",
+              "x": 181.33333333333331,
+              "y": 130,
+              "w": 105,
+              "h": 32
+            },
+            {
+              "id": "refunded",
+              "x": 310.3333333333333,
+              "y": 130,
+              "w": 104,
+              "h": 32
+            },
+            {
+              "id": "return",
+              "x": 607.6666666666666,
+              "y": 130,
+              "w": 155,
+              "h": 32
+            }
+          ],
+          "labels": [
+            {
+              "from": "cart",
+              "to": "awaiting",
+              "x": 84.66666666666666,
+              "y": 16,
+              "anchor": "middle"
+            },
+            {
+              "from": "awaiting",
+              "to": "paid",
+              "x": 268,
+              "y": 16,
+              "anchor": "middle"
+            },
+            {
+              "from": "paid",
+              "to": "fulfilling",
+              "x": 367.33333333333337,
+              "y": 16,
+              "anchor": "middle"
+            },
+            {
+              "from": "fulfilling",
+              "to": "shipped",
+              "x": 493.66666666666663,
+              "y": 16,
+              "anchor": "middle"
+            },
+            {
+              "from": "shipped",
+              "to": "delivered",
+              "x": 618,
+              "y": 16,
+              "anchor": "middle"
+            },
+            {
+              "from": "delivered",
+              "to": "completed",
+              "x": 752.3333333333333,
+              "y": 16,
+              "anchor": "middle"
+            },
+            {
+              "from": "awaiting",
+              "to": "expired",
+              "x": 155.33333333333331,
+              "y": 80,
+              "anchor": "end"
+            },
+            {
+              "from": "awaiting",
+              "to": "cancelled",
+              "x": 197.33333333333331,
+              "y": 80,
+              "anchor": "start"
+            },
+            {
+              "from": "paid",
+              "to": "refunded",
+              "x": 329.6666666666667,
+              "y": 80,
+              "anchor": "start"
+            },
+            {
+              "from": "delivered",
+              "to": "return",
+              "x": 697.1666666666666,
+              "y": 80,
+              "anchor": "start"
+            },
+            {
+              "from": "return",
+              "to": "refunded",
+              "x": 511.5,
+              "y": 134,
+              "anchor": "middle"
+            }
+          ]
+        },
+        "flow": {
+          "nodes": [
+            {
+              "id": "browser",
+              "x": 137,
+              "y": 4,
+              "w": 112,
+              "h": 32
+            },
+            {
+              "id": "cdn",
+              "x": 137,
+              "y": 80,
+              "w": 112,
+              "h": 32
+            },
+            {
+              "id": "lb",
+              "x": 403,
+              "y": 80,
+              "w": 130,
+              "h": 32
+            },
+            {
+              "id": "app",
+              "x": 398,
+              "y": 156,
+              "w": 140,
+              "h": 32
+            },
+            {
+              "id": "workers",
+              "x": 687,
+              "y": 156,
+              "w": 112,
+              "h": 32
+            },
+            {
+              "id": "cache",
+              "x": 137,
+              "y": 232,
+              "w": 112,
+              "h": 32
+            },
+            {
+              "id": "db",
+              "x": 412,
+              "y": 232,
+              "w": 112,
+              "h": 32
+            },
+            {
+              "id": "queue",
+              "x": 687,
+              "y": 232,
+              "w": 112,
+              "h": 32
+            }
+          ],
+          "lanes": [
+            {
+              "x": 0,
+              "y": 64,
+              "w": 880,
+              "h": 64
+            },
+            {
+              "x": 0,
+              "y": 140,
+              "w": 880,
+              "h": 64
+            },
+            {
+              "x": 0,
+              "y": 216,
+              "w": 880,
+              "h": 64
+            }
+          ]
+        },
+        "widths": [
+          {
+            "text": "Cart",
+            "size": 13,
+            "weight": 550,
+            "width": 27
+          },
+          {
+            "text": "Awaiting payment",
+            "size": 13,
+            "weight": 550,
+            "width": 110
+          },
+          {
+            "text": "Paid",
+            "size": 13,
+            "weight": 550,
+            "width": 26
+          },
+          {
+            "text": "Fulfilling",
+            "size": 13,
+            "weight": 550,
+            "width": 53
+          },
+          {
+            "text": "Shipped",
+            "size": 13,
+            "weight": 550,
+            "width": 51
+          },
+          {
+            "text": "Delivered",
+            "size": 13,
+            "weight": 550,
+            "width": 61
+          },
+          {
+            "text": "Completed",
+            "size": 13,
+            "weight": 550,
+            "width": 70
+          },
+          {
+            "text": "Expired",
+            "size": 13,
+            "weight": 550,
+            "width": 49
+          },
+          {
+            "text": "Cancelled",
+            "size": 13,
+            "weight": 550,
+            "width": 63
+          },
+          {
+            "text": "Refunded",
+            "size": 13,
+            "weight": 550,
+            "width": 62
+          },
+          {
+            "text": "Return requested",
+            "size": 13,
+            "weight": 550,
+            "width": 113
+          },
+          {
+            "text": "check out",
+            "size": 12,
+            "weight": 450,
+            "width": 56
+          },
+          {
+            "text": "pay",
+            "size": 12,
+            "weight": 450,
+            "width": 21
+          },
+          {
+            "text": "pack",
+            "size": 12,
+            "weight": 450,
+            "width": 28
+          },
+          {
+            "text": "ship",
+            "size": 12,
+            "weight": 450,
+            "width": 23
+          },
+          {
+            "text": "deliver",
+            "size": 12,
+            "weight": 450,
+            "width": 39
+          },
+          {
+            "text": "14 days pass",
+            "size": 12,
+            "weight": 450,
+            "width": 70
+          },
+          {
+            "text": "30 min pass",
+            "size": 12,
+            "weight": 450,
+            "width": 67
+          },
+          {
+            "text": "cancel",
+            "size": 12,
+            "weight": 450,
+            "width": 38
+          },
+          {
+            "text": "ask to return",
+            "size": 12,
+            "weight": 450,
+            "width": 72
+          },
+          {
+            "text": "item comes back",
+            "size": 12,
+            "weight": 450,
+            "width": 97
+          },
+          {
+            "text": "Browser",
+            "size": 12.5,
+            "weight": 550,
+            "width": 51
+          },
+          {
+            "text": "CDN",
+            "size": 12.5,
+            "weight": 550,
+            "width": 27
+          },
+          {
+            "text": "Load balancer",
+            "size": 12.5,
+            "weight": 550,
+            "width": 84
+          },
+          {
+            "text": "App servers",
+            "size": 12.5,
+            "weight": 550,
+            "width": 73
+          },
+          {
+            "text": "Workers",
+            "size": 12.5,
+            "weight": 550,
+            "width": 51
+          },
+          {
+            "text": "Cache",
+            "size": 12.5,
+            "weight": 550,
+            "width": 37
+          },
+          {
+            "text": "Database",
+            "size": 12.5,
+            "weight": 550,
+            "width": 56
+          },
+          {
+            "text": "Queue",
+            "size": 12.5,
+            "weight": 550,
+            "width": 38
+          },
+          {
+            "text": "",
+            "size": 12.5,
+            "weight": 550,
+            "width": 0
+          },
+          {
+            "text": "Load",
+            "size": 12.5,
+            "weight": 550,
+            "width": 30
+          },
+          {
+            "text": "balancer",
+            "size": 12.5,
+            "weight": 550,
+            "width": 51
+          },
+          {
+            "text": "App",
+            "size": 12.5,
+            "weight": 550,
+            "width": 25
+          },
+          {
+            "text": "servers",
+            "size": 12.5,
+            "weight": 550,
+            "width": 45
+          },
+          {
+            "text": "×2",
+            "size": 12,
+            "weight": 500,
+            "width": 15
+          }
+        ]
+      },
       "motion": {
         "trace": 520,
         "stagger": 60,
         "morph": 320,
-        "barStagger": 30
+        "barStagger": 30,
+        "traceRequest": 2400,
+        "autoplayStep": 1500
       }
     },
     "1440-light": {
@@ -414,6 +1179,7 @@
           "color": "rgb(110, 107, 100)",
           "text": "10,000 dollars, interest added once a year · Source: computed"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -484,6 +1250,7 @@
           "color": "rgb(110, 107, 100)",
           "text": "US dollars, 2026 · Source: your numbers"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -544,6 +1311,7 @@
           "color": "rgb(110, 107, 100)",
           "text": "Largest part first · Source: your numbers"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -590,6 +1358,310 @@
             0.45
           ],
           "readout": "37.5%"
+        }
+      },
+      "states": {
+        "figureWidth": 736,
+        "drawingWidth": 880,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Order states"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "A typical online shop"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 166,
+        "minDrawingText": 12,
+        "states": 11,
+        "names": [
+          "Cart",
+          "Awaiting payment",
+          "Paid",
+          "Fulfilling",
+          "Shipped",
+          "Delivered",
+          "Completed",
+          "Expired",
+          "Cancelled",
+          "Refunded",
+          "Return requested"
+        ],
+        "kinds": [
+          "active",
+          "active",
+          "active",
+          "active",
+          "active",
+          "active",
+          "done",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "stateHeight": 32,
+        "nameSize": 13,
+        "nameWeight": 550,
+        "radius": 8,
+        "finals": 4,
+        "arrows": 11,
+        "sideStroke": 1.25,
+        "mainStroke": 1.5,
+        "events": [
+          "check out",
+          "pay",
+          "pack",
+          "ship",
+          "deliver",
+          "14 days pass",
+          "30 min pass",
+          "cancel",
+          "cancel",
+          "ask to return",
+          "item comes back"
+        ],
+        "eventSize": 12,
+        "mode": "row",
+        "hover": {
+          "picked": "Delivered",
+          "faded": [
+            0.3,
+            0.3,
+            0.3,
+            0.3,
+            0.3,
+            0.3,
+            0.3
+          ],
+          "fadedNames": [
+            "Cart",
+            "Awaiting payment",
+            "Paid",
+            "Fulfilling",
+            "Shipped",
+            "Expired",
+            "Cancelled"
+          ],
+          "status": "Delivered can go to Completed (14 days pass), or Return requested (ask to return)."
+        }
+      },
+      "flow": {
+        "figureWidth": 736,
+        "drawingWidth": 736,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Web app architecture"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "A common setup with background jobs"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 286,
+        "minDrawingText": 12,
+        "nodes": 8,
+        "names": [
+          "Browser",
+          "CDN",
+          "Load balancer",
+          "App servers",
+          "Workers",
+          "Cache",
+          "Database",
+          "Queue"
+        ],
+        "lanes": 3,
+        "laneNames": [
+          "Edge",
+          "App",
+          "Data"
+        ],
+        "stacks": 1,
+        "counts": [
+          "×2"
+        ],
+        "icons": 8,
+        "arrows": 7,
+        "edgeStroke": 1.25,
+        "nameSize": 12.5,
+        "radius": 8,
+        "trace": "Trace a request",
+        "traceMs": 80,
+        "hover": {
+          "on": "App servers",
+          "dimmed": [
+            0.4,
+            0.4,
+            0.4
+          ],
+          "status": "App servers (2) Run your code. There are two, so one can fail or update while the other keeps serving."
+        }
+      },
+      "steps": {
+        "figureWidth": 736,
+        "drawingWidth": 736,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Binary search for 23"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "Ten numbers, sorted"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 12,
+        "actions": [
+          "All steps"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 0,
+        "minDrawingText": 12,
+        "cells": 10,
+        "values": [
+          "2",
+          "5",
+          "8",
+          "12",
+          "16",
+          "23",
+          "38",
+          "56",
+          "72",
+          "91"
+        ],
+        "cellHeight": 56,
+        "valueSize": 18,
+        "pointers": [
+          "low",
+          "high"
+        ],
+        "out": 0,
+        "say": "The list is sorted, so we can skip half of it at every look. Start with the whole list: low at 0, high at 9.",
+        "count": "Step 1 of 5·0 comparisons",
+        "segments": 5,
+        "controls": [
+          "Back",
+          "Next",
+          "Autoplay"
+        ],
+        "autoplayMs": 1500,
+        "glideMs": 80,
+        "hover": {
+          "count": "Step 5 of 5·3 comparisons",
+          "found": 5,
+          "out": 9,
+          "say": "Found 23 at index 5 after 3 comparisons. Checking each number in turn would have taken 6."
+        }
+      },
+      "sequence": {
+        "figureWidth": 736,
+        "drawingWidth": 736,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "TCP three-way handshake"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": ""
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 12,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 296,
+        "minDrawingText": 12,
+        "actors": 2,
+        "names": [
+          "Client",
+          "Server"
+        ],
+        "headHeight": 32,
+        "lifelines": [
+          120.5,
+          119.5
+        ],
+        "messages": 3,
+        "messageGap": 78,
+        "labels": [
+          "SYN",
+          "SYN-ACK",
+          "ACK"
+        ],
+        "shownChips": [
+          "CLOSED",
+          "LISTEN",
+          "SYN-SENT",
+          "SYN-RCVD",
+          "ESTABLISHED",
+          "ESTABLISHED"
+        ],
+        "say": "The client acknowledges 301. Each side knows the other's numbers, so data can flow both ways.",
+        "count": "Step 3 of 3",
+        "controls": [
+          "Back",
+          "Next",
+          "Replay"
+        ],
+        "arrowMs": 80,
+        "hover": {
+          "count": "Step 2 of 3",
+          "say": "The server sends its own starting number, 300, and acknowledges 101, the next byte it expects. The client is now connected.",
+          "now": [
+            "SYN-ACK"
+          ]
         }
       }
     },
@@ -613,6 +1685,7 @@
           "color": "rgb(141, 139, 130)",
           "text": "10,000 dollars, interest added once a year · Source: computed"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -680,6 +1753,7 @@
           "color": "rgb(141, 139, 130)",
           "text": "US dollars, 2026 · Source: your numbers"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -732,6 +1806,7 @@
           "color": "rgb(141, 139, 130)",
           "text": "Largest part first · Source: your numbers"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -768,6 +1843,266 @@
           40,
           40
         ]
+      },
+      "states": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Order states"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "A typical online shop"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 496,
+        "minDrawingText": 12,
+        "states": 11,
+        "names": [
+          "Cart",
+          "Awaiting payment",
+          "Paid",
+          "Fulfilling",
+          "Shipped",
+          "Delivered",
+          "Completed",
+          "Expired",
+          "Cancelled",
+          "Refunded",
+          "Return requested"
+        ],
+        "kinds": [
+          "active",
+          "active",
+          "active",
+          "active",
+          "active",
+          "active",
+          "done",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "stateHeight": 32,
+        "nameSize": 13,
+        "nameWeight": 550,
+        "radius": 8,
+        "finals": 4,
+        "arrows": 11,
+        "sideStroke": 1.25,
+        "mainStroke": 1.5,
+        "events": [
+          "check out",
+          "pay",
+          "pack",
+          "ship",
+          "deliver",
+          "14 days pass",
+          "30 min pass",
+          "cancel",
+          "cancel",
+          "ask to return",
+          "item comes back"
+        ],
+        "eventSize": 12,
+        "mode": "column"
+      },
+      "flow": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Web app architecture"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "A common setup with background jobs"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 428,
+        "minDrawingText": 12,
+        "nodes": 8,
+        "names": [
+          "Browser",
+          "CDN",
+          "Load balancer",
+          "App servers",
+          "Workers",
+          "Cache",
+          "Database",
+          "Queue"
+        ],
+        "lanes": 3,
+        "laneNames": [
+          "Edge",
+          "App",
+          "Data"
+        ],
+        "stacks": 1,
+        "counts": [
+          "×2"
+        ],
+        "icons": 8,
+        "arrows": 7,
+        "edgeStroke": 1.25,
+        "nameSize": 12.5,
+        "radius": 8,
+        "trace": "Trace a request",
+        "traceMs": 80
+      },
+      "steps": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Binary search for 23"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "Ten numbers, sorted"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 12,
+        "actions": [
+          "All steps"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 0,
+        "minDrawingText": 12,
+        "cells": 10,
+        "values": [
+          "2",
+          "5",
+          "8",
+          "12",
+          "16",
+          "23",
+          "38",
+          "56",
+          "72",
+          "91"
+        ],
+        "cellHeight": 46,
+        "valueSize": 15,
+        "pointers": [
+          "low",
+          "high"
+        ],
+        "out": 0,
+        "say": "The list is sorted, so we can skip half of it at every look. Start with the whole list: low at 0, high at 9.",
+        "count": "Step 1 of 5·0 comparisons",
+        "segments": 5,
+        "controls": [
+          "Back",
+          "Next",
+          "Autoplay"
+        ],
+        "autoplayMs": 1500,
+        "glideMs": 80
+      },
+      "sequence": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "TCP three-way handshake"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": ""
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 12,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 312,
+        "minDrawingText": 12,
+        "actors": 2,
+        "names": [
+          "Client",
+          "Server"
+        ],
+        "headHeight": 32,
+        "lifelines": [
+          56.5,
+          55.5
+        ],
+        "messages": 3,
+        "messageGap": 86,
+        "labels": [
+          "SYN",
+          "SYN-ACK",
+          "ACK"
+        ],
+        "shownChips": [
+          "CLOSED",
+          "LISTEN",
+          "SYN-SENT",
+          "SYN-RCVD",
+          "ESTABLISHED",
+          "ESTABLISHED"
+        ],
+        "say": "The client acknowledges 301. Each side knows the other's numbers, so data can flow both ways.",
+        "count": "Step 3 of 3",
+        "controls": [
+          "Back",
+          "Next",
+          "Replay"
+        ],
+        "arrowMs": 80
       }
     },
     "375-light": {
@@ -790,6 +2125,7 @@
           "color": "rgb(110, 107, 100)",
           "text": "10,000 dollars, interest added once a year · Source: computed"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -857,6 +2193,7 @@
           "color": "rgb(110, 107, 100)",
           "text": "US dollars, 2026 · Source: your numbers"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -909,6 +2246,7 @@
           "color": "rgb(110, 107, 100)",
           "text": "Largest part first · Source: your numbers"
         },
+        "headRow": 20,
         "gapTitle": 16,
         "gapCaption": 16,
         "actions": [
@@ -945,6 +2283,266 @@
           40,
           40
         ]
+      },
+      "states": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Order states"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "A typical online shop"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 496,
+        "minDrawingText": 12,
+        "states": 11,
+        "names": [
+          "Cart",
+          "Awaiting payment",
+          "Paid",
+          "Fulfilling",
+          "Shipped",
+          "Delivered",
+          "Completed",
+          "Expired",
+          "Cancelled",
+          "Refunded",
+          "Return requested"
+        ],
+        "kinds": [
+          "active",
+          "active",
+          "active",
+          "active",
+          "active",
+          "active",
+          "done",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "stateHeight": 32,
+        "nameSize": 13,
+        "nameWeight": 550,
+        "radius": 8,
+        "finals": 4,
+        "arrows": 11,
+        "sideStroke": 1.25,
+        "mainStroke": 1.5,
+        "events": [
+          "check out",
+          "pay",
+          "pack",
+          "ship",
+          "deliver",
+          "14 days pass",
+          "30 min pass",
+          "cancel",
+          "cancel",
+          "ask to return",
+          "item comes back"
+        ],
+        "eventSize": 12,
+        "mode": "column"
+      },
+      "flow": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Web app architecture"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "A common setup with background jobs"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 428,
+        "minDrawingText": 12,
+        "nodes": 8,
+        "names": [
+          "Browser",
+          "CDN",
+          "Load balancer",
+          "App servers",
+          "Workers",
+          "Cache",
+          "Database",
+          "Queue"
+        ],
+        "lanes": 3,
+        "laneNames": [
+          "Edge",
+          "App",
+          "Data"
+        ],
+        "stacks": 1,
+        "counts": [
+          "×2"
+        ],
+        "icons": 8,
+        "arrows": 7,
+        "edgeStroke": 1.25,
+        "nameSize": 12.5,
+        "radius": 8,
+        "trace": "Trace a request",
+        "traceMs": 80
+      },
+      "steps": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Binary search for 23"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "Ten numbers, sorted"
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 12,
+        "actions": [
+          "All steps"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 0,
+        "minDrawingText": 12,
+        "cells": 10,
+        "values": [
+          "2",
+          "5",
+          "8",
+          "12",
+          "16",
+          "23",
+          "38",
+          "56",
+          "72",
+          "91"
+        ],
+        "cellHeight": 46,
+        "valueSize": 15,
+        "pointers": [
+          "low",
+          "high"
+        ],
+        "out": 0,
+        "say": "The list is sorted, so we can skip half of it at every look. Start with the whole list: low at 0, high at 9.",
+        "count": "Step 1 of 5·0 comparisons",
+        "segments": 5,
+        "controls": [
+          "Back",
+          "Next",
+          "Autoplay"
+        ],
+        "autoplayMs": 1500,
+        "glideMs": 80
+      },
+      "sequence": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "TCP three-way handshake"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": ""
+        },
+        "headRow": 20,
+        "gapTitle": 16,
+        "gapCaption": 12,
+        "actions": [
+          "Outline",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 312,
+        "minDrawingText": 12,
+        "actors": 2,
+        "names": [
+          "Client",
+          "Server"
+        ],
+        "headHeight": 32,
+        "lifelines": [
+          56.5,
+          55.5
+        ],
+        "messages": 3,
+        "messageGap": 86,
+        "labels": [
+          "SYN",
+          "SYN-ACK",
+          "ACK"
+        ],
+        "shownChips": [
+          "CLOSED",
+          "LISTEN",
+          "SYN-SENT",
+          "SYN-RCVD",
+          "ESTABLISHED",
+          "ESTABLISHED"
+        ],
+        "say": "The client acknowledges 301. Each side knows the other's numbers, so data can flow both ways.",
+        "count": "Step 3 of 3",
+        "controls": [
+          "Back",
+          "Next",
+          "Replay"
+        ],
+        "arrowMs": 80
       }
     }
   }

@@ -1,0 +1,82 @@
+{
+  "root": "longflow",
+  "elements": {
+    "longflow": {
+      "type": "Flow",
+      "props": {
+        "title": "A flow whose every label is as long as a label can be xxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "groups": [
+          {
+            "id": "one",
+            "label": "A lane with the longest name a lane can have xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "id": "two",
+            "label": "A second lane with a long name xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "a",
+            "label": "A node label as long as it can be xxxxxx",
+            "kind": "client",
+            "group": "one",
+            "count": 9,
+            "detail": "A detail as long as a detail can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "id": "b",
+            "label": "Another node with the longest label xxxx",
+            "kind": "server",
+            "group": "one",
+            "detail": "Another long detail xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "id": "c",
+            "label": "A third node, also as long as it gets xx",
+            "kind": "database",
+            "group": "two",
+            "count": 9,
+            "detail": "A third long detail xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "id": "d",
+            "label": "Supercalifragilisticexpialidociouslylong",
+            "kind": "queue",
+            "detail": "A node with one long word and no lane xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "edges": [
+          {
+            "from": "d",
+            "to": "a"
+          },
+          {
+            "from": "a",
+            "to": "b"
+          },
+          {
+            "from": "b",
+            "to": "c"
+          },
+          {
+            "from": "a",
+            "to": "c"
+          }
+        ],
+        "path": {
+          "label": "A path label as long as a label can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "nodes": [
+            "d",
+            "a",
+            "b",
+            "c"
+          ],
+          "back": true
+        },
+        "caption": "A caption as long as a caption can be, one quiet line that has to wrap on a phone xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "children": []
+    }
+  }
+}

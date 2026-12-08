@@ -626,6 +626,17 @@ Screenshots: `rest.png`, `first-prompt-copy-focused.png`, `failed.png`, `reply-s
 ### sidebar-navigation
 
 Issue #320. A 390×844 touch phone runs with that issue's slow profile: CPU ×4, 400 ms latency, 400 kbit/s down and 200 up. It first adds 300 older chats to the account, so the sidebar is as long as a long-used account's, and removes them at the end. It taps each sidebar destination (Settings, Tools, Artifacts, Files, Memory, Admin) and then a chat row to go back, and records every frame from the tap until the page arrives. It also taps the home link, a link to the open page, a waiting row a second time, another row while waiting, and outside the drawer while waiting. Then it runs once with reduced motion, where the drawer may fade but nothing may travel, scale or loop, and once on a desktop. Each navigation prints a `measure` line with its times.
+### cue-before-teardown
+
+Issue #466. A tap that starts a navigation shows its wait in the first frame after the tap, and the overlay it tapped closes after that frame. On a 390×844 touch phone with 400 ms of network latency it picks Settings in the command palette opened from the drawer, and deletes the open chat from its row menu. At 1280×800 it picks Files in the palette with Ctrl+K and Enter. A probe records every frame from the tap. Each action has two steps: the wait shows in the first frame (the pressed link's `aria-busy`, or the busy orbit mark for Delete), and the palette or the menu sheet is still open in that frame and closes in a later one. The menu sheet of a delete closes by itself when the chat leaves, so the later frame is the one where it is gone.
+
+```
+PASS phone palette Settings: the first frame after the tap shows the wait
+PASS phone palette Settings: the palette is still open in that frame and closes after it
+PASS phone delete the open chat: the sheet is still open in that frame and closes after it
+PASS desktop palette Files: the palette is still open in that frame and closes after it
+```
+
 ### motion
 
 Sends `[qa:artifact-form] motion` in one chat and makes a second, inactive chat. Then it opens and closes the Share dialog, the model picker, and the chat actions menu. At 1280×800 with a mouse it also opens and closes the Search dialog, and it hovers the Share button, the Search button, the Tools link, and the inactive chat row. At 390×844 on a touch screen it also opens and closes the sidebar drawer and opens the artifact panel. Each run also repeats the steps with `reducedMotion: "reduce"`.

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { amount, caption, cell, type FigureDef, format, id, label, listed, MIN_LOG, optional, pick, publicFormat } from "./common";
+import { amount, caption, cell, type FigureDef, format, id, label, listed, MIN_LOG, optional, pick, publicFormat, quoted } from "./common";
 
 // Chart: a line chart (series over a rising x) or a bar chart (one series over categories). The shapes, limits and
 // messages are the prototype's (proto/figures/shapes.md, js/line.js, js/bar.js), with the plan's corrections: columns
@@ -52,11 +52,11 @@ function check(props: ChartProps, ctx: z.RefinementCtx) {
   const keys = props.columns.map((column) => column.key);
   const seen = new Set<string>();
   for (const key of keys) {
-    if (seen.has(key)) fail(`Two columns share the key '${key}'.`, ["columns"]);
+    if (seen.has(key)) fail(`Two columns share the key ${quoted(key)}.`, ["columns"]);
     seen.add(key);
   }
-  if (!keys.includes(props.x)) fail(`x '${props.x}' is not a column; the columns are ${listed(keys)}.`, ["x"]);
-  for (const key of props.y) if (!keys.includes(key)) fail(`y '${key}' is not a column; the columns are ${listed(keys)}.`, ["y"]);
+  if (!keys.includes(props.x)) fail(`x ${quoted(props.x)} is not a column; the columns are ${listed(keys)}.`, ["x"]);
+  for (const key of props.y) if (!keys.includes(key)) fail(`y ${quoted(key)} is not a column; the columns are ${listed(keys)}.`, ["y"]);
   if (new Set(props.y).size !== props.y.length) fail("Each y column is named once.", ["y"]);
   if (!keys.includes(props.x) || props.y.some((key) => !keys.includes(key))) return;
   const xi = keys.indexOf(props.x);
@@ -69,8 +69,8 @@ function check(props: ChartProps, ctx: z.RefinementCtx) {
   }
   if (props.kind === "line") {
     for (const [n, row] of props.rows.entries()) {
-      for (const [i, value] of row.entries()) if (typeof value !== "number") return fail(`Row ${n + 1}: '${keys[i]}' must be a number.`, ["rows", n, i]);
-      if (n > 0 && (row[xi] as number) <= (props.rows[n - 1][xi] as number)) return fail(`Row ${n + 1}: '${props.x}' must be larger than in the row before.`, ["rows", n, xi]);
+      for (const [i, value] of row.entries()) if (typeof value !== "number") return fail(`Row ${n + 1}: ${quoted(keys[i])} must be a number.`, ["rows", n, i]);
+      if (n > 0 && (row[xi] as number) <= (props.rows[n - 1][xi] as number)) return fail(`Row ${n + 1}: ${quoted(props.x)} must be larger than in the row before.`, ["rows", n, xi]);
     }
     const scales = props.scales ?? ["linear"];
     if (new Set(scales).size !== scales.length) fail("Each scale is named once.", ["scales"]);
@@ -85,13 +85,13 @@ function check(props: ChartProps, ctx: z.RefinementCtx) {
   const bars: string[] = [];
   for (const [n, row] of props.rows.entries()) {
     const name = String(row[xi]);
-    if (name.length === 0 || name.length > 80) fail(`Row ${n + 1} needs a label in '${props.x}'.`, ["rows", n, xi]);
+    if (name.length === 0 || name.length > 80) fail(`Row ${n + 1} needs a label in ${quoted(props.x)}.`, ["rows", n, xi]);
     const value = row[yi[0]];
-    if (typeof value !== "number" || value < 0) fail(`Row ${n + 1}: '${yKey}' must be a number of 0 or more.`, ["rows", n, yi[0]]);
+    if (typeof value !== "number" || value < 0) fail(`Row ${n + 1}: ${quoted(yKey)} must be a number of 0 or more.`, ["rows", n, yi[0]]);
     bars.push(name);
   }
   for (const [n, note] of (props.annotations ?? []).entries()) {
-    if (note.kind === "point" && !bars.includes(String(note.x))) fail(`The note on '${note.x}' points at no bar; the bars are ${listed(bars)}.`, ["annotations", n, "x"]);
+    if (note.kind === "point" && !bars.includes(String(note.x))) fail(`The note on ${quoted(note.x)} points at no bar; the bars are ${listed(bars)}.`, ["annotations", n, "x"]);
   }
 }
 

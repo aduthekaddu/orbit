@@ -1,4 +1,5 @@
 import { COMPONENT_TYPES } from "./component-names";
+import { quoted } from "./quote";
 
 /**
  * The one gate every `render_ui` spec passes before any schema reads it: from a model's tool call (`new`), from a stored
@@ -217,10 +218,10 @@ function gate(input: unknown, limits: Limits): string | null {
     refs += element.children.length;
     read.set(key, element);
   }
-  if (FORBIDDEN_KEYS.has(root) || !Object.hasOwn(elements, root)) return `root: '${root}' is not an element`;
+  if (FORBIDDEN_KEYS.has(root) || !Object.hasOwn(elements, root)) return `root: ${quoted(root)} is not an element`;
   for (const [key, element] of read) {
     for (const child of element.children) {
-      if (FORBIDDEN_KEYS.has(child) || !Object.hasOwn(elements, child)) return `elements.${key}.children: '${child}' is not an element`;
+      if (FORBIDDEN_KEYS.has(child) || !Object.hasOwn(elements, child)) return `elements.${key}.children: ${quoted(child)} is not an element`;
     }
   }
   if (limits.refs !== null && refs > limits.refs) return `elements: ${count(refs)} child references, more than the ${count(limits.refs)} a view can hold`;
