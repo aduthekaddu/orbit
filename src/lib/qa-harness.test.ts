@@ -67,7 +67,10 @@ if (process.argv[2] === "launch") {
   if (process.env.STUB_HOLD) await new Promise(() => {});
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
-if (process.argv[2] === "browse") fs.appendFileSync(".verify/browsed.txt", process.argv[3] + "\\n");
+if (process.argv[2] === "browse") {
+  fs.appendFileSync(".verify/browsed.txt", process.argv[3] + "\\n");
+  if (process.env.STUB_FAIL === process.argv[3]) process.exit(1);
+}
 `;
 
 // Loaded with --import, this hides /proc from verify.mjs as on macOS, while ORBIT_PROCESS_LOOKUP=ps picks the macOS lookups.
@@ -856,9 +859,9 @@ function ciRun(checkout: Checkout, env: Record<string, string> = {}, detached = 
   return run("bash", [path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), "browse"], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230", ...env }, detached });
 }
 
-function ciBrowse(checkout: Checkout, shard?: string) {
+function ciBrowse(checkout: Checkout, shard?: string, env: Record<string, string> = {}) {
   const args = shard === undefined ? ["browse"] : ["browse", shard];
-  return run("bash", [path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), ...args], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230" } }).done;
+  return run("bash", [path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), ...args], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230", ...env } }).done;
 }
 
 // A checkout whose scenario folder holds every kind of name the browse suite sorts: plain ones, sandbox ones it leaves to
@@ -923,13 +926,23 @@ test("the browse shards of ci-e2e.sh together run each browse scenario once", as
   for (const result of results) assert.equal(result.code, 0, result.out);
   const every = ["alpha", "bravo", "charlie", "delta", "echo", "one", "settings-sandbox", "launch-mode"];
   assert.deepEqual(browsed(whole), every, "with no shard the suite runs every browse scenario");
-  const [a, b] = [browsed(first), browsed(second)];
-  assert.deepEqual([...a, ...b].sort(), [...every].sort(), "the two shards cover the suite with no scenario run twice");
-  assert.ok(Math.abs(a.length - b.length) <= 1, `the shards are even: ${a.length} and ${b.length}`);
+  assert.deepEqual(browsed(first), ["alpha", "charlie", "echo", "settings-sandbox"], "the first shard runs every second scenario from the first");
+  assert.deepEqual(browsed(second), ["bravo", "delta", "one", "launch-mode"], "the second shard runs the others, then launch-mode");
+});
+
+test("a browse shard of ci-e2e.sh with a failing scenario runs the rest and exits 1", async () => {
+  const [first, second] = [browseCheckout(), browseCheckout()];
+  const [early, last] = await Promise.all([ciBrowse(first, "1/2", { STUB_FAIL: "alpha" }), ciBrowse(second, "2/2", { STUB_FAIL: "launch-mode" })]);
+  assert.equal(early.code, 1, early.out);
+  assert.match(early.out, /Failed in the browse 1\/2 suite:\n {2}verify browse alpha\n/);
+  assert.deepEqual(browsed(first), ["alpha", "charlie", "echo", "settings-sandbox"], "the scenarios after the failed one still run");
+  assert.equal(last.code, 1, last.out);
+  assert.match(last.out, /Failed in the browse 2\/2 suite:\n {2}verify browse launch-mode\n/);
 });
 
 test("ci-e2e.sh refuses a shard it cannot run before it starts anything", async () => {
-  for (const args of [["browse", "3/2"], ["browse", "0/2"], ["browse", "half"], ["core", "1/2"], ["sandbox", "1/2"]]) {
+  // 9223372036854775808 is one past the largest integer Bash arithmetic holds: unchecked, it wraps to a negative shard.
+  for (const args of [["browse", "3/2"], ["browse", "0/2"], ["browse", "half"], ["browse", "9223372036854775808/2"], ["browse", "1/2", "2/2"], ["core", "1/2"], ["sandbox", "1/2"]]) {
     const checkout = new Checkout({ stubVerify: true });
     const result = await run("bash", [path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), ...args], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230" } }).done;
     assert.equal(result.code, 2, `${args.join(" ")}: ${result.out}`);
