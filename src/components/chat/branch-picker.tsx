@@ -4,7 +4,7 @@ import { createContext, useContext, useLayoutEffect, useRef, type MouseEvent, ty
 import { flushSync } from "react-dom";
 import { BranchPickerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
-import { iconActionClass } from "./icon-action";
+import { replyActionClass } from "./icon-action";
 import { useReplyLink } from "./reply-link";
 
 type Arrow = "previous" | "next";
@@ -45,11 +45,11 @@ export function BranchPicker() {
 
   return (
     <BranchPickerPrimitive.Root hideWhenSingleBranch data-branch-picker className="reply-branch">
-      <BranchPickerPrimitive.Previous ref={previous} aria-label="Previous" disabled={busy} onClick={press("previous")} className={iconActionClass}>
+      <BranchPickerPrimitive.Previous ref={previous} aria-label="Previous" disabled={busy} onClick={press("previous")} className={replyActionClass}>
         <CaretLeftIcon weight="bold" />
       </BranchPickerPrimitive.Previous>
       <span className="reply-branch-count"><BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count /></span>
-      <BranchPickerPrimitive.Next ref={next} aria-label="Next" disabled={busy} onClick={press("next")} className={iconActionClass}>
+      <BranchPickerPrimitive.Next ref={next} aria-label="Next" disabled={busy} onClick={press("next")} className={replyActionClass}>
         <CaretRightIcon weight="bold" />
       </BranchPickerPrimitive.Next>
     </BranchPickerPrimitive.Root>

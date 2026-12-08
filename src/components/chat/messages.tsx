@@ -16,7 +16,7 @@ import {
 import { ArrowClockwiseIcon, CheckIcon, CopyIcon, PencilSimpleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { IconAction, iconActionClass } from "./icon-action";
+import { IconAction, replyActionClass } from "./icon-action";
 import { LazyMarkdownText } from "./message-parts";
 import { RunCard } from "@/components/tools/run-card";
 import { MessageTextEditor } from "./message-editor";
@@ -77,7 +77,7 @@ function CopyAction() {
   return (
     <>
       <IconAction label="Copy">
-        <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={iconActionClass}>
+        <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={replyActionClass}>
           {copied ? <CheckIcon weight="bold" /> : <CopyIcon weight="bold" />}
         </ActionBarPrimitive.Copy>
       </IconAction>
@@ -93,7 +93,7 @@ const hoverActionsClass =
 function EditAction({ onClick, label = "Edit reply", ref }: { onClick: () => void; label?: string; ref?: Ref<HTMLButtonElement> }) {
   return (
     <IconAction label={label}>
-      <button ref={ref} type="button" aria-label={label} onClick={onClick} className={iconActionClass}>
+      <button ref={ref} type="button" aria-label={label} onClick={onClick} className={replyActionClass}>
         <PencilSimpleIcon weight="bold" />
       </button>
     </IconAction>
@@ -167,7 +167,7 @@ function AssistantMessage() {
                 </ActionBarPrimitive.Reload>
               ) : (
                 <IconAction label="Regenerate">
-                  <ActionBarPrimitive.Reload className={iconActionClass}>
+                  <ActionBarPrimitive.Reload className={replyActionClass}>
                     <ArrowClockwiseIcon weight="bold" />
                   </ActionBarPrimitive.Reload>
                 </IconAction>
@@ -215,7 +215,7 @@ function UserMessage() {
         <ActionBarPrimitive.Root className={cn("flex gap-0.5 pointer-coarse:order-last", hoverActionsClass)}>
           <CopyAction />
           <IconAction label="Edit">
-            <ActionBarPrimitive.Edit disabled={busy} className={iconActionClass}>
+            <ActionBarPrimitive.Edit disabled={busy} className={replyActionClass}>
               <PencilSimpleIcon weight="bold" />
             </ActionBarPrimitive.Edit>
           </IconAction>
