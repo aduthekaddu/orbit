@@ -6,9 +6,9 @@
 //   node scripts/parity/extract-prototype.mjs /home/ubuntu/orbit-redesign/proto/core
 //
 // It serves the prototype on a free loopback port and opens chat.html and settings.html in Chromium at 1440 by 900
-// with the default root size. Every value is normalized: colors to [r, g, b, a], lengths to px, durations to ms,
-// easings to numbers. A color probe sits in a container whose color is rgb(255 0 255), so a token that does not
-// resolve comes back as that color and stops the run.
+// with the default root size, and the shell's phone parts at 375 by 812. Every value is normalized: colors to
+// [r, g, b, a], lengths to px, durations to ms, easings to numbers. A color probe sits in a container whose color is
+// rgb(255 0 255), so a token that does not resolve comes back as that color and stops the run.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -297,6 +297,233 @@ async function overlays(browser, reduced) {
   return { menu, menuLabel, palette, calm, large };
 }
 
+// Runs in the page: the transitions an element runs in its current state, from computed style.
+function transitionsIn({ selector, pseudo }) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  const style = getComputedStyle(el, pseudo ?? null);
+  return { property: style.transitionProperty, duration: style.transitionDuration, easing: style.transitionTimingFunction };
+}
+
+async function transitionsAt(page, selector, pseudo) {
+  const raw = await page.evaluate(transitionsIn, { selector, pseudo });
+  if (!raw) throw new Error(`no ${selector}${pseudo ?? ""} in the prototype`);
+  return transitionsOf({ transitionProperty: raw.property, transitionDuration: raw.duration, transitionTimingFunction: raw.easing });
+}
+
+// Runs in the page: where a part sits, against the window and against another part.
+function rectsOf({ selector, against }) {
+  const box = (node) => {
+    const rect = node.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };
+  };
+  const el = document.querySelector(selector);
+  const other = against ? document.querySelector(against) : null;
+  if (!el || (against && !other)) return null;
+  return { ...box(el), against: other ? box(other) : null, window: { width: innerWidth, height: innerHeight } };
+}
+
+async function rectOf(page, selector, against) {
+  const rect = await page.evaluate(rectsOf, { selector, against });
+  if (!rect) throw new Error(`no ${selector}${against ? ` or ${against}` : ""} in the prototype`);
+  return rect;
+}
+
+// Stage 26, the app shell: the sidebar, its rail, the header, the phone drawer, the command palette and the toast, read
+// from chat.html at 1440 by 900 in Dark, and the phone parts at 375 by 812.
+async function shell(browser) {
+  const { context, page } = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  await page.mouse.move(1300, 880);
+  await page.evaluate(settled);
+  const out = {
+    sidebar: await partOf(page, ".sidebar"),
+    panel: await partOf(page, ".sb-panel"),
+    panelMotion: await transitionsAt(page, ".sb-panel"),
+    top: await partOf(page, ".sb-top"),
+    wordmark: await partOf(page, ".wordmark"),
+    collapse: await partOf(page, ".sb-collapse"),
+    row: await partOf(page, ".sb-search"),
+    rowIcon: await partOf(page, ".sb-search .ico"),
+    rowMotion: await transitionsAt(page, ".sb-search"),
+    rowFillMotion: await transitionsAt(page, ".sb-search", "::before"),
+    rowFill: await partOf(page, ".sb-search", "::before"),
+    hint: { ...(await partOf(page, ".sb-search .hint")), opacity: await page.evaluate(() => Number(getComputedStyle(document.querySelector(".sb-search .hint")).opacity)) },
+    hintMotion: await transitionsAt(page, ".sb-search .hint"),
+    label: await partOf(page, ".sb-label"),
+    chat: await partOf(page, ".sb-chat:not([aria-current])"),
+    current: await partOf(page, '.sb-chat[aria-current="page"]'),
+    indicator: await partOf(page, ".sb-indicator"),
+    indicatorMotion: await transitionsAt(page, ".sb-indicator"),
+    list: await partOf(page, ".sb-list"),
+    bottom: await partOf(page, ".sb-bottom"),
+    destination: await partOf(page, '.sb-bottom .sb-rail-item[href="settings.html"]'),
+    account: await partOf(page, ".sb-account"),
+    accountLabel: await partOf(page, ".sb-account .label"),
+    avatar: await partOf(page, ".avatar"),
+    header: await partOf(page, ".header"),
+    headerLine: { ...(await partOf(page, ".header", "::after")), opacity: await page.evaluate(() => Number(getComputedStyle(document.querySelector(".header"), "::after").opacity)) },
+    title: await partOf(page, ".hd-title"),
+    model: await partOf(page, ".hd-model"),
+    headerActions: await partOf(page, ".hd-right"),
+    headerButton: await partOf(page, ".hd-right .icon-btn"),
+    headerIcon: await partOf(page, ".hd-right .icon-btn .ico"),
+  };
+  // The drawings of the header's chat files button, the sidebar's library row and the composer's attach button.
+  out.icons = await page.evaluate(() => Object.fromEntries(["files", "library", "attach"].map((name) => [name, document.querySelector(`symbol#i-${name} path`).getAttribute("d")])));
+  // A row's menu button and the live dot, against their row.
+  const menuButton = await partOf(page, ".sb-item .sb-menu-btn");
+  const menuPlace = await rectOf(page, ".sb-item .sb-menu-btn", ".sb-item");
+  out.menuButton = { ...menuButton, right: menuPlace.against.right - menuPlace.right, opacity: await page.evaluate(() => Number(getComputedStyle(document.querySelector(".sb-item .sb-menu-btn")).opacity)) };
+  const live = await partOf(page, ".sb-live");
+  const livePlace = await rectOf(page, ".sb-live", ".sb-item:has(.sb-live)");
+  out.live = { ...live, right: livePlace.against.right - livePlace.right };
+  // The hover and press fills, on the Search row.
+  await page.locator(".sb-search").hover();
+  await page.evaluate(settled);
+  out.rowHover = { fill: await partOf(page, ".sb-search", "::before"), row: await partOf(page, ".sb-search"), hintOpacity: await page.evaluate(() => Number(getComputedStyle(document.querySelector(".sb-search .hint")).opacity)) };
+  await page.mouse.down();
+  await page.evaluate(settled);
+  out.rowPress = { fill: await partOf(page, ".sb-search", "::before") };
+  await page.mouse.move(1300, 880);
+  await page.mouse.up();
+  await page.evaluate(settled);
+  // The selected fill sits on the open chat's row.
+  const indicatorPlace = await rectOf(page, ".sb-indicator", '.sb-chat[aria-current="page"]');
+  out.indicatorOverlap = indicatorPlace.top - indicatorPlace.against.top;
+  // The collapse: the panel slides, and the pane's parts move by WAAPI transform (sidebar.js movePane).
+  const paneMove = await page.evaluate(() => {
+    const before = new Set(document.getAnimations());
+    document.querySelector(".sb-collapse").click();
+    return document
+      .getAnimations()
+      .filter((animation) => !before.has(animation) && !animation.transitionProperty)
+      .map((animation) => {
+        const target = animation.effect.target;
+        const frames = animation.effect.getKeyframes();
+        return { target: target.id || target.className, to: frames.at(-1).transform, duration: animation.effect.getTiming().duration, easing: animation.effect.getTiming().easing };
+      });
+  });
+  out.paneMove = paneMove.map((move) => ({ ...move, easing: parseEasing(move.easing), dx: parseFloat(/translateX\(([-\d.]+)px\)/.exec(move.to)?.[1] ?? "NaN") }));
+  await page.evaluate(settled);
+  const railPanel = await rectOf(page, ".sb-panel");
+  out.rail = {
+    width: railPanel.right,
+    collapse: await partOf(page, ".sb-collapse"),
+    collapsePlace: await rectOf(page, ".sb-collapse"),
+    item: await partOf(page, '.sb-bottom .sb-rail-item[href="settings.html"]', "::before"),
+    itemPlace: await rectOf(page, '.sb-bottom .sb-rail-item[href="settings.html"]'),
+    listOpacity: await page.evaluate(() => Number(getComputedStyle(document.querySelector(".sb-list")).opacity)),
+    titleLeft: (await rectOf(page, ".hd-title")).left,
+  };
+  await context.close();
+
+  // The palette.
+  const pal = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  const palette = await overlayMotion(
+    pal.page,
+    ".palette",
+    () => pal.page.locator(".sb-search").click(),
+    () => pal.page.keyboard.press("Escape"),
+    async () => ({
+      place: await rectOf(pal.page, ".palette"),
+      surface: await partOf(pal.page, ".palette"),
+      input: await partOf(pal.page, ".pal-input"),
+      icon: await partOf(pal.page, ".pal-input .ico"),
+      caret: await pal.page.evaluate(() => getComputedStyle(document.querySelector(".pal-input input")).caretColor).then(parseColor),
+      list: await partOf(pal.page, ".pal-list"),
+      label: await partOf(pal.page, ".pal-label"),
+      row: await partOf(pal.page, ".pal-row"),
+      selected: await partOf(pal.page, '.pal-row[aria-selected="true"]'),
+      rowIcon: await partOf(pal.page, ".pal-row .ico"),
+    }),
+    [null, "::backdrop"],
+  );
+  await pal.page.locator(".sb-search").click();
+  await pal.page.waitForSelector(".palette[open]");
+  await pal.page.keyboard.type("zzzzqqq");
+  out.paletteEmpty = await partOf(pal.page, ".pal-empty");
+  await pal.page.keyboard.press("Escape");
+  await pal.page.evaluate(settled);
+  out.palette = { ...withTransitions(palette.box), rest: palette.rest, enter: palette.enter, exit: palette.exit, backdrop: palette.backdrop, parts: palette.parts };
+
+  // The toast: placed 12px over the composer, rising 60% of its height.
+  await pal.page.evaluate(() => import("./js/toast.js").then((module) => { window.__toast = module.toast({ text: "Chat deleted", action: "Undo", duration: 60_000 }); }));
+  await pal.page.waitForSelector(".toast.shown");
+  await pal.page.evaluate(settled);
+  const toastPlace = await rectOf(pal.page, ".toast", ".composer");
+  out.toast = {
+    surface: await partOf(pal.page, ".toast"),
+    action: await partOf(pal.page, ".toast-action"),
+    motion: await transitionsAt(pal.page, ".toast"),
+    gap: toastPlace.against.top - toastPlace.bottom,
+    centerOff: toastPlace.left + toastPlace.width / 2 - (toastPlace.against.left + toastPlace.against.width / 2),
+    rise: await pal.page.evaluate(() => {
+      // With its transition off, the toast's resting transform reads at once.
+      const el = document.querySelector(".toast");
+      el.style.transition = "none";
+      el.classList.remove("shown");
+      const transform = getComputedStyle(el).transform;
+      el.classList.add("shown");
+      void el.offsetHeight;
+      el.style.transition = "";
+      return parseFloat(/matrix\(([^)]*)\)/.exec(transform)?.[1].split(",")[5] ?? "NaN") / el.offsetHeight;
+    }),
+    leaving: await pal.page.evaluate(() => {
+      const el = document.querySelector(".toast");
+      window.__toast.dismiss();
+      const style = getComputedStyle(el);
+      return { property: style.transitionProperty, duration: style.transitionDuration, easing: style.transitionTimingFunction };
+    }).then((raw) => transitionsOf({ transitionProperty: raw.property, transitionDuration: raw.duration, transitionTimingFunction: raw.easing })),
+  };
+  await pal.context.close();
+
+  // The phone: the 48px header, the drawer over its scrim, the palette 8px from the top, the toast under the header.
+  const phoneContext = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1 });
+  const phone = await phoneContext.newPage();
+  await phone.goto(`${origin}/chat.html?${new URLSearchParams({ theme: "dark", accent: "pear" })}`);
+  await phone.evaluate(() => document.fonts.ready);
+  await phone.evaluate(settled);
+  const closedPanel = await transitionsAt(phone, ".sb-panel");
+  const closedScrim = await transitionsAt(phone, ".scrim");
+  out.phone = {
+    header: await partOf(phone, ".header"),
+    title: await partOf(phone, ".hd-title"),
+    button: await partOf(phone, ".hd-phone"),
+  };
+  await phone.locator("#drawer-btn").click();
+  await phone.waitForSelector('.app[data-drawer="open"]');
+  const openPanel = await transitionsAt(phone, ".sb-panel");
+  const openScrim = await transitionsAt(phone, ".scrim");
+  await phone.evaluate(settled);
+  out.phone.drawer = {
+    sidebar: await partOf(phone, ".sidebar"),
+    top: await partOf(phone, ".sb-top"),
+    scrim: await partOf(phone, ".scrim"),
+    panelShadow: await partOf(phone, ".sb-panel"),
+    enter: openPanel,
+    exit: closedPanel,
+    scrimEnter: openScrim,
+    scrimExit: closedScrim,
+  };
+  await phone.keyboard.press("Escape");
+  await phone.evaluate(settled);
+  await phone.locator("#drawer-btn").click();
+  await phone.waitForSelector('.app[data-drawer="open"]');
+  await phone.evaluate(settled);
+  await phone.locator(".sb-search").click();
+  await phone.waitForSelector(".palette[open]");
+  await phone.evaluate(settled);
+  out.phone.palette = await rectOf(phone, ".palette");
+  await phone.keyboard.press("Escape");
+  await phone.evaluate(settled);
+  await phone.evaluate(() => import("./js/toast.js").then((module) => { window.__toast = module.toast({ text: "Chat deleted", action: "Undo", duration: 60_000 }); }));
+  await phone.waitForSelector(".toast.shown");
+  await phone.evaluate(settled);
+  out.phone.toast = { place: await rectOf(phone, ".toast"), edge: await phone.evaluate(() => document.querySelector(".toast").dataset.edge) };
+  await phoneContext.close();
+  return out;
+}
+
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, "http://localhost").pathname).replace(/^\/+/, "");
   const file = path.resolve(root, rel);
@@ -415,6 +642,8 @@ try {
   say("reduced overlays");
   const reducedMotion = await overlays(browser, true);
   const summarize = ({ box, rest, enter, exit, backdrop }) => ({ ...withTransitions(box), rest, enter, exit, backdrop });
+  say("shell");
+  const shellParts = await shell(browser);
 
   const data = {
     source: {
@@ -440,6 +669,7 @@ try {
       largeDialog: { enter: reducedMotion.large.enter, exit: reducedMotion.large.exit, backdrop: reducedMotion.large.backdrop },
       controls: reducedControls,
     },
+    shell: shellParts,
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, `${JSON.stringify(data, null, 2)}\n`);

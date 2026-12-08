@@ -7294,5 +7294,2776 @@
         }
       }
     }
+  },
+  "shell": {
+    "sidebar": {
+      "width": 264,
+      "height": 900,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "panel": {
+      "width": 264,
+      "height": 900,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        8,
+        0,
+        8
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        23,
+        22,
+        20,
+        1
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": -1,
+          "y": 0,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            238,
+            236,
+            230,
+            0.09
+          ]
+        }
+      ]
+    },
+    "panelMotion": {
+      "translate": {
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        }
+      }
+    },
+    "top": {
+      "width": 248,
+      "height": 52,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        10
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "space-between",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "wordmark": {
+      "width": 38.203125,
+      "height": 20,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 20,
+      "fontWeight": 650,
+      "textTransform": "none",
+      "letterSpacing": "-0.16px",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "collapse": {
+      "width": 32,
+      "height": 32,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "row": {
+      "width": 248,
+      "height": 36,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        10,
+        0,
+        10
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 10,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "rowIcon": {
+      "width": 16,
+      "height": 16,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "rowMotion": {
+      "translate": {
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        }
+      }
+    },
+    "rowFillMotion": {
+      "background-color": {
+        "duration": 80,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.25,
+            0.1,
+            0.25,
+            1
+          ]
+        }
+      }
+    },
+    "rowFill": {
+      "width": 248,
+      "height": 36,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "hint": {
+      "width": 32,
+      "height": 16,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "opacity": 0
+    },
+    "hintMotion": {
+      "opacity": {
+        "duration": 80,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.25,
+            0.1,
+            0.25,
+            1
+          ]
+        }
+      }
+    },
+    "label": {
+      "width": 248,
+      "height": 42,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        20,
+        10,
+        6,
+        10
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 12,
+      "lineHeight": 16,
+      "fontWeight": 500,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "chat": {
+      "width": 248,
+      "height": 36,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        10,
+        0,
+        10
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 10,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "current": {
+      "width": 248,
+      "height": 36,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        10,
+        0,
+        10
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 10,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 550,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "indicator": {
+      "width": 248,
+      "height": 36,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "0px 120px",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        238,
+        236,
+        230,
+        0.075
+      ],
+      "boxShadow": []
+    },
+    "indicatorMotion": {
+      "translate": {
+        "duration": 290,
+        "easing": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        }
+      }
+    },
+    "list": {
+      "width": 264,
+      "height": 564,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        8,
+        12,
+        8
+      ],
+      "margin": [
+        0,
+        -8,
+        0,
+        -8
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "bottom": {
+      "width": 264,
+      "height": 212,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        12,
+        8,
+        8,
+        8
+      ],
+      "margin": [
+        0,
+        -8,
+        0,
+        -8
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [
+        {
+          "inset": false,
+          "x": 0,
+          "y": -1,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            238,
+            236,
+            230,
+            0.09
+          ]
+        }
+      ]
+    },
+    "destination": {
+      "width": 248,
+      "height": 36,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        10,
+        0,
+        10
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 10,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "account": {
+      "width": 248,
+      "height": 44,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        10,
+        0,
+        10
+      ],
+      "margin": [
+        4,
+        0,
+        0,
+        0
+      ],
+      "gap": 10,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "accountLabel": {
+      "width": 175,
+      "height": 20,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "avatar": {
+      "width": 22,
+      "height": 22,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 50,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        -3
+      ],
+      "gap": 0,
+      "fontSize": 11.5,
+      "lineHeight": 11.5,
+      "fontWeight": 600,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        238,
+        236,
+        230,
+        0.14
+      ],
+      "boxShadow": []
+    },
+    "header": {
+      "width": 1440,
+      "height": 52,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        12,
+        0,
+        16
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "space-between",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        28,
+        27,
+        25,
+        1
+      ],
+      "boxShadow": []
+    },
+    "headerLine": {
+      "width": 1440,
+      "height": 1,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        238,
+        236,
+        230,
+        0.09
+      ],
+      "boxShadow": [],
+      "opacity": 0
+    },
+    "title": {
+      "width": 233,
+      "height": 20,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14.5,
+      "lineHeight": 20,
+      "fontWeight": 600,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "model": {
+      "width": 233,
+      "height": 16,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "headerActions": {
+      "width": 100,
+      "height": 32,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 2,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "headerButton": {
+      "width": 32,
+      "height": 32,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 8,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "headerIcon": {
+      "width": 18,
+      "height": 18,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "icons": {
+      "files": "M216,68H132L105.33,48a20.12,20.12,0,0,0-12-4H40A20,20,0,0,0,20,64V200a20,20,0,0,0,20,20H216.89A19.13,19.13,0,0,0,236,200.89V88A20,20,0,0,0,216,68Zm-4,128H44V68H92l28.8,21.6A12,12,0,0,0,128,92h84Z",
+      "library": "M235.57,193.73,202.38,35.93a20,20,0,0,0-23.76-15.48L131.81,30.51a19.82,19.82,0,0,0-11,6.65A20,20,0,0,0,104,28H56A20,20,0,0,0,36,48V208a20,20,0,0,0,20,20h48a20,20,0,0,0,20-20V90.25l25.62,121.82A20,20,0,0,0,169.15,228a20.27,20.27,0,0,0,4.23-.45l46.81-10.06A20.1,20.1,0,0,0,235.57,193.73ZM148.19,88.65l39-8.38,2.53,12-39,8.38Zm7.46,35.5,39-8.38,9.16,43.58-39,8.38Zm24.06-79.39,2.53,12-39,8.38-2.53-12ZM60,88h40v80H60Zm40-36V64H60V52ZM60,204V192h40v12Zm112.29-.76-2.53-12,39-8.38,2.53,12Z",
+      "attach": "M212.48,136.49l-82.06,82a60,60,0,0,1-84.85-84.88l98.16-97.89a40,40,0,0,1,56.56,56.59l-.17.16-95.8,92.22a12,12,0,1,1-16.64-17.3l95.71-92.12a16,16,0,0,0-22.7-22.56L62.53,150.57a36,36,0,0,0,50.93,50.91l82.06-82a12,12,0,0,1,17,17Z"
+    },
+    "menuButton": {
+      "width": 24,
+      "height": 24,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 6,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "right": 6,
+      "opacity": 0
+    },
+    "live": {
+      "width": 6,
+      "height": 6,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 50,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        -3,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        200,
+        220,
+        108,
+        1
+      ],
+      "boxShadow": [],
+      "right": 12
+    },
+    "rowHover": {
+      "fill": {
+        "width": 248,
+        "height": 36,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          238,
+          236,
+          230,
+          0.05
+        ],
+        "boxShadow": []
+      },
+      "row": {
+        "width": 248,
+        "height": 36,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          10,
+          0,
+          10
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 10,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": []
+      },
+      "hintOpacity": 1
+    },
+    "rowPress": {
+      "fill": {
+        "width": 248,
+        "height": 36,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          238,
+          236,
+          230,
+          0.05
+        ],
+        "boxShadow": []
+      }
+    },
+    "indicatorOverlap": 0,
+    "paneMove": [
+      {
+        "target": "thread-frame",
+        "to": "translateX(-104px)",
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "dx": -104
+      },
+      {
+        "target": "dock",
+        "to": "translateX(-104px)",
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "dx": -104
+      },
+      {
+        "target": "hd-left",
+        "to": "translateX(-208px)",
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "dx": -208
+      }
+    ],
+    "rail": {
+      "width": 56,
+      "collapse": {
+        "width": 32,
+        "height": 32,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "-4px",
+        "color": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": []
+      },
+      "collapsePlace": {
+        "left": 12,
+        "top": 10,
+        "right": 44,
+        "bottom": 42,
+        "width": 32,
+        "height": 32,
+        "against": null,
+        "window": {
+          "width": 1440,
+          "height": 900
+        }
+      },
+      "item": {
+        "width": 40,
+        "height": 36,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": []
+      },
+      "itemPlace": {
+        "left": 10,
+        "top": 808,
+        "right": 258,
+        "bottom": 844,
+        "width": 248,
+        "height": 36,
+        "against": null,
+        "window": {
+          "width": 1440,
+          "height": 900
+        }
+      },
+      "listOpacity": 0,
+      "titleLeft": 72
+    },
+    "paletteEmpty": {
+      "width": 623.9995727539062,
+      "height": 59.999969482421875,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        20,
+        10,
+        20,
+        10
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": []
+    },
+    "palette": {
+      "width": 640,
+      "height": 480,
+      "radius": 16,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "minWidth": 0,
+      "shadow": true,
+      "transitions": {
+        "opacity": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.16,
+              1,
+              0.3,
+              1
+            ]
+          }
+        },
+        "scale": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.16,
+              1,
+              0.3,
+              1
+            ]
+          }
+        },
+        "display": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.16,
+              1,
+              0.3,
+              1
+            ]
+          }
+        },
+        "overlay": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.16,
+              1,
+              0.3,
+              1
+            ]
+          }
+        }
+      },
+      "rest": {
+        "opacity": 0,
+        "scale": 0.98
+      },
+      "enter": {
+        "opacity": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.16,
+              1,
+              0.3,
+              1
+            ]
+          }
+        },
+        "scale": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.16,
+              1,
+              0.3,
+              1
+            ]
+          }
+        }
+      },
+      "exit": {
+        "opacity": {
+          "duration": 110,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        },
+        "scale": {
+          "duration": 110,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      },
+      "backdrop": {
+        "enter": {
+          "opacity": {
+            "duration": 160,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        },
+        "exit": {
+          "opacity": {
+            "duration": 110,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "parts": {
+        "place": {
+          "left": 400,
+          "top": 126,
+          "right": 1040,
+          "bottom": 606,
+          "width": 640,
+          "height": 480,
+          "against": null,
+          "window": {
+            "width": 1440,
+            "height": 900
+          }
+        },
+        "surface": {
+          "width": 640,
+          "height": 480,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 16,
+          "padding": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "margin": [
+            126,
+            400,
+            294,
+            400
+          ],
+          "gap": 0,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            38,
+            36,
+            34,
+            1
+          ],
+          "boxShadow": [
+            {
+              "inset": true,
+              "x": 0,
+              "y": 0.5,
+              "blur": 0,
+              "spread": 0,
+              "color": [
+                255,
+                255,
+                255,
+                0.07
+              ]
+            },
+            {
+              "inset": true,
+              "x": 0,
+              "y": 0,
+              "blur": 0,
+              "spread": 0.5,
+              "color": [
+                255,
+                255,
+                255,
+                0.06
+              ]
+            },
+            {
+              "inset": false,
+              "x": 0,
+              "y": 0,
+              "blur": 0,
+              "spread": 0.5,
+              "color": [
+                0,
+                0,
+                0,
+                0.72
+              ]
+            },
+            {
+              "inset": false,
+              "x": 0,
+              "y": 4,
+              "blur": 10,
+              "spread": -2,
+              "color": [
+                0,
+                0,
+                0,
+                0.32
+              ]
+            },
+            {
+              "inset": false,
+              "x": 0,
+              "y": 18,
+              "blur": 36,
+              "spread": -10,
+              "color": [
+                0,
+                0,
+                0,
+                0.5
+              ]
+            }
+          ]
+        },
+        "input": {
+          "width": 640,
+          "height": 56,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            0,
+            16,
+            0,
+            16
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 12,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "boxShadow": [
+            {
+              "inset": true,
+              "x": 0,
+              "y": -1,
+              "blur": 0,
+              "spread": 0,
+              "color": [
+                238,
+                236,
+                230,
+                0.09
+              ]
+            }
+          ]
+        },
+        "icon": {
+          "width": 18,
+          "height": 18,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 0,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            141,
+            139,
+            130,
+            1
+          ],
+          "background": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "boxShadow": []
+        },
+        "caret": [
+          200,
+          220,
+          108,
+          1
+        ],
+        "list": {
+          "width": 640,
+          "height": 424,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            4,
+            8,
+            8,
+            8
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 0,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "boxShadow": []
+        },
+        "label": {
+          "width": 624,
+          "height": 30,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            10,
+            10,
+            4,
+            10
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 0,
+          "fontSize": 12,
+          "lineHeight": 16,
+          "fontWeight": 500,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            141,
+            139,
+            130,
+            1
+          ],
+          "background": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "boxShadow": []
+        },
+        "row": {
+          "width": 624,
+          "height": 40,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 8,
+          "padding": [
+            0,
+            10,
+            0,
+            10
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 12,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            238,
+            236,
+            230,
+            0.075
+          ],
+          "boxShadow": []
+        },
+        "selected": {
+          "width": 624,
+          "height": 40,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 8,
+          "padding": [
+            0,
+            10,
+            0,
+            10
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 12,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            238,
+            236,
+            230,
+            0.075
+          ],
+          "boxShadow": []
+        },
+        "rowIcon": {
+          "width": 16,
+          "height": 16,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 0,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            170,
+            166,
+            157,
+            1
+          ],
+          "background": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "boxShadow": []
+        }
+      }
+    },
+    "toast": {
+      "surface": {
+        "width": 260,
+        "height": 44,
+        "minHeight": 0,
+        "maxWidth": 1408,
+        "radius": 12,
+        "padding": [
+          8,
+          6,
+          8,
+          14
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 12,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "-50%",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          38,
+          36,
+          34,
+          1
+        ],
+        "boxShadow": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 4,
+            "blur": 10,
+            "spread": -2,
+            "color": [
+              0,
+              0,
+              0,
+              0.32
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 18,
+            "blur": 36,
+            "spread": -10,
+            "color": [
+              0,
+              0,
+              0,
+              0.5
+            ]
+          }
+        ]
+      },
+      "action": {
+        "width": 48,
+        "height": 28,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          8,
+          0,
+          8
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 6,
+        "fontSize": 12.5,
+        "lineHeight": 16,
+        "fontWeight": 500,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": []
+      },
+      "motion": {
+        "opacity": {
+          "duration": 320,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        "transform": {
+          "duration": 320,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      },
+      "gap": 12,
+      "centerOff": 0,
+      "rise": 0.6,
+      "leaving": {
+        "opacity": {
+          "duration": 220,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        "transform": {
+          "duration": 220,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "phone": {
+      "header": {
+        "width": 375,
+        "height": 48,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 0,
+        "padding": [
+          0,
+          4,
+          0,
+          4
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "space-between",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "boxShadow": []
+      },
+      "title": {
+        "width": 240,
+        "height": 20,
+        "minHeight": 0,
+        "maxWidth": 100,
+        "radius": 0,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 15,
+        "lineHeight": 20,
+        "fontWeight": 600,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": []
+      },
+      "button": {
+        "width": 40,
+        "height": 40,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": []
+      },
+      "drawer": {
+        "sidebar": {
+          "width": 304,
+          "height": 812,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 0,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "boxShadow": []
+        },
+        "top": {
+          "width": 288,
+          "height": 56,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            0,
+            0,
+            0,
+            10
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 0,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "space-between",
+          "translate": "none",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "boxShadow": []
+        },
+        "scrim": {
+          "width": 375,
+          "height": 812,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 0,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "none",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            10,
+            10,
+            9,
+            0.56
+          ],
+          "boxShadow": []
+        },
+        "panelShadow": {
+          "width": 304,
+          "height": 812,
+          "minHeight": 0,
+          "maxWidth": 0,
+          "radius": 0,
+          "padding": [
+            0,
+            8,
+            0,
+            8
+          ],
+          "margin": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gap": 0,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 450,
+          "textTransform": "none",
+          "letterSpacing": "normal",
+          "justify": "normal",
+          "translate": "0px",
+          "color": [
+            238,
+            236,
+            230,
+            1
+          ],
+          "background": [
+            23,
+            22,
+            20,
+            1
+          ],
+          "boxShadow": [
+            {
+              "inset": false,
+              "x": 0,
+              "y": 0,
+              "blur": 0,
+              "spread": 0.5,
+              "color": [
+                0,
+                0,
+                0,
+                0.4
+              ]
+            },
+            {
+              "inset": false,
+              "x": 8,
+              "y": 0,
+              "blur": 32,
+              "spread": -8,
+              "color": [
+                0,
+                0,
+                0,
+                0.45
+              ]
+            }
+          ]
+        },
+        "enter": {
+          "translate": {
+            "duration": 320,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.16,
+                1,
+                0.3,
+                1
+              ]
+            }
+          },
+          "visibility": {
+            "duration": 0,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        },
+        "exit": {
+          "translate": {
+            "duration": 220,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.16,
+                1,
+                0.3,
+                1
+              ]
+            }
+          },
+          "visibility": {
+            "duration": 0,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        },
+        "scrimEnter": {
+          "opacity": {
+            "duration": 320,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        },
+        "scrimExit": {
+          "opacity": {
+            "duration": 220,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "palette": {
+        "left": 17,
+        "top": 8,
+        "right": 358,
+        "bottom": 488,
+        "width": 341,
+        "height": 480,
+        "against": null,
+        "window": {
+          "width": 375,
+          "height": 812
+        }
+      },
+      "toast": {
+        "place": {
+          "left": 58,
+          "top": 56,
+          "right": 318,
+          "bottom": 112,
+          "width": 260,
+          "height": 56,
+          "against": null,
+          "window": {
+            "width": 375,
+            "height": 812
+          }
+        },
+        "edge": "top"
+      }
+    }
   }
 }

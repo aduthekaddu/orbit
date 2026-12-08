@@ -116,6 +116,22 @@ PASS sizes: no primitive clips, overlaps or runs past the window, and the confir
 
 Screenshots, for the side-by-side with `proto/core/shots/`: `menu-1440-dark.png`, `menu-1440-light.png`, `tooltip-1440-dark.png`, `tooltip-1440-light.png`, `settings-1440-dark.png`, `settings-1440-light.png`, `confirm-1440-dark.png`, `confirm-1440-light.png`, `settings-375-dark.png`, `settings-375-light.png`.
 
+### design-shell
+
+Compares the app shell with the core prototype's `chat.html`, through the `shell` block that `scripts/parity/extract-prototype.mjs` reads into `data/prototype-core.json` (1440×900 Dark, and the phone parts at 375×812). It seeds two `[qa:plain]` chats and measures, with the same tolerances as `design-primitives`: the sidebar (264 wide, the sidebar surface and its inset hairline, a 52px top with the **Orbit** wordmark at 16/20 and 650, a 32px **Close sidebar**, no orbit mark); **New chat** and **Search** as 36px labelled rows with their hover and press fill and the shortcut shown only on hover; the 12/16 group labels, the 36px chat rows, the open chat in ink at 550 on its 36px selected fill (the row's own, since the prototype's glide is deferred) and no accent bar; the row menu button (24px, 6px from the row's end, hidden at rest); the foot (hairline, 36px destinations, a 44px account row with a 22px avatar); the 52px header with the title over the model line beside the sidebar, and **Share** and **Files** as 32px buttons with 18px icons. The header's **Files** draws the prototype's folder and the sidebar's **Files** its library drawing; neither is the paperclip. **Close sidebar**'s tooltip opens to the right clear of **New chat** and **Search**; **Share** and **Files in this chat** open below.
+
+Then it collapses the sidebar: the panel slides over 320ms to a 56px rail, the parts marked `data-pane-move` move by transform (`full` by the whole change, `half` by half of it), the layout shifts 0 times, the list is inert, and a rail tooltip opens to the right. It opens the palette (640 wide, radius 16, 14dvh from the top, a 56px search row, 40px rows under **Actions** and **Chats**, in from 0.98 over 160ms, out over 110ms), deletes a chat for the toast (radius 12, padding 8 6 8 14, 12px above the composer and centered on it, rising 60% of its height over 320ms, leaving over 220ms after **Undo**), and checks the phone: a 48px header with 40px buttons, the drawer at `min(304px, 86vw)` in over 320ms and out over 220ms over the scrim, its 56px top bar, and the palette 8px from the top. A `[qa:slow-long]` reply shows the live dot on the open chat's row until it stops. Last, at 27 sizes (widths 320 to 2560, heights 375 and 812, and the largest text at each width), with the drawer open on a phone, nothing in the shell scrolls sideways, runs past the window or clips without an ellipsis, the header title lies under no button, touch targets are at least 40px, focus rings stay inside the window, and the palette and the row menu open inside it. The run's writes are undone in `finally`.
+
+Pass lines look like these:
+
+```
+PASS sidebar: 264 wide on the sidebar surface with its hairline, a 52px top with the Orbit wordmark (16/20 at 650) and a 32px collapse button, no logo drawing
+PASS rail: collapse slides the panel to a 56px rail by translate, moves the pane's parts by transform (half and full), shifts nothing, and the rail's tooltips open to the right
+PASS sizes: the shell scrolls nowhere sideways, overlaps and clips nothing, keeps 40px touch targets and its focus rings inside the window, and opens the palette and the row menu inside it, at 27 sizes
+```
+
+Screenshots, for the side-by-side with `proto/core/shots/`: `hover-row-1440-*`, `menu-row-1440-*`, `header-1440-*`, `chat-1440-*`, `sidebar-collapsed-1440-*`, `palette-1440-*`, `chat-375-*`, `drawer-open-375-*`, `palette-375-*` in Dark and Light, and `toast-1440-dark.png`.
+
 ### early-stop
 
 Sends `[qa:slow] stop at once <time>` and clicks **Stop** before the first word. Checks **Stopped** and **Regenerate** on the empty reply, the saved reply in `GET /api/chats/<id>`, and both again after a reload. Then **Regenerate** streams words, and a second **Regenerate** stopped before its first word keeps **Stopped** after a reload.

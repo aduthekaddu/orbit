@@ -82,8 +82,8 @@ function seedOlderChats(owner) {
 
 // Starts a per-frame record at the next pointerdown or keydown. `link` is the tapped link inside `scope`. It shows the wait
 // while it has `aria-busy` and a fill it did not have before the tap, or, with `cue: "mark"`, while the home link in
-// `scope` is busy (the wordmark's shimmer) or, before slice 26, an orbit mark there is. The page has arrived once the URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an
-// `arrive.selector` match, or, with `arrive.closed`, once the drawer is off screen. With `arrive.draft` the URL is a
+// `scope` is busy (the wordmark's shimmer) or, before slice 26, an orbit mark there is. The page has arrived once the
+// URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an `arrive.selector` match, or, with `arrive.closed`, once the drawer is off screen. With `arrive.draft` the URL is a
 // new draft's instead, whose id is not known before the tap.
 function arm(page, { scope, link, arrive, cue = "link" }) {
   return page.evaluate(({ scope, link, arrive, cue }) => {

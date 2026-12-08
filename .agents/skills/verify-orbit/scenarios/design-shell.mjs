@@ -1,0 +1,840 @@
+import { readFileSync } from "node:fs";
+import { eventually } from "../../../../src/lib/eventually.mjs";
+import { ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
+import { auditFloating } from "../../../../scripts/parity/audit.mjs";
+
+// Slice 26: the app shell (sidebar, rail, header, phone drawer, command palette, toasts) against the core prototype,
+// as scripts/parity/extract-prototype.mjs read it into data/prototype-core.json (`shell`). Lengths within 0.5px, colors
+// within 1 of 255, durations within 5ms, curves within 0.001. Where the prototype runs a color change on CSS `ease`,
+// which is not one of its curves, the app runs it on a curve token and only the duration is compared. Then the shell at
+// every window size and at the largest text, and the screenshots for the side-by-side.
+
+const FIXTURE = JSON.parse(readFileSync(new URL("../data/prototype-core.json", import.meta.url), "utf8"));
+const P = FIXTURE.shell;
+const TOKENS = FIXTURE.tokens.dark.pear;
+const CURVES = ["--ease-out", "--ease-out-strong", "--ease-move", "--ease-standard", "--ease-pop", "--spring-snap"].map((name) => TOKENS[name]);
+const CSS_EASE = { kind: "cubic-bezier", points: [0.25, 0.1, 0.25, 1] };
+const BASE = { theme: "dark", accent: "pear", textSize: "md", chatWidth: "normal", replyFont: "sans" };
+const WIDTHS = [320, 375, 390, 480, 768, 1024, 1440, 1920, 2560];
+const HEIGHTS = [375, 812];
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 375, height: 812 };
+// The prototype's touch target. The app keeps 44px (docs/design.md, Touch), which passes this too.
+const TOUCH_TARGET = 40;
+
+const round = (value) => Math.round(value * 100) / 100;
+const sameEasing = (a, b) => Boolean(a && b) && a.kind === b.kind && a.points.length === b.points.length && a.points.every((point, i) => Math.abs(point - b.points[i]) <= 0.001);
+const isCurve = (easing) => CURVES.some((curve) => sameEasing(easing, curve));
+const closeColor = (a, b) => a.slice(0, 3).every((channel, i) => Math.abs(channel - b[i]) <= 1) && Math.abs(a[3] - b[3]) <= 0.005;
+const visibleLayers = (layers) => layers.filter((layer) => layer.color[3] > 0);
+const sameShadow = (a, b) =>
+  a.length === b.length && a.every((layer, i) => layer.inset === b[i].inset && ["x", "y", "blur", "spread"].every((key) => Math.abs(layer[key] - b[i][key]) < 0.01) && closeColor(layer.color, b[i].color));
+
+// A list of problems for one step: each compare adds a line when the app is off, or names the part it could not find.
+function checker() {
+  const problems = [];
+  const self = {
+    problems,
+    has(what, part) {
+      if (!part) problems.push(`no ${what} in the app`);
+      return Boolean(part);
+    },
+    len(what, got, want, tolerance = 0.5) {
+      if (got === undefined || got === null || !(Math.abs(got - want) <= tolerance)) problems.push(`${what} ${got === undefined || got === null ? "missing" : round(got)}, prototype ${round(want)}`);
+      return self;
+    },
+    lens(what, got, want) {
+      want.forEach((value, i) => self.len(`${what}[${i}]`, got?.[i], value));
+      return self;
+    },
+    color(what, got, want) {
+      if (!got || !closeColor(got, want)) problems.push(`${what} ${got ? got.join(",") : "missing"}, prototype ${want.join(",")}`);
+      return self;
+    },
+    shadow(what, got, want) {
+      if (!got || !sameShadow(visibleLayers(got), visibleLayers(want))) problems.push(`${what} has ${got ? visibleLayers(got).length : 0} visible layers, prototype ${visibleLayers(want).length}, or they differ`);
+      return self;
+    },
+    ok(what, condition) {
+      if (!condition) problems.push(what);
+      return self;
+    },
+    // A transition or animation: the prototype's duration, and its curve, or any curve token where it runs on `ease`.
+    timing(what, got, want) {
+      if (!got) problems.push(`${what}: none, prototype ${want.duration}ms`);
+      else {
+        if (!(Math.abs(got.duration - want.duration) <= 5)) problems.push(`${what} ${round(got.duration)}ms, prototype ${want.duration}ms`);
+        if (sameEasing(want.easing, CSS_EASE) ? !isCurve(got.easing) : !sameEasing(got.easing, want.easing)) problems.push(`${what} on ${JSON.stringify(got.easing?.points)}, prototype ${JSON.stringify(want.easing.points)}`);
+      }
+      return self;
+    },
+    text() {
+      return problems.join("; ");
+    },
+  };
+  return self;
+}
+
+// Runs in the page: the computed style and box of the first element `selector` matches, or null.
+function styleIn({ selector, pseudo }) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  const style = getComputedStyle(el, pseudo ?? null);
+  const rect = el.getBoundingClientRect();
+  const px = (value) => parseFloat(value) || 0;
+  return {
+    width: pseudo ? px(style.width) : rect.width,
+    height: pseudo ? px(style.height) : rect.height,
+    left: rect.left,
+    right: rect.right,
+    top: rect.top,
+    bottom: rect.bottom,
+    minWidth: px(style.minWidth),
+    radius: px(style.borderTopLeftRadius),
+    padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(px),
+    gap: px(style.columnGap),
+    fontSize: px(style.fontSize),
+    lineHeight: px(style.lineHeight),
+    fontWeight: Number(style.fontWeight),
+    letterSpacing: style.letterSpacing === "normal" ? 0 : px(style.letterSpacing),
+    opacity: Number(style.opacity),
+    translate: style.translate,
+    color: style.color,
+    caret: style.caretColor,
+    background: style.backgroundColor,
+    boxShadow: style.boxShadow,
+    inert: el.closest("[inert]") !== null,
+    transition: [style.transitionProperty, style.transitionDuration, style.transitionTimingFunction],
+  };
+}
+
+function normalize(raw) {
+  if (!raw) return null;
+  const [properties, durations, easings] = raw.transition.map((list) => splitTop(list));
+  const transitions = Object.fromEntries(properties.map((property, i) => [property, { duration: ms(durations[i % durations.length]), easing: parseEasing(easings[i % easings.length]) }]));
+  const caret = /^(rgb|color|oklab|oklch)/.test(raw.caret) ? parseColor(raw.caret) : null;
+  return { ...raw, color: parseColor(raw.color), caret, background: parseColor(raw.background), boxShadow: parseShadow(raw.boxShadow), transitions };
+}
+
+const read = async (target, selector, pseudo) => normalize(await target.evaluate(styleIn, { selector, pseudo }));
+
+// The transition `property` an element runs, from the list its computed style holds.
+const transitionOf = (part, property) => part?.transitions[property] ?? part?.transitions.all ?? null;
+
+// Waits for every animation that has an end. A loop never finishes, so it is left out.
+const settled = (target) =>
+  target.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity)
+        .map((animation) => animation.finished.catch(() => null)),
+    ),
+  );
+
+// Runs in the page: records every transition and animation that starts on an element matching `selector` (pseudo
+// elements included), each frame and on transitionrun and animationstart, so a short one still counts.
+function startRecording(selector) {
+  const seen = new Set(document.getAnimations());
+  const records = [];
+  const take = (animation) => {
+    if (seen.has(animation)) return;
+    seen.add(animation);
+    const effect = animation.effect;
+    if (!effect?.target?.matches?.(selector)) return;
+    const transition = typeof animation.transitionProperty === "string";
+    const keyframes = effect.getKeyframes();
+    const timing = effect.getTiming();
+    const style = getComputedStyle(effect.target);
+    records.push({
+      name: transition ? animation.transitionProperty : animation.animationName || animation.id || "script",
+      pseudo: effect.pseudoElement ?? null,
+      duration: Number(timing.duration),
+      easing: transition ? timing.easing : (keyframes.find((keyframe) => keyframe.easing && keyframe.easing !== "linear")?.easing ?? timing.easing),
+      first: keyframes[0] ? { transform: keyframes[0].transform ?? null, translate: keyframes[0].translate ?? null, opacity: keyframes[0].opacity ?? null } : null,
+      last: keyframes.at(-1) ? { transform: keyframes.at(-1).transform ?? null, translate: keyframes.at(-1).translate ?? null } : null,
+      enter: { y: style.getPropertyValue("--tw-enter-translate-y").trim(), x: style.getPropertyValue("--tw-enter-translate-x").trim(), scale: style.getPropertyValue("--tw-enter-scale").trim() },
+      exit: { y: style.getPropertyValue("--tw-exit-translate-y").trim(), x: style.getPropertyValue("--tw-exit-translate-x").trim() },
+      height: effect.target.getBoundingClientRect().height,
+      target: effect.target.getAttribute("data-slot") || effect.target.getAttribute("data-pane-move") || effect.target.tagName.toLowerCase(),
+      pane: effect.target.getAttribute("data-pane-move"),
+    });
+  };
+  const sweep = () => document.getAnimations().forEach(take);
+  let running = true;
+  const tick = () => {
+    sweep();
+    if (running) requestAnimationFrame(tick);
+  };
+  document.addEventListener("animationstart", sweep, true);
+  document.addEventListener("transitionrun", sweep, true);
+  requestAnimationFrame(tick);
+  window.__shellMotion = {
+    records,
+    stop() {
+      running = false;
+      document.removeEventListener("animationstart", sweep, true);
+      document.removeEventListener("transitionrun", sweep, true);
+      sweep();
+      return records;
+    },
+  };
+}
+
+async function motion(target, selector, act, until = (records) => records.length > 0) {
+  await target.evaluate(startRecording, selector);
+  await act();
+  await eventually(() => target.evaluate(() => window.__shellMotion.records.slice()), until, { timeoutMs: 2_000, what: `motion on ${selector}` }).catch(() => null);
+  await settled(target);
+  return target.evaluate(() => window.__shellMotion.stop());
+}
+
+const timed = (record) => (record ? { duration: record.duration, easing: parseEasing(record.easing) } : null);
+const pathOf = (target, selector) => target.evaluate((selector) => document.querySelector(selector)?.querySelector("path")?.getAttribute("d") ?? null, selector);
+const overlaps = (a, b) => Boolean(a && b) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+
+const S = {
+  sidebar: "aside",
+  panel: 'aside [data-slot="sidebar-panel"]',
+  body: 'aside [data-slot="sidebar-body"]',
+  top: 'aside [data-slot="sidebar-top"]',
+  wordmark: "aside a[data-home-link]",
+  newChat: 'aside button[aria-label="New chat"]',
+  search: 'aside [data-slot="sidebar-row"][data-row="search"]',
+  hint: 'aside [data-slot="sidebar-row"][data-row="search"] [data-slot="kbd"]',
+  label: "aside nav h2",
+  list: "aside nav",
+  foot: 'aside [data-slot="sidebar-foot"]',
+  settings: 'aside a[href="/settings"]',
+  files: 'aside a[href="/files"]',
+  account: 'aside [data-slot="sidebar-account"]',
+  avatar: 'aside [data-slot="avatar"]',
+  email: 'aside [data-slot="sidebar-account"] [data-slot="account-email"]',
+  header: '[data-slot="chat-header"]',
+  title: '[data-slot="header-title"]',
+  model: '[data-slot="header-model"]',
+  toolbar: '[role="toolbar"][aria-label="Chat actions"]',
+  share: '[role="toolbar"][aria-label="Chat actions"] button[aria-label="Share"]',
+  headerFiles: '[role="toolbar"][aria-label="Chat actions"] button[aria-label="Files"]',
+  palette: '[role="dialog"][data-slot="dialog-content"]:has([cmdk-input]), [role="dialog"][data-slot="dialog-content"]:has(input[placeholder="Search"])',
+};
+
+export default async function designShell({ page, origin, step, shot, useProvider }) {
+  const browser = page.context().browser();
+  const prefs = (data) => page.request.patch(`${origin}/api/preferences`, { data });
+  const saved = await (await page.request.get(`${origin}/api/preferences`)).json();
+  const contexts = [];
+  const ids = [];
+  let storageState = null;
+  const open = async (options = {}) => {
+    const context = await browser.newContext({ storageState, viewport: DESKTOP, ...options });
+    contexts.push(context);
+    return context.newPage();
+  };
+  const part = async (name, run) => {
+    try {
+      await prefs(BASE);
+      await run();
+    } catch (error) {
+      step(`${name}: the check could not finish`, false, String(error.message).split("\n")[0]);
+    }
+  };
+  const goto = async (target, path) => {
+    await target.goto(`${origin}${path}`);
+    await target.evaluate(() => document.fonts.ready.then(() => true));
+    await target.waitForLoadState("networkidle").catch(() => {});
+  };
+  const send = async (target, text) => {
+    const composer = target.getByPlaceholder("Ask anything");
+    await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer to accept input" });
+    await composer.fill(text);
+    await composer.press("Enter");
+    await target.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+    await target.locator('[data-message-role="assistant"]').first().waitFor({ timeout: 30_000 });
+    await target.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 60_000 });
+  };
+  const openDrawer = async (target) => {
+    await target.getByRole("button", { name: "Open sidebar", exact: true }).click();
+    const drawer = target.getByRole("dialog", { name: "Chats" });
+    await drawer.waitFor({ timeout: 10_000 });
+    await settled(target);
+    return drawer;
+  };
+
+  try {
+    await useProvider();
+    await prefs(BASE);
+    // Two chats: the open one, and one more for a row at rest, its menu button and the toast.
+    for (const marker of ["Shell other row", "Shell open row"]) {
+      const { id } = await (await page.request.post(`${origin}/api/chats`)).json();
+      await page.goto(`${origin}/c/${id}?new`);
+      await send(page, `[qa:plain] ${marker}`);
+      ids.push(new URL(page.url()).pathname.split("/").pop());
+    }
+    const [otherId, openId] = ids;
+    storageState = await page.context().storageState();
+
+    // 1. The frame and the sidebar at 1440 by 900 in Dark.
+    await part("sidebar", async () => {
+      const desk = await open();
+      await goto(desk, `/c/${openId}`);
+      await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
+      await settled(desk);
+      const c = checker();
+      const sidebar = await read(desk, S.sidebar);
+      if (c.has("sidebar (aside)", sidebar)) c.len("sidebar width", sidebar.width, P.sidebar.width);
+      const panel = await read(desk, S.panel);
+      if (c.has("sidebar panel", panel)) {
+        c.color("panel background", panel.background, P.panel.background).shadow("panel edge", panel.boxShadow, P.panel.boxShadow);
+        c.timing("panel collapse translate", transitionOf(panel, "translate"), P.panelMotion.translate);
+      }
+      const body = await read(desk, S.body);
+      if (c.has("sidebar body", body)) c.lens("panel padding", body.padding, P.panel.padding);
+      const top = await read(desk, S.top);
+      if (c.has("sidebar top", top)) c.len("top height", top.height, P.top.height).len("top left padding", top.padding[3], P.top.padding[3]);
+      const wordmark = await read(desk, S.wordmark);
+      if (c.has("wordmark", wordmark)) {
+        c.len("wordmark size", wordmark.fontSize, P.wordmark.fontSize).len("wordmark line height", wordmark.lineHeight, P.wordmark.lineHeight).len("wordmark weight", wordmark.fontWeight, P.wordmark.fontWeight, 0);
+        c.len("wordmark tracking", wordmark.letterSpacing, parseFloat(P.wordmark.letterSpacing), 0.01).color("wordmark color", wordmark.color, P.wordmark.color);
+        c.ok(`wordmark reads "Orbit", not "${(await desk.locator(S.wordmark).innerText()).trim()}"`, (await desk.locator(S.wordmark).innerText()).trim() === "Orbit");
+      }
+      const collapse = await read(desk, 'aside button[aria-label="Close sidebar"]');
+      if (c.has("Close sidebar", collapse)) c.len("collapse width", collapse.width, P.collapse.width).len("collapse height", collapse.height, P.collapse.height);
+      c.ok("an orbit mark is still drawn in the sidebar", (await desk.locator("aside svg ellipse, aside [class*='animate-orbit']").count()) === 0);
+      step("sidebar: 264 wide on the sidebar surface with its hairline, a 52px top with the Orbit wordmark (16/20 at 650) and a 32px collapse button, no logo drawing", c.problems.length === 0, c.text());
+
+      const r = checker();
+      for (const [what, selector] of [["New chat row", S.newChat], ["Search row", S.search]]) {
+        const row = await read(desk, selector);
+        if (!r.has(what, row)) continue;
+        r.len(`${what} height`, row.height, P.row.height).lens(`${what} padding`, row.padding, P.row.padding).len(`${what} radius`, row.radius, P.row.radius).len(`${what} gap`, row.gap, P.row.gap);
+        r.len(`${what} text size`, row.fontSize, P.row.fontSize).len(`${what} line height`, row.lineHeight, P.row.lineHeight).color(`${what} color`, row.color, P.row.color);
+        r.timing(`${what} color`, transitionOf(row, "color"), { duration: TOKENS["--dur-1"], easing: CSS_EASE });
+        const fill = await read(desk, selector, "::before");
+        r.color(`${what} fill at rest`, fill?.background ?? null, P.rowFill.background).timing(`${what} fill`, transitionOf(fill, "background-color"), P.rowFillMotion["background-color"]);
+        const icon = await read(desk, `${selector} svg`);
+        if (r.has(`${what} icon`, icon)) r.len(`${what} icon`, icon.width, P.rowIcon.width);
+      }
+      const hint = await read(desk, S.hint);
+      if (r.has("Search shortcut", hint)) {
+        r.len("shortcut at rest", hint.opacity, P.hint.opacity, 0.01).len("shortcut size", hint.fontSize, P.hint.fontSize).color("shortcut color", hint.color, P.hint.color);
+        r.timing("shortcut fade", transitionOf(hint, "opacity"), P.hintMotion.opacity);
+      }
+      if (await desk.locator(S.search).count()) {
+        await desk.locator(S.search).hover();
+        await settled(desk);
+        const hovered = await read(desk, S.search, "::before");
+        r.color("row hover fill", hovered?.background ?? null, P.rowHover.fill.background).color("row hover text", (await read(desk, S.search)).color, P.rowHover.row.color);
+        r.len("shortcut on hover", (await read(desk, S.hint))?.opacity, P.rowHover.hintOpacity, 0.01);
+        await desk.mouse.down();
+        await settled(desk);
+        r.color("row press fill", (await read(desk, S.search, "::before"))?.background ?? null, P.rowPress.fill.background);
+        await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
+        await desk.mouse.up();
+        await desk.keyboard.press("Escape");
+      }
+      step("rows: New chat and Search are 36px labelled rows (padding 0 10, radius 8, gap 10, 14/20 in ink-2), with a hover and press fill and the shortcut only on hover", r.problems.length === 0, r.text());
+
+      const l = checker();
+      const label = await read(desk, S.label);
+      if (l.has("group label", label)) {
+        l.len("label size", label.fontSize, P.label.fontSize).len("label line height", label.lineHeight, P.label.lineHeight).len("label weight", label.fontWeight, P.label.fontWeight, 0);
+        l.lens("label padding", label.padding, P.label.padding).color("label color", label.color, P.label.color);
+      }
+      const rest = await read(desk, `aside a[data-chat-link="${otherId}"]`);
+      if (l.has("chat row", rest)) {
+        l.len("chat row height", rest.height, P.chat.height).lens("chat row padding", rest.padding, P.chat.padding).len("chat row text", rest.fontSize, P.chat.fontSize).color("chat row color", rest.color, P.chat.color);
+      }
+      const current = await read(desk, `aside a[data-chat-link="${openId}"]`);
+      if (l.has("open chat row", current)) l.len("open row weight", current.fontWeight, P.current.fontWeight, 0).color("open row color", current.color, P.current.color);
+      const bar = await read(desk, `aside [data-chat-row="${openId}"]`, "::before");
+      l.ok("the open row still has the accent bar", !bar || !closeColor(bar.background, TOKENS["--accent"]));
+      // The prototype's selected fill glides between rows (.sb-indicator). Orbit keeps each row's own fill, because a
+      // glide covers half of a row ten rows away only after 150ms, past the 100ms tap cue (docs/slices/26.md, gated).
+      const selectedFill = await read(desk, `aside a[data-chat-link="${openId}"]`, "::before");
+      if (l.has("the open row's selected fill", selectedFill)) {
+        l.len("selected fill height", selectedFill.height, P.indicator.height).len("selected fill radius", selectedFill.radius, P.indicator.radius).color("selected fill", selectedFill.background, P.indicator.background);
+      }
+      const list = await read(desk, S.list);
+      if (l.has("chat list", list)) l.len("list bottom padding", list.padding[2], P.list.padding[2]);
+      step("groups and chat rows: 12/16 labels 20px above, 36px rows, the open chat in ink at 550 on a 36px selected fill, no accent bar", l.problems.length === 0, l.text());
+
+      const m = checker();
+      const trigger = `aside [data-chat-row="${otherId}"] button[aria-label^="Actions for"]`;
+      const button = await read(desk, trigger);
+      const row = await read(desk, `aside [data-chat-row="${otherId}"]`);
+      if (m.has("row menu button", button) && row) {
+        m.len("menu button width", button.width, P.menuButton.width).len("menu button height", button.height, P.menuButton.height).len("menu button radius", button.radius, P.menuButton.radius);
+        m.len("menu button right", row.right - button.right, P.menuButton.right).color("menu button color", button.color, P.menuButton.color).len("menu button at rest", button.opacity, P.menuButton.opacity, 0.01);
+        await desk.locator(`aside [data-chat-row="${otherId}"]`).hover();
+        await settled(desk);
+        m.len("menu button on hover", (await read(desk, trigger)).opacity, 1, 0.01);
+        await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
+      }
+      step("row menu button: 24px, radius 6, 6px from the row's end, hidden at rest and shown on hover", m.problems.length === 0, m.text());
+
+      const f = checker();
+      const foot = await read(desk, S.foot);
+      if (f.has("sidebar foot", foot)) f.lens("foot padding", foot.padding, P.bottom.padding).shadow("foot hairline", foot.boxShadow, P.bottom.boxShadow);
+      const settingsRow = await read(desk, S.settings);
+      if (f.has("Settings row", settingsRow)) {
+        f.len("destination height", settingsRow.height, P.destination.height).lens("destination padding", settingsRow.padding, P.destination.padding).len("destination gap", settingsRow.gap, P.destination.gap);
+        f.color("destination color", settingsRow.color, P.destination.color);
+      }
+      const account = await read(desk, S.account);
+      if (f.has("account row", account)) f.len("account height", account.height, P.account.height);
+      const avatar = await read(desk, S.avatar);
+      if (f.has("avatar", avatar)) f.len("avatar size", avatar.width, P.avatar.width).len("avatar text", avatar.fontSize, P.avatar.fontSize).len("avatar weight", avatar.fontWeight, P.avatar.fontWeight, 0).color("avatar fill", avatar.background, P.avatar.background);
+      const email = await read(desk, S.email);
+      if (f.has("account email", email)) f.color("email color", email.color, P.accountLabel.color);
+      const footFiles = await pathOf(desk, S.files);
+      f.ok(`the Files row draws ${footFiles ? "another icon" : "nothing"}, not the prototype's library drawing`, footFiles === P.icons.library);
+      step("foot: a hairline, 12 8 8 padding, 36px destination rows and a 44px account row with a 22px avatar and the email in ink", f.problems.length === 0, f.text());
+
+      const h = checker();
+      const header = await read(desk, S.header);
+      if (h.has("chat header", header)) {
+        h.len("header height", header.height, P.header.height).lens("header padding", header.padding, P.header.padding).color("header background", header.background, P.header.background);
+        const line = await read(desk, S.header, "::after");
+        h.color("header hairline", line?.background ?? null, P.headerLine.background).len("header hairline at the top", line?.opacity, P.headerLine.opacity, 0.01);
+      }
+      const title = await read(desk, S.title);
+      if (h.has("header title", title)) {
+        h.len("title size", title.fontSize, P.title.fontSize).len("title line height", title.lineHeight, P.title.lineHeight).len("title weight", title.fontWeight, P.title.fontWeight, 0).color("title color", title.color, P.title.color);
+        h.len("title left", title.left, P.sidebar.width + P.header.padding[3]);
+      }
+      const model = await read(desk, S.model);
+      if (h.has("header model line", model)) {
+        h.len("model size", model.fontSize, P.model.fontSize).len("model line height", model.lineHeight, P.model.lineHeight).color("model color", model.color, P.model.color);
+        h.ok(`the model line reads "${(await desk.locator(S.model).innerText()).trim()}"`, /mock-genui/.test(await desk.locator(S.model).innerText()));
+      }
+      const toolbar = await read(desk, S.toolbar);
+      if (h.has("chat actions toolbar", toolbar)) h.len("toolbar gap", toolbar.gap, P.headerActions.gap);
+      const share = await read(desk, S.share);
+      if (h.has("Share button", share) && header) {
+        h.len("Share width", share.width, P.headerButton.width).len("Share height", share.height, P.headerButton.height).color("Share color", share.color, P.headerButton.color);
+        h.ok(`Share sits in the header (${round(share.top)} to ${round(share.bottom)})`, share.top >= header.top && share.bottom <= header.bottom);
+        const icon = await read(desk, `${S.share} svg`);
+        h.len("Share icon", icon?.width, P.headerIcon.width);
+      }
+      const headerFiles = await pathOf(desk, S.headerFiles);
+      h.ok("the header Files button draws another icon than the prototype's folder", headerFiles === P.icons.files);
+      h.ok("the header Files icon is a paperclip", headerFiles !== P.icons.attach && footFiles !== P.icons.attach);
+      h.ok("the header and sidebar Files icons are the same drawing", headerFiles !== footFiles);
+      step("header: 52px on the page color, the title (14.5/20 at 600) over the model line (12.5/16 in ink-3) beside the sidebar, Share and Files as 32px buttons with 18px icons", h.problems.length === 0, h.text());
+
+      // Tooltips by rule: the collapse button's opens to the right over the empty top bar; Share and Files open below.
+      const t = checker();
+      const tipOf = async (selector) => {
+        await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
+        await desk.locator('[data-slot="tooltip-content"]').waitFor({ state: "detached", timeout: 3_000 }).catch(() => {});
+        if ((await desk.locator(selector).count()) === 0) return null;
+        await desk.locator(selector).hover({ timeout: 5_000 });
+        const tip = desk.locator('[data-slot="tooltip-content"]').first();
+        const shown = await tip.waitFor({ timeout: 3_000 }).then(() => true, () => false);
+        if (!shown) return null;
+        await settled(desk);
+        return { tip: await tip.boundingBox(), text: (await tip.innerText()).trim(), trigger: await desk.locator(selector).boundingBox() };
+      };
+      const box = (b) => b && { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
+      const close = await tipOf('aside button[aria-label="Close sidebar"]');
+      if (t.has("Close sidebar tooltip", close)) {
+        t.ok(`the Close sidebar tooltip opens at ${Math.round(close.tip.x)}, not right of its button`, close.tip.x >= close.trigger.x + close.trigger.width);
+        for (const [what, selector] of [["New chat", S.newChat], ["Search", S.search]]) {
+          const row = (await desk.locator(selector).count()) ? await desk.locator(selector).boundingBox() : null;
+          t.ok(`the Close sidebar tooltip covers the ${what} row`, !overlaps(box(close.tip), box(row)));
+        }
+      }
+      for (const [what, selector, text] of [["Share", S.share, "Share"], ["Files", S.headerFiles, "Files in this chat"]]) {
+        const tip = await tipOf(selector);
+        if (!t.has(`${what} tooltip`, tip)) continue;
+        t.ok(`the ${what} tooltip opens above its button`, tip.tip.y >= tip.trigger.y + tip.trigger.height);
+        t.ok(`the ${what} tooltip reads "${tip.text}"`, tip.text.startsWith(text));
+      }
+      await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
+      step("tooltips: Close sidebar opens to the right, clear of New chat and Search; Share and Files in this chat open below", t.problems.length === 0, t.text());
+
+      // The current destination.
+      await goto(desk, "/settings");
+      const d = checker();
+      const currentPage = await read(desk, S.settings);
+      if (d.has("Settings row", currentPage)) d.len("current destination weight", currentPage.fontWeight, P.current.fontWeight, 0).color("current destination color", currentPage.color, P.current.color);
+      d.color("current destination fill", (await read(desk, S.settings, "::before"))?.background ?? null, P.indicator.background);
+      step("foot: the current page's row has the selected fill, ink and weight 550", d.problems.length === 0, d.text());
+      await shot("chat-1440-dark", desk);
+    });
+
+    // 2. Collapse to the rail and back: the panel slides by translate, the pane's parts move by transform and snap once,
+    //    and nothing in the thread shifts.
+    await part("rail", async () => {
+      const desk = await open();
+      await goto(desk, `/c/${openId}`);
+      await settled(desk);
+      await desk.evaluate(() => {
+        window.__shifts = [];
+        new PerformanceObserver((list) => window.__shifts.push(...list.getEntries().map((entry) => entry.value))).observe({ type: "layout-shift" });
+      });
+      const c = checker();
+      const collapse = desk.locator('aside button[aria-label="Close sidebar"]');
+      if (!c.has("Close sidebar", await collapse.count())) {
+        step("rail: collapse moves the panel and the pane by transform", false, c.text());
+        return;
+      }
+      const records = await motion(desk, "[data-pane-move], aside [data-slot='sidebar-panel']", () => collapse.click(), (list) => list.some((record) => record.pane));
+      const panelSlide = records.find((record) => record.target === "sidebar-panel" && record.name === "translate");
+      c.timing("panel slide", timed(panelSlide), P.panelMotion.translate);
+      for (const [kind, want] of [["full", P.paneMove.find((move) => move.target === "hd-left")], ["half", P.paneMove.find((move) => move.target === "thread-frame")]]) {
+        const moved = records.filter((record) => record.pane === kind);
+        if (!c.has(`a pane part marked data-pane-move="${kind}" that moves`, moved.length)) continue;
+        for (const record of moved) {
+          c.timing(`${kind} pane move`, timed(record), { duration: want.duration, easing: want.easing });
+          const dx = parseFloat(/translateX\(([-\d.]+)px\)/.exec(record.last?.transform ?? "")?.[1] ?? "NaN");
+          c.len(`${kind} pane move distance`, dx, want.dx);
+        }
+      }
+      await eventually(() => desk.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming().activeDuration !== Infinity).length), (count) => count === 0, { timeoutMs: 3_000, what: "the collapse to end" });
+      const shifts = await desk.evaluate(() => window.__shifts);
+      c.ok(`the collapse shifted the layout ${shifts.length} times (${shifts.map(round).join(", ")})`, shifts.length === 0);
+      const panel = await read(desk, S.panel);
+      if (c.has("sidebar panel", panel)) c.len("rail width (the panel's visible edge)", panel.right, P.rail.width);
+      const expand = await read(desk, 'aside button[aria-label="Open sidebar"]');
+      if (c.has("Open sidebar in the rail", expand)) c.len("rail toggle left", expand.left, P.rail.collapsePlace.left);
+      const square = await read(desk, S.settings, "::before");
+      c.len("rail Settings square", square?.width, P.rail.item.width);
+      const list = await read(desk, S.list);
+      if (c.has("chat list", list)) c.len("chat list in the rail", list.opacity, P.rail.listOpacity, 0.01).ok("the chat list in the rail is not inert", list.inert);
+      const title = await read(desk, S.title);
+      if (c.has("header title", title)) c.len("title left beside the rail", title.left, P.rail.titleLeft);
+      const settingsLink = await read(desk, S.settings);
+      c.ok("the rail's Settings link is inert or hidden", settingsLink && !settingsLink.inert);
+      // A rail row's tooltip opens to the right of its square.
+      if (await desk.locator(S.newChat).count()) await desk.locator(S.newChat).hover({ timeout: 5_000 });
+      const tip = desk.locator('[data-slot="tooltip-content"]').first();
+      if (await tip.waitFor({ timeout: 3_000 }).then(() => true, () => false)) {
+        const [tipBox, searchBox] = [await tip.boundingBox(), await desk.locator(S.search).boundingBox()];
+        c.ok(`the rail New chat tooltip opens at ${Math.round(tipBox.x)}, not right of the rail`, tipBox.x >= P.rail.width);
+        c.ok("the rail New chat tooltip covers Search", !overlaps({ left: tipBox.x, right: tipBox.x + tipBox.width, top: tipBox.y, bottom: tipBox.y + tipBox.height }, searchBox && { left: searchBox.x, right: P.rail.width, top: searchBox.y, bottom: searchBox.y + searchBox.height }));
+      } else c.ok("no tooltip on the rail's New chat", false);
+      await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
+      await settled(desk);
+      await shot("sidebar-collapsed-1440-dark", desk);
+      step("rail: collapse slides the panel to a 56px rail by translate, moves the pane's parts by transform (half and full), shifts nothing, and the rail's tooltips open to the right", c.problems.length === 0, c.text());
+      const back = desk.locator('aside button[aria-label="Open sidebar"]');
+      if (await back.count()) await back.click();
+    });
+
+    // 3. The command palette at 1440.
+    await part("palette", async () => {
+      const desk = await open();
+      await goto(desk, `/c/${openId}`);
+      const c = checker();
+      const dialog = desk.getByRole("dialog", { name: "Command palette" });
+      const enter = await motion(desk, '[data-slot="dialog-content"], [data-slot="dialog-overlay"]', () => desk.keyboard.press("Control+k"), (list) => list.length >= 2);
+      await dialog.waitFor({ timeout: 10_000 });
+      await desk.locator("[cmdk-input]").waitFor({ timeout: 10_000 });
+      await settled(desk);
+      const surface = await read(desk, S.palette);
+      if (c.has("palette", surface)) {
+        c.len("palette width", surface.width, P.palette.parts.place.width).len("palette top", surface.top, P.palette.parts.place.top).len("palette radius", surface.radius, P.palette.parts.surface.radius);
+        c.color("palette surface", surface.background, P.palette.parts.surface.background);
+      }
+      const content = enter.find((record) => record.target === "dialog-content");
+      c.timing("palette in", timed(content), P.palette.enter.opacity);
+      c.len("palette starts at scale", parseFloat(content?.enter.scale || "1"), P.palette.rest.scale, 0.001);
+      c.timing("scrim in", timed(enter.find((record) => record.target === "dialog-overlay")), P.palette.backdrop.enter.opacity);
+      const row = await read(desk, '[data-slot="palette-search"]');
+      if (c.has("palette search row", row)) c.len("search row height", row.height, P.palette.parts.input.height).lens("search row padding", row.padding, P.palette.parts.input.padding).len("search row gap", row.gap, P.palette.parts.input.gap);
+      const icon = await read(desk, '[data-slot="palette-search"] svg');
+      if (c.has("search icon", icon)) c.len("search icon", icon.width, P.palette.parts.icon.width).color("search icon color", icon.color, P.palette.parts.icon.color);
+      const input = await read(desk, "[cmdk-input]");
+      if (c.has("search field", input)) c.len("field size", input.fontSize, FIXTURE.parts.palette.field.fontSize).color("caret", input.caret ?? [0, 0, 0, 0], P.palette.parts.caret);
+      const list = await read(desk, "[cmdk-list]");
+      if (c.has("palette list", list)) c.lens("list padding", list.padding, P.palette.parts.list.padding);
+      const heading = await read(desk, "[cmdk-group-heading]");
+      if (c.has("group label", heading)) c.len("label size", heading.fontSize, P.palette.parts.label.fontSize).lens("label padding", heading.padding, P.palette.parts.label.padding).color("label color", heading.color, P.palette.parts.label.color);
+      const item = await read(desk, "[cmdk-item]");
+      if (c.has("palette row", item)) {
+        c.len("row height", item.height, P.palette.parts.row.height).lens("row padding", item.padding, P.palette.parts.row.padding).len("row radius", item.radius, P.palette.parts.row.radius).len("row gap", item.gap, P.palette.parts.row.gap);
+        c.color("row text", item.color, P.palette.parts.row.color);
+      }
+      const selected = await read(desk, '[cmdk-item][data-selected="true"]');
+      c.color("selected row fill", selected?.background ?? null, P.palette.parts.selected.background);
+      const rowIcon = await read(desk, "[cmdk-item] svg");
+      if (c.has("row icon", rowIcon)) c.len("row icon", rowIcon.width, P.palette.parts.rowIcon.width).color("row icon color", rowIcon.color, P.palette.parts.rowIcon.color);
+      const headings = await desk.locator("[cmdk-group-heading]").allInnerTexts();
+      c.ok(`the group labels read ${JSON.stringify(headings)}`, headings[0] === "Actions" && headings[1] === "Chats");
+      await shot("palette-1440-dark", desk);
+      await desk.locator("[cmdk-input]").fill("zzqqxxnothing");
+      const empty = desk.locator("[cmdk-empty]");
+      if (await empty.waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
+        const read2 = await read(desk, "[cmdk-empty]");
+        c.lens("No results padding", read2.padding, P.paletteEmpty.padding).color("No results color", read2.color, P.paletteEmpty.color);
+      } else c.ok("No results did not show", false);
+      const exit = await motion(desk, '[data-slot="dialog-content"], [data-slot="dialog-overlay"]', () => desk.keyboard.press("Escape"), (list) => list.length >= 2);
+      c.timing("palette out", timed(exit.find((record) => record.target === "dialog-content")), P.palette.exit.opacity);
+      c.timing("scrim out", timed(exit.find((record) => record.target === "dialog-overlay")), P.palette.backdrop.exit.opacity);
+      step("palette: 640 wide, radius 16, 14dvh from the top, a 56px search row, 40px rows with Actions and Chats labels, in from 0.98 over 160ms and out over 110ms", c.problems.length === 0, c.text());
+    });
+
+    // 4. The toast at 1440: 12px over the composer, rising 60% of its height over 320ms and leaving over 220ms.
+    await part("toast", async () => {
+      const desk = await open();
+      await goto(desk, `/c/${openId}`);
+      const c = checker();
+      const trigger = desk.locator(`aside [data-chat-row="${otherId}"] button[aria-label^="Actions for"]`);
+      await desk.locator(`aside [data-chat-row="${otherId}"]`).hover();
+      await trigger.click();
+      await desk.getByRole("menuitem", { name: "Delete" }).waitFor();
+      await settled(desk);
+      await desk.mouse.move(DESKTOP.width / 2, DESKTOP.height - 40);
+      const enter = await motion(desk, "[data-undo-toast]", () => desk.getByRole("menuitem", { name: "Delete" }).click());
+      const toast = desk.getByRole("status").filter({ hasText: "Chat deleted" });
+      await toast.waitFor({ timeout: 5_000 });
+      await desk.locator("[data-undo-toast]").hover();
+      await settled(desk);
+      const surface = await read(desk, "[data-undo-toast]");
+      if (c.has("toast", surface)) {
+        c.len("toast radius", surface.radius, P.toast.surface.radius).lens("toast padding", surface.padding, P.toast.surface.padding).len("toast min width", surface.minWidth, P.toast.surface.width).len("toast gap", surface.gap, P.toast.surface.gap);
+        c.len("toast text", surface.fontSize, P.toast.surface.fontSize).color("toast surface", surface.background, P.toast.surface.background).shadow("toast shadow", surface.boxShadow, P.toast.surface.boxShadow);
+        const form = await desk.evaluate(() => {
+          const rect = document.querySelector("textarea[data-chat-composer]")?.closest("form")?.getBoundingClientRect();
+          return rect ? { top: rect.top, center: rect.left + rect.width / 2 } : null;
+        });
+        if (c.has("composer form", form)) c.len("toast over the composer", form.top - surface.bottom, P.toast.gap, 1).len("toast centered on the composer", surface.left + surface.width / 2 - form.center, P.toast.centerOff, 1);
+      }
+      const undo = await read(desk, "[data-undo-toast] button");
+      if (c.has("Undo", undo)) c.len("Undo height", undo.height, P.toast.action.height);
+      const rise = enter.find((record) => record.name !== "opacity");
+      c.timing("toast in", timed(rise), P.toast.motion.transform);
+      const travel = (rise?.first?.translate ?? "").split(/\s+/)[1] ?? "";
+      c.ok(`the toast rises from ${travel || "nowhere"}, not 60% of its height`, travel.endsWith("%") && Math.abs(parseFloat(travel) - P.toast.rise * 100) < 0.5);
+      await shot("toast-1440-dark", desk);
+      const exit = await motion(desk, "[data-toast-exit]", () => desk.locator("[data-undo-toast]").getByRole("button", { name: "Undo" }).click());
+      c.timing("toast out", timed(exit[0]), P.toast.leaving.opacity);
+      await eventually(() => desk.locator(`aside [data-chat-row="${otherId}"]`).count(), (count) => count === 1, { timeoutMs: 5_000, what: "Undo to bring the row back" });
+      step("toast: radius 12, padding 8 6 8 14, at least 260 wide, 12px over the composer and centered on it, a 28px Undo, rising 60% over 320ms and leaving over 220ms", c.problems.length === 0, c.text());
+    });
+
+    // 5. The phone: the 48px header, the drawer over its scrim, the palette 8px from the top, the toast 56px from the top.
+    await part("phone", async () => {
+      const phone = await open({ viewport: PHONE, hasTouch: true, isMobile: true });
+      await goto(phone, `/c/${openId}`);
+      const c = checker();
+      const header = await read(phone, S.header);
+      if (c.has("chat header", header)) c.len("phone header height", header.height, P.phone.header.height).lens("phone header padding", header.padding, P.phone.header.padding);
+      const title = await read(phone, S.title);
+      if (c.has("header title", title)) c.len("phone title size", title.fontSize, P.phone.title.fontSize);
+      for (const name of ["Open sidebar", "Share", "Files", "New chat"]) {
+        const button = phone.locator(S.header).getByRole("button", { name, exact: true });
+        const b = (await button.count()) ? await button.first().boundingBox() : null;
+        if (c.has(`phone header ${name}`, b)) c.len(`phone ${name} width`, b.width, P.phone.button.width).len(`phone ${name} height`, b.height, P.phone.button.height);
+      }
+      const opener = phone.getByRole("button", { name: "Open sidebar", exact: true });
+      const enter = await motion(phone, '[role="dialog"], [data-slot="dialog-overlay"]', () => opener.click(), (list) => list.length >= 2);
+      const drawer = phone.getByRole("dialog", { name: "Chats" });
+      await drawer.waitFor({ timeout: 10_000 });
+      await settled(phone);
+      const box = await drawer.boundingBox();
+      c.len("drawer width", box?.width, P.phone.drawer.sidebar.width);
+      const top = await read(phone, '[role="dialog"] [data-slot="sidebar-top"]');
+      if (c.has("drawer top bar", top)) c.len("drawer top bar", top.height, P.phone.drawer.top.height);
+      const overlay = await read(phone, '[data-slot="dialog-overlay"]');
+      if (c.has("scrim", overlay)) c.color("scrim", overlay.background, P.phone.drawer.scrim.background);
+      const panel = enter.find((record) => record.target !== "dialog-overlay");
+      c.timing("drawer in", timed(panel), P.phone.drawer.enter.translate).timing("scrim in", timed(enter.find((record) => record.target === "dialog-overlay")), P.phone.drawer.scrimEnter.opacity);
+      await shot("drawer-open-375-dark", phone);
+      const exit = await motion(phone, '[role="dialog"], [data-slot="dialog-overlay"]', () => phone.keyboard.press("Escape"), (list) => list.length >= 2);
+      c.timing("drawer out", timed(exit.find((record) => record.target !== "dialog-overlay")), P.phone.drawer.exit.translate).timing("scrim out", timed(exit.find((record) => record.target === "dialog-overlay")), P.phone.drawer.scrimExit.opacity);
+      await drawer.waitFor({ state: "detached", timeout: 5_000 });
+
+      await openDrawer(phone);
+      await phone.getByRole("dialog", { name: "Chats" }).getByRole("button", { name: /^Search/ }).click();
+      const palette = phone.getByRole("dialog", { name: "Command palette" });
+      await palette.waitFor({ timeout: 10_000 });
+      await settled(phone);
+      const palBox = await read(phone, S.palette);
+      c.len("phone palette top", palBox?.top, P.phone.palette.top);
+      await shot("palette-375-dark", phone);
+      await phone.keyboard.press("Escape");
+      await palette.waitFor({ state: "detached", timeout: 5_000 });
+      step("phone: a 48px header with 40px buttons, the drawer min(304px, 86vw) over the scrim in over 320ms and out over 220ms, a 56px top bar, the palette 8px from the top", c.problems.length === 0, c.text());
+    });
+
+    // 6. The live dot on the open chat's row while its reply is written.
+    await part("live dot", async () => {
+      const desk = await open();
+      const { id } = await (await desk.request.post(`${origin}/api/chats`)).json();
+      await goto(desk, `/c/${id}?new`);
+      const composer = desk.getByPlaceholder("Ask anything");
+      await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer" });
+      await composer.fill("[qa:slow-long] Shell live dot");
+      await composer.press("Enter");
+      await desk.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+      const live = new URL(desk.url()).pathname.split("/").pop();
+      ids.push(live);
+      const c = checker();
+      const dot = `aside [data-chat-row="${live}"] [data-slot="live-dot"]`;
+      const shown = await desk.locator(dot).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      if (c.has("live dot on the open chat's row", shown)) {
+        const [part, row] = [await read(desk, dot), await read(desk, `aside [data-chat-row="${live}"]`)];
+        c.len("dot size", part.width, P.live.width).len("dot from the row's end", row.right - part.right, P.live.right).color("dot color", part.background, P.live.background);
+      }
+      await desk.getByRole("button", { name: "Stop", exact: true }).click().catch(() => {});
+      const gone = await desk.locator(dot).waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
+      c.ok("the dot stays after the reply stops", gone);
+      step("live dot: a 6px accent dot 12px from the row's end while the open chat writes a reply, gone after", c.problems.length === 0, c.text());
+    });
+
+    // 7. Every size: nothing scrolls sideways, overlaps or clips, touch targets hold 40px, focus rings stay inside the
+    //    window, and the palette and the row menu open inside it.
+    await part("sizes", async () => {
+      const sizes = [...WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ width, height, textSize: "md" }))), ...WIDTHS.map((width) => ({ width, height: 812, textSize: "xl" }))];
+      const failures = [];
+      for (const size of sizes) {
+        await prefs({ ...BASE, textSize: size.textSize });
+        const phone = size.width <= 720;
+        const sizer = await open({ viewport: { width: size.width, height: size.height }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+        const problems = [];
+        try {
+          await goto(sizer, `/c/${openId}`);
+          problems.push(...(await sizer.evaluate(auditShell, { touch: phone ? TOUCH_TARGET : 0 })));
+          if (phone) {
+            await openDrawer(sizer);
+            problems.push(...(await sizer.evaluate(auditShell, { touch: TOUCH_TARGET, scope: '[role="dialog"]' })).map((problem) => `drawer: ${problem}`));
+            await sizer.keyboard.press("Escape");
+            await sizer.getByRole("dialog", { name: "Chats" }).waitFor({ state: "detached", timeout: 5_000 });
+          }
+          await sizer.keyboard.press("Control+k");
+          await sizer.getByRole("dialog", { name: "Command palette" }).waitFor({ timeout: 10_000 });
+          await settled(sizer);
+          problems.push(...(await sizer.evaluate(auditFloating, S.palette)).map((problem) => `palette: ${problem}`));
+          await sizer.keyboard.press("Escape");
+          await sizer.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "detached", timeout: 5_000 });
+          if (phone) await openDrawer(sizer);
+          const menuButton = sizer.locator(`${phone ? '[role="dialog"]' : "aside"} [data-chat-row="${openId}"] button[aria-label^="Actions for"]`);
+          await menuButton.scrollIntoViewIfNeeded();
+          await menuButton.click();
+          const menu = phone ? '[data-slot="sheet-content"]' : '[data-slot="dropdown-menu-content"]';
+          await sizer.locator(menu).waitFor({ timeout: 5_000 });
+          await settled(sizer);
+          problems.push(...(await sizer.evaluate(auditFloating, menu)).map((problem) => `row menu: ${problem}`));
+          await sizer.keyboard.press("Escape");
+        } catch (error) {
+          problems.push(String(error.message).split("\n")[0]);
+        } finally {
+          await sizer.context().close();
+        }
+        const label = `${size.width}x${size.height} ${size.textSize}`;
+        if (problems.length) failures.push(`${label}: ${problems.slice(0, 4).join("; ")}`);
+        console.log(`sizes ${label}: ${problems.length ? problems.join("; ") : "ok"}`);
+      }
+      step(`sizes: the shell scrolls nowhere sideways, overlaps and clips nothing, keeps ${TOUCH_TARGET}px touch targets and its focus rings inside the window, and opens the palette and the row menu inside it, at ${sizes.length} sizes`, failures.length === 0, failures.slice(0, 6).join(" | "));
+    });
+
+    // 8. Screenshots for the side-by-side with the prototype's shots, in Dark and Light.
+    await part("screenshots", async () => {
+      for (const theme of ["dark", "light"]) {
+        await prefs({ ...BASE, theme });
+        const sharp = await open({ deviceScaleFactor: 2 });
+        await goto(sharp, `/c/${openId}`);
+        await sharp.locator(`aside [data-chat-row="${otherId}"]`).hover();
+        await settled(sharp);
+        await shot(`hover-row-1440-${theme}`, sharp, { clip: { x: 0, y: 0, width: 520, height: 300 } });
+        await sharp.locator(`aside [data-chat-row="${otherId}"] button[aria-label^="Actions for"]`).click();
+        await sharp.getByRole("menu").waitFor();
+        await settled(sharp);
+        await shot(`menu-row-1440-${theme}`, sharp, { clip: { x: 0, y: 0, width: 520, height: 360 } });
+        await sharp.keyboard.press("Escape");
+        await shot(`header-1440-${theme}`, sharp, { clip: { x: 0, y: 0, width: 1440, height: 120 } });
+        await shot(`chat-1440-${theme}`, sharp);
+        const collapse = sharp.locator('aside button[aria-label="Close sidebar"]');
+        if (await collapse.count()) {
+          await collapse.click();
+          await settled(sharp);
+          await sharp.mouse.move(720, 450);
+          await shot(`sidebar-collapsed-1440-${theme}`, sharp);
+          await sharp.locator('aside button[aria-label="Open sidebar"]').click();
+          await settled(sharp);
+        }
+        await sharp.keyboard.press("Control+k");
+        await sharp.getByRole("dialog", { name: "Command palette" }).waitFor();
+        await settled(sharp);
+        await shot(`palette-1440-${theme}`, sharp);
+        await sharp.keyboard.press("Escape");
+        const phone = await open({ viewport: PHONE, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+        await goto(phone, `/c/${openId}`);
+        await shot(`chat-375-${theme}`, phone);
+        await openDrawer(phone);
+        await shot(`drawer-open-375-${theme}`, phone);
+        await phone.getByRole("dialog", { name: "Chats" }).getByRole("button", { name: /^Search/ }).click();
+        await phone.getByRole("dialog", { name: "Command palette" }).waitFor();
+        await settled(phone);
+        await shot(`palette-375-${theme}`, phone);
+        await phone.keyboard.press("Escape");
+      }
+    });
+  } finally {
+    const outcome = [];
+    const attempt = async (what, run) => {
+      try {
+        const result = await run();
+        if (result && typeof result.ok === "function" && !result.ok()) outcome.push(`${what}: ${result.status()}`);
+      } catch (error) {
+        outcome.push(`${what}: ${String(error.message).split("\n")[0]}`);
+      }
+    };
+    for (const context of contexts) await attempt("close a window", () => context.close());
+    await attempt("restore the preferences", () => page.request.patch(`${origin}/api/preferences`, { data: { theme: saved.theme, textSize: saved.textSize, replyFont: saved.replyFont, chatWidth: saved.chatWidth, accent: ["pear", "cobalt", "ink"].includes(saved.accent) ? saved.accent : "pear" } }));
+    for (const id of ids) await attempt("delete a chat", () => page.request.delete(`${origin}/api/chats/${id}`));
+    if (outcome.length > 0) step("cleanup: every change the run made is undone", false, outcome.join("; "));
+  }
+}
+
+// Runs in the page: in the shell (the sidebar or `scope`, and the header), a page that scrolls sideways, a control
+// that runs past the window, text that clips without an ellipsis, the header title over its buttons, a touch target
+// under `touch` px, and a focus ring that would fall outside the window.
+function auditShell({ touch, scope }) {
+  const problems = [];
+  const width = innerWidth;
+  if (document.documentElement.scrollWidth > width + 0.5) problems.push(`the page scrolls sideways (${document.documentElement.scrollWidth} in ${width})`);
+  const roots = [scope ? document.querySelector(scope) : document.querySelector("aside"), document.querySelector('[data-slot="chat-header"]') ?? document.querySelector("header")].filter(Boolean);
+  const shown = (node) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && node.getClientRects().length > 0 && !node.closest("[inert]");
+  const name = (node) => `${node.tagName.toLowerCase()} "${(node.getAttribute("aria-label") || node.textContent || "").trim().slice(0, 24)}"`;
+  for (const root of roots) {
+    if (!shown(root)) continue;
+    const rootBox = root.getBoundingClientRect();
+    for (const node of root.querySelectorAll("a, button, h1, h2, [data-slot='header-model'], [data-slot='account-email']")) {
+      if (!shown(node)) continue;
+      const box = node.getBoundingClientRect();
+      // A row the list scrolls past is not on screen, and a screen reader's heading has no box.
+      if (box.bottom < rootBox.top || box.top > rootBox.bottom || (box.width <= 1 && box.height <= 1)) continue;
+      if (box.left < -0.5 || box.right > width + 0.5) problems.push(`${name(node)} runs past the window (${Math.round(box.left)} to ${Math.round(box.right)})`);
+      const ellipsis = [node, ...node.querySelectorAll("*")].some((child) => getComputedStyle(child).textOverflow === "ellipsis");
+      if (!ellipsis && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible") problems.push(`${name(node)} clips its text (${node.scrollWidth} in ${node.clientWidth})`);
+      if (touch && (node.tagName === "A" || node.tagName === "BUTTON")) {
+        const after = getComputedStyle(node, "::after");
+        const grows = after.content !== "none" && after.position === "absolute";
+        const w = Math.max(box.width, grows ? parseFloat(after.width) : 0);
+        const h = Math.max(box.height, grows ? parseFloat(after.height) : 0);
+        if (w < touch - 0.5 || h < touch - 0.5) problems.push(`${name(node)} is a ${Math.round(w)}x${Math.round(h)} touch target`);
+      }
+      // The focus ring reaches 4px past the control (2px offset, 2px wide); it must stay inside the window.
+      if (node.tagName === "A" || node.tagName === "BUTTON") {
+        const style = getComputedStyle(node);
+        const reach = Math.max(0, parseFloat(style.outlineOffset) || 0) + 2;
+        if (box.left - reach < -0.5 || box.right + reach > width + 0.5) problems.push(`${name(node)}'s focus ring leaves the window`);
+      }
+    }
+  }
+  const header = document.querySelector('[data-slot="chat-header"]');
+  const title = header?.querySelector('[data-slot="header-title"]');
+  if (title && shown(title)) {
+    const titleBox = title.getBoundingClientRect();
+    for (const button of header.querySelectorAll("button, a")) {
+      if (!shown(button)) continue;
+      const box = button.getBoundingClientRect();
+      if (Math.min(box.right, titleBox.right) - Math.max(box.left, titleBox.left) > 0.5 && Math.min(box.bottom, titleBox.bottom) - Math.max(box.top, titleBox.top) > 0.5) problems.push(`the header title lies under ${name(button)}`);
+    }
+  }
+  return problems;
+}
