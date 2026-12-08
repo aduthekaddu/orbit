@@ -13,6 +13,18 @@
   text-rendering: geometricPrecision;
 }
 
+/* A drawing wider than its box keeps its width and scrolls sideways; the box is a named stop for the keyboard. */
+.fig-hscroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.fig-hscroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Controls under a lesson or a sequence, and the text of their Outline and All steps dialogs. */
 .fig-controls {
   display: flex;
@@ -745,5 +757,36 @@ ol.fig-outline-list {
   .st-rule,
   .st-stem {
     background: CanvasText;
+  }
+  /* Box shadows and tints are gone: a cell, the probe and the answer are told apart by their borders. */
+  .st-cell {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    box-shadow: none;
+  }
+  .st-cell.probe {
+    border: 3px solid Highlight;
+  }
+  .st-cell.found {
+    border: 3px double Highlight;
+  }
+  .st-check {
+    color: Highlight;
+  }
+  /* Progress: upcoming is an outline, finished is solid, the current step is tall and in the highlight color. */
+  .st-prog > button::before {
+    top: 5.5px;
+    height: 5px;
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+  .st-prog > button.done::before {
+    background: CanvasText;
+  }
+  .st-prog > button.now::before {
+    top: 3.5px;
+    height: 9px;
+    border-color: Highlight;
+    background: Highlight;
   }
 }
