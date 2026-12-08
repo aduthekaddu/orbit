@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { caption, type FigureDef, label, optional, pick } from "./common";
+import { caption, type FigureDef, label, optional, pick, whole } from "./common";
 import { cellText } from "./steps-cells";
 
 // Steps: a lesson over a row of cells, one step at a time (proto/figures/shapes.md 6, js/steps.js), with the plan's
@@ -10,7 +10,7 @@ const cellCount = "A lesson array has 2 to 16 cells.";
 const stepCount = "A lesson has 2 to 12 steps.";
 
 /** The prototype's `{ "low": 0 }` names the list form in its refusal, so a retry can use it. */
-const pointerList = z.array(z.object({ name: z.string().min(1).max(8), at: z.number() }), {
+const pointerList = z.array(z.object({ name: z.string().min(1).max(8), at: whole() }), {
   error: (issue) => (issue.code === "invalid_type" && issue.input !== null && typeof issue.input === "object" && !Array.isArray(issue.input)
     ? 'pointers is a list such as [{"name": "low", "at": 0}], not an object.'
     : undefined),
@@ -22,9 +22,9 @@ export const stepsProps = z.object({
   steps: z.array(z.object({
     text: z.string().min(1).max(240),
     pointers: optional(pointerList),
-    window: optional(z.array(z.number()).length(2)),
+    window: optional(z.array(whole()).length(2)),
     compare: optional(z.boolean()),
-    found: optional(z.number()),
+    found: optional(whole()),
   })).min(2, { error: stepCount }).max(12, { error: stepCount }),
   caption: caption(),
 });
@@ -73,7 +73,7 @@ export const steps: FigureDef = {
   schema: stepsProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "lesson",
   artifactNouns: ["step-by-step lesson"],
-  decision: "Use Steps for an algorithm on up to 16 values; pointers name cells from 0.",
+  decision: "Use Steps for an algorithm on up to 16 values of up to 6 characters; pointers name cells from 0.",
   examples: [
     { root: "s", elements: { s: { type: "Steps", props: {
       title: "Find 7", cells: [3, 7],

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { caption, type FigureDef, id, label, listed, optional, pick } from "./common";
+import { caption, type FigureDef, id, label, listed, optional, pick, whole } from "./common";
 
 // Flow: the parts of a system in lanes and the edges between them, with a path a request takes (proto/figures/shapes.md
 // 5, js/flow.js), with the plan's corrections: an edge never joins a node to itself, and a detail has a cap.
@@ -15,7 +15,7 @@ export const flowProps = z.object({
     label: label(40),
     kind: optional(z.enum(KINDS, { error: "A node's kind is client, cdn, balancer, server, worker, cache, database or queue." })),
     group: optional(id()),
-    count: optional(z.number()),
+    count: optional(whole()),
     detail: optional(z.string().min(1).max(200)),
   })).min(2, { error: nodes }).max(24, { error: nodes }),
   edges: z.array(z.object({ from: id(), to: id() })).max(60, { error: "A flow takes at most 60 edges." }),

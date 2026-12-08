@@ -73,7 +73,7 @@ export const sequence: FigureDef = {
   schema: sequenceProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "diagram",
   artifactNouns: ["sequence diagram"],
-  decision: "Use Sequence for messages between 2 or 3 actors, such as a handshake, with values under 60 characters.",
+  decision: "Use Sequence for messages between 2 or 3 actors, such as a handshake, with values up to 60 characters.",
   examples: [
     { root: "p", elements: { p: { type: "Sequence", props: {
       title: "Ping", actors: [{ id: "a", label: "Client" }, { id: "b", label: "Server" }],
