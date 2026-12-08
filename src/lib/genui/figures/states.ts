@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { caption, type FigureDef, id, label, listed, optional, pick } from "./common";
+import { caption, type FigureDef, id, label, listed, optional, pick, quoted } from "./common";
 
 // StateMachine: the states something moves through and the events that move it (proto/figures/shapes.md 4,
 // js/states.js), with the plan's correction: a transition never goes from a state to itself, since the layout draws
@@ -28,17 +28,17 @@ function check(props: MachineProps, ctx: z.RefinementCtx) {
   const fail = (message: string, path: (string | number)[]) => ctx.addIssue({ code: "custom", message, path });
   const ids = new Set<string>();
   for (const [n, state] of props.states.entries()) {
-    if (ids.has(state.id)) fail(`Two states share the id '${state.id}'.`, ["states", n, "id"]);
+    if (ids.has(state.id)) fail(`Two states share the id ${quoted(state.id)}.`, ["states", n, "id"]);
     ids.add(state.id);
   }
   const known = (value: string, where: string, path: (string | number)[]) => {
-    if (!ids.has(value)) fail(`${where} points at '${value}', which is not a state. The states are ${listed(ids)}.`, path);
+    if (!ids.has(value)) fail(`${where} points at ${quoted(value)}, which is not a state. The states are ${listed(ids)}.`, path);
   };
   known(props.initial, "initial", ["initial"]);
   for (const [n, t] of props.transitions.entries()) {
     known(t.from, `Transition ${n + 1}`, ["transitions", n, "from"]);
     known(t.to, `Transition ${n + 1}`, ["transitions", n, "to"]);
-    if (t.from === t.to) fail(`Transition ${n + 1} goes from '${t.from}' to itself.`, ["transitions", n, "to"]);
+    if (t.from === t.to) fail(`Transition ${n + 1} goes from ${quoted(t.from)} to itself.`, ["transitions", n, "to"]);
   }
 }
 

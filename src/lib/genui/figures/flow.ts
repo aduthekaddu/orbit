@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { caption, type FigureDef, id, label, listed, optional, pick, whole } from "./common";
+import { caption, type FigureDef, id, label, listed, optional, pick, quoted, whole } from "./common";
 
 // Flow: the parts of a system in lanes and the edges between them, with a path a request takes (proto/figures/shapes.md
 // 5, js/flow.js), with the plan's corrections: an edge never joins a node to itself, and a detail has a cap.
@@ -33,30 +33,30 @@ function check(props: FlowProps, ctx: z.RefinementCtx) {
   const fail = (message: string, path: (string | number)[]) => ctx.addIssue({ code: "custom", message, path });
   const lanes = new Set<string>();
   for (const [n, group] of (props.groups ?? []).entries()) {
-    if (lanes.has(group.id)) fail(`Two lanes share the id '${group.id}'.`, ["groups", n, "id"]);
+    if (lanes.has(group.id)) fail(`Two lanes share the id ${quoted(group.id)}.`, ["groups", n, "id"]);
     lanes.add(group.id);
   }
   const ids = new Set<string>();
   for (const [n, node] of props.nodes.entries()) {
-    if (ids.has(node.id)) fail(`Two nodes share the id '${node.id}'.`, ["nodes", n, "id"]);
+    if (ids.has(node.id)) fail(`Two nodes share the id ${quoted(node.id)}.`, ["nodes", n, "id"]);
     ids.add(node.id);
-    if (node.group != null && !lanes.has(node.group)) fail(lanes.size ? `Node '${node.id}' points at '${node.group}', which is not a lane. The lanes are ${listed(lanes)}.` : `Node '${node.id}' points at lane '${node.group}', but the flow has no lanes.`, ["nodes", n, "group"]);
-    if (node.count != null && !(Number.isInteger(node.count) && node.count >= 1 && node.count <= 9)) fail(`Node '${node.id}': count is 1 to 9.`, ["nodes", n, "count"]);
+    if (node.group != null && !lanes.has(node.group)) fail(lanes.size ? `Node ${quoted(node.id)} points at ${quoted(node.group)}, which is not a lane. The lanes are ${listed(lanes)}.` : `Node ${quoted(node.id)} points at lane ${quoted(node.group)}, but the flow has no lanes.`, ["nodes", n, "group"]);
+    if (node.count != null && !(Number.isInteger(node.count) && node.count >= 1 && node.count <= 9)) fail(`Node ${quoted(node.id)}: count is 1 to 9.`, ["nodes", n, "count"]);
   }
   const known = (value: string, where: string, path: (string | number)[]) => {
-    if (!ids.has(value)) fail(`${where} points at '${value}', which is not a node. The nodes are ${listed(ids)}.`, path);
+    if (!ids.has(value)) fail(`${where} points at ${quoted(value)}, which is not a node. The nodes are ${listed(ids)}.`, path);
     return ids.has(value);
   };
   for (const [n, edge] of props.edges.entries()) {
     known(edge.from, `Edge ${n + 1}`, ["edges", n, "from"]);
     known(edge.to, `Edge ${n + 1}`, ["edges", n, "to"]);
-    if (edge.from === edge.to) fail(`Edge ${n + 1} goes from '${edge.from}' to itself.`, ["edges", n, "to"]);
+    if (edge.from === edge.to) fail(`Edge ${n + 1} goes from ${quoted(edge.from)} to itself.`, ["edges", n, "to"]);
   }
   const stops = props.path?.nodes ?? [];
   for (const [n, stop] of stops.entries()) {
     if (!known(stop, `Path stop ${n + 1}`, ["path", "nodes", n]) || n === 0) continue;
     const before = stops[n - 1];
-    if (!props.edges.some((edge) => edge.from === before && edge.to === stop)) fail(`The path goes from '${before}' to '${stop}', but no edge joins them.`, ["path", "nodes", n]);
+    if (!props.edges.some((edge) => edge.from === before && edge.to === stop)) fail(`The path goes from ${quoted(before)} to ${quoted(stop)}, but no edge joins them.`, ["path", "nodes", n]);
   }
 }
 

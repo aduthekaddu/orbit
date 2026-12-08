@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { caption, type FigureDef, id, label, listed, optional, pick } from "./common";
+import { caption, type FigureDef, id, label, listed, optional, pick, quoted } from "./common";
 
 // Sequence: messages between 2 or 3 actors, in order, with each side's state after a message (proto/figures/shapes.md
 // 11, js/sequence.js), with the plan's corrections: a message's states are a list of {actor, state}, not an object,
@@ -35,20 +35,20 @@ function check(props: SequenceProps, ctx: z.RefinementCtx) {
   const fail = (message: string, path: (string | number)[]) => ctx.addIssue({ code: "custom", message, path });
   const ids = new Set<string>();
   for (const [n, actor] of props.actors.entries()) {
-    if (ids.has(actor.id)) fail(`Two actors share the id '${actor.id}'.`, ["actors", n, "id"]);
+    if (ids.has(actor.id)) fail(`Two actors share the id ${quoted(actor.id)}.`, ["actors", n, "id"]);
     ids.add(actor.id);
   }
   const known = (value: string, where: string, path: (string | number)[]) => {
-    if (!ids.has(value)) fail(`${where} points at '${value}', which is not an actor. The actors are ${listed(ids)}.`, path);
+    if (!ids.has(value)) fail(`${where} points at ${quoted(value)}, which is not an actor. The actors are ${listed(ids)}.`, path);
   };
   for (const [n, message] of props.messages.entries()) {
     known(message.from, `Message ${n + 1}`, ["messages", n, "from"]);
     known(message.to, `Message ${n + 1}`, ["messages", n, "to"]);
-    if (message.from === message.to) fail(`Message ${n + 1} goes from '${message.from}' to itself.`, ["messages", n, "to"]);
+    if (message.from === message.to) fail(`Message ${n + 1} goes from ${quoted(message.from)} to itself.`, ["messages", n, "to"]);
     const given = new Set<string>();
     for (const [s, state] of (message.states ?? []).entries()) {
       known(state.actor, `Message ${n + 1} states`, ["messages", n, "states", s, "actor"]);
-      if (given.has(state.actor)) fail(`Message ${n + 1} gives '${state.actor}' two states.`, ["messages", n, "states", s, "actor"]);
+      if (given.has(state.actor)) fail(`Message ${n + 1} gives ${quoted(state.actor)} two states.`, ["messages", n, "states", s, "actor"]);
       given.add(state.actor);
     }
   }

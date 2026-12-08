@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { caption, type FigureDef, label, optional, pick, whole } from "./common";
+import { caption, type FigureDef, label, optional, pick, quoted, whole } from "./common";
 import { cellText } from "./steps-cells";
 
 // Steps: a lesson over a row of cells, one step at a time (proto/figures/shapes.md 6, js/steps.js), with the plan's
@@ -43,8 +43,8 @@ function check(props: StepsProps, ctx: z.RefinementCtx) {
   for (const [k, step] of props.steps.entries()) {
     const names = new Set<string>();
     for (const [p, pointer] of (step.pointers ?? []).entries()) {
-      if (!inRange(pointer.at)) fail(`Step ${k + 1}: pointer '${pointer.name}' must point at a cell from 0 to ${n - 1}.`, ["steps", k, "pointers", p, "at"]);
-      if (names.has(pointer.name)) fail(`Step ${k + 1}: two pointers are named '${pointer.name}'.`, ["steps", k, "pointers", p, "name"]);
+      if (!inRange(pointer.at)) fail(`Step ${k + 1}: pointer ${quoted(pointer.name)} must point at a cell from 0 to ${n - 1}.`, ["steps", k, "pointers", p, "at"]);
+      if (names.has(pointer.name)) fail(`Step ${k + 1}: two pointers are named ${quoted(pointer.name)}.`, ["steps", k, "pointers", p, "name"]);
       names.add(pointer.name);
     }
     if (step.window && !(inRange(step.window[0]) && inRange(step.window[1]) && step.window[0] <= step.window[1])) fail(`Step ${k + 1}: the window must be two cell indexes, low first.`, ["steps", k, "window"]);

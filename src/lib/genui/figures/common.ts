@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { quoted, shortName } from "../quote";
+
+export { quoted };
 
 /** A quiet text action on a figure's caption line. */
 export type FigureAction = "expand" | "data" | "outline" | "all-steps" | "copy-image";
@@ -66,4 +69,4 @@ export function pick(source: Record<string, unknown>, keys: readonly string[]) {
 }
 
 /** A list of the given ids, as the prototype's messages print it. */
-export const listed = (values: Iterable<unknown>) => [...values].map(String).join(", ");
+export const listed = (values: Iterable<unknown>) => [...values].map(shortName).join(", ");
