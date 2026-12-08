@@ -1,0 +1,740 @@
+/*
+ * The diagrams and the Steps lesson (slice 25b), ported from the figures prototype: proto/figures/css/states.css,
+ * flow.css, steps.css and sequence.css.
+ */
+
+/* The diagrams lay out from the face's own advance widths (diagram-text.ts). Drawn without hinting, which rounds each
+   advance to a whole pixel, their text is as wide as the layout measured it at every size. */
+.sm-svg,
+.flow-svg,
+.sq-svg,
+.st-stage,
+.fig-btn[data-trace] {
+  text-rendering: geometricPrecision;
+}
+
+/* Controls under a lesson or a sequence, and the text of their Outline and All steps dialogs. */
+.fig-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fig-gap-ctl);
+  margin-top: var(--fig-gap-controls);
+}
+/* A diagram's frame keeps its title's line before the title arrives, so its arrival moves nothing; the drawing then
+   takes its data's height once, at the swap (docs/slices/25.md, "Layout shift"). */
+.fig[data-genui-state="frame"]:is([data-figure="states"], [data-figure="flow"], [data-figure="steps"], [data-figure="sequence"]) > .fig-head {
+  display: flex;
+  min-height: 1.25rem;
+}
+.fig[data-figure="steps"] > .fig-foot,
+.fig[data-figure="sequence"] > .fig-foot {
+  margin-top: var(--fig-gap-after);
+}
+.fig-btn {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 0.84375rem;
+  font-weight: var(--font-weight-ui-strong);
+}
+.fig-btn svg {
+  color: var(--ink-2);
+}
+.fig-btn[aria-disabled="true"] {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.fig-btn[aria-disabled="true"] svg {
+  color: var(--ink-3);
+}
+.fig-btn[aria-pressed="true"] {
+  background: var(--fill-selected);
+}
+.fig-outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+.fig-outline-list > li + li {
+  margin-top: 0.625rem;
+}
+.fig-outline-list ul {
+  list-style: none;
+  margin: 2px 0 0;
+  padding-left: 1rem;
+  color: var(--ink-2);
+}
+.fig-outline-list strong {
+  font-weight: var(--font-weight-ui-strong);
+}
+.fig-outline-kind {
+  color: var(--ink-3);
+}
+ol.fig-outline-list {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+
+/* A node's focus ring and the marks the diagrams share. */
+.fig-svg :focus-visible > .fig-focus-ring,
+.fig-svg .is-kbd > .fig-focus-ring {
+  opacity: 1;
+}
+.fig-svg [role="button"] {
+  outline: none;
+}
+
+/* State machine (proto/figures/css/states.css): hairline states on the page color, the kind as a hue and a shape, final
+   states with a double border; the main path's arrows a step stronger than the side ones. */
+.sm-svg {
+  touch-action: manipulation;
+}
+.sm-node {
+  cursor: pointer;
+  transition: opacity var(--dur-3) ease;
+}
+.sm-node[data-kind="active"] {
+  --hue: var(--data-1);
+  --edge: var(--data-1-edge);
+}
+.sm-node[data-kind="exit"] {
+  --hue: var(--data-2);
+  --edge: var(--data-2-edge);
+}
+.sm-node[data-kind="done"] {
+  --hue: var(--data-3);
+  --edge: var(--data-3-edge);
+}
+.sm-box {
+  fill: color-mix(in srgb, var(--hue) var(--fig-tint), var(--bg-page));
+  stroke: var(--edge);
+  stroke-width: 1;
+  transition: fill var(--dur-1) ease, stroke-width var(--dur-1) ease;
+}
+.sm-outer {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+.sm-mark {
+  fill: var(--edge);
+  color: var(--edge);
+}
+.fig-svg .sm-name {
+  font-size: var(--fig-t-node);
+  font-weight: var(--font-weight-ui-strong);
+  fill: var(--ink);
+  font-variant-numeric: normal;
+}
+.sm-node.sel .sm-box {
+  fill: color-mix(in srgb, var(--hue) 28%, var(--bg-page));
+  stroke-width: 2;
+}
+.sm-node.sel .sm-outer {
+  stroke-width: 1.5;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sm-node:not(.sel):hover .sm-box {
+    fill: color-mix(in srgb, var(--hue) 22%, var(--bg-page));
+  }
+}
+.sm-svg .faded {
+  opacity: var(--fig-fade);
+}
+.sm-edge {
+  transition: opacity var(--dur-3) ease;
+}
+.sm-line {
+  fill: none;
+  stroke: var(--fig-edge-ink);
+  stroke-width: var(--fig-stroke);
+  stroke-linejoin: round;
+  transition: stroke var(--dur-1) ease;
+}
+.sm-head {
+  fill: var(--fig-edge-ink);
+  transition: fill var(--dur-1) ease;
+}
+.sm-edge.main .sm-line {
+  stroke: color-mix(in srgb, var(--ink) 62%, transparent);
+  stroke-width: 1.5;
+}
+.sm-edge.main .sm-head {
+  fill: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+.fig-svg .sm-event {
+  font-size: var(--fig-t-tick);
+  fill: var(--ink-2);
+  font-variant-numeric: normal;
+  paint-order: stroke;
+  stroke: var(--bg-page);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.sm-edge.lit .sm-line {
+  stroke: var(--ink);
+}
+.sm-edge.lit .sm-head,
+.fig-svg .sm-edge.lit .sm-event {
+  fill: var(--ink);
+}
+.sm-svg.pre :is(.sm-node, .sm-edge) {
+  opacity: 0;
+}
+
+/* Flow (proto/figures/css/flow.css): lanes as quiet bands, nodes as hairline boxes with a line icon in the lane's hue,
+   orthogonal edges with small arrowheads; a request is a dot that travels the path. */
+.flow-wrap {
+  position: relative;
+}
+/* The trace button keeps inside the figure; a long label ends in an ellipsis. */
+.fig[data-figure="flow"] .fig-tools {
+  max-width: 100%;
+}
+.flow-svg {
+  touch-action: manipulation;
+}
+.flow-lane {
+  fill: color-mix(in srgb, var(--ink) 2.5%, transparent);
+  stroke: var(--line);
+}
+.fig-svg .flow-lane-name {
+  font-size: var(--fig-t-tick);
+  font-weight: var(--font-weight-label);
+  fill: var(--ink-3);
+  font-variant-numeric: normal;
+}
+.flow-node {
+  cursor: default;
+  transition: opacity var(--dur-1) ease;
+}
+.flow-node[data-hue="1"] { --hue: var(--data-1); --edge: var(--data-1-edge); }
+.flow-node[data-hue="2"] { --hue: var(--data-2); --edge: var(--data-2-edge); }
+.flow-node[data-hue="3"] { --hue: var(--data-3); --edge: var(--data-3-edge); }
+.flow-node[data-hue="4"] { --hue: var(--data-4); --edge: var(--data-4-edge); }
+.flow-box {
+  fill: color-mix(in srgb, var(--hue) var(--fig-tint), var(--bg-page));
+  stroke: var(--edge);
+  stroke-width: 1;
+  transition: stroke-width var(--dur-1) ease, fill var(--dur-1) ease;
+}
+.flow-back {
+  fill: color-mix(in srgb, var(--hue) 8%, var(--bg-page));
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+.flow-icon {
+  color: var(--edge);
+}
+.flow-node.neutral .flow-box,
+.flow-node.neutral .flow-back {
+  fill: color-mix(in srgb, var(--ink) 4%, var(--bg-page));
+  stroke: var(--fig-node-line);
+}
+.flow-node.neutral .flow-icon {
+  color: var(--ink-2);
+}
+.fig-svg .flow-name {
+  font-size: var(--fig-t-label);
+  font-weight: var(--font-weight-ui-strong);
+  fill: var(--ink);
+  font-variant-numeric: normal;
+}
+.fig-svg .flow-count {
+  font-size: var(--fig-t-tick);
+  font-weight: var(--font-weight-label);
+  fill: var(--ink-2);
+}
+.flow-arrive {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 2;
+  opacity: 0;
+  pointer-events: none;
+}
+.flow-node.neutral .flow-arrive {
+  stroke: var(--ink-2);
+}
+.flow-node:is(.on, .lit) .flow-box {
+  fill: color-mix(in srgb, var(--hue) 28%, var(--bg-page));
+  stroke-width: 2;
+}
+.flow-node.neutral:is(.on, .lit) .flow-box {
+  fill: color-mix(in srgb, var(--ink) 10%, var(--bg-page));
+  stroke: var(--ink-2);
+}
+.flow-line {
+  fill: none;
+  stroke: var(--fig-edge-ink);
+  stroke-width: var(--fig-stroke);
+  transition: stroke var(--dur-1) ease;
+}
+.flow-head {
+  fill: var(--fig-edge-ink);
+  transition: fill var(--dur-1) ease;
+}
+.flow-edge {
+  transition: opacity var(--dur-1) ease;
+}
+.flow-edge.lit .flow-line {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.flow-edge.lit .flow-head {
+  fill: var(--ink);
+}
+.flow-svg.has-on .flow-node:not(.on):not(.near),
+.flow-svg.has-on .flow-edge:not(.lit) {
+  opacity: var(--fig-dim);
+}
+.flow-svg.tracing .flow-node:not(.lit),
+.flow-svg.tracing .flow-edge:not(.lit) {
+  opacity: 0.55;
+}
+.flow-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--bg-page);
+  offset-anchor: 50% 50%;
+  offset-rotate: 0deg;
+  opacity: 0;
+  pointer-events: none;
+}
+.flow-svg.pre :is(.flow-lane, .flow-lane-name, .flow-node, .flow-edge) {
+  opacity: 0;
+}
+
+/* Steps (proto/figures/css/steps.css): hairline cells; the window as a 2 px rule under them; the probe in the second hue,
+   the answer in the third, each a 14% tint with a 2 px edge. Pointers glide; nothing bounces. */
+.st-stage {
+  padding-top: 30px;
+  border-radius: var(--r-8);
+  outline: none;
+}
+.st-stage:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+/* A row wider than the figure scrolls sideways; 4 px sides keep the window rule's ends in view. */
+.st-stage[data-scrolls] {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-inline: 4px;
+}
+.st-track {
+  /* A cell's width and the gap between cells, set by the drawing from the stage's measured width, and the rows of
+     pointer labels under the first. */
+  --cw: 0px;
+  --gap: 6px;
+  --rows: 0;
+  position: relative;
+  height: calc(104px + var(--rows) * 16px);
+}
+.st-cells {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--gap, 6px);
+}
+.st-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 56px;
+  border-radius: var(--r-8);
+  background: var(--fig-node-fill);
+  box-shadow: inset 0 0 0 1px var(--fig-node-line);
+  transition: opacity var(--dur-4) ease, background-color var(--dur-3) ease, box-shadow var(--dur-3) ease;
+}
+.st-v {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: var(--font-weight-title);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.st-cell.out {
+  opacity: var(--fig-fade);
+}
+.st-cell.probe {
+  background: color-mix(in srgb, var(--data-2) var(--fig-tint), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--data-2) 38%, transparent), inset 0 -2px 0 var(--data-2-edge);
+}
+.st-cell.found {
+  background: color-mix(in srgb, var(--data-3) var(--fig-tint), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--data-3) 42%, transparent), inset 0 -2px 0 var(--data-3-edge);
+}
+.st-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: flex;
+  color: var(--data-3-edge);
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity var(--dur-3) ease, scale var(--dur-3) var(--ease-out);
+}
+.st-cell.found .st-check {
+  opacity: 1;
+  scale: 1;
+}
+.st-rule {
+  position: absolute;
+  left: 0;
+  top: 60px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--data-1-edge);
+  transition: translate var(--dur-5) var(--ease-move), width var(--dur-5) var(--ease-move), opacity var(--dur-3) ease;
+}
+.st-i {
+  --i: 0;
+  position: absolute;
+  top: 66px;
+  left: calc(var(--i) * (var(--cw) + var(--gap)));
+  width: var(--cw);
+  text-align: center;
+  font-size: var(--fig-t-tick);
+  line-height: 16px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.st-ptr {
+  position: absolute;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transform: translateX(-50%);
+  transition: translate var(--dur-5) var(--ease-move), opacity var(--dur-3) ease;
+  pointer-events: none;
+}
+.st-ptr.above {
+  top: -28px;
+  flex-direction: column-reverse;
+  --hue: var(--data-2-edge);
+}
+.st-ptr.below {
+  top: 84px;
+  --hue: var(--data-1-edge);
+}
+.st-lbl {
+  font-size: var(--fig-t-tick);
+  line-height: 14px;
+  font-weight: var(--font-weight-title);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.st-ptr.above .st-lbl {
+  color: var(--ink);
+}
+.st-stem {
+  width: 1px;
+  background: var(--hue);
+}
+.st-caret {
+  width: 0;
+  height: 0;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+}
+.st-ptr.above .st-caret {
+  border-top: 5px solid var(--hue);
+}
+.st-ptr.below .st-caret {
+  border-bottom: 5px solid var(--hue);
+}
+.st-ptr.gone,
+.st-ptr.hidden-merged {
+  opacity: 0;
+}
+.st-sayw,
+.sq-sayw {
+  display: grid;
+  margin-top: var(--fig-gap-controls);
+}
+.st-sayw {
+  max-width: 660px;
+}
+.sq-sayw {
+  margin-top: var(--fig-gap-ctl);
+}
+:is(.st-sayw, .sq-sayw) > *,
+.st-sizer > * {
+  grid-area: 1 / 1;
+}
+.st-sizer {
+  display: grid;
+  visibility: hidden;
+  pointer-events: none;
+}
+.st-say {
+  margin: 0;
+  font-size: var(--text-prose);
+  line-height: var(--text-prose--line-height);
+  color: var(--ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.sq-say {
+  margin: 0;
+  min-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ink-2);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* The progress bar: a 3 px segment per step on a 16 px row (a 40 px row on touch), 6 under the sentence. */
+.st-prog {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.st-prog > button {
+  position: relative;
+  height: 16px;
+  flex: 1;
+  background: none;
+  cursor: pointer;
+}
+.st-prog > button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6.5px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transition: background-color var(--dur-3) ease;
+}
+.st-prog > button.done::before {
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+}
+.st-prog > button.now::before {
+  background: var(--ink);
+}
+.st-prog > button:focus-visible {
+  outline-offset: 0;
+  border-radius: 4px;
+}
+.st-controls {
+  margin-top: 10px;
+}
+.st-play {
+  min-width: 112px;
+  justify-content: flex-start;
+}
+.st-count {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.st-count strong {
+  color: var(--ink-2);
+  font-weight: var(--font-weight-ui-strong);
+}
+.st-pre :is(.st-cell, .st-rule, .st-ptr, .st-say) {
+  opacity: 0;
+}
+@container fig (width < 480px) {
+  .st-cell {
+    height: 46px;
+  }
+  .st-v {
+    font-size: 15px;
+  }
+  .st-track {
+    height: calc(94px + var(--rows) * 16px);
+  }
+  .st-rule {
+    top: 50px;
+  }
+  .st-i {
+    top: 56px;
+  }
+  .st-ptr.below {
+    top: 74px;
+  }
+  .st-count {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .st-check {
+    top: 3px;
+    right: 3px;
+  }
+}
+@media (pointer: coarse) {
+  .st-prog {
+    margin-top: -6px;
+  }
+  .st-prog > button {
+    height: 40px;
+  }
+  .st-prog > button::before {
+    top: 18.5px;
+  }
+  .st-controls {
+    margin-top: -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-ptr,
+  .st-rule,
+  .st-check {
+    transition-property: opacity;
+  }
+}
+
+/* Sequence (proto/figures/css/sequence.css): actors as tinted heads over hairline lifelines; each message an arrow in its
+   sender's hue with a step number; each side's state as a chip on its lifeline, the current one tinted. */
+.sq-svg {
+  overflow: visible;
+}
+.sq-actor[data-index="0"], .sq-msg[data-sender="0"], .sq-chip[data-index="0"] { --hue: var(--data-1); --edge: var(--data-1-edge); }
+.sq-actor[data-index="1"], .sq-msg[data-sender="1"], .sq-chip[data-index="1"] { --hue: var(--data-2); --edge: var(--data-2-edge); }
+.sq-actor[data-index="2"], .sq-msg[data-sender="2"], .sq-chip[data-index="2"] { --hue: var(--data-3); --edge: var(--data-3-edge); }
+.sq-head {
+  fill: color-mix(in srgb, var(--hue) var(--fig-tint), var(--bg-page));
+  stroke: var(--edge);
+}
+/* The prototype draws an actor's name and a step's number in its drawings' small secondary text (its `.fig-svg text`
+   rule outranks theirs), and that is the look it settled on. */
+.fig-svg .sq-name {
+  font-size: var(--fig-t-tick);
+  font-weight: var(--font-weight-title);
+  fill: var(--ink-2);
+  font-variant-numeric: normal;
+}
+.sq-life {
+  stroke: color-mix(in srgb, var(--ink) 26%, transparent);
+  stroke-width: 1.25;
+  transform-box: view-box;
+}
+.sq-msg {
+  opacity: 0;
+  transition: opacity var(--dur-3) ease;
+}
+.sq-msg.shown {
+  opacity: 0.55;
+}
+.sq-msg.now {
+  opacity: 1;
+}
+.sq-arrow {
+  stroke: var(--edge);
+  stroke-width: var(--fig-line);
+  stroke-linecap: round;
+}
+.sq-ahead {
+  fill: var(--edge);
+}
+.sq-badge {
+  fill: color-mix(in srgb, var(--hue) 18%, var(--bg-page));
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+.fig-svg .sq-num {
+  font-size: var(--fig-t-tick);
+  font-weight: var(--font-weight-title);
+  fill: var(--ink-2);
+}
+.fig-svg .sq-label {
+  font-size: max(13px, 0.8125rem);
+  font-weight: var(--font-weight-heading);
+  fill: var(--ink);
+  font-variant-numeric: normal;
+  letter-spacing: 0.01em;
+}
+.fig-svg .sq-vals {
+  font-size: var(--fig-t-tick);
+  fill: var(--ink-2);
+  font-variant-numeric: normal;
+}
+.fig-svg :is(.sq-label, .sq-vals) {
+  paint-order: stroke;
+  stroke: var(--bg-page);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.sq-chip {
+  opacity: 0;
+  transition: opacity var(--dur-3) ease;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.sq-chip rect {
+  fill: var(--bg-page);
+  stroke: var(--fig-node-line);
+}
+.fig-svg .sq-chip text {
+  font-size: var(--fig-t-tick);
+  font-weight: var(--font-weight-title);
+  fill: var(--ink-2);
+  font-variant-numeric: normal;
+  letter-spacing: 0.02em;
+}
+.sq-chip.shown {
+  opacity: 1;
+}
+.sq-chip.now rect {
+  fill: color-mix(in srgb, var(--hue) var(--fig-tint), var(--bg-page));
+  stroke: var(--edge);
+}
+.fig-svg .sq-chip.now text {
+  fill: var(--ink);
+}
+.sq-svg.pre :is(.sq-actor, .sq-life, .sq-chip) {
+  opacity: 0;
+}
+.sq-controls {
+  margin-top: var(--fig-gap-controls);
+}
+
+/* Forced colors: boxes, names and arrows keep apart in the system's own colors. */
+@media (forced-colors: active) {
+  .sm-box,
+  .flow-box,
+  .flow-back,
+  .sq-head,
+  .sq-chip rect {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .sm-node.sel .sm-box,
+  .flow-node:is(.on, .lit) .flow-box {
+    stroke: Highlight;
+  }
+  .fig-svg :is(.sm-name, .sm-event, .flow-name, .flow-count, .flow-lane-name, .sq-name, .sq-label, .sq-vals, .sq-num, .sq-chip text) {
+    fill: CanvasText;
+  }
+  :is(.sm-line, .flow-line, .sq-arrow, .sm-outer, .sq-life) {
+    stroke: CanvasText;
+  }
+  :is(.sm-head, .flow-head, .sq-ahead, .sm-mark) {
+    fill: CanvasText;
+    color: CanvasText;
+  }
+  .flow-icon {
+    color: CanvasText;
+  }
+  .st-rule,
+  .st-stem {
+    background: CanvasText;
+  }
+}

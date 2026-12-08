@@ -26,11 +26,32 @@ export const FigureHost = createContext<{ drawings: DrawingMap; shared: boolean 
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The quiet actions a drawn figure shows: a line chart can also Expand, and a share copies no image. */
+/** The quiet actions of each figure, as the prototype gives them; a line chart can also Expand. */
+const ACTIONS: Record<FigureType, readonly FigureAction[]> = {
+  Chart: ["data", "copy-image"],
+  Parts: ["data", "copy-image"],
+  StateMachine: ["outline", "copy-image"],
+  Flow: ["outline", "copy-image"],
+  Steps: ["all-steps"],
+  Sequence: ["outline", "copy-image"],
+};
+/** The text alternatives, which a share keeps; it copies no image and opens no larger view. */
+const TEXT_ACTIONS: readonly FigureAction[] = ["data", "outline", "all-steps"];
+
+/** The quiet actions a drawn figure shows. */
 export function actionsOf(type: FigureType, chart: "line" | "bar" | null, shared: boolean): FigureAction[] {
-  const all: FigureAction[] = type === "Chart" && chart === "line" ? ["expand", "data", "copy-image"] : ["data", "copy-image"];
-  return shared ? all.filter((action) => action === "data") : all;
+  const all: FigureAction[] = type === "Chart" && chart === "line" ? ["expand", ...ACTIONS.Chart] : [...ACTIONS[type]];
+  return shared ? all.filter((action) => TEXT_ACTIONS.includes(action)) : all;
 }
+
+/**
+ * The figures whose height their data decides, not their kind: the diagrams and the lesson. A frame can only guess it,
+ * so a shared page draws them, and what follows them, in the browser at the reader's width.
+ */
+export const DATA_HEIGHT: ReadonlySet<string> = new Set<FigureType>(["StateMachine", "Flow", "Steps", "Sequence"]);
+
+/** The figures whose drawing hangs into the host's gutters (`.wide` in the prototype). */
+const WIDE: ReadonlySet<FigureType> = new Set(["Chart", "StateMachine"]);
 
 const ACTION_LABELS: Record<FigureAction, string> = { expand: "Expand", data: "Data", outline: "Outline", "all-steps": "All steps", "copy-image": "Copy image" };
 
@@ -97,6 +118,9 @@ export function reservedHeight(type: FigureType, chart: "line" | "bar" | null, f
   const roomy = (boxWidth - figureWidth) / 2 >= 64;
   if (type === "Chart" && chart === "bar") return (roomy ? 260 : stepOf(figureWidth) === "narrow" ? 200 : 220) + 42;
   if (type === "Chart") return (roomy ? 300 : 220) + 40;
+  // A diagram or a lesson lays out from its data: its frame holds the least room one takes, and the drawing takes its
+  // data's height once, at completion (docs/slices/25.md, "Layout shift").
+  if (DATA_HEIGHT.has(type)) return 160;
   // The readout over the bar: its 4 px top margin folds into the head's margin once drawn, so the frame holds 66 or 72.
   return (stepOf(figureWidth) === "narrow" ? 66 : 72) + partsDrawingHeight(figureWidth);
 }
@@ -114,7 +138,7 @@ export function FrameOutline({ type, chart }: { type: FigureType; chart: "line" 
   const height = reservedHeight(type, chart, figureWidth, boxWidth);
   return (
     <div ref={figure} data-fig-outline className="fig-outline">
-      <div ref={box} data-fig-wide={type === "Chart" ? "" : undefined} className={type === "Chart" ? "fig-wide relative" : "relative"} style={{ height }}>
+      <div ref={box} data-fig-wide={WIDE.has(type) ? "" : undefined} className={WIDE.has(type) ? "fig-wide relative" : "relative"} style={{ height }}>
         <div aria-hidden className={type === "Chart" ? "fig-outline-axis" : "fig-outline-box"} />
       </div>
     </div>
@@ -231,6 +255,15 @@ export function Figure({ type, props }: { type: string; props: Record<string, un
   const Drawing = drawings[type];
   const chart = type === "Chart" && (props.kind === "line" || props.kind === "bar") ? props.kind : null;
   const title = typeof props.title === "string" ? props.title : null;
+  // A share draws from its own code, which never suspends: no boundary, so its figures hydrate with the page, in the
+  // same commit as what follows them, and a diagram never shows the server's guess at its height (shared-thread.tsx).
+  if (shared) {
+    return (
+      <DrawingBoundary type={type} title={title} props={props} shared>
+        <Drawing props={props} shared />
+      </DrawingBoundary>
+    );
+  }
   return (
     <DrawingBoundary type={type} title={title} props={props} shared={shared}>
       <Suspense fallback={<FigureFrame type={type} chart={chart} state="frame" title={title} caption={typeof props.caption === "string" ? props.caption : null}><FrameOutline type={type} chart={chart} /></FigureFrame>}>
