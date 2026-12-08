@@ -74,6 +74,8 @@ export function figureArgs(scenario) {
     "fig-bar-slow": FIGURE_FIXTURES.bar,
     "fig-parts-slow": FIGURE_FIXTURES.parts,
     "fig-line-stall": FIGURE_FIXTURES.line,
+    // A line chart with no scales field: its one scale is the default.
+    "fig-line-one-scale": chart({ ...FIGURE_FIXTURES.line.elements.line.props, scales: null }),
     // The note on the tallest bar, so it needs room above the plot.
     "fig-bar-note-slow": chart({ ...FIGURE_FIXTURES.bar.elements.bar.props, annotations: [{ kind: "mean" }, { kind: "point", x: "Q4", label: "Best quarter: the launch and the holiday sales both landed in it" }] }),
     "fig-line-cut": FIGURE_FIXTURES.line,

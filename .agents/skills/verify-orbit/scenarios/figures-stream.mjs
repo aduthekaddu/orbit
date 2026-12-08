@@ -140,7 +140,8 @@ export default async function figuresStream({ page, origin, step, shot }) {
     await fresh(page, origin);
     await send(page, `[qa:${tag}] Draw it.`);
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
-    const fig = await record(page);
+    // The tool's result refuses the call, so the refused line comes with the end of the run, not before it.
+    const fig = await eventually(() => record(page), (value) => value.states.some((entry) => entry.state === "refused"), { timeoutMs: 10_000, what: `${tag} refused` }).catch(() => record(page));
     const refused = fig.states.some((entry) => entry.state === "refused");
     const longest = Math.max(0, ...fig.longTasks.map((task) => task.duration));
     step(`[qa:${tag}] ends as the refused line with no freeze over 200 ms`, refused && longest < 200, `refused ${refused}, longest task ${Math.round(longest)} ms`);

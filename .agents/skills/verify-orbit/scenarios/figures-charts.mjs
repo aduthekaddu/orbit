@@ -166,9 +166,13 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   // on screen with long series names.
   await page.setViewportSize({ width: 320, height: 800 });
   await ask(page, origin, "[qa:fig-stress] Every stress figure.");
-  for (const figure of await page.locator(`${PART} ${FIGURE}`).all()) {
-    await figure.scrollIntoViewIfNeeded();
-  }
+  // Each figure mounts its drawing near the viewport: bring each one into view, a frame apart.
+  await page.evaluate(async (selector) => {
+    for (const node of document.querySelectorAll(selector)) {
+      node.scrollIntoView({ block: "center" });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+  }, `${PART} ${FIGURE}`);
   await settled(page);
   const bars = await page.evaluate((selector) => {
     const figure = [...document.querySelectorAll(selector)].find((node) => node.querySelectorAll("[data-bar]").length === 24);
@@ -179,7 +183,8 @@ export default async function figuresCharts({ page, origin, step, shot }) {
     return { overlaps, negative: hits.filter((width) => width < 0).length, widths: columns.slice(0, 3).map(([left, right]) => Math.round(right - left)) };
   }, `${PART} ${FIGURE}[data-chart="bar"]`);
   step("24 bars at 320 px stay inside their bands, with no negative hit area", bars !== null && bars.overlaps === 0 && bars.negative === 0, JSON.stringify(bars));
-  const long = page.locator(`${PART} ${FIGURE}[data-chart="line"]`).filter({ hasText: "First series with a" }).first();
+  // End labels are cut to fit; the label's accessible name holds the whole series name.
+  const long = page.locator(`${PART} ${FIGURE}[data-chart="line"]`).filter({ has: page.locator('[data-end-label][aria-label^="First series with a"]') }).first();
   await long.scrollIntoViewIfNeeded();
   await long.locator("svg[data-fig-drawing]").focus();
   await page.keyboard.press("Home");
@@ -201,7 +206,8 @@ export default async function figuresCharts({ page, origin, step, shot }) {
       if (window.__trace.shown === null && document.querySelector(".fig-end-label.shown")) window.__trace.shown = performance.now();
     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   });
-  await send(page, "[qa:fig-line] Trace it.");
+  // A chart with no scales field, so nothing it reads is the same object from one render to the next.
+  await send(page, "[qa:fig-line-one-scale] Trace it.");
   const traced = page.locator(`${PART} ${FIGURE}[data-chart="line"] svg[data-fig-drawing]`).first();
   await traced.waitFor({ timeout: 30_000 });
   const area2 = await traced.boundingBox();
