@@ -3,7 +3,7 @@
 import { CaretLeftIcon, CaretRightIcon, CheckIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
-import type { FigureAnswer } from "@/lib/genui/answer";
+import { raiseAnswer } from "@/lib/genui/answer";
 import { cellText } from "@/lib/genui/figures/steps-cells";
 import { moveSteps, type StepsMove, type StepsRun } from "@/lib/genui/steps-run";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { actionsOf, FigureActions, FigureFrame } from "../figure-frame";
 import { prefersReducedMotion, useClient, useFigureEnter, useMotionStop } from "../use-figure-enter";
 import { stepOf, useElementWidth } from "../use-figure-size";
 import { useFigureText } from "../use-figure-text";
-import { tokenMs } from "./diagram-draw";
+import { cssCurve, tokenMs } from "./diagram-draw";
 import { diagramTextWidth } from "./diagram-text";
 import type { DrawingProps } from "./index";
 
@@ -21,19 +21,6 @@ import type { DrawingProps } from "./index";
 
 type Step = { text: string; pointers?: { name: string; at: number }[] | null; window?: [number, number] | null; compare?: boolean | null; found?: number | null };
 type StepsProps = { title?: string | null; cells: (number | string)[]; steps: Step[]; caption?: string | null };
-
-declare global {
-  interface Window {
-    /** A verify-orbit scenario defines this before the page loads to read the answers a lesson raises. */
-    __orbitFigureAnswers?: FigureAnswer[];
-  }
-}
-
-/** Where a lesson's answer goes in this slice: to `onAnswer` when a host passes one, and to a scenario that listens. */
-function raise(answer: FigureAnswer, onAnswer?: (answer: FigureAnswer) => void) {
-  onAnswer?.(answer);
-  if (typeof window !== "undefined" && Array.isArray(window.__orbitFigureAnswers)) window.__orbitFigureAnswers.push(answer);
-}
 
 type PlacedLabel = { text: string; row: number; shift: number };
 
@@ -92,7 +79,7 @@ export function StepsDrawing({ props, shared, onAnswer }: DrawingProps) {
     if (next.run.at !== runRef.current.at) dirRef.current = Math.sign(next.run.at - runRef.current.at);
     runRef.current = next.run;
     setRun(next.run);
-    if (next.answer) raise(next.answer, onAnswer);
+    if (next.answer) raiseAnswer(next.answer, onAnswer);
   };
   const dirRef = useRef(0);
 
@@ -128,7 +115,7 @@ export function StepsDrawing({ props, shared, onAnswer }: DrawingProps) {
     }
     const stagger = tokenMs("--stagger", 30);
     const d4 = tokenMs("--dur-4", 220);
-    const ease = getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim() || "ease-out";
+    const ease = cssCurve("--ease-out");
     body.querySelectorAll("[data-cell]").forEach((cell, i) => cell.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: d4, easing: ease, delay: Math.min(i, 6) * stagger, fill: "backwards" }));
     const after = 6 * stagger + d4 * 0.5;
     for (const node of body.querySelectorAll("[data-window], [data-pointer]:not([data-gone]), [data-steps-say]")) node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: d4, easing: ease, delay: after, fill: "backwards" });

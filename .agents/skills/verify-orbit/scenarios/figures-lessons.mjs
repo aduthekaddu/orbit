@@ -48,6 +48,8 @@ async function quiz(page, step, shot) {
   await page.keyboard.press("3");
   const chosen = figure.locator('[data-quiz-option][data-chosen]');
   await chosen.waitFor({ timeout: 5_000 }).catch(() => {});
+  // The rows fade to their rest over 160 ms: read them once the motion has ended.
+  await settled(page);
   const press = await page.evaluate(() => window.__animated.filter((call) => call.figure === "quiz" && call.keys.includes("scale")).map((call) => call.duration));
   step("a key pick gets the 120 ms press", press.length === 1 && press[0] === 120, JSON.stringify(press));
   const told = await figure.evaluate((node) => {
@@ -309,7 +311,9 @@ async function plot(page, step, shot) {
   step("Reset puts the slider back", (await value()) === "2.00" && (await equation()).startsWith("y = sin(2.00x)"), await value());
 
   // The hairline: hover, then keys.
+  // In the middle of the window: the composer floats over the bottom of the thread and would take the pointer.
   const svg = figure.locator("svg[data-fig-drawing]");
+  await svg.evaluate((node) => node.scrollIntoView({ block: "center" }));
   const area = await svg.boundingBox();
   await page.mouse.move(area.x + area.width * 0.4, area.y + area.height * 0.5);
   const hover = await figure.evaluate((node) => ({ line: getComputedStyle(node.querySelector("[data-plot-hairline]")).visibility, dots: [...node.querySelectorAll("[data-plot-dot]")].filter((dot) => getComputedStyle(dot).visibility !== "hidden").length, tip: node.querySelector("[data-fig-tip]")?.textContent.replace(/\s+/g, " ").trim() ?? "" }));
@@ -431,9 +435,10 @@ async function hostile(page, origin, step) {
 }
 
 async function below(page, origin, step) {
-  // A saved and a shared chat of the five, each with text under it: a reload or a share paints each figure at its own
-  // height from the first paint, and the text under it never moves. The reader starts with an empty cache.
-  for (const [tag, last] of [["fig-below-learn", "compare"], ["fig-below-time", "plot"]]) {
+  // A saved and a shared chat of four of the five, each with text under it, and one of the plot and the reply's closing
+  // line: a reload or a share paints each figure at its own height from the first paint, and the text under it never
+  // moves. The reader starts with an empty cache.
+  for (const [tag, last] of [["fig-below-learn", "timeline"], ["fig-below-plot", "plot"]]) {
     const url = await ask(page, origin, `[qa:${tag}] Figures and a paragraph.`).catch(() => null);
     if (!url) {
       step(`[qa:${tag}] draws`, false, "the reply did not settle");
@@ -465,7 +470,7 @@ async function below(page, origin, step) {
         await settled(reader);
         const read = await reader.evaluate(() => ({ shifts: window.__fig.shifts.filter((shift) => shift.inThread), tops: Object.fromEntries(Object.entries(window.__belowTops).map(([key, list]) => [key, [...new Set(list)]])) }));
         step(`[qa:${tag}] ${label}: every figure draws with zero layout shift in the thread`, drawn && read.shifts.length === 0, JSON.stringify({ drawn, shifts: read.shifts }).slice(0, 300));
-        step(`[qa:${tag}] ${label}: the text under each figure keeps its place from first paint`, drawn && Object.keys(read.tops).length >= 2 && Object.values(read.tops).every((tops) => tops.length === 1), JSON.stringify(read.tops));
+        step(`[qa:${tag}] ${label}: the text under each figure keeps its place from first paint`, drawn && Object.keys(read.tops).length > 0 && Object.values(read.tops).every((tops) => tops.length === 1), JSON.stringify(read.tops));
       } finally {
         await context.close();
         if (shared) await stopSharing(page, origin, chatIdOf(url));
@@ -497,26 +502,36 @@ async function narrowest(page, url, step) {
   step("at 120 px a figure wider than its host scrolls in a focusable, named scroller, and the page does not scroll sideways", read.wide.every((scroller) => scroller.focusable && scroller.named) && !read.page, JSON.stringify(read));
 }
 
+/** Runs a part and prints how long it took, so the scenario's time on a runner can be read part by part. */
+async function timed(name, run) {
+  const started = Date.now();
+  await run();
+  console.log(`MEASURE figures-lessons ${name}: ${Date.now() - started} ms`);
+}
+
 export default async function figuresLessons({ page, origin, step, shot }) {
   await page.addInitScript(() => { window.__orbitFigureAnswers = []; });
   await page.addInitScript(recordAnimations);
   await page.setViewportSize({ width: 1440, height: 900 });
-  const url = await ask(page, origin, "[qa:fig-lessons] Every lesson.").catch(() => null);
+  let url = null;
+  await timed("ask", async () => {
+    url = await ask(page, origin, "[qa:fig-lessons] Every lesson.").catch(() => null);
+  });
   if (!url || !(await lesson(page, "quiz").count())) {
     step("the five lessons draw", false, '[data-figure="quiz"] not found');
   }
   if (url && runs("hands")) {
     await settled(page);
-    await quiz(page, step, shot);
-    await cards(page, step, shot);
-    await compare(page, step, shot);
-    await timeline(page, step, shot);
-    await plot(page, step, shot);
-    await reload(page, step);
+    await timed("quiz", () => quiz(page, step, shot));
+    await timed("cards", () => cards(page, step, shot));
+    await timed("compare", () => compare(page, step, shot));
+    await timed("timeline", () => timeline(page, step, shot));
+    await timed("plot", () => plot(page, step, shot));
+    await timed("reload", () => reload(page, step));
   }
-  if (url && runs("touch")) await touch(page, url, step);
-  if (url && runs("copy")) await copyImage(page, url, step);
-  if (url && runs("narrowest")) await narrowest(page, url, step);
-  if (runs("hostile")) await hostile(page, origin, step);
-  if (runs("below")) await below(page, origin, step);
+  if (url && runs("touch")) await timed("touch", () => touch(page, url, step));
+  if (url && runs("copy")) await timed("copy", () => copyImage(page, url, step));
+  if (url && runs("narrowest")) await timed("narrowest", () => narrowest(page, url, step));
+  if (runs("hostile")) await timed("hostile", () => hostile(page, origin, step));
+  if (runs("below")) await timed("below", () => below(page, origin, step));
 }

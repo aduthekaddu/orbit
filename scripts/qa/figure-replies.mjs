@@ -145,10 +145,10 @@ export function figureArgs(scenario) {
     "fig-below-diagrams": FIGURE_FIXTURES.states,
     // A sequence, a paragraph, then a lesson: the other two figures whose height their data decides.
     "fig-below-lessons": FIGURE_FIXTURES.sequence,
-    // A quiz, then a deck and a comparison, each after a paragraph; and a timeline, a paragraph and a plot: content
-    // below each of the five figures of slice 25c.
+    // Four figures of slice 25c, each after a paragraph but the first, one model step each (a fifth step answers in
+    // text); and the plot with the reply's closing line under it.
     "fig-below-learn": FIGURE_FIXTURES.quiz,
-    "fig-below-time": FIGURE_FIXTURES.timeline,
+    "fig-below-plot": FIGURE_FIXTURES.plot,
     // A five-step lesson, and after an edit the same call id with two steps, as a provider that numbers its calls sends.
     "fig-replace": FIGURE_FIXTURES.steps,
     "fig-replace-short": shorterLesson(2),
@@ -233,8 +233,8 @@ export const BELOW_AFTER = {
   "fig-below": [BELOW_SECOND],
   "fig-below-diagrams": [FIGURE_FIXTURES.flow],
   "fig-below-lessons": [FIGURE_FIXTURES.steps],
-  "fig-below-learn": [FIGURE_FIXTURES.cards, FIGURE_FIXTURES.compare],
-  "fig-below-time": [FIGURE_FIXTURES.plot],
+  "fig-below-learn": [FIGURE_FIXTURES.cards, FIGURE_FIXTURES.compare, FIGURE_FIXTURES.timeline],
+  "fig-below-plot": [],
   "fig-stress": [cardOf("Stress, continued", stressHalves[1])],
 };
 

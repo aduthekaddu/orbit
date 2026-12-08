@@ -121,10 +121,10 @@ test("a tree holds only the five node kinds", () => {
       walk(node.left);
       walk(node.right);
     }
-    assert.deepEqual(Object.keys(node).sort(), ({ num: ["kind", "value"], var: ["kind", "name"], neg: ["arg", "kind"], bin: ["kind", "left", "op", "right"], call: ["arg", "fn", "kind"] } as Record<string, string[]>)[node.kind], `a ${node.kind} node with other fields`);
+    assert.deepEqual(Object.keys(node).sort(), ({ number: ["kind", "value"], var: ["kind", "name"], neg: ["arg", "kind"], bin: ["kind", "left", "op", "right"], call: ["arg", "fn", "kind"] } as Record<string, string[]>)[node.kind], `a ${node.kind} node with other fields`);
   };
   if (parsed.ok) walk(parsed.tree);
-  assert.deepEqual([...kinds].sort(), ["bin", "call", "neg", "num", "var"]);
+  assert.deepEqual([...kinds].sort(), ["bin", "call", "neg", "number", "var"]);
 });
 
 test("tan(x) over its poles is drawn in pieces, never joined across a pole", () => {

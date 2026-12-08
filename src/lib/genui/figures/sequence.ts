@@ -76,7 +76,7 @@ export const sequence: FigureDef = {
   decision: "Use Sequence for messages between 2 or 3 actors, such as a handshake, with values up to 60 characters.",
   examples: [
     { root: "p", elements: { p: { type: "Sequence", props: {
-      title: "Ping", actors: [{ id: "a", label: "Client" }, { id: "b", label: "Server" }],
+      actors: [{ id: "a", label: "Client" }, { id: "b", label: "Server" }],
       messages: [{ from: "a", to: "b", label: "PING", say: "The client asks." }, { from: "b", to: "a", label: "PONG" }],
     }, children: [] } } },
   ],

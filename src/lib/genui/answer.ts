@@ -13,5 +13,15 @@ export type FigureAnswer =
 
 export type FigureAnswerHandler = (answer: FigureAnswer) => void;
 
-/** Delivers a figure's answer: to `onAnswer` when a host passes one, and to a scenario that listens. Scaffold for 25c. */
-export function raiseAnswer(_answer: FigureAnswer, _onAnswer?: FigureAnswerHandler) {}
+declare global {
+  interface Window {
+    /** A verify-orbit scenario defines this before the page loads to read the answers the lessons raise. */
+    __orbitFigureAnswers?: FigureAnswer[];
+  }
+}
+
+/** Delivers a figure's answer: to `onAnswer` when a host passes one, and to a scenario that listens. Nothing is sent. */
+export function raiseAnswer(answer: FigureAnswer, onAnswer?: FigureAnswerHandler) {
+  onAnswer?.(answer);
+  if (typeof window !== "undefined" && Array.isArray(window.__orbitFigureAnswers)) window.__orbitFigureAnswers.push(answer);
+}
