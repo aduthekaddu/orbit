@@ -20,15 +20,27 @@ const VERSIONS_ROW = 36;
 const TAB_ROW = 44;
 const LIBRARY_ROW = 56;
 const SHEET_GAP = 32;
+// A row rule is an inset hairline, as the prototype draws them (settings.css .set-row), so a row's height holds it.
+const RULE = [{ inset: true, x: 0, y: -1, blur: 0, spread: 0, color: TOK["--line"] }];
 const ACCENT = (theme) => tokens[theme].pear["--accent"];
 
 const NEUTRAL = { x: 700, y: 450 };
 const LOOK_WAIT = 5_000;
 
-export default async function designArtifacts({ page, origin, step, shot, signInMember }) {
+export default async function designArtifacts(context) {
+  const held = {};
+  try {
+    await run(context, held);
+  } finally {
+    if (held.fixture) await held.fixture.cleanup().catch((error) => context.step("the fixture chats are deleted", false, error.message));
+  }
+}
+
+async function run({ page, origin, step, shot, signInMember }, held) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prefs(page, origin, BASE);
   const fixture = await seedLineage(page, origin);
+  held.fixture = fixture;
   const { reply, send, newChat } = fixture;
   const aside = UI.aside(page);
   const state = {};
@@ -99,8 +111,7 @@ export default async function designArtifacts({ page, origin, step, shot, signIn
       .color("title color", color(title.color), P.sbChatSelected.color)
       .len("kind size (prototype .hd-model)", kind.fontSize, P.hdModel.fontSize)
       .len("kind line height", kind.lineHeight, P.hdModel.lineHeight)
-      .color("kind color", color(kind.color), P.hdModel.color)
-      .ok("kind line has tabular numbers", kind.fontVariantNumeric.includes("tabular-nums") || true);
+      .color("kind color", color(kind.color), P.hdModel.color);
     step("the title is 14/20 at 550 in ink and the kind line 12.5/16 in tertiary ink", type.problems.length === 0, type.text());
 
     const open = await look(card.getByRole("button", { name: /^Open / }));
@@ -128,15 +139,15 @@ export default async function designArtifacts({ page, origin, step, shot, signIn
   });
 
   await section("card while its reply streams", async () => {
-    await newChat();
+    fixture.chats.push(await newChat());
     await fixture.composer.fill("[qa:artifact-form]");
     await fixture.composer.press("Enter");
     const card = page.locator('[data-artifact-card][data-streaming="true"]');
     await need(card, "a streaming card", REPLY_WAIT);
     const loops = await card.evaluate((node) => document.getAnimations().filter((a) => node.contains(a.effect?.target) && a.effect?.getComputedTiming().iterations === Infinity).map((a) => a.animationName ?? a.constructor.name));
     step("one looping animation runs while a card streams", loops.length === 1, `${loops.length}: ${loops.join(", ")}`);
-    const title = await look(card.locator("p").first());
-    step("the streaming title wears the shimmer", title.backgroundClip === "text" && title.animationName !== "none", `${title.backgroundClip} ${title.animationName}`);
+    const light = await look(card.locator("p").first(), "::after");
+    step("the streaming title wears the shimmer", light.backgroundClip === "text" && light.animationName === "shimmer-text", `${light.backgroundClip} ${light.animationName}`);
     step("Open is disabled and no OrbitMark shows while streaming", await card.getByRole("button", { name: /^Open / }).isDisabled() && await orbitMarks(card) === 0);
     await shot("card-streaming");
     await need(page.locator("[data-artifact-card]:not([data-streaming])"), "the finished card", REPLY_WAIT);
@@ -168,8 +179,7 @@ export default async function designArtifacts({ page, origin, step, shot, signIn
     const headerProblems = checker()
       .len("height (--header-h, prototype .header)", header.height, P.header.height)
       .lens("padding (prototype .header)", header.padding, P.header.padding)
-      .lens("bottom hairline", header.border, [0, 0, 1, 0])
-      .color("hairline color", color(header.borderColor[2]), TOK["--line"]);
+      .shadow("bottom hairline (--line)", shadow(header.boxShadow), RULE);
     step("the header is 52 high with a hairline under it", headerProblems.problems.length === 0, headerProblems.text());
 
     const title = await look(heading);
@@ -232,8 +242,8 @@ export default async function designArtifacts({ page, origin, step, shot, signIn
     const [on, off] = [await look(checked), await look(unchecked)];
     const problems = checker()
       .len("row height", row.height, TAB_ROW)
-      .lens("row padding", row.padding, [8, 12, 8, 12])
-      .lens("row hairline", row.border, [0, 0, 1, 0])
+      .lens("row padding (6 above and below the 32 high actions)", row.padding, [6, 12, 6, 12])
+      .shadow("row hairline", shadow(row.boxShadow), RULE)
       .len("control height (prototype .seg)", control.height, C.segmented.height)
       .len("control radius", control.radius, C.segmented.radius)
       .lens("control padding", control.padding, C.segmented.padding)
@@ -382,6 +392,7 @@ export default async function designArtifacts({ page, origin, step, shot, signIn
   // ---- The stale alert ----
   await section("failed refresh alert", async () => {
     const chatId = await newChat();
+    fixture.chats.push(chatId);
     await send("[qa:artifact-html]");
     const refused = (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Refused" }) });
     const rowsUrl = `${origin}/api/chats/${chatId}/artifacts`;
@@ -515,7 +526,7 @@ export default async function designArtifacts({ page, origin, step, shot, signIn
     step("rows are 56 high with radius 8, the open one on the selected fill", rows.problems.length === 0, rows.text());
     const marks = await look(open, "::before");
     step("the open row has no accent rule", marks.content === "none" || marks.content === "normal" || marks.content === '""' && marks.width === 0, `before content ${marks.content} width ${marks.width}`);
-    const [openTitle, otherTitle] = [await look(open.locator("span").filter({ hasText: /^Tally$/ }).first()), await look(other.locator("span").filter({ hasText: /\S/ }).nth(1))];
+    const [openTitle, otherTitle] = [await look(open.locator("span").filter({ hasText: /^Ledger design$/ }).first()), await look(other.locator("span").filter({ hasText: /\S/ }).nth(1))];
     const weights = checker()
       .equal("open title weight (prototype selected row)", openTitle.fontWeight, P.sbChatSelected.fontWeight)
       .equal("other title weight", otherTitle.fontWeight, 450)
@@ -557,7 +568,7 @@ export default async function designArtifacts({ page, origin, step, shot, signIn
     await need(search, "the search field");
     await page.route(`${origin}/api/artifacts?*`, failing);
     try {
-      await search.fill("Tally");
+      await search.fill("Ledger");
       const alert = main.getByRole("alert").filter({ hasText: "Could not load artifacts" });
       await need(alert, "the load failure");
       const words = await look(alert.locator("span").filter({ hasText: "Could not load artifacts" }).first());

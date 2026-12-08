@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { ArrowClockwiseIcon, ArrowLeftIcon, CheckIcon, CopyIcon, DownloadSimpleIcon, PencilSimpleIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
@@ -10,14 +10,17 @@ import type { ArtifactVersionSummary, StoredChatArtifact } from "@/lib/artifacts
 import { artifactFileName, artifactTitle } from "@/lib/artifacts/title";
 import { requestJson } from "@/lib/request-json";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ScrollFade } from "@/components/ui/scroll-fade";
 import { orbitCodeTheme } from "@/components/chat/code-theme";
-import { IconAction, iconActionClass } from "@/components/chat/icon-action";
+import { IconAction } from "@/components/chat/icon-action";
 import { useCopy } from "@/components/chat/use-copy";
 import { cn } from "@/lib/utils";
 import { ArtifactDiff } from "./artifact-diff";
 import { ArtifactFrame } from "./artifact-frame";
 import { ArtifactVersions } from "./artifact-versions";
+import { ErrorLine, KindLine, PANEL_FADE, PanelBar, PanelTitle, ROW_RULE } from "./panel-chrome";
+import { PanelTabs } from "./panel-tabs";
 import { useArtifactTheme } from "./use-artifact-theme";
 
 type PreviewState = { status: "loading" } | { status: "ready"; document: string } | { status: "error"; message: string };
@@ -31,7 +34,7 @@ function ArtifactCode({ artifact }: { artifact: Artifact }) {
   return (
     <Highlight code={artifact.code} language={artifact.language} theme={orbitCodeTheme}>
       {({ tokens, getTokenProps }) => (
-        <pre className="w-max min-w-full p-4 font-mono text-code">
+        <pre className="w-max min-w-full px-4 py-3 font-mono text-code @max-[480px]:px-3.5 @max-[480px]:text-[0.8125rem] @max-[480px]:leading-5">
           <code>
             {tokens.map((line, index) => (
               <span key={index} className="block">
@@ -78,12 +81,12 @@ function ArtifactPreview({ artifact, onClose, onFix }: { artifact: Artifact; onC
       </div>
       {message ? (
         <div role="alert" className="shrink-0 border-t text-sm text-destructive">
-          <ScrollFade axis="y" fade="var(--bg-raised)" scrollerClassName="max-h-40 p-3">
+          <ScrollFade axis="y" fade={PANEL_FADE} scrollerClassName="max-h-40 p-3">
             <pre className="whitespace-pre-wrap break-words">{message}</pre>
           </ScrollFade>
           {onFix ? (
             <div className="px-3 pb-3">
-              <Button variant="outline" size="sm" onClick={() => onFix(message)}>Fix</Button>
+              <Button size="xs" onClick={() => onFix(message)}>Fix</Button>
             </div>
           ) : null}
         </div>
@@ -110,6 +113,8 @@ type Rename = { status: "idle" } | { status: "editing" } | { status: "saving"; t
 type View = "preview" | "code" | "diff";
 
 const VIEW_LABEL: Record<View, string> = { preview: "Preview", code: "Code", diff: "Diff" };
+const VIEWS_WITH_DIFF = ["preview", "code", "diff"] as const;
+const VIEWS = ["preview", "code"] as const;
 
 export type PanelStored = Pick<StoredChatArtifact, "id" | "lineageId" | "title" | "derivedTitle" | "userTitle" | "number" | "versions">;
 
@@ -124,7 +129,6 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
   onBack?: () => void;
 }) {
   const [tab, setTab] = useState<View>("preview");
-  const tabRefs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({});
   const [revision, setRevision] = useState(0);
   const [rename, setRename] = useState<Rename>({ status: "idle" });
   const titleInput = useRef<HTMLInputElement>(null);
@@ -138,7 +142,8 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
   // The server masks a saved title. Reading one from the code here can join a credential split by tags.
   const savedTitle = useMemo(() => stored?.title ?? artifactTitle(artifact), [stored?.title, artifact]);
   const title = rename.status === "saving" ? rename.title : savedTitle;
-  const views: View[] = stored && stored.versions.length > 1 ? ["preview", "code", "diff"] : ["preview", "code"];
+  const versioned = Boolean(stored && stored.versions.length > 1);
+  const views: readonly View[] = versioned ? VIEWS_WITH_DIFF : VIEWS;
   const view = views.includes(tab) ? tab : "preview";
 
   useEffect(() => {
@@ -193,30 +198,15 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
-  function tabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, value: View) {
-    const index = views.indexOf(value);
-    let next: View;
-    switch (event.key) {
-      case "ArrowLeft": next = views[(index - 1 + views.length) % views.length]; break;
-      case "ArrowRight": next = views[(index + 1) % views.length]; break;
-      case "Home": next = views[0]; break;
-      case "End": next = views[views.length - 1]; break;
-      default: return;
-    }
-    event.preventDefault();
-    setTab(next);
-    tabRefs.current[next]?.focus();
-  }
-
   const copyLabel = copied ? "Copied" : failed ? "Copy failed" : "Copy";
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col bg-card">
-      <div className="flex shrink-0 items-center gap-1 border-b p-2">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
+      <PanelBar>
         {onBack ? (
-          <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className="lg:hidden pointer-coarse:size-11"><ArrowLeftIcon /></Button>
+          <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className="shrink-0 lg:hidden max-[720px]:size-10"><ArrowLeftIcon weight="bold" className="size-4.5" /></Button>
         ) : null}
         {rename.status === "editing" ? (
-          <input
+          <Input
             ref={titleInput}
             type="text"
             aria-label="Artifact title"
@@ -236,71 +226,61 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
               }
             }}
             onBlur={() => endRename(true, false)}
-            className="h-8 min-w-0 flex-1 rounded-md border bg-sunken px-2 text-field text-foreground placeholder:text-muted-foreground pointer-coarse:h-11"
+            className="flex-1"
           />
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-0.5">
-            <h2 className="min-w-0 truncate pl-1 text-sm font-medium">{title}</h2>
-            {stored ? (
-              <IconAction label="Rename artifact">
-                <button
-                  ref={renameButton}
-                  type="button"
-                  // Radix opens no tooltip for a prevented focus. It would cover the versions strip and take its clicks.
-                  onFocus={(event) => { if (quietFocus.current) event.preventDefault(); }}
-                  onClick={() => { if (rename.status !== "saving") startRename(); }}
-                  className={cn(iconActionClass, "shrink-0")}
-                >
-                  <PencilSimpleIcon weight="light" />
-                </button>
-              </IconAction>
-            ) : null}
-          </div>
+          <PanelTitle title={title}><KindLine kind={artifact.kind} version={versioned ? stored?.number : undefined} /></PanelTitle>
         )}
-        {openInChatHref ? (
-          <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-11">
-            <Link href={openInChatHref}>Open in chat</Link>
-          </Button>
-        ) : null}
-        {onClose ? (
-          <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
-        ) : null}
-      </div>
-      {rename.status === "failed" ? (
-        <p role="alert" className="flex shrink-0 items-center gap-1.5 border-b px-3 py-2 text-meta text-destructive">
-          <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-          Could not rename
-        </p>
-      ) : null}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {stored ? (
+            <IconAction label="Rename artifact">
+              <Button
+                ref={renameButton}
+                variant="ghost"
+                size="icon"
+                // Radix opens no tooltip for a prevented focus. It would cover the versions strip and take its clicks.
+                onFocus={(event) => { if (quietFocus.current) event.preventDefault(); }}
+                onClick={() => { if (rename.status !== "saving") startRename(); }}
+                className="max-[720px]:size-10"
+              >
+                <PencilSimpleIcon weight="bold" className="size-4.5" />
+              </Button>
+            </IconAction>
+          ) : null}
+          {openInChatHref ? (
+            <Button asChild variant="ghost" size="xs">
+              <Link href={openInChatHref}>Open in chat</Link>
+            </Button>
+          ) : null}
+          {onClose ? (
+            <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="max-[720px]:size-10"><XIcon weight="bold" className="size-4.5" /></Button>
+          ) : null}
+        </div>
+      </PanelBar>
+      {rename.status === "failed" ? <ErrorLine className={cn("text-meta", ROW_RULE)}>Could not rename</ErrorLine> : null}
       {stored ? <ArtifactVersions versions={stored.versions} currentId={stored.id} onSelect={onSelectVersion} /> : null}
       {/* At a large text size on a phone the actions drop under the tabs instead of widening the page. */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b p-2">
-        <div role="tablist" aria-label="Artifact view" className="flex gap-1">
-          {views.map((value) => (
-            <Button key={value} ref={(node) => { tabRefs.current[value] = node; }} role="tab" tabIndex={view === value ? 0 : -1} aria-selected={view === value} aria-controls={`artifact-${value}`} id={`artifact-tab-${value}`} variant="ghost" size="sm" onClick={() => setTab(value)} onKeyDown={(event) => tabKeyDown(event, value)} className={cn("pointer-coarse:h-11", view === value && "bg-card")}>
-              {VIEW_LABEL[value]}
-            </Button>
-          ))}
-        </div>
+      <div className={cn("flex shrink-0 flex-wrap items-center gap-x-2 px-3 py-1.5", ROW_RULE)}>
+        <PanelTabs label="Artifact view" values={views} labels={VIEW_LABEL} value={view} onChange={setTab} />
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <span aria-live="polite" className="sr-only">{copied ? "Copied" : failed ? "Copy failed" : ""}</span>
           <IconAction label="Reload">
-            <button type="button" onClick={() => setRevision((current) => current + 1)} className={iconActionClass}><ArrowClockwiseIcon weight="light" /></button>
+            <Button variant="ghost" size="icon" onClick={() => setRevision((current) => current + 1)}><ArrowClockwiseIcon weight="bold" /></Button>
           </IconAction>
           <IconAction label={copyLabel}>
-            <button type="button" onClick={() => copy(artifact.code)} className={iconActionClass}>
-              {copied ? <CheckIcon weight="regular" /> : failed ? <WarningCircleIcon weight="regular" className="text-destructive" /> : <CopyIcon weight="light" />}
-            </button>
+            <Button variant="ghost" size="icon" onClick={() => copy(artifact.code)}>
+              {copied ? <CheckIcon weight="bold" /> : failed ? <WarningCircleIcon weight="bold" className="text-destructive" /> : <CopyIcon weight="bold" />}
+            </Button>
           </IconAction>
           <IconAction label="Download">
-            <button type="button" onClick={download} className={iconActionClass}><DownloadSimpleIcon weight="light" /></button>
+            <Button variant="ghost" size="icon" onClick={download}><DownloadSimpleIcon weight="bold" /></Button>
           </IconAction>
         </div>
       </div>
       <div role="tabpanel" id="artifact-preview" aria-labelledby="artifact-tab-preview" hidden={view !== "preview"} className={cn("min-h-0 flex-1 flex-col", view === "preview" && "flex")}>
         <ArtifactPreview key={`${artifact.key}\n${revision}\n${artifact.code}`} artifact={artifact} onClose={onClose} onFix={onFix} />
       </div>
-      <div role="tabpanel" id="artifact-code" aria-labelledby="artifact-tab-code" hidden={view !== "code"} className="min-h-0 flex-1 overflow-hidden bg-sunken">
+      <div role="tabpanel" id="artifact-code" aria-labelledby="artifact-tab-code" hidden={view !== "code"} className="@container min-h-0 flex-1 overflow-hidden bg-sunken">
         <ScrollFade axis="x" fade="var(--bg-sunken)" className="h-full overflow-y-auto scrollbar-thin">
           <ArtifactCode artifact={artifact} />
         </ScrollFade>

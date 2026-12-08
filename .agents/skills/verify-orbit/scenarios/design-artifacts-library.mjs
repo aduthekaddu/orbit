@@ -20,10 +20,19 @@ function item(index) {
   };
 }
 
-export default async function designArtifactsLibrary({ page, origin, step, shot, signInMember }) {
+export default async function designArtifactsLibrary(context) {
+  const held = {};
+  try {
+    await run(context, held);
+  } finally {
+    if (held.fixture) await held.fixture.cleanup().catch((error) => context.step("the fixture chats are deleted", false, error.message));
+  }
+}
+
+async function run({ page, origin, step, shot, signInMember }, held) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prefs(page, origin, BASE);
-  await seedLineage(page, origin);
+  held.fixture = await seedLineage(page, origin);
   const problems = new Map();
   const note = (state, size, found) => {
     if (found.length === 0) return;

@@ -97,7 +97,8 @@ test("a streaming artifact card is marked busy and its Open button waits", () =>
   const open = /<button[^>]*aria-label="Open Counter"[^>]*>/.exec(markup);
   assert.ok(open);
   assert.match(open[0], /\sdisabled=""/);
-  assert.match(markup, /animate-orbit/, "the busy orbit mark replaces the kind icon");
+  assert.match(markup, /shimmer-text/, "the running label's light crosses the title");
+  assert.doesNotMatch(markup, /animate-orbit/, "the tile keeps the kind icon, never the orbit mark");
 });
 
 const FORM = "<!doctype html>\n<title>Signup form</title>\n<form><input name=\"email\"><button>Join</button></form>\n";

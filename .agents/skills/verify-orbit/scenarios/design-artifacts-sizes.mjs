@@ -11,10 +11,20 @@ const LONG_TITLE = `Long artifact title ${"with many words ".repeat(6)}`.slice(0
 const COARSE_WIDTHS = [320, 375, 768, 1024];
 const SHEET_HEIGHT_FLOOR = 120;
 
-export default async function designArtifactsSizes({ page, origin, step, shot }) {
+export default async function designArtifactsSizes(context) {
+  const held = {};
+  try {
+    await run(context, held);
+  } finally {
+    if (held.fixture) await held.fixture.cleanup().catch((error) => context.step("the fixture chats are deleted", false, error.message));
+  }
+}
+
+async function run({ page, origin, step, shot }, held) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prefs(page, origin, BASE);
   const fixture = await seedLineage(page, origin);
+  held.fixture = fixture;
   await fixture.rename(LONG_TITLE);
   const sizes = [...WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ width, height, textSize: "md" }))), ...WIDTHS.map((width) => ({ width, height: 812, textSize: "xl" }))];
   const problems = new Map();

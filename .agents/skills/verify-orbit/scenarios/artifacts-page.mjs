@@ -84,8 +84,13 @@ async function shortTargets(locators) {
   for (const locator of locators) {
     for (const element of await locator.all()) {
       if (!await element.isVisible()) continue;
-      const box = await element.boundingBox();
-      if (box && box.height < 43.5) short.push(`${(await element.innerText()).trim().slice(0, 30) || await element.getAttribute("aria-label")} ${box.height}px`);
+      // The hit area: the drawn box, or the touch ::after that reaches 44 by 44 around a smaller control (globals.css).
+      const height = await element.evaluate((node) => {
+        const after = getComputedStyle(node, "::after");
+        const reach = after.content !== "none" && after.position === "absolute" ? parseFloat(after.height) || 0 : 0;
+        return Math.max(node.getBoundingClientRect().height, reach);
+      });
+      if (height < 43.5) short.push(`${(await element.innerText()).trim().slice(0, 30) || await element.getAttribute("aria-label")} ${height}px`);
     }
   }
   return short;

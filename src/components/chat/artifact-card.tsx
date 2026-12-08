@@ -3,14 +3,15 @@
 import { AtomIcon, BrowserIcon, FileSvgIcon, type Icon } from "@phosphor-icons/react";
 import type { MouseEvent, Ref } from "react";
 import type { ArtifactKind } from "@/lib/artifacts/detect";
-import { ARTIFACT_KIND_LABEL } from "@/lib/artifacts/title";
-import { OrbitMark } from "@/components/orbit-mark";
+import { KindLine } from "@/components/artifacts/panel-chrome";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export const KIND_ICON: Record<ArtifactKind, Icon> = { html: BrowserIcon, svg: FileSvgIcon, react: AtomIcon };
 
 /**
- * An artifact in the thread: its kind, title, and type, with Open, and Edit when the reply can be edited.
+ * An artifact in the thread: its kind, title, and type, with Open, and Edit when the reply can be edited. It is the
+ * prototype's code block (reply.css .code): a sunken surface with a 5% ink ring and no shadow.
  * `version` is its place in a lineage of several versions. `onPreload` starts loading what Open shows.
  */
 export function ArtifactCard({ kind, title, version, streaming, onOpen, onPreload, onEdit, editRef }: {
@@ -28,25 +29,23 @@ export function ArtifactCard({ kind, title, version, streaming, onOpen, onPreloa
     <div
       data-artifact-card=""
       data-streaming={streaming ? "true" : undefined}
-      className="my-4 flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 font-sans"
+      className="my-4 flex h-14 max-w-chat items-center gap-3 rounded-lg bg-sunken py-2.5 pr-2.5 pl-3 font-sans inset-ring inset-ring-foreground/5"
     >
-      <div aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-sunken text-muted-foreground">
-        {streaming ? <OrbitMark busy tone="accent" className="size-5" /> : <KindIcon weight="light" className="size-5" />}
+      <div aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fill-hover text-muted-foreground">
+        <KindIcon weight="bold" className="size-4.5" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-foreground">{title}</p>
-        <p className="text-meta text-muted-foreground">
-          {ARTIFACT_KIND_LABEL[kind]}
-          {version === undefined ? null : <> · <span className="tabular-nums">{`v${version}`}</span></>}
-        </p>
+        {/* While the reply streams, the light of the running label (the activity line's shimmer) crosses the title. */}
+        <p data-text={title} className={cn("relative truncate text-sm font-ui-strong text-foreground", streaming && "after:pointer-events-none after:absolute after:inset-0 after:truncate after:content-[attr(data-text)] after:shimmer-text")}>{title}</p>
+        <p className="truncate text-meta text-tertiary"><KindLine kind={kind} version={version} /></p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {onEdit ? (
-          <Button ref={editRef} variant="ghost" size="sm" aria-label="Edit code" onClick={onEdit} className="text-muted-foreground hover:text-foreground pointer-coarse:h-11">
+          <Button ref={editRef} variant="ghost" size="xs" aria-label="Edit code" onClick={onEdit}>
             Edit
           </Button>
         ) : null}
-        <Button variant="outline" size="sm" aria-label={`Open ${title}`} disabled={streaming} onClick={onOpen} onPointerEnter={onPreload} onFocus={onPreload} className="pointer-coarse:h-11">
+        <Button aria-label={`Open ${title}`} disabled={streaming} onClick={onOpen} onPointerEnter={onPreload} onFocus={onPreload}>
           Open
         </Button>
       </div>

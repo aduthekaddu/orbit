@@ -44,7 +44,7 @@ const CODE_FACE: { file: string; contains: string }[] = [
   { file: "src/components/tools/tools-list.tsx", contains: "font-mono text-sm font-medium break-all" },
   { file: "src/components/tools/generic-output.tsx", contains: "font-mono" },
   { file: "src/components/artifacts/artifact-panel.tsx", contains: "font-mono text-code" },
-  { file: "src/components/artifacts/artifact-diff.tsx", contains: "font-mono text-code" },
+  { file: "src/components/artifacts/artifact-diff.tsx", contains: "font-mono text-[0.8125rem]" },
   { file: "src/components/admin/account-settings.tsx", contains: "font-mono" },
   { file: "src/components/genui/registry.tsx", contains: "font-mono text-code" },
   { file: "src/components/genui/render-ui.tsx", contains: "font-mono text-code" },
@@ -63,10 +63,9 @@ const LEFTOVERS: Leftover[] = [
   { file: "src/components/share/shared-thread.tsx", name: /^font-mono$/, slice: "32" },
   { file: "src/components/auth/auth-demo.css", name: /^#/, slice: "32" },
   { file: "src/app/icon.svg", name: /^#/, slice: "26" },
-  // The active row's brand bar in the sidebar and the library. The brand dots that later slices also drop (thread map
+  // The active row's brand bar in the sidebar. The brand dots that later slices also drop (thread map
   // 27, tools sheet 26, the select's check 24b) are plain bg-brand, which Send uses too, so the scan cannot list them.
   { file: "src/components/chat/chat-row-menu.tsx", name: /before:bg-brand/, slice: "26" },
-  { file: "src/components/artifacts/artifact-list.tsx", name: /before:bg-brand/, slice: "30" },
   { file: "src/components/chat/thread.tsx", name: /0 0 0 \d+px var\(--accent\)/, slice: "27" },
   // The sandboxed artifact document sets its own --background, --ring and the rest from ARTIFACT_THEME_TOKENS.
   { file: "src/lib/artifacts/document.ts", name: /^--/, slice: "none: the frame's own variables" },

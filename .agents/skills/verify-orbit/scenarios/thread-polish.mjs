@@ -336,12 +336,12 @@ async function checkArtifact(page, { label, origin, chatId, step, shot }) {
     async () => ({
       streaming: (await card.getAttribute("data-streaming")) === "true",
       openDisabled: await open.isDisabled().catch(() => null),
-      busy: (await card.locator('[class*="animate-orbit"]').count()) > 0,
+      lit: (await card.locator('[class*="shimmer-text"]').count()) > 0 && (await card.locator('[class*="animate-orbit"]').count()) === 0,
     }),
     (state) => state.streaming,
     { timeoutMs: 5_000, what: "the card to show streaming" },
   ).catch((error) => ({ error: error.message }));
-  step(`${label}: while streaming Open is disabled and the mark is busy`, whileStreaming.streaming && whileStreaming.openDisabled === true && whileStreaming.busy, JSON.stringify(whileStreaming));
+  step(`${label}: while streaming Open is disabled and the title wears the running light, with no orbit mark`, whileStreaming.streaming && whileStreaming.openDisabled === true && whileStreaming.lit, JSON.stringify(whileStreaming));
   await eventually(() => card.getAttribute("data-streaming"), (value) => value !== "true", { timeoutMs: 15_000, what: "the card to stop streaming" });
   await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 15_000 });
   const cardText = await card.innerText();

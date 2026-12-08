@@ -73,13 +73,16 @@ export function chatKit(page, origin) {
 /** Code long enough that Diff folds the unchanged lines around the one that differs. */
 export const longPage = (marker) => ["```html", "<title>Counter</title>", ...Array.from({ length: 12 }, (_, i) => `<p>Head ${i + 1}</p>`), `<p>${marker}</p>`, ...Array.from({ length: 12 }, (_, i) => `<p>Tail ${i + 1}</p>`), "```"].join("\n");
 
+// Not the title other scenarios look for, so a search in them never finds this fixture.
+export const FIXTURE_TITLE = "Ledger design";
+
 /**
  * One chat holding one artifact with three versions (a regenerate and an edited prompt), each with a long page, and an SVG
  * artifact in a second chat. Leaves the page on the first chat, with the card of v3 on screen.
  */
 export async function seedLineage(page, origin) {
   const kit = chatKit(page, origin);
-  await kit.newChat();
+  const svgChatId = await kit.newChat();
   await kit.send("[qa:artifact-svg]");
   const chatId = await kit.newChat();
   const first = await kit.send("[qa:artifact-version]");
@@ -101,10 +104,18 @@ export async function seedLineage(page, origin) {
   const entry = stored[`${third}.0.0`];
   if (!entry) throw new Error(`no stored artifact for ${third}.0.0: ${JSON.stringify(Object.keys(stored))}`);
   const rename = async (title) => json(await page.request.patch(`${origin}/api/artifacts/${encodeURIComponent(entry.id)}`, { data: { title }, headers: { origin } }), "PATCH artifact");
-  await rename("Tally");
+  await rename(FIXTURE_TITLE);
   await page.goto(`${origin}/c/${chatId}`);
   await need(UI.cards(kit.reply).first(), "artifact card in the seeded chat");
-  return { ...kit, chatId, messages, lineageId: entry.lineageId, ids: entry.versions.map((version) => version.id), openId: entry.id, rename };
+  // Deletes the chats this fixture made, so a later scenario in the same server finds no artifacts of ours.
+  const chats = [chatId, svgChatId];
+  const cleanup = async () => {
+    for (const id of chats) {
+      const response = await page.request.delete(`${origin}/api/chats/${id}`, { headers: { origin } });
+      if (!response.ok() && response.status() !== 404) throw new Error(`DELETE /api/chats/${id} answered ${response.status()}`);
+    }
+  };
+  return { ...kit, chatId, chats, messages, cleanup, lineageId: entry.lineageId, ids: entry.versions.map((version) => version.id), openId: entry.id, rename };
 }
 
 /** Waits for the open panel's preview frame to appear, so a check never reads a panel that is still loading. */
@@ -232,6 +243,7 @@ export function rowStyleIn(el) {
     border: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(px),
     borderColor: [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor],
     background: style.backgroundColor,
+    boxShadow: style.boxShadow,
   };
 }
 
@@ -251,7 +263,8 @@ export function probeIn({ selector, touch }) {
   const name = (el) => `${el.tagName.toLowerCase()}${el.getAttribute("aria-label") ? `[${el.getAttribute("aria-label")}]` : ""} "${(el.textContent ?? "").trim().slice(0, 24)}"`;
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return false;
+    // A 1 by 1 box is screen-reader-only text (`sr-only`, also behind a breakpoint), which draws nothing.
+    if (rect.width <= 1 || rect.height <= 1) return false;
     for (let node = el; node; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (style.display === "none" || style.visibility === "hidden" || node.hidden) return false;
@@ -273,7 +286,14 @@ export function probeIn({ selector, touch }) {
     if (!inScroller(el) && (rect.right > window.innerWidth + 1 || rect.left < -1) && !el.closest("[data-slot=dialog-overlay]")) problems.push(`${name(el)} sticks out of the window (${Math.round(rect.left)} to ${Math.round(rect.right)})`);
     const cuts = /(hidden|clip)/.test(style.overflowX) && style.textOverflow !== "ellipsis";
     if (cuts && el.scrollWidth > el.clientWidth + 1 && el.children.length === 0 && (el.textContent ?? "").trim() !== "") problems.push(`${name(el)} cuts its text`);
-    if (el.matches("button, a, [role=tab]") && el.scrollWidth > el.clientWidth + 1 && !/(auto|scroll)/.test(style.overflowX)) problems.push(`${name(el)} is narrower than its label`);
+    // A row whose title ends in an ellipsis keeps its text in a clipped child, so its range is wider than the row by design.
+    if (el.matches("button, a, [role=tab]") && !/(auto|scroll)/.test(style.overflowX) && ![...el.querySelectorAll("*")].some((node) => getComputedStyle(node).textOverflow === "ellipsis")) {
+      // The label's own box, not the touch hit area that a ::after adds outside the control.
+      const label = document.createRange();
+      label.selectNodeContents(el);
+      const text = label.getBoundingClientRect();
+      if (text.width > 0 && (text.right > rect.right + 1 || text.left < rect.left - 1)) problems.push(`${name(el)} is narrower than its label`);
+    }
     if (touch && el.matches("button, a, [role=tab], [role=combobox], input:not([type=hidden]), select")) {
       const after = getComputedStyle(el, "::after");
       const px = (value) => parseFloat(value) || 0;

@@ -11,6 +11,7 @@ import { ScrollFade } from "@/components/ui/scroll-fade";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { ErrorLine, ROW_RULE } from "./panel-chrome";
 
 // Saved code of each version, by `${id}:${updatedAt}`, so lists and chat pages stay small and a version edited in
 // place loads again.
@@ -38,14 +39,16 @@ function defaultBase(versions: ArtifactVersionSummary[], currentId: string) {
 const SIGN: Record<DiffLine["kind"], string> = { context: " ", added: "+", removed: "-" };
 
 function Line({ line }: { line: DiffLine }) {
+  // Tertiary ink never sits on a fill, so the gutter of a tinted line is secondary ink.
+  const gutter = cn("tabular-nums min-w-9 shrink-0 pr-2 text-right text-meta select-none", line.kind === "context" ? "text-tertiary" : "text-muted-foreground");
   return (
     <div
       data-diff-line={line.kind}
-      className={cn("flex", line.kind === "added" && "bg-success/12", line.kind === "removed" && "bg-destructive/12")}
+      className={cn("flex text-foreground", line.kind === "added" && "bg-success/12", line.kind === "removed" && "bg-destructive/12")}
     >
-      <span aria-hidden className="tabular-nums min-w-9 shrink-0 pr-2 text-right text-muted-foreground select-none">{line.beforeLine ?? ""}</span>
-      <span aria-hidden className="tabular-nums min-w-9 shrink-0 pr-2 text-right text-muted-foreground select-none">{line.afterLine ?? ""}</span>
-      <span className={cn("w-5 shrink-0 text-center select-none", line.kind === "added" && "text-success", line.kind === "removed" && "text-destructive")}>{SIGN[line.kind]}</span>
+      <span aria-hidden className={gutter}>{line.beforeLine ?? ""}</span>
+      <span aria-hidden className={gutter}>{line.afterLine ?? ""}</span>
+      <span className="w-5 shrink-0 text-center select-none">{SIGN[line.kind]}</span>
       <span className="pr-4 whitespace-pre">{line.text}</span>
     </div>
   );
@@ -61,7 +64,7 @@ function DiffHunks({ hunks }: { hunks: DiffHunk[] }) {
   }, [lastOpened]);
   return (
     <ScrollFade axis="x" fade="var(--bg-sunken)" className="min-h-0 flex-1 overflow-y-auto bg-sunken scrollbar-thin">
-      <div className="w-max min-w-full py-2 font-mono text-code">
+      <div className="w-max min-w-full py-2 font-mono text-[0.8125rem] leading-5">
         {hunks.map((hunk, index) => {
           const lines = hunk.lines.map((line) => <Line key={`${line.beforeLine}:${line.afterLine}`} line={line} />);
           if (hunk.kind === "changes") return lines;
@@ -82,7 +85,7 @@ function DiffHunks({ hunks }: { hunks: DiffHunk[] }) {
                 setOpened((current) => new Set(current).add(index));
                 setLastOpened(index);
               }}
-              className="my-1 flex h-7 w-full cursor-pointer items-center gap-2 border-y bg-card px-3 font-sans text-meta text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground focus-visible:outline-offset-[-2px] pointer-coarse:h-11"
+              className="mx-2 my-1 flex h-7 w-[calc(100%-1rem)] cursor-pointer items-center gap-2 rounded-sm bg-fill-hover px-2 font-sans text-meta text-muted-foreground transition-colors duration-(--dur-1) ease-out hover:bg-fill-press hover:text-foreground focus-visible:outline-offset-[-2px]"
             >
               <CaretUpDownIcon weight="regular" className="size-3.5" />
               <span><span className="tabular-nums">{count}</span> unchanged {count === 1 ? "line" : "lines"}</span>
@@ -135,7 +138,7 @@ export function ArtifactDiff({ current, versions }: { current: { id: string; cod
 
   const picker = (
     <Select value={base.id} onValueChange={setChosenId}>
-      <SelectTrigger aria-label="Compare with" className="tabular-nums pointer-coarse:min-h-touch">
+      <SelectTrigger aria-label="Compare with" className="tabular-nums">
         <SelectValue>{`v${base.number}`}</SelectValue>
       </SelectTrigger>
       <SelectContent>
@@ -145,15 +148,12 @@ export function ArtifactDiff({ current, versions }: { current: { id: string; cod
       </SelectContent>
     </Select>
   );
-  const open = <span className="tabular-nums px-1 text-sm text-foreground">{currentVersion ? `v${currentVersion.number}` : null}</span>;
+  const open = <span className="tabular-nums px-1 text-sm font-ui text-foreground">{currentVersion ? `v${currentVersion.number}` : null}</span>;
 
   let body;
   if (failed) {
     body = (
-      <div role="alert" className="flex items-center gap-3 p-3 text-sm text-destructive">
-        <span className="min-w-0 flex-1">Could not load version</span>
-        <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => { setLoaded(null); load(); }}>Retry</Button>
-      </div>
+      <ErrorLine action={<Button onClick={() => { setLoaded(null); load(); }}>Retry</Button>}>Could not load version</ErrorLine>
     );
   } else if (diff === null) {
     body = (
@@ -174,12 +174,12 @@ export function ArtifactDiff({ current, versions }: { current: { id: string; cod
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5">
+      <div className={cn("flex h-9 shrink-0 items-center gap-1.5 px-3", ROW_RULE)}>
         {baseIsOlder ? picker : open}
         <ArrowRightIcon aria-hidden weight="regular" className="size-3.5 shrink-0 text-muted-foreground" />
         {baseIsOlder ? open : picker}
         {diff?.status === "ready" ? (
-          <span className="ml-auto flex shrink-0 gap-2 pr-1 text-meta">
+          <span className="ml-auto flex shrink-0 gap-2 text-meta">
             <span className="tabular-nums text-foreground">{`+${diff.added}`}</span>
             <span className="tabular-nums text-destructive">{`-${diff.removed}`}</span>
           </span>
