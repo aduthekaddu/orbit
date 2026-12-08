@@ -104,6 +104,8 @@ Compares the primitives in `src/components/ui` with the core prototype's parts, 
 
 Then the narrow-width table of `docs/slices/24.md` at 375×812 and the largest text size: the row menu stays 12px inside the window (with a mouse, because touch opens a sheet), the confirm fits and returns focus to **Delete**, the thumb sits under every theme, and every primitive on `/settings` has a 44px hit area on touch. A phone sheet slides in over 320ms and out over 220ms on the move curve. Last, at 27 sizes (widths 320 to 2560, heights 375 and 812, and the largest text at each width) no primitive on `/settings` or in the open confirm clips its text, overlaps another or runs past the window; the select's list, a tooltip and the row menu open inside the window with whole rows; and the page never scrolls sideways. The scenario prints one `sizes` line per size. A failed **Delete** request in the confirm must show its alert inside the dialog.
 
+Then the review checks: the switch knob changes color and does not travel under reduced motion, a key held with Ctrl, Meta or Alt checks nothing, every effort-grid item on touch is 44 by 44 and a tap inside it reaches it, the select, input and switch keep a border under forced colors, the pointer can move onto a tooltip and it stays open, and a phone sheet slides in and out but only fades under reduced motion. The size sweep adds one connection with a 90-character label, so the select's list is tested with an option that cannot wrap at a space, and it checks each settings row for overflow. The run's writes are undone in `finally`.
+
 Pass lines look like these:
 
 ```
