@@ -29,8 +29,8 @@ type FlowProps = {
 
 const ICONS = { client: GlobeSimpleIcon, cdn: CloudIcon, balancer: ArrowsSplitIcon, server: HardDrivesIcon, worker: GearSixIcon, cache: LightningIcon, database: DatabaseIcon, queue: QueueIcon } satisfies Record<string, Icon>;
 const px = (value: number) => Number(value.toFixed(2));
-/** What lights a node: the pointer over it, the keyboard's focus, or a tap that keeps it. */
-type Light = { id: string; by: "hover" | "focus" | "tap" } | null;
+/** What a node previews while it is under the pointer or has focus. A pick (a tap, Enter or Space) is kept apart. */
+type Preview = { id: string; by: "hover" | "focus" } | null;
 
 export function FlowDrawing({ props, shared }: DrawingProps) {
   const spec = props as unknown as FlowProps;
@@ -66,11 +66,12 @@ export function FlowDrawing({ props, shared }: DrawingProps) {
     }, { width, narrow, padX: sizes.padX, padY: sizes.padY, gap: sizes.gap, nameSize: sizes.name, countSize: sizes.count, measure: diagramTextWidth });
   }, [client, width, narrow, groups, spec.nodes, spec.edges, text.root, text.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [light, setLight] = useState<Light>(null);
+  const [preview, setPreview] = useState<Preview>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState(spec.nodes[0]?.id ?? "");
   const [trace, setTrace] = useState<{ lit: Set<string>; edges: Set<number>; said: ReactNode } | null>(null);
   const pointerDown = useRef(false);
-  const on = trace ? null : light?.id ?? null;
+  const on = trace ? null : preview?.id ?? selected;
   const near = on ? neighbours.get(on) ?? new Set<string>() : null;
 
   const name = (node: FlowNode) => ((node.count ?? 1) > 1 ? `${node.label} (${node.count})` : node.label);
@@ -112,15 +113,23 @@ export function FlowDrawing({ props, shared }: DrawingProps) {
 
   // The trace: a dot travels the path and back; each stop lights as the dot reaches it, and the status line names it.
   const timers = useRef<{ frame: number; timeout: ReturnType<typeof setTimeout> | null; animation: Animation | null }>({ frame: 0, timeout: null, animation: null });
-  useEffect(() => () => {
+  const cancelTrace = () => {
     cancelAnimationFrame(timers.current.frame);
     if (timers.current.timeout) clearTimeout(timers.current.timeout);
+    timers.current.timeout = null;
     timers.current.animation?.cancel();
-  }, []);
+    timers.current.animation = null;
+  };
+  useEffect(() => cancelTrace, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A trace is drawn in the layout it started in: a new layout (the figure was resized) ends it.
+  useEffect(() => {
+    cancelTrace();
+    setTrace(null);
+  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
   const startTrace = () => {
     const path = spec.path;
     if (!path || trace || !layout) return;
-    setLight(null);
+    setPreview(null);
     const stops = [...path.nodes, ...(path.back ? path.nodes.slice(0, -1).reverse() : [])];
     const legs = stops.slice(1).map((to, i) => {
       const from = stops[i];
@@ -182,7 +191,13 @@ export function FlowDrawing({ props, shared }: DrawingProps) {
   const onKey = (event: KeyboardEvent<SVGGElement>, id: string) => {
     if (!layout) return;
     if (event.key === "Escape") {
-      setLight(null);
+      setPreview(null);
+      setSelected(null);
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!trace) setSelected((current) => (current === id ? null : id));
       return;
     }
     const direction = ({ ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] } as Record<string, [number, number]>)[event.key];
@@ -230,6 +245,8 @@ export function FlowDrawing({ props, shared }: DrawingProps) {
   );
   const status = trace ? trace.said : on ? detailOf(byId.get(on) as FlowNode) : null;
   const height = layout ? layout.height : 160;
+  // A drawing wider than its box (the layouts keep at least MIN_DIAGRAM_WIDTH) keeps its width and scrolls sideways.
+  const scrolls = layout !== null && layout.width > width + 0.5;
   const pre = Boolean(layout) && !shown && !prefersReducedMotion();
   const k = Math.max(1, sizes.name / 12.5);
   const lineH = Math.round(16 * k);
@@ -253,14 +270,20 @@ export function FlowDrawing({ props, shared }: DrawingProps) {
       status={{ current: status, every }}
       actions={<FigureActions actions={actionsOf("Flow", null, shared)} title={title} outline={outline} figureRef={figureRef} />}
     >
-      <div ref={bodyRef} data-fig-copy className="flow-wrap" style={{ height }}>
+      <div
+        ref={bodyRef}
+        data-fig-copy
+        className={cn("flow-wrap", scrolls && "fig-hscroll")}
+        style={{ height: scrolls ? undefined : height }}
+        {...(scrolls ? { tabIndex: 0, role: "region", "aria-label": `Flow diagram, ${spec.nodes.length} parts. Scrolls sideways.` } : {})}
+      >
         {layout ? (
           <svg
             ref={svgRef}
             data-fig-drawing
             className={cn("fig-svg flow-svg", on && "has-on", trace && "tracing", pre && "pre")}
             viewBox={`0 0 ${px(layout.width)} ${px(layout.height)}`}
-            style={{ height: layout.height }}
+            style={{ height: layout.height, ...(scrolls ? { width: layout.width, maxWidth: "none" } : {}) }}
             role="group"
             aria-label={`Flow diagram: ${spec.nodes.length} parts${groups.length ? ` in ${groups.length} lanes` : ""}.`}
             onPointerDown={() => {
@@ -315,28 +338,29 @@ export function FlowDrawing({ props, shared }: DrawingProps) {
                     role="button"
                     tabIndex={focus === node.id ? 0 : -1}
                     aria-label={`${node.label}${stack ? `, ${count} of them` : ""}${lanes ? `, ${lanes.label} lane` : ""}. ${node.detail ?? ""}`.trim()}
-                    aria-pressed={light?.id === node.id && light.by === "tap"}
+                    aria-pressed={selected === node.id}
                     className={cn("flow-node", !lane && "neutral", isOn && "on", isNear && "near", lit && "lit")}
                     onPointerEnter={(event) => {
-                      if (event.pointerType === "mouse" && !trace) setLight({ id: node.id, by: "hover" });
+                      if (event.pointerType === "mouse" && !trace) setPreview({ id: node.id, by: "hover" });
                     }}
                     onPointerLeave={(event) => {
-                      if (event.pointerType === "mouse" && !trace) setLight((current) => (current?.by === "hover" ? null : current));
+                      if (event.pointerType === "mouse" && !trace) setPreview((current) => (current?.by === "hover" ? null : current));
                     }}
                     onFocus={() => {
                       setFocus(node.id);
                       // A tap focuses the node before its click: the click decides, so the tap never undoes itself.
-                      if (!pointerDown.current && !trace) setLight({ id: node.id, by: "focus" });
+                      const byPointer = pointerDown.current;
                       pointerDown.current = false;
+                      if (!trace) setPreview((current) => (byPointer ? (current?.by === "focus" ? null : current) : { id: node.id, by: "focus" }));
                     }}
                     onBlur={(event) => {
-                      if (!svgRef.current?.contains(event.relatedTarget as Node | null)) setLight((current) => (current?.by === "focus" ? null : current));
+                      if (!svgRef.current?.contains(event.relatedTarget as Node | null)) setPreview((current) => (current?.by === "focus" ? null : current));
                     }}
                     onClick={(event) => {
                       pointerDown.current = false;
                       if (trace) return;
-                      if ((event.nativeEvent as PointerEvent).pointerType === "mouse") setLight({ id: node.id, by: "hover" });
-                      else setLight((current) => (current?.id === node.id && current.by === "tap" ? null : { id: node.id, by: "tap" }));
+                      if ((event.nativeEvent as PointerEvent).pointerType === "mouse") setPreview({ id: node.id, by: "hover" });
+                      else setSelected((current) => (current === node.id ? null : node.id));
                     }}
                     onKeyDown={(event) => onKey(event, node.id)}
                   >
