@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- A chat page downloads about 27 KB less script: a new chat 572 KB instead of 599 KB, a saved chat 646 KB instead of 673 KB. The AI Gateway client, which only the server uses, no longer ships to the browser.
 - New colors, fonts and type scale. Accent choices are Pear, Cobalt and Ink; earlier choices map to the nearest one. The reading column is wider.
 - Buttons, menus, dialogs, tooltips, switches, selects and inputs have a new look and motion. Confirm dialogs are smaller and calmer, and a segmented control such as **Theme** shows the choice with a sliding thumb, and a tooltip stays open while the pointer is on it.
 - In a segmented control, an arrow key now picks the next choice, the way a set of radio buttons does.
