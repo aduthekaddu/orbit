@@ -1051,7 +1051,7 @@
       color: var(--ink);
     }
   }
-  /* Touch: a 32px button (the base layer grows its target), and only the open chat shows it. */
+  /* Touch: a 32px button, which the base layer grows to a 44px target. */
   @media (width < theme(--breakpoint-md)), (pointer: coarse) {
     [data-row-menu] {
       top: calc((var(--row-h) - 2rem) / 2);
@@ -1063,25 +1063,17 @@
       right: 2.75rem;
     }
   }
-  /* No hover: only the open chat's row has a button, and the others take no tap, so a tap at a row's end opens its chat.
-     Focus on the link a tap just gave the row must not bring the button back, or the tap would end on the button. */
+  /* No hover to show it: every row shows its button, quiet, and the label fades out under it. Touch keeps what a
+     phone could do before the restyle: rename or delete any chat from the drawer. */
   @media (hover: none) {
-    [data-row-menu],
-    [data-chat-row]:focus-within [data-row-menu],
-    [data-row-menu][data-returning] {
-      opacity: 0;
-      pointer-events: none;
-    }
-    [data-chat-row][data-active] [data-row-menu] {
+    [data-row-menu] {
       opacity: 0.6;
-      pointer-events: auto;
     }
-    [data-chat-row][data-active] [data-slot="row-label"] {
+    [data-chat-row] > [data-slot="sidebar-row"] [data-slot="row-label"] {
       mask-image: linear-gradient(to left, transparent 1.875rem, #000 2.75rem);
     }
-    [data-chat-row] [data-row-menu][aria-expanded="true"] {
+    [data-row-menu][aria-expanded="true"] {
       opacity: 1;
-      pointer-events: auto;
     }
   }
 
