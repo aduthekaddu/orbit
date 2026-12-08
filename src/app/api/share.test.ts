@@ -833,6 +833,10 @@ test("a figure share copies only its allowlisted fields, from finished figures o
   }
   const widgets = result.snapshot.messages[1].parts.filter((part) => part.type === "widget");
   assert.equal(widgets.length, 7);
+  // The lesson's last step marks the cell it found; without `found` a shared lesson ends with nothing marked.
+  const lesson = widgets.find((widget) => widget.type === "widget" && widget.spec.elements.e0.type === "Steps");
+  const lastStep = lesson?.type === "widget" ? (lesson.spec.elements.e0.props.steps as Record<string, unknown>[])[1] : null;
+  assert.deepEqual(lastStep, { text: "Found it.", compare: true, found: 1 });
   for (const widget of widgets) {
     if (widget.type !== "widget") continue;
     assert.deepEqual(Object.keys(widget.spec.elements), ["e0"]);
