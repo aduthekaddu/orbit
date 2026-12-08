@@ -43,7 +43,8 @@ export function DataTable({ columns, rows, caption, cap = null, dense = false }:
   const shown = capped && !all ? sorted.slice(0, cap) : sorted;
   return (
     <div data-genui-table className="min-w-0">
-      <ScrollFade axis="x" fade="var(--fig-table-fade, var(--bg-page))" scrollerLabel={caption ?? columns.map((column) => column.label).join(", ").slice(0, 120)}>
+      {/* The sort buttons hang 6 px past their column; the scroller's padding holds them, so a table that fits never scrolls. */}
+      <ScrollFade axis="x" fade="var(--fig-table-fade, var(--bg-page))" className="-mx-1.5" scrollerClassName="px-1.5" scrollerLabel={caption ?? columns.map((column) => column.label).join(", ").slice(0, 120)}>
         <table className="w-full border-separate border-spacing-0 tabular-nums">
           {caption ? <caption className="sr-only">{caption}</caption> : null}
           <thead>
@@ -57,7 +58,7 @@ export function DataTable({ columns, rows, caption, cap = null, dense = false }:
                     scope="col"
                     aria-sort={active ? (sort?.direction === 1 ? "ascending" : "descending") : undefined}
                     className={cn(
-                      "h-9 pl-7 text-meta font-ui-strong whitespace-nowrap text-muted-foreground shadow-[inset_0_-1px_0_var(--line-strong)] first:sticky first:left-0 first:z-[1] first:bg-(--fig-table-fade,var(--bg-page)) first:pr-3 first:pl-0",
+                      "h-9 pl-7 text-meta font-ui-strong whitespace-nowrap text-muted-foreground shadow-[inset_0_-1px_0_var(--line-strong)] first:sticky first:left-1.5 first:z-[1] first:bg-(--fig-table-fade,var(--bg-page)) first:pr-3 first:pl-0",
                       column.numeric && index > 0 ? "text-right" : "text-left",
                     )}
                   >
@@ -91,7 +92,7 @@ export function DataTable({ columns, rows, caption, cap = null, dense = false }:
                       scope={cellIndex === 0 ? "row" : undefined}
                       className={cn(
                         dense ? "h-10" : "h-9",
-                        "pl-7 text-cell font-read whitespace-nowrap shadow-[inset_0_-1px_0_var(--line)] first:sticky first:left-0 first:z-[1] first:bg-(--fig-table-fade,var(--bg-page)) first:pr-3 first:pl-0",
+                        "pl-7 text-cell font-read whitespace-nowrap shadow-[inset_0_-1px_0_var(--line)] first:sticky first:left-1.5 first:z-[1] first:bg-(--fig-table-fade,var(--bg-page)) first:pr-3 first:pl-0",
                         column.numeric && cellIndex > 0 ? "text-right" : "text-left",
                         cellIndex === 0 ? "text-muted-foreground" : "text-foreground",
                       )}
