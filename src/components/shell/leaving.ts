@@ -10,6 +10,8 @@ export type Leaving = {
   write: (href: string | null) => void;
   /** Calls `listener` when `href` starts or stops being the one on its way. With `null`, when any page starts or stops. */
   subscribe: (href: string | null, listener: () => void) => () => void;
+  /** How many hrefs have a listener. */
+  watched: () => number;
 };
 
 export function createLeaving(): Leaving {
@@ -31,8 +33,10 @@ export function createLeaving(): Leaving {
       listeners.set(href, set.add(listener));
       return () => {
         set.delete(listener);
+        if (set.size === 0 && listeners.get(href) === set) listeners.delete(href);
       };
     },
+    watched: () => listeners.size,
   };
 }
 
