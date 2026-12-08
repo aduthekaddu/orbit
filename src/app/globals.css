@@ -1021,10 +1021,11 @@
     place-items: center;
   }
   [data-test-button] > span,
-  [data-test-button]::after {
+  [data-test-button]::before {
     grid-area: 1 / 1;
   }
-  [data-test-button]::after {
+  /* The base layer's ::after is the touch hit area, so the sizer is the ::before. */
+  [data-test-button]::before {
     content: attr(data-sizer);
     height: 0;
     visibility: hidden;

@@ -85,7 +85,8 @@ function ringProblem() {
   if (!el || el === document.body) return null;
   const style = getComputedStyle(el);
   if (style.outlineStyle === "none" || parseFloat(style.outlineWidth) === 0) return null;
-  const reach = parseFloat(style.outlineWidth) + Math.max(0, parseFloat(style.outlineOffset));
+  // An outline drawn inside (a negative offset, as in a scroller) reaches less far.
+  const reach = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
   const box = el.getBoundingClientRect();
   const ring = { left: box.left - reach, right: box.right + reach, top: box.top - reach, bottom: box.bottom + reach };
   for (let parent = el.parentElement; parent; parent = parent.parentElement) {
