@@ -11,7 +11,8 @@ const ACTIONS = ["Copy", "Edit", "Edit reply", "Regenerate", "Retry"];
 async function actionsAtRest(page) {
   await page.evaluate(() => Promise.all(document.getAnimations()
     .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-    .map((animation) => animation.finished)));
+    // A tooltip that finishes closing removes its element and cancels its animation, which rejects `finished`.
+    .map((animation) => animation.finished.catch(() => null))));
   return page.evaluate((actions) => [...document.querySelectorAll("[data-message-id]")].map((message) =>
     [...message.querySelectorAll("button")]
       .map((button) => {

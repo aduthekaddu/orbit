@@ -61,7 +61,10 @@ function compareTokens(expected, raw) {
         if (got.every((value, i) => value === SENTINEL[i])) problems.push(`${app} does not resolve`);
         else if (!closeColor(got, want)) problems.push(`${app} ${got.join(",")} against ${want.join(",")}`);
       } else if (kind === "shadow") {
-        if (!sameShadow(parseShadow(text), want)) problems.push(`${app} ${text} against ${JSON.stringify(want)}`);
+        // Slice 24b draws the segmented thumb's edge as its own border (--seg-thumb-edge), so the prototype's 0.5px ring layer
+        // would double it and is left out of this one token.
+        const layers = name === "--seg-thumb-shadow" ? want.filter((layer) => !(layer.x === 0 && layer.y === 0 && layer.blur === 0 && layer.spread === 0.5)) : want;
+        if (!sameShadow(parseShadow(text), layers)) problems.push(`${app} ${text} against ${JSON.stringify(want)}`);
       } else if (kind === "easing") {
         const got = parseEasing(text);
         if (got.kind !== want.kind || got.points.length !== want.points.length || got.points.some((point, i) => Math.abs(point - want.points[i]) > 0.001)) problems.push(`${app} ${text}`);
@@ -152,7 +155,8 @@ export default async function designTokens({ page, origin, step, shot }) {
         const problems = compareTokens(FIXTURE.tokens[theme][accent], raw);
         step(`${label}: every token resolves to the prototype's value`, problems.length === 0, `${problems.length} off: ${problems.slice(0, 8).join("; ")}`);
 
-        await page.locator("main button").first().focus();
+        // A segmented item has its own focus rule (offset 0, on the track's edge), so the first plain button stands for "a button".
+        await page.locator('main button:not([data-slot="toggle-group-item"])').first().focus();
         await page.keyboard.press("Shift+Tab");
         await page.keyboard.press("Tab");
         const ring = await page.evaluate(() => {
