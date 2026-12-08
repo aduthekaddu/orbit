@@ -3,6 +3,7 @@
 @import "./figure-tokens.css";
 @import "./figures.css";
 @import "./figures-diagrams.css";
+@import "./thread.css";
 
 /*
  * Fallback faces sized to the web fonts, so text keeps its lines while a font loads. The overrides are the ones

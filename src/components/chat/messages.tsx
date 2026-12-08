@@ -7,6 +7,7 @@ import {
   ComposerPrimitive,
   ErrorPrimitive,
   MessagePrimitive,
+  useAui,
   useAuiState,
   type EmptyMessagePartComponent,
   type MessagePrimitive as MessagePrimitiveTypes,
@@ -14,13 +15,12 @@ import {
 } from "@assistant-ui/react";
 import { ArrowClockwiseIcon, CheckIcon, CopyIcon, PencilSimpleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { OrbitMark } from "@/components/orbit-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { IconAction, iconActionClass } from "./icon-action";
+import { IconAction, replyActionClass } from "./icon-action";
 import { LazyMarkdownText } from "./message-parts";
 import { RunCard } from "@/components/tools/run-card";
 import { MessageTextEditor } from "./message-editor";
-import { Reasoning } from "./reasoning";
+import { Reasoning, ThoughtIcon } from "./reasoning";
 import { ReplyEnd } from "./reply-end";
 import { ReplyLabel } from "./reply-label";
 import { useReplyLink } from "./reply-link";
@@ -35,14 +35,19 @@ import { MessageAttachments } from "@/components/files/message-attachments";
 
 type PartComponents = NonNullable<MessagePrimitiveTypes.Parts.Props["components"]>;
 
+// Before any reasoning text exists, the Thinking line without its caret. It is 24px high, the running text part's
+// minimum, so the reply never shrinks for a frame when text replaces it.
 const Pending: EmptyMessagePartComponent = ({ status }) => {
   if (status.type !== "running") return null;
   return (
-    <div className="flex h-6 items-center">
-      <span role="status" className="sr-only">
-        Thinking
-      </span>
-      <div className="shimmer h-2 w-40 rounded-full" />
+    <div className="act">
+      <div data-running className="act-line h-6 max-[45rem]:h-6 pointer-coarse:h-6">
+        <span role="status" className="sr-only">
+          Thinking
+        </span>
+        <ThoughtIcon />
+        <span aria-hidden className="act-label shimmer-text">Thinking</span>
+      </div>
     </div>
   );
 };
@@ -72,8 +77,8 @@ function CopyAction() {
   return (
     <>
       <IconAction label="Copy">
-        <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={iconActionClass}>
-          {copied ? <CheckIcon /> : <CopyIcon />}
+        <ActionBarPrimitive.Copy copiedDuration={COPIED_MS} className={replyActionClass}>
+          {copied ? <CheckIcon weight="bold" /> : <CopyIcon weight="bold" />}
         </ActionBarPrimitive.Copy>
       </IconAction>
       <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
@@ -83,13 +88,13 @@ function CopyAction() {
 
 // The bar always renders so Tab reaches it. With a mouse it shows on hover, and at once on focus.
 const hoverActionsClass =
-  "transition-opacity duration-150 ease-out pointer-fine:opacity-0 pointer-fine:group-hover/message:opacity-100 focus-within:opacity-100 focus-within:transition-none";
+  "transition-opacity duration-(--dur-3) ease-out pointer-fine:opacity-0 pointer-fine:group-hover/message:opacity-100 pointer-fine:group-hover/message:duration-(--dur-1) focus-within:opacity-100 focus-within:transition-none";
 
 function EditAction({ onClick, label = "Edit reply", ref }: { onClick: () => void; label?: string; ref?: Ref<HTMLButtonElement> }) {
   return (
     <IconAction label={label}>
-      <button ref={ref} type="button" aria-label={label} onClick={onClick} className={iconActionClass}>
-        <PencilSimpleIcon />
+      <button ref={ref} type="button" aria-label={label} onClick={onClick} className={replyActionClass}>
+        <PencilSimpleIcon weight="bold" />
       </button>
     </IconAction>
   );
@@ -97,7 +102,7 @@ function EditAction({ onClick, label = "Edit reply", ref }: { onClick: () => voi
 
 function ReplyStatus({ kind }: { kind: "reconnecting" | "lost" }) {
   return (
-    <p role="status" className="mt-2 text-meta text-muted-foreground">
+    <p role="status" className="reply-status">
       {kind === "reconnecting" ? "Reconnecting" : "Interrupted"}
     </p>
   );
@@ -124,8 +129,12 @@ function AssistantMessage() {
   const editButton = useReturnFocus<HTMLButtonElement>(editing);
 
   return (
-    <MessagePrimitive.Root data-message-role="assistant" data-message-id={messageId} className="group/message relative mx-auto w-full max-w-chat animate-rise">
-      <OrbitMark busy={running} tone={running ? "accent" : "mono"} className="absolute top-0.5 -left-9 hidden size-5 @3xl:block" />
+    <MessagePrimitive.Root
+      data-message-role="assistant"
+      data-message-id={messageId}
+      data-actions={!last && !failed ? "hover" : "shown"}
+      className="msg-reply group/message relative mx-auto w-full max-w-chat"
+    >
       {editing ? (
         <MessageTextEditor messageId={messageId} initialText={text} onClose={() => setEditing(false)} label="Edit reply" />
       ) : (
@@ -135,8 +144,8 @@ function AssistantMessage() {
             <ReplyStatus kind={reconnecting ? "reconnecting" : "lost"} />
           ) : (
             <MessagePrimitive.Error>
-              <ErrorPrimitive.Root className="mt-3 flex items-start gap-2 text-sm leading-6 text-destructive first:mt-0">
-                <WarningCircleIcon weight="regular" className="mt-1 size-4 shrink-0" />
+              <ErrorPrimitive.Root className="mt-2 flex items-start gap-2 text-activity text-destructive first:mt-0">
+                <WarningCircleIcon weight="bold" className="mt-[0.1875rem] size-4 shrink-0" />
                 <ErrorPrimitive.Message className="min-w-0 break-words" />
               </ErrorPrimitive.Root>
             </MessagePrimitive.Error>
@@ -144,31 +153,32 @@ function AssistantMessage() {
         </>
       )}
       {!editing && (
-        <div className={cn("mt-1 -ml-1.5 flex min-h-7 items-center pointer-coarse:min-h-11", failed && "mt-2 ml-0")}>
+        <div className="reply-foot">
           {busy ? null : (
-            <ActionBarPrimitive.Root hideWhenRunning className={cn("flex gap-0.5", !last && !failed && hoverActionsClass)}>
+            <ActionBarPrimitive.Root hideWhenRunning className="flex items-center gap-0.5">
               {text && <CopyAction />}
               {text && !failed && <EditAction ref={editButton} onClick={() => setEditing(true)} />}
               {failed ? (
                 <ActionBarPrimitive.Reload asChild>
-                  <Button variant="outline" size="xs">
-                    <ArrowClockwiseIcon weight="regular" />
+                  <Button size="xs" className="ml-1.5">
+                    <ArrowClockwiseIcon weight="bold" />
                     Retry
                   </Button>
                 </ActionBarPrimitive.Reload>
               ) : (
                 <IconAction label="Regenerate">
-                  <ActionBarPrimitive.Reload className={iconActionClass}>
-                    <ArrowClockwiseIcon />
+                  <ActionBarPrimitive.Reload className={replyActionClass}>
+                    <ArrowClockwiseIcon weight="bold" />
                   </ActionBarPrimitive.Reload>
                 </IconAction>
               )}
             </ActionBarPrimitive.Root>
           )}
+          <BranchPicker />
           <ReplyLabel />
         </div>
       )}
-      <BranchPicker />
+      {editing ? <BranchPicker /> : null}
     </MessagePrimitive.Root>
   );
 }
@@ -176,12 +186,20 @@ function AssistantMessage() {
 function UserMessage() {
   const reply = useReplyLink();
   const chat = useChatHandle();
+  const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
   const busy = running || reply.kind === "reconnecting" || reply.kind === "stopping";
   const id = useAuiState((s) => s.message.id);
   const last = useAuiState((s) => s.message.isLast);
   const editing = useAuiState((s) => s.message.composer.isEditing);
   const hasText = useAuiState((s) => s.message.parts.some((part) => part.type === "text" && part.text.trim() !== ""));
+  // A prompt lands when it mounts as the newest prompt of a reply that is starting. Saved prompts, earlier ones that
+  // mount as the reader scrolls up, and a branch switch show at once. The landing ends with its animation, so Edit and
+  // Cancel bring the bubble back without it. The server never runs this, so hydration matches.
+  const [landing, setLanding] = useState(() => {
+    const thread = aui.thread.getState();
+    return thread.isRunning && thread.messages.findLast((message) => message.role === "user")?.id === id;
+  });
   const reconnecting = last && reply.kind === "reconnecting";
   const lost = last && !running && reply.kind === "lost";
   if (editing) return <UserEditComposer busy={busy} />;
@@ -190,23 +208,22 @@ function UserMessage() {
   // bubble takes the first line, and the branch picker and the 44px actions share the line under it, so the actions
   // take no width from the text.
   return (
-    // -mt-4 pt-4 leaves the gap above the bubble as it was, but turnAnchor="top" pins this root's top edge, so the
-    // pinned bubble sits 16px under the header instead of against it. scroll-mt-2 keeps prompt jumps at 24px.
-    <MessagePrimitive.Root data-turn-id={id} data-message-id={id} tabIndex={-1} className="group/message mx-auto -mt-4 flex w-full scroll-mt-2 pt-4 outline-none max-w-chat animate-rise flex-col items-end gap-1.5">
-
+    // turnAnchor="top" pins this root's top edge; msg-person's 20px of top padding puts the pinned bubble 20px under the
+    // header, and a jump to the prompt lands there too.
+    <MessagePrimitive.Root data-turn-id={id} data-message-id={id} tabIndex={-1} className="msg-person group/message mx-auto flex w-full max-w-chat flex-col items-end gap-1.5 outline-none">
       <MessageAttachments />
       <div className="flex w-full flex-wrap items-end justify-end gap-1.5">
-        <ActionBarPrimitive.Root className={cn("flex pointer-coarse:order-last", hoverActionsClass)}>
+        <ActionBarPrimitive.Root className={cn("flex gap-0.5 pointer-coarse:order-last", hoverActionsClass)}>
           <CopyAction />
           <IconAction label="Edit">
-            <ActionBarPrimitive.Edit disabled={busy} className={iconActionClass}>
-              <PencilSimpleIcon />
+            <ActionBarPrimitive.Edit disabled={busy} className={replyActionClass}>
+              <PencilSimpleIcon weight="bold" />
             </ActionBarPrimitive.Edit>
           </IconAction>
         </ActionBarPrimitive.Root>
         {hasText ? (
           <div className="flex min-w-0 max-w-[min(85%,calc(100%-4rem))] justify-end pointer-coarse:max-w-none pointer-coarse:basis-full">
-            <div className="min-w-0 rounded-2xl border bg-card px-3.5 py-2 text-prose break-words whitespace-pre-wrap pointer-coarse:max-w-[85%]">
+            <div onAnimationEnd={() => setLanding(false)} className={cn("bubble min-w-0 whitespace-pre-wrap pointer-coarse:max-w-[85%]", landing && "message-land")}>
               <UserText key={id} />
             </div>
           </div>
@@ -217,8 +234,8 @@ function UserMessage() {
       </div>
       {(reconnecting || lost) && <ReplyStatus kind={reconnecting ? "reconnecting" : "lost"} />}
       {lost && (
-        <Button variant="outline" size="xs" onClick={() => void chat()?.regenerate({ messageId: id })}>
-          <ArrowClockwiseIcon weight="regular" />
+        <Button size="xs" onClick={() => void chat()?.regenerate({ messageId: id })}>
+          <ArrowClockwiseIcon weight="bold" />
           Retry
         </Button>
       )}
@@ -266,10 +283,15 @@ function UserText() {
   return (
     <>
       <div className="relative">
-        <div ref={text} id={textId} data-folded={folded ? "true" : undefined} className={cn(folded && "max-h-[12lh] overflow-hidden")}>
+        {/* The fold fades its last line by a mask, since the bubble's fill is translucent. */}
+        <div
+          ref={text}
+          id={textId}
+          data-folded={folded ? "true" : undefined}
+          className={cn(folded && "max-h-[12lh] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_calc(100%-1lh),transparent)]")}
+        >
           <MessagePrimitive.Parts components={userParts} />
         </div>
-        {folded && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[1lh] bg-gradient-to-t from-card" />}
       </div>
       {fold !== "fits" && (
         <button
@@ -283,7 +305,7 @@ function UserText() {
             flushSync(() => setFold(toggledFold(fold)));
             toggle.current?.scrollIntoView({ block: "nearest" });
           }}
-          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
+          className="mt-1 rounded-sm text-meta font-label text-muted-foreground transition-colors duration-(--dur-1) ease-out hover:text-foreground"
         >
           {folded ? "Show more" : "Show less"}
         </button>
@@ -307,11 +329,12 @@ function UserEditComposer({ busy }: { busy: boolean }) {
     editTarget(id);
   };
   return (
-    <MessagePrimitive.Root className="mx-auto flex w-full max-w-chat animate-rise justify-end">
+    <MessagePrimitive.Root className="msg-person mx-auto flex w-full max-w-chat justify-end">
+      {/* The composer's look (proto/core/css/composer.css .composer) at the bubble's size. */}
       <ComposerPrimitive.Root
         {...files.dropHandlers}
         onSubmit={submit}
-        className="relative flex max-w-[85%] min-w-64 flex-col overflow-hidden rounded-2xl border border-primary/40 bg-card"
+        className="relative flex w-[85%] max-w-full min-w-[min(16rem,100%)] flex-col overflow-hidden rounded-xl bg-card inset-ring inset-ring-line transition-shadow duration-(--dur-1) ease-out has-[textarea:focus]:inset-ring-(--line-focus)"
       >
         <DraftAttachments files={files} />
         <ComposerPrimitive.Input
@@ -322,12 +345,12 @@ function UserEditComposer({ busy }: { busy: boolean }) {
           aria-label="Edit message"
           addAttachmentOnPaste={false}
           onPaste={files.onPaste}
-          className="block max-h-60 max-w-full resize-none bg-transparent px-3.5 pt-2 text-field outline-none field-sizing-content scrollbar-thin"
+          className="block max-h-60 max-w-full resize-none bg-transparent px-3.5 pt-3 text-field outline-none field-sizing-content scrollbar-thin"
         />
-        <div className="flex items-center justify-end gap-1 px-2 py-2">
+        <div className="flex items-center justify-end gap-1.5 px-2.5 pt-1.5 pb-2.5">
           <AttachButton files={files} disabled={busy} className="mr-auto size-7" />
           <ComposerPrimitive.Cancel onClick={() => editTarget(null)} className={buttonVariants({ variant: "ghost", size: "xs" })}>Cancel</ComposerPrimitive.Cancel>
-          <ComposerPrimitive.Send disabled={busy || !files.ready} onClick={submit} className={buttonVariants({ size: "xs" })}>Send</ComposerPrimitive.Send>
+          <ComposerPrimitive.Send disabled={busy || !files.ready} onClick={submit} className={buttonVariants({ variant: "primary", size: "xs" })}>Send</ComposerPrimitive.Send>
         </div>
         <DropTarget files={files} />
       </ComposerPrimitive.Root>

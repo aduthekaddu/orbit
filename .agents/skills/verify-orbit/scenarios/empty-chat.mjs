@@ -1,3 +1,4 @@
+// The four starter chips that stage 27 removed; none of them may come back.
 const STARTERS = ["Make a table", "Explain code", "Summarize", "Brainstorm"];
 
 async function count(locator) {
@@ -5,6 +6,8 @@ async function count(locator) {
 }
 
 export default async function emptyChat({ page, origin, step, shot }) {
+  // An older chat, so the empty chat has a recent chat to list.
+  const older = (await (await page.request.post(`${origin}/api/chats`)).json()).id;
   const created = await page.request.post(`${origin}/api/chats`);
   const { id } = await created.json();
   const chatUrl = `${origin}/c/${id}`;
@@ -29,39 +32,28 @@ export default async function emptyChat({ page, origin, step, shot }) {
 
   const found = [];
   for (const label of STARTERS) {
-    if ((await count(page.getByRole("button", { name: label, exact: true }))) === 1) found.push(label);
+    if ((await count(page.getByRole("button", { name: label, exact: true }))) > 0) found.push(label);
   }
-  step("four starters show", found.length === 4, `found ${found.join(", ") || "none"}`);
-  await shot("starters");
-
-  if (found.includes("Make a table")) {
-    await page.getByRole("button", { name: "Make a table", exact: true }).click();
-    await page.waitForFunction(() => document.activeElement instanceof HTMLTextAreaElement && document.activeElement.value !== "", null, { timeout: 5_000 }).catch(() => {});
-    const state = await page.evaluate(() => {
-      const node = document.activeElement;
-      return node instanceof HTMLTextAreaElement
-        ? { value: node.value, caret: node.selectionStart, focused: true }
-        : { value: "", caret: -1, focused: false };
-    });
-    step("Make a table fills the composer", state.value === "Make a table comparing ", `value "${state.value}"`);
-    step("composer has focus with the caret at the end", state.focused && state.caret === state.value.length, JSON.stringify(state));
-    step("starter does not send", (await count(page.locator("[data-turn-id]"))) === 0 && page.url() === chatUrl, "a message was sent");
-    await shot("filled");
-  }
+  step("no starter chips show", found.length === 0, `found ${found.join(", ")}`);
+  const recents = page.getByRole("navigation", { name: "Recent chats" }).getByRole("link");
+  const hrefs = await recents.evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  step("recent chats list at most three other chats, the older one among them", hrefs.length > 0 && hrefs.length <= 3 && hrefs.includes(`/c/${older}`) && !hrefs.includes(`/c/${id}`), JSON.stringify(hrefs));
+  await shot("recents");
 
   const phone = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await phone.addCookies(await page.context().cookies());
   const mobile = await phone.newPage();
   await mobile.goto(chatUrl);
   await mobile.getByRole("textbox").waitFor({ timeout: 10_000 });
-  await mobile.getByRole("button", { name: STARTERS[0], exact: true }).waitFor({ timeout: 15_000 });
-  const heights = [];
-  for (const label of STARTERS) {
-    const box = await mobile.getByRole("button", { name: label, exact: true }).boundingBox({ timeout: 2_000 }).catch(() => null);
-    heights.push(box ? Math.round(box.height) : 0);
-  }
+  const rows = mobile.getByRole("navigation", { name: "Recent chats" }).getByRole("link");
+  await rows.first().waitFor({ timeout: 15_000 });
+  const heights = (await rows.evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height))).map(Math.round);
   step("phone header shows Untitled", (await count(mobile.getByRole("heading", { name: "Untitled" }))) === 1, "header is not Untitled");
-  step("starters are at least 44px tall on a phone", heights.every((height) => height >= 44), `heights ${heights.join(", ")}`);
+  step("recent chats are 40px rows on a phone", heights.length > 0 && heights.every((height) => height >= 40), `heights ${heights.join(", ")}`);
   await shot("phone-390x844", mobile);
   await phone.close();
+  for (const chat of [id, older]) {
+    const removed = await page.request.delete(`${origin}/api/chats/${chat}`);
+    step(`chat ${chat === id ? "opened" : "listed"} is deleted`, removed.status() === 204, `HTTP ${removed.status()}`);
+  }
 }
