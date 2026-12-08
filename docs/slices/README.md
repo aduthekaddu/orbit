@@ -27,8 +27,9 @@ Orbit grows in slices. A slice is one pull request that ships one user-visible c
 | 21 | [Artifacts page](21.md) | `feat/artifacts-page` | Shipped in #287 |
 | 22 | [Share links](22.md) | `feat/share-links` | Shipped in #302 |
 | 23 | [Remote MCP servers](23.md) | `feat/mcp-servers` | Shipped in #293 |
-| 24 | [Design system](24.md) | `chore/read-new-accents`, then `feat/design-tokens`, then `feat/ui-primitives` | 24p shipped in #458; 24a in progress in #463; 24b planned |
-| 25 | [Generated figures](25.md) | `feat/figure-frame`, then `feat/figure-diagrams`, then `feat/figure-lessons` | Planned |
+| 24 | [Design system](24.md) | `chore/read-new-accents`, then `feat/design-tokens`, then `feat/ui-primitives` | Shipped in #458, #463 and #472 |
+| 25 | [Generated figures](25.md) | `feat/figure-frame`, then `feat/figure-diagrams`, then `feat/figure-lessons` | 25a shipped in #484; 25b and 25c planned |
+| 33 | [Speed pass](33.md) | `perf/taps-and-overlays`, then `perf/script-weight`, then `perf/streaming-and-threads` | Planned |
 | 34 | [Skills](34.md) | `feat/skills`, then `feat/skills-zip-and-slash` | Planned |
 | 35 | [Personalization](35.md) | `feat/personalization` | Planned |
 | 36 | [Pin and archive chats, then Projects](36.md) | `feat/pin-archive-chats`, then `feat/projects` | Planned |
@@ -38,7 +39,12 @@ Orbit grows in slices. A slice is one pull request that ships one user-visible c
 | 40 | [Past chats](40.md) | `feat/past-chats-tools`, then `feat/past-chats-mentions` | Planned |
 | 41 | [Tasks and automations](41.md) | `feat/tasks-core`, then `feat/tasks-chat-tool` | Planned |
 | 42 | [Reuse saved files, and documents you can keep editing](42.md) | `feat/reuse-saved-files`, then `feat/markdown-documents`, then `feat/artifact-patch` | Planned |
+| 43 | [Data-analysis sandbox](43.md) | `feat/sandbox-workspace`, then `feat/sandbox-outputs` | Planned |
 | 44 | [Temporary chat, a context meter, and compaction of long chats](44.md) | `feat/temporary-chat`, then `feat/context-compaction` | Planned |
+| 45 | [Image generation and voice](45.md) | `feat/image-generation`, then `feat/voice-input-and-speech` | Planned |
+| 46 | [Message limit in the composer, and attach as file](46.md) | `feat/composer-limit` | Planned |
+| 47 | [First run: a named provider and a default model](47.md) | `feat/first-run-presets` | Planned |
+| 48 | [Wide tables: Expand, sort and copy as CSV](48.md) | `feat/wide-tables` | Planned |
 
 The design system and inline editing shipped between slices, in #3 and #5.
 
