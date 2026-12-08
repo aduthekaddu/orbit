@@ -80,10 +80,13 @@ function assertNear(app: Record<string, Box>, prototype: (Box & { id: string })[
   }
 }
 
-function assertOrthogonal(routes: { points: Point[] }[], count: number) {
+function assertOrthogonal(routes: { points: Point[] }[], count: number, drawing: { width: number; height: number }) {
   assert.equal(routes.length, count, `expected ${count} routes, got ${routes.length}`);
   for (const [n, route] of routes.entries()) {
     assert.ok(route.points.length >= 2, `route ${n + 1} has ${route.points.length} points`);
+    for (const [x, y] of route.points) {
+      assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= drawing.width && y >= 0 && y <= drawing.height, `route ${n + 1} has the point (${x}, ${y}), off the ${drawing.width} x ${drawing.height} drawing`);
+    }
     for (let i = 1; i < route.points.length; i++) {
       const [x1, y1] = route.points[i - 1];
       const [x2, y2] = route.points[i];
@@ -176,12 +179,15 @@ test("layout gate: the prototype's flow at 880 px, every node within 16 px of th
   }
 });
 
-test("every arrow runs across or down, never at a slant", () => {
-  assertOrthogonal(layoutMachine(machineInput("04-states.json"), machineOptions(880)).transitions, 11);
-  assertOrthogonal(layoutMachine(machineInput("04-states.json"), machineOptions(360)).transitions, 11);
-  assertOrthogonal(layoutMachine(machineInput("stress/states-30.json"), machineOptions(480)).transitions, 60);
-  assertOrthogonal(layoutFlow(flowInput("05-flow.json"), flowOptions(880)).edges, 7);
-  assertOrthogonal(layoutFlow(flowInput("05-flow.json"), flowOptions(360)).edges, 7);
+test("every arrow runs across or down inside the drawing, never at a slant", () => {
+  for (const [file, width, count] of [["04-states.json", 880, 11], ["04-states.json", 360, 11], ["stress/states-30.json", 480, 60]] as const) {
+    const layout = layoutMachine(machineInput(file), machineOptions(width));
+    assertOrthogonal(layout.transitions, count, layout);
+  }
+  for (const width of [880, 360]) {
+    const layout = layoutFlow(flowInput("05-flow.json"), flowOptions(width));
+    assertOrthogonal(layout.edges, 7, layout);
+  }
 });
 
 test("the same input lays out the same way", () => {
