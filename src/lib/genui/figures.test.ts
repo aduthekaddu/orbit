@@ -218,3 +218,22 @@ test("every number in the diagrams and the lesson is finite and bounded, and the
   refused(edit(steps, (props) => { (props.steps as Props[])[4].found = Number.POSITIVE_INFINITY; }), /found/);
   refused(edit(flow, (props) => { (props.nodes as Props[])[3].count = Number.POSITIVE_INFINITY; }), /count/);
 });
+
+test("a refusal repeats at most 40 characters of a name the model wrote", () => {
+  const long = "n".repeat(90_000);
+  const cut = `'${"n".repeat(40)}…'`;
+  const cases: [string, unknown][] = [
+    ["a pointer's name", edit(steps, (props) => { (props.steps as Props[])[0].pointers = [{ name: long, at: 99 }]; })],
+    ["an edge's end", edit(flow, (props) => { (props.edges as Props[])[0].from = long; })],
+    ["a transition's end", edit(states, (props) => { (props.transitions as Props[])[0].to = long; })],
+    ["a message's actor", edit(sequence, (props) => { (props.messages as Props[])[0].from = long; })],
+    ["a chart's x", edit(line, (props) => { props.x = long; })],
+    ["an item's group", edit(parts, (props) => { (props.items as Props[])[0].group = long; })],
+    ["the root", { root: long, elements: {} }],
+  ];
+  for (const [what, spec] of cases) {
+    const result = parseRenderSpec(spec, "new");
+    const error = result.ok ? "" : result.error;
+    assert.ok(!result.ok && error.length < 600 && error.includes(cut), `${what}: a refusal of ${error.length} characters${error.includes(cut) ? "" : " that does not quote the name's first 40 characters"}: ${error.slice(0, 120)}`);
+  }
+});
