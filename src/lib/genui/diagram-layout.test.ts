@@ -28,7 +28,10 @@ const propsOf = (file: string) => {
 /** The gallery's fixture of a graph figure, then every stress fixture of the same type. */
 function graphFiles(type: "StateMachine" | "Flow") {
   const stress = readdirSync("scripts/qa/fixtures/figures/stress").filter((file) => file.endsWith(".json")).map((file) => `stress/${file}`);
-  return [type === "Flow" ? "05-flow.json" : "04-states.json", ...stress.filter((file) => read(file).elements[read(file).root].type === type)];
+  return [type === "Flow" ? "05-flow.json" : "04-states.json", ...stress.filter((file) => {
+    const spec = read(file);
+    return spec.elements[spec.root].type === type;
+  })];
 }
 
 function machineInput(file: string): MachineInput {
@@ -369,10 +372,11 @@ function assertDrawing(boxes: Record<string, Box>, routes: { points: Point[] }[]
 }
 
 test("every graph lays out inside its drawing at any width from 0 px, at least as wide as asked", () => {
+  const flows = graphFiles("Flow").map((file) => ({ file, input: flowInput(file) }));
+  const machines = graphFiles("StateMachine").map((file) => ({ file, input: machineInput(file) }));
   for (const root of [16, 20]) {
     for (const width of WIDTHS) {
-      for (const file of graphFiles("Flow")) {
-        const input = flowInput(file);
+      for (const { file, input } of flows) {
         const layout = layoutFlow(input, flowOptions(width, root));
         const where = `${file} at ${width} with a ${root} px root`;
         assertDrawing(layout.nodes, layout.edges, input.edges, layout, width, where);
@@ -382,8 +386,7 @@ test("every graph lays out inside its drawing at any width from 0 px, at least a
         // Asked for less than it can be drawn in, a graph is laid out as at the width it returns.
         if (layout.width > width) assert.deepEqual(layout, layoutFlow(input, flowOptions(layout.width, root)), `${where}: not the layout at ${layout.width}`);
       }
-      for (const file of graphFiles("StateMachine")) {
-        const input = machineInput(file);
+      for (const { file, input } of machines) {
         const layout = layoutMachine(input, machineOptions(width, root));
         const where = `${file} at ${width} with a ${root} px root`;
         assertDrawing(layout.states, layout.transitions, input.transitions, layout, width, where);
