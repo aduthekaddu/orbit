@@ -1,10 +1,17 @@
 import { check, CONTAINERS, redrawLag, ROOT_SIZES, SWEEP, TEXT_SIZE_CONTAINERS, TRAPS, WINDOWS } from "../figure-checks.mjs";
+import { FIGURE_FIXTURES, STRESS_FIXTURES } from "../../../../scripts/qa/figure-replies.mjs";
 import { ask, drawAll, FIGURE, PART, setTheme, settled } from "../figure-kit.mjs";
 
 // The prototype's size check (proto/figures/tools/sizes.mjs), ported: every built figure on the gallery and the stress
 // set, at container widths 280 to 880 (no gutter bleed), dragged from 880 to 280 one step a frame, swept every 8 px,
 // in eleven windows with touch at 720 and below, and at the larger text sizes. Reduced motion, so every figure is drawn.
 const HOST = PART;
+// Every figure the gallery and the stress set hold must draw: a figure that draws nothing has nothing to fail.
+const EXPECTED = { "fig-gallery": Object.keys(FIGURE_FIXTURES).filter((name) => name !== "invalid").length, "fig-stress": Object.keys(STRESS_FIXTURES).length };
+// Wider hosts than the reading column (a wide chat, a large window): a figure must hold there too.
+const WIDE = [960, 1040, 1120, 1200, 1280, 1400];
+// The largest text size setting (xl, a 20 px root) runs at every width, not only at the four of the text size pass.
+const XL = 20;
 
 async function withHost(page, width) {
   await page.evaluate((width) => {
@@ -56,16 +63,18 @@ export default async function figuresSizes({ page, origin, step }) {
           step(`${tag} ${theme}: figures to measure`, false, "no figure to measure");
           continue;
         }
+        const drawn = await calm.locator(`${PART} ${FIGURE}[data-genui-state="ready"]`).evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-figure")));
+        step(`${tag} ${theme}: all ${EXPECTED[tag]} figures draw`, drawn.length === EXPECTED[tag], `${drawn.length} drawn: ${drawn.join(", ")}`);
         // Containers: every width, no gutter bleed.
         let failures = 0;
-        for (const width of CONTAINERS) {
+        for (const width of [...CONTAINERS, ...WIDE]) {
           await withHost(calm, width);
           await settled(calm);
           const { fails } = await calm.evaluate(check, { touch: false });
           failures += fails.length;
           report("container", `${tag} ${theme} ${width}`, fails);
         }
-        step(`${tag} ${theme}: ${counted} figures pass at containers ${CONTAINERS.join(", ")}`, failures === 0, `${failures} failures`);
+        step(`${tag} ${theme}: ${counted} figures pass at containers ${[...CONTAINERS, ...WIDE].join(", ")}`, failures === 0, `${failures} failures`);
         // Resize: dragged from 880 to 280, one step a frame; every drawing redraws in the frame it is resized.
         await withHost(calm, 880);
         const lag = await calm.evaluate(redrawLag, HOST);
@@ -85,7 +94,7 @@ export default async function figuresSizes({ page, origin, step }) {
         let textFails = 0;
         for (const root of ROOT_SIZES) {
           await calm.evaluate((root) => { document.documentElement.style.fontSize = `${root}px`; }, root);
-          for (const width of TEXT_SIZE_CONTAINERS) {
+          for (const width of root === XL ? [...CONTAINERS, ...WIDE] : TEXT_SIZE_CONTAINERS) {
             await withHost(calm, width);
             await settled(calm);
             const { fails } = await calm.evaluate(check, { touch: false });

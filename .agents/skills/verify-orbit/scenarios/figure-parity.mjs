@@ -8,7 +8,10 @@ import { ask, FIGURE, PART, setTheme, settled } from "../figure-kit.mjs";
 // percents that add to 100 (largest remainder), so Rent reads 37%, not 37.5%.
 const PROTO = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".agents/skills/verify-orbit/data/prototype-figures.json"), "utf8"));
 const LIGHT_EDGES = ["rgb(42, 120, 214)", "rgb(211, 94, 47)", "rgb(23, 149, 104)"];
-const TAGS = { line: "[qa:fig-line] Compound interest.", bar: "[qa:fig-bar] Quarterly sales.", parts: "[qa:fig-parts] Monthly budget." };
+const TAGS = { line: "[qa:fig-line] Compound interest.", bar: "[qa:fig-bar] Quarterly sales.", parts: "[qa:fig-parts] Monthly budget.", states: "[qa:fig-states] Order states.", flow: "[qa:fig-flow] Web app.", steps: "[qa:fig-steps] Binary search.", sequence: "[qa:fig-sequence] Handshake." };
+const KINDS = Object.keys(TAGS);
+// The layout gate in a browser, on the app's own faces: every node within 16 px of the prototype's at 880 px.
+const LAYOUT_TOLERANCE = 16;
 
 function measure(kind) {
   const fig = document.querySelector(`[data-tool-name="render_ui"] [data-figure]`);
@@ -17,11 +20,12 @@ function measure(kind) {
   const head = fig.querySelector("[data-fig-head]"), body = fig.querySelector("[data-fig-body]"), foot = fig.querySelector("[data-fig-foot]");
   const title = fig.querySelector("[data-fig-title]"), caption = fig.querySelector("[data-fig-caption]");
   const svg = fig.querySelector("svg[data-fig-drawing]");
-  const texts = [...svg.querySelectorAll("text")].filter((t) => t.textContent.trim() && cs(t).display !== "none" && cs(t).visibility !== "hidden");
+  // Steps draws in HTML: its smallest text is a cell's index.
+  const texts = svg ? [...svg.querySelectorAll("text")].filter((t) => t.textContent.trim() && cs(t).display !== "none" && cs(t).visibility !== "hidden") : [...fig.querySelectorAll("[data-cell-index]")];
   const wide = fig.querySelector("[data-fig-wide]");
   const out = {
     figureWidth: box(fig).width,
-    drawingWidth: box(wide ?? svg).width,
+    drawingWidth: box(wide ?? svg ?? body).width,
     figure: { background: cs(fig).backgroundColor, border: cs(fig).borderTopWidth, shadow: cs(fig).boxShadow },
     title: { fontSize: parseFloat(cs(title).fontSize), fontWeight: Number(cs(title).fontWeight), color: cs(title).color, text: title.textContent },
     caption: { fontSize: parseFloat(cs(caption).fontSize), color: cs(caption).color, text: caption.textContent },
@@ -29,7 +33,7 @@ function measure(kind) {
     gapCaption: Math.round((box(foot).top - box(body).bottom) * 2) / 2,
     actions: [...fig.querySelectorAll("[data-fig-actions] button")].map((b) => b.textContent.trim()),
     actionsRestOpacity: Number(cs(fig.querySelector("[data-fig-actions] button")).opacity),
-    svgHeight: box(svg).height,
+    svgHeight: svg ? box(svg).height : 0,
     minDrawingText: Math.min(...texts.map((t) => parseFloat(cs(t).fontSize))),
   };
   if (kind === "line") {
@@ -68,7 +72,98 @@ function measure(kind) {
     out.toggle = [...fig.querySelectorAll('[data-fig-tools] [role="radio"]')].map((b) => b.textContent.trim());
     out.listRows = [...fig.querySelectorAll("[data-parts-row]")].filter((r) => cs(r).display !== "none" && box(r).height > 0).map((r) => box(r).height);
   }
+  const ms = (text) => (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000);
+  const token = (name) => ms(getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+  if (kind === "states") {
+    const nodes = [...svg.querySelectorAll("[data-state]")];
+    const boxes = nodes.map((g) => g.querySelector("[data-block]"));
+    Object.assign(out, {
+      states: nodes.length,
+      names: nodes.map((g) => g.querySelector("[data-state-name]").textContent),
+      kinds: nodes.map((g) => g.getAttribute("data-kind")),
+      stateHeight: Math.round((Number(boxes[0].getAttribute("height")) + 1) * 2) / 2,
+      nameSize: parseFloat(cs(nodes[0].querySelector("[data-state-name]")).fontSize),
+      nameWeight: Number(cs(nodes[0].querySelector("[data-state-name]")).fontWeight),
+      radius: Number(boxes[0].getAttribute("rx")),
+      finals: svg.querySelectorAll("[data-state] [data-outer]").length,
+      arrows: svg.querySelectorAll("[data-transition] [data-head]").length,
+      sideStroke: parseFloat(cs(svg.querySelector('[data-transition][data-kind="side"] [data-edge]')).strokeWidth),
+      mainStroke: parseFloat(cs(svg.querySelector('[data-transition][data-kind="main"] [data-edge]')).strokeWidth),
+      events: [...svg.querySelectorAll("[data-transition] [data-event]")].map((t) => t.textContent),
+      eventSize: parseFloat(cs(svg.querySelector("[data-transition] [data-event]")).fontSize),
+      mode: svg.getAttribute("data-mode"),
+    });
+  }
+  if (kind === "flow") {
+    const nodes = [...svg.querySelectorAll("[data-node]")];
+    Object.assign(out, {
+      nodes: nodes.length,
+      names: nodes.map((g) => [...g.querySelectorAll("[data-node-name] tspan")].map((t) => t.textContent).join(" ")),
+      lanes: svg.querySelectorAll("[data-lane]").length,
+      laneNames: [...svg.querySelectorAll("[data-lane-name]")].map((t) => t.textContent),
+      stacks: svg.querySelectorAll("[data-node] [data-back]").length,
+      counts: [...svg.querySelectorAll("[data-node] [data-count]")].map((t) => t.textContent),
+      icons: svg.querySelectorAll("[data-node] [data-icon]").length,
+      arrows: svg.querySelectorAll("[data-flow-edge] [data-head]").length,
+      edgeStroke: parseFloat(cs(svg.querySelector("[data-flow-edge] [data-edge]")).strokeWidth),
+      nameSize: parseFloat(cs(svg.querySelector("[data-node] [data-node-name]")).fontSize),
+      radius: Number(svg.querySelector("[data-node] [data-block]").getAttribute("rx")),
+      trace: fig.querySelector("[data-trace]")?.textContent.trim() ?? null,
+      traceMs: token("--dur-trace-request"),
+    });
+  }
+  if (kind === "steps") {
+    const cells = [...fig.querySelectorAll("[data-cell]")];
+    Object.assign(out, {
+      cells: cells.length,
+      values: cells.map((c) => c.querySelector("[data-cell-value]").textContent),
+      cellHeight: box(cells[0]).height,
+      valueSize: parseFloat(cs(cells[0].querySelector("[data-cell-value]")).fontSize),
+      pointers: [...fig.querySelectorAll("[data-pointer]")].filter((p) => Number(cs(p).opacity) > 0.5).map((p) => p.querySelector("[data-pointer-name]").textContent),
+      out: cells.filter((c) => c.hasAttribute("data-out")).length,
+      say: fig.querySelector("[data-steps-say]").textContent,
+      count: fig.querySelector("[data-steps-count]").textContent.replace(/\s+/g, " ").trim(),
+      segments: fig.querySelectorAll("[data-steps-progress] button").length,
+      controls: [...fig.querySelectorAll("[data-steps-controls] button")].map((b) => b.textContent.trim()),
+      autoplayMs: token("--dur-autoplay-step"),
+      glideMs: parseFloat(cs(fig.querySelector("[data-pointer]")).transitionDuration.split(",")[0]) * 1000,
+    });
+  }
+  if (kind === "sequence") {
+    const heads = [...svg.querySelectorAll("[data-actor-head]")];
+    const ys = [...svg.querySelectorAll("[data-message-label]")].map((t) => Number(t.getAttribute("y")));
+    const svgLeft = box(svg).left, svgWidth = box(svg).width;
+    Object.assign(out, {
+      actors: heads.length,
+      names: [...svg.querySelectorAll("[data-actor] text")].map((t) => t.textContent),
+      headHeight: Number(heads[0].getAttribute("height")),
+      lifelines: [...svg.querySelectorAll("[data-lifeline]")].map((l, i, all) => {
+        const x = box(l).left + box(l).width / 2 - svgLeft;
+        return Math.round((i < all.length / 2 ? x : svgWidth - x) * 2) / 2;
+      }),
+      messages: svg.querySelectorAll("[data-message]").length,
+      messageGap: ys.length > 1 ? ys[1] - ys[0] : 0,
+      labels: [...svg.querySelectorAll("[data-message-label]")].map((t) => t.textContent),
+      shownChips: [...svg.querySelectorAll("[data-chip]")].filter((c) => Number(cs(c).opacity) > 0.5).map((c) => c.querySelector("text").textContent),
+      say: fig.querySelector("[data-sequence-say]").textContent,
+      count: fig.querySelector("[data-sequence-count]").textContent.trim(),
+      controls: [...fig.querySelectorAll("[data-sequence-controls] button")].map((b) => b.textContent.trim()),
+      arrowMs: token("--dur-5"),
+    });
+  }
   return out;
+}
+
+/** Where the app puts each node of the two graph diagrams, as the extractor reads the prototype's. */
+function layoutOf() {
+  const rect = (el) => ({ x: Number(el.getAttribute("x")) - 0.5, y: Number(el.getAttribute("y")) - 0.5, w: Number(el.getAttribute("width")) + 1, h: Number(el.getAttribute("height")) + 1 });
+  const states = document.querySelector('[data-figure="states"] svg[data-fig-drawing]');
+  const flow = document.querySelector('[data-figure="flow"] svg[data-fig-drawing]');
+  return {
+    width: states?.getBoundingClientRect().width ?? 0,
+    states: states ? [...states.querySelectorAll("[data-state] [data-block]")].map(rect) : [],
+    flow: flow ? [...flow.querySelectorAll("[data-node] [data-block]")].map(rect) : [],
+  };
 }
 
 function hovered(kind) {
@@ -80,8 +175,35 @@ function hovered(kind) {
     const on = segs.find((g) => g.hasAttribute("data-on"));
     return { lift: on ? cs(on).translate : null, others: segs.filter((g) => g !== on).map((g) => Number(cs(g).opacity)), readout: fig.querySelector("[data-parts-readout] [data-big]").textContent };
   }
+  if (kind === "states") {
+    const faded = [...fig.querySelectorAll("[data-state][data-faded]")];
+    return { picked: fig.querySelector("[data-state][data-picked] [data-state-name]")?.textContent ?? null, faded: faded.map((g) => Number(cs(g).opacity)), fadedNames: faded.map((g) => g.querySelector("[data-state-name]").textContent), status: fig.querySelector("[data-fig-status]").textContent.replace(/\s+/g, " ").trim() };
+  }
+  if (kind === "flow") {
+    const dimmed = [...fig.querySelectorAll("[data-node]")].filter((g) => !g.hasAttribute("data-on") && !g.hasAttribute("data-near"));
+    return { on: [...fig.querySelectorAll("[data-node][data-on] [data-node-name] tspan")].map((t) => t.textContent).join(" "), dimmed: dimmed.map((g) => Number(cs(g).opacity)), status: fig.querySelector("[data-fig-status]").textContent.replace(/\s+/g, " ").trim() };
+  }
+  if (kind === "steps") {
+    const cells = [...fig.querySelectorAll("[data-cell]")];
+    return { count: fig.querySelector("[data-steps-count]").textContent.replace(/\s+/g, " ").trim(), found: cells.findIndex((c) => c.hasAttribute("data-found")), out: cells.filter((c) => c.hasAttribute("data-out")).length, say: fig.querySelector("[data-steps-say]").textContent };
+  }
+  if (kind === "sequence") return { count: fig.querySelector("[data-sequence-count]").textContent.trim(), say: fig.querySelector("[data-sequence-say]").textContent, now: [...fig.querySelectorAll("[data-message][data-now] [data-message-label]")].map((t) => t.textContent) };
   // The same reading as scripts/parity/extract-figures.mjs: runs of white space as one space.
   return { tip: fig.querySelector("[data-fig-tip]")?.textContent.replace(/\s+/g, " ").trim() ?? "" };
+}
+
+/** Puts a figure under the hand as the extractor does the prototype's: a pick, a hover, a key or a step back. */
+async function handle(app, kind) {
+  const figure = app.locator(`${PART} ${FIGURE}`).first();
+  if (kind === "states") return figure.getByRole("button", { name: /^Delivered,/ }).click();
+  if (kind === "flow") return figure.getByRole("button", { name: /^App servers/ }).hover();
+  if (kind === "steps") {
+    await figure.locator("[data-steps-stage]").focus();
+    return app.keyboard.press("End");
+  }
+  if (kind === "sequence") return figure.locator("[data-sequence-controls] button").first().click();
+  const svg = await app.locator(`${PART} svg[data-fig-drawing]`).first().boundingBox();
+  await app.mouse.move(svg.x + svg.width * (kind === "bar" ? 0.6 : kind === "parts" ? 0.2 : 0.5), svg.y + (kind === "parts" ? 20 : svg.height * 0.5));
 }
 
 function compare(step, label, app, proto, keyPath = []) {
@@ -98,7 +220,7 @@ function compare(step, label, app, proto, keyPath = []) {
 
 export default async function figureParity({ page, origin, step, shot }) {
   const urls = {};
-  for (const [kind, prompt] of Object.entries(TAGS)) urls[kind] = await ask(page, origin, prompt);
+  for (const [kind, prompt] of Object.entries(TAGS)) urls[kind] = await ask(page, origin, prompt).catch(() => page.url());
   for (const [name, view] of Object.entries(PROTO.views)) {
     const [width, theme] = name.split("-");
     const touch = Number(width) <= 720;
@@ -107,7 +229,7 @@ export default async function figureParity({ page, origin, step, shot }) {
     await context.addCookies(await page.context().cookies(origin));
     try {
       const app = await context.newPage();
-      for (const kind of ["line", "bar", "parts"]) {
+      for (const kind of KINDS) {
         await app.goto(urls[kind]);
         const found = await app.locator(`${PART} ${FIGURE}`).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
         if (!found) {
@@ -122,8 +244,7 @@ export default async function figureParity({ page, origin, step, shot }) {
         compare(step, `${name} ${kind}`, measured, expected);
         await app.locator(`${PART} ${FIGURE}`).first().screenshot({ path: path.join(process.cwd(), ".verify/evidence/figure-parity", `${kind}-rest-${name}.png`) }).catch(() => {});
         if (!touch && view[kind].hover) {
-          const svg = await app.locator(`${PART} svg[data-fig-drawing]`).first().boundingBox();
-          await app.mouse.move(svg.x + svg.width * (kind === "bar" ? 0.6 : kind === "parts" ? 0.2 : 0.5), svg.y + (kind === "parts" ? 20 : svg.height * 0.5));
+          await handle(app, kind);
           await settled(app);
           const hover = await app.evaluate(hovered, kind);
           const expectedHover = structuredClone(view[kind].hover);
@@ -142,8 +263,28 @@ export default async function figureParity({ page, origin, step, shot }) {
   const motion = await page.evaluate(() => {
     const v = (token) => getComputedStyle(document.documentElement).getPropertyValue(token).trim();
     const ms = (text) => (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000);
-    return { trace: ms(v("--dur-6")), stagger: ms(v("--stagger-trace")), morph: ms(v("--dur-5")), barStagger: ms(v("--stagger")) };
+    return { trace: ms(v("--dur-6")), stagger: ms(v("--stagger-trace")), morph: ms(v("--dur-5")), barStagger: ms(v("--stagger")), traceRequest: ms(v("--dur-trace-request")), autoplayStep: ms(v("--dur-autoplay-step")) };
   });
   compare(step, "motion tokens", motion, PROTO.views["1440-dark"].motion);
+
+  // The layout gate on the app's faces: the state machine and the flow in a host of 880 px with no gutter, every node
+  // within 16 px of where the prototype puts it.
+  const gate = PROTO.views["1440-dark"].layout;
+  for (const kind of ["states", "flow"]) {
+    await page.goto(urls[kind]);
+    await page.locator(`${PART} ${FIGURE}`).first().waitFor({ timeout: 30_000 }).catch(() => {});
+    await page.addStyleTag({ content: `[data-tool-name="render_ui"] { width: ${gate.width}px !important; max-width: none !important; --fig-bleed: 0px !important; }` });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await settled(page);
+    const placed = (await page.evaluate(layoutOf))[kind];
+    const expected = gate[kind].nodes;
+    const distances = expected.map((node, i) => {
+      const app = placed[i];
+      return app ? Math.round(Math.hypot(app.x + app.w / 2 - (node.x + node.w / 2), app.y + app.h / 2 - (node.y + node.h / 2)) * 10) / 10 : Infinity;
+    });
+    const worst = Math.max(...distances);
+    console.log(`layout ${kind} at ${gate.width}: largest distance ${worst} px (${expected.map((node, i) => `${node.id} ${distances[i]}`).join(", ")})`);
+    step(`layout ${kind}: every node within ${LAYOUT_TOLERANCE} px of the prototype's at ${gate.width} px`, placed.length === expected.length && worst <= LAYOUT_TOLERANCE, `${placed.length} of ${expected.length} nodes, largest distance ${worst} px`);
+  }
   await shot("parity-last");
 }

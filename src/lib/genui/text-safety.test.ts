@@ -69,10 +69,14 @@ test("the original eight show hostile strings as text", () => {
   assert.doesNotMatch(html, /contenteditable/i, "a Text block is still editable");
 });
 
-test("a chart and a parts figure show a hostile title and caption as text", () => {
+test("each figure shows a hostile title and caption as text", () => {
   for (const [type, props] of [
     ["Chart", { kind: "bar", title: HOSTILE[0], caption: hostileText, columns: [{ key: "q", label: HOSTILE[1] }, { key: "v", label: "V" }], x: "q", y: ["v"], rows: [[HOSTILE[2], 1]] }],
     ["Parts", { title: HOSTILE[3], caption: hostileText, items: [{ label: HOSTILE[0], value: 1 }, { label: "B", value: 2 }] }],
+    ["StateMachine", { title: HOSTILE[0], caption: hostileText, initial: "a", states: [{ id: "a", label: HOSTILE[1] }, { id: "b", label: HOSTILE[2] }], transitions: [{ from: "a", to: "b", event: HOSTILE[3] }] }],
+    ["Flow", { title: HOSTILE[1], caption: hostileText, nodes: [{ id: "a", label: HOSTILE[0].slice(0, 40), detail: HOSTILE[2] }, { id: "b", label: "B" }], edges: [{ from: "a", to: "b" }], path: { label: HOSTILE[3], nodes: ["a", "b"] } }],
+    ["Steps", { title: HOSTILE[2], caption: hostileText, cells: ["<b>", 2], steps: [{ text: HOSTILE[0] }, { text: HOSTILE[3] }] }],
+    ["Sequence", { title: HOSTILE[3], caption: hostileText, intro: HOSTILE[1], actors: [{ id: "a", label: HOSTILE[0].slice(0, 24) }, { id: "b", label: "B" }], messages: [{ from: "a", to: "b", label: HOSTILE[2].slice(0, 24), say: HOSTILE[3] }] }],
   ] as const) {
     const spec = { root: "f", elements: { f: { type, props, children: [] } } };
     const parsed = parseRenderSpec(spec, "new");

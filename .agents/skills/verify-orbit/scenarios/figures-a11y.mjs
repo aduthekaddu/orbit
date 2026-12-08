@@ -21,11 +21,11 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     const by = node.getAttribute("aria-labelledby");
     return { figure: node.getAttribute("data-figure"), name: by ? document.getElementById(by)?.textContent ?? "" : node.getAttribute("aria-label") ?? "" };
   }));
-  step("every figure is named by its title", named.length === 3 && named.every((entry) => entry.name.trim().length > 0), JSON.stringify(named));
+  step("every figure is named by its title", named.length === 7 && named.every((entry) => entry.name.trim().length > 0), JSON.stringify(named));
   await ask(page, origin, "[qa:fig-untitled] Figures with no title.");
   await settled(page);
   const untitled = await page.locator(`${PART} ${FIGURE}`).evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")));
-  step("a figure with no title is named by its noun", JSON.stringify(untitled) === JSON.stringify(["Chart", "Chart", "Figure"]), JSON.stringify(untitled));
+  step("a figure with no title is named by its noun", JSON.stringify(untitled) === JSON.stringify(["Chart", "Chart", "Figure", "Diagram", "Diagram", "Lesson", "Diagram"]), JSON.stringify(untitled));
 
   await page.goto(gallery);
   await page.locator(`${PART} ${FIGURE}`).first().waitFor();
@@ -60,6 +60,60 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     step(`${kind}: an arrow key reads a mark and one Tab leaves the drawing`, live && left, JSON.stringify({ live, left }));
   }
 
+  // The diagrams and the lesson: their text alternatives hold every node, transition, step and message.
+  for (const [kind, action, selector, wanted] of [["states", "Outline", "ul > li > strong", 11], ["flow", "Outline", "ul > li > strong", 8], ["steps", "All steps", "ol > li", 5], ["sequence", "Outline", "ol > li", 3]]) {
+    const figure = page.locator(`${PART} ${FIGURE}[data-figure="${kind}"]`).first();
+    if (!(await figure.count())) {
+      step(`${kind}: ${action} holds an entry for each item (${wanted})`, false, `[data-figure="${kind}"] not found`);
+      continue;
+    }
+    await figure.hover();
+    const button = figure.getByRole("button", { name: action, exact: true });
+    await button.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    const count = await dialog.locator(selector).count();
+    step(`${kind}: ${action} holds an entry for each item (${wanted})`, count === wanted, `${count} entries`);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.waitFor({ state: "detached" });
+    step(`${kind}: Close gives focus back to ${action}`, (await page.evaluate(() => document.activeElement?.textContent?.trim())) === action, "");
+  }
+
+  // One tab stop into each diagram's marks and the lesson's stage, arrows inside, and one Tab out.
+  for (const [kind, into, key, said] of [["states", '[data-state][tabindex="0"]', "ArrowRight", "[data-fig-status]"], ["flow", '[data-node][tabindex="0"]', "ArrowDown", "[data-fig-status]"], ["steps", "[data-steps-stage]", "ArrowRight", "[data-steps-count]"]]) {
+    const figure = page.locator(`${PART} ${FIGURE}[data-figure="${kind}"]`).first();
+    if (!(await figure.locator(into).count())) {
+      step(`${kind}: an arrow key moves inside it and one Tab leaves it`, false, `no ${into} in ${kind}`);
+      continue;
+    }
+    const before = await figure.locator(said).textContent();
+    await figure.locator(into).focus();
+    if (kind === "states") await page.keyboard.press("Enter");
+    await page.keyboard.press(key);
+    const changed = (await figure.locator(said).textContent()) !== before;
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+    const left = await figure.evaluate((node, into) => !node.querySelector("svg[data-fig-drawing], [data-steps-stage]")?.contains(document.activeElement) && !document.activeElement?.matches(into), into);
+    step(`${kind}: an arrow key moves inside it and one Tab leaves it`, changed && left, JSON.stringify({ changed, left }));
+  }
+
+  // A flow node keeps focus through a resize across the layout steps, as a state does (figures-diagrams).
+  const flowNode = page.locator(`${PART} ${FIGURE}[data-figure="flow"] [data-node]`).nth(3);
+  if (await flowNode.count()) {
+    await flowNode.focus();
+    for (const width of [880, 400, 280]) {
+      await page.setViewportSize({ width: width + 64, height: 900 });
+      await settled(page);
+    }
+    step("a focused flow node keeps focus through 880, 400 and 280", await flowNode.evaluate((node) => node === document.activeElement), "");
+    await page.setViewportSize({ width: 1440, height: 900 });
+  } else step("a focused flow node keeps focus through 880, 400 and 280", false, '[data-figure="flow"] [data-node] not found');
+
+  // Each kind of state has a second cue beyond its hue: a dot, a check or an exit arrow, and a word in its name.
+  const kinds = await page.locator(`${PART} ${FIGURE}[data-figure="states"] [data-state]`).evaluateAll((nodes) => nodes.map((node) => ({ kind: node.getAttribute("data-kind"), mark: node.querySelector("[data-kind-mark]")?.getAttribute("data-kind-mark") ?? null, name: node.getAttribute("aria-label") ?? "" })));
+  const cue = { active: ["dot", "in progress"], exit: ["exit", "an exit"], done: ["check", "done"] };
+  step("each kind of state has a mark and a word as well as a hue", kinds.length === 11 && kinds.every((state) => cue[state.kind] && state.mark === cue[state.kind][0] && state.name.includes(cue[state.kind][1])), JSON.stringify(kinds.slice(0, 3)));
+
   // Focus survives a resize across the layout steps.
   const bar = page.locator(`${PART} ${FIGURE}[data-chart="bar"]`).first();
   await bar.locator("svg[data-fig-drawing]").focus();
@@ -90,7 +144,7 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     statuses: node.querySelectorAll("[data-fig-status]").length,
     busy: node.querySelectorAll('[aria-busy="true"]').length,
   }));
-  step("each figure's status line is polite, and nothing is busy at rest", live.polite && live.statuses === 3 && live.busy === 0, JSON.stringify(live));
+  step("each figure's status line is polite, and nothing is busy at rest", live.polite && live.statuses === 7 && live.busy === 0, JSON.stringify(live));
 
   // Contrast and size, in both themes, on the gallery and the stress set.
   for (const theme of ["dark", "light"]) {
@@ -126,6 +180,16 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     await calm.locator(`${PART} ${FIGURE}[data-chart="line"]`).getByRole("radio", { name: "Log" }).click();
     const afterInteraction = await animations();
     step("reduced motion: nothing moves or runs past 100 ms after hover and Log", afterInteraction.length === 0, JSON.stringify(afterInteraction).slice(0, 300));
+    // The diagrams and the lesson: a pick, a hover, the trace (it hops), a step (no glide) and a sequence step.
+    const diagrams = calm.locator(`${PART} ${FIGURE}`);
+    await diagrams.locator("[data-state]").nth(2).click().catch(() => {});
+    await diagrams.locator("[data-node]").nth(3).hover().catch(() => {});
+    await diagrams.getByRole("button", { name: "Trace a request" }).click().catch(() => {});
+    const hops = await calm.locator(`${PART} [data-trace-dot]`).evaluateAll((nodes) => nodes.flatMap((node) => node.getAnimations().map((animation) => animation.effect.getTiming().duration))).catch(() => []);
+    await diagrams.getByRole("button", { name: "Next" }).first().click().catch(() => {});
+    await diagrams.getByRole("button", { name: "Back" }).last().click().catch(() => {});
+    const afterDiagrams = await animations();
+    step("reduced motion: the diagrams and the lesson move nothing and run nothing past 100 ms when used", afterDiagrams.length === 0 && hops.length === 0, JSON.stringify({ afterDiagrams: afterDiagrams.slice(0, 4), hops }));
   } finally {
     await reduced.close();
   }
@@ -177,6 +241,17 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     .map((part) => ({ name: getComputedStyle(part.querySelector(".fig-part-name")).fill, part: getComputedStyle(part.querySelector(".fig-part-block")).fill })));
   await page.emulateMedia({ forcedColors: "none" });
   step("in forced colors a part's name stays a different color from its part", forced.length > 0 && forced.every((pair) => pair.name !== pair.part), JSON.stringify(forced.slice(0, 3)));
+
+  // In forced colors a state's name stays a different color from its box, and its arrows stay visible.
+  await ask(page, origin, "[qa:fig-states] Order states.");
+  await settled(page);
+  await page.emulateMedia({ forcedColors: "active" });
+  const forcedStates = await page.locator(`${PART} ${FIGURE}[data-figure="states"]`).first().evaluate((node) => ({
+    pairs: [...node.querySelectorAll("[data-state]")].map((state) => ({ name: getComputedStyle(state.querySelector("[data-state-name]")).fill, box: getComputedStyle(state.querySelector("[data-block]")).fill })),
+    edges: [...node.querySelectorAll("[data-transition] [data-edge]")].map((edge) => getComputedStyle(edge).stroke),
+  })).catch(() => ({ pairs: [], edges: [] }));
+  await page.emulateMedia({ forcedColors: "none" });
+  step("in forced colors a state's name stays apart from its box, and every arrow has a stroke", forcedStates.pairs.length === 11 && forcedStates.pairs.every((pair) => pair.name !== pair.box) && forcedStates.edges.every((stroke) => stroke !== "none" && !/rgba\(0, 0, 0, 0\)/.test(stroke)), JSON.stringify(forcedStates.pairs.slice(0, 2)));
 
   // Reduced motion turned on in the middle of a draw-in ends it at once and shows the end labels.
   await openNewChat(page, origin);

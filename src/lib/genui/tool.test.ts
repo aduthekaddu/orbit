@@ -96,15 +96,24 @@ test("every example the tool shows the model is accepted", () => {
   }
 });
 
-test("the contract the model reads is at most 10,000 characters", async () => {
+test("the contract the model reads is at most 12,500 characters", async () => {
   const size = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised()), JSON.stringify(renderUiTool.inputExamples ?? [])].join("").length;
   console.log(`render_ui contract: ${size} characters`);
-  assert.ok(size <= 10_000, `the contract is ${size} characters`);
+  assert.ok(size <= 12_500, `the contract is ${size} characters`);
 });
 
-test("the artifact line keeps charts and parts of a whole in render_ui, and names nothing not built", () => {
-  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart or a part-of-whole figure; use render_ui\./);
-  assert.doesNotMatch(ARTIFACT_INSTRUCTIONS, /diagram|state machine|lesson|quiz|flashcard|comparison|timeline|plot/i);
+test("the artifact line keeps the built figures in render_ui, and names nothing not built", () => {
+  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart, a part-of-whole figure, a state machine, a flow diagram, a sequence diagram or a step-by-step lesson; use render_ui\./);
+  assert.doesNotMatch(ARTIFACT_INSTRUCTIONS, /quiz|flashcard|comparison|timeline|plot/i);
+});
+
+test("each diagram and the lesson is offered with its own shape, not an open record", async () => {
+  const schema = await advertised();
+  const branches = schema.properties?.elements?.additionalProperties?.anyOf ?? [];
+  for (const [type, fields] of [["StateMachine", ["initial", "states", "transitions"]], ["Flow", ["nodes", "edges"]], ["Steps", ["cells", "steps"]], ["Sequence", ["actors", "messages"]]] as const) {
+    const props = branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props;
+    assert.deepEqual(props?.required, fields, `${type} is advertised as ${JSON.stringify(props)?.slice(0, 120)}`);
+  }
 });
 
 test("the system text says when a figure helps, once per built figure", () => {

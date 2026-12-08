@@ -19,6 +19,9 @@ export const FIGURE_FIXTURES = {
   invalid: read("14-invalid.json"),
 };
 
+/** Model text that looks like markup: every renderer must show it as text. */
+export const HOSTILE = ["<img src=x onerror=alert(1)>", '"><svg onload=x>', "javascript:alert(1)", "</text><script>"];
+
 /** The diagrams and the lesson: each has an instant tag, a slow one, one that stalls after the head and one that drops. */
 const DIAGRAMS = ["states", "flow", "steps", "sequence"];
 const diagramTags = Object.fromEntries(DIAGRAMS.flatMap((name) => ["", "-slow", "-stall", "-cut"].map((suffix) => [`fig-${name}${suffix}`, FIGURE_FIXTURES[name]])));
@@ -120,6 +123,13 @@ export function figureArgs(scenario) {
     "fig-share": FIGURE_FIXTURES.line,
     "fig-below": FIGURE_FIXTURES.line,
     ...diagramTags,
+    // Each diagram and the lesson with model text that looks like markup in every label they draw.
+    "fig-diagrams-hostile": cardOf("Hostile labels", {
+      states: { root: "s", elements: { s: { type: "StateMachine", props: { title: HOSTILE[0], initial: "a", states: [{ id: "a", label: HOSTILE[1] }, { id: "b", label: HOSTILE[2], kind: "done", final: true }], transitions: [{ from: "a", to: "b", event: HOSTILE[3] }] }, children: [] } } },
+      flow: { root: "f", elements: { f: { type: "Flow", props: { title: HOSTILE[1], groups: [{ id: "g", label: HOSTILE[3] }], nodes: [{ id: "a", label: HOSTILE[0].slice(0, 40), group: "g", detail: HOSTILE[2] }, { id: "b", label: HOSTILE[1].slice(0, 40), kind: "server" }], edges: [{ from: "a", to: "b" }], path: { label: HOSTILE[2], nodes: ["a", "b"] } }, children: [] } } },
+      steps: { root: "t", elements: { t: { type: "Steps", props: { title: HOSTILE[2], cells: ["<b>", "</p>", 3], steps: [{ text: HOSTILE[0], pointers: [{ name: "<i>", at: 0 }] }, { text: HOSTILE[3], found: 1 }] }, children: [] } } },
+      sequence: { root: "q", elements: { q: { type: "Sequence", props: { title: HOSTILE[3], intro: HOSTILE[1], actors: [{ id: "a", label: HOSTILE[0].slice(0, 24), state: "<s>" }, { id: "b", label: "B" }], messages: [{ from: "a", to: "b", label: HOSTILE[2].slice(0, 24), values: HOSTILE[1], say: HOSTILE[3] }] }, children: [] } } },
+    }),
     "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts, ...Object.fromEntries(DIAGRAMS.map((name) => [name, FIGURE_FIXTURES[name]])) }),
     "fig-stress": cardOf("Stress", STRESS_FIXTURES),
     "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts", ...DIAGRAMS].map((name) => {

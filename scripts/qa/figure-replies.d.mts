@@ -5,4 +5,5 @@ export function figureArgs(scenario: string): string | null;
 export function headEnd(args: string): number;
 export function figurePacing(scenario: string, args: string): { step: number; every: number; pauses: { at: number; ms: number }[]; cutAt?: number };
 export const BELOW_TEXT: string;
+export const HOSTILE: string[];
 export const BELOW_SECOND: FigureSpec;

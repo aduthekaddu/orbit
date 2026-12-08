@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { layoutFlow, layoutMachine, type Box, type FlowInput, type MachineInput, type Measure, type Point } from "./diagram-layout";
+
+// The layout gate (docs/slices/25.md, 25b): on the prototype's state machine and flow at 880 px, every node sits within
+// 16 px (half a state's height) of where the prototype puts it, in the same row or lane and the same order. The
+// prototype's numbers and the width of each text in its face come from scripts/parity/extract-figures.mjs.
+const PROTO = JSON.parse(readFileSync(".agents/skills/verify-orbit/data/prototype-figures.json", "utf8"));
+const GATE = PROTO.views["1440-dark"].layout as {
+  width: number;
+  states: { nodes: (Box & { id: string })[] };
+  flow: { nodes: (Box & { id: string })[]; lanes: Box[] };
+  widths: { text: string; size: number; weight: number; width: number }[];
+};
+const TOLERANCE = 16;
+
+const widths = new Map(GATE.widths.map((entry) => [`${entry.weight} ${entry.size} ${entry.text}`, entry.width]));
+/** The prototype's widths for its own texts; an even, wide estimate for texts it never drew. */
+const measure: Measure = (text, size, weight) => widths.get(`${weight} ${size} ${text}`) ?? text.length * size * 0.6;
+
+const read = (file: string) => JSON.parse(readFileSync(`scripts/qa/fixtures/figures/${file}`, "utf8"));
+const propsOf = (file: string) => {
+  const spec = read(file);
+  return spec.elements[spec.root].props;
+};
+
+function machineInput(file: string): MachineInput {
+  const props = propsOf(file);
+  return {
+    initial: props.initial,
+    states: props.states.map((state: { id: string; label: string; kind?: string; final?: boolean }) => ({ id: state.id, label: state.label, kind: state.kind ?? "active", final: Boolean(state.final) })),
+    transitions: props.transitions,
+  };
+}
+
+function flowInput(file: string): FlowInput {
+  const props = propsOf(file);
+  return {
+    groups: props.groups ?? [],
+    nodes: props.nodes.map((node: { id: string; label: string; group?: string; count?: number; kind?: string }) => ({ id: node.id, label: node.label, group: node.group ?? null, count: node.count ?? 1, icon: Boolean(node.kind) })),
+    edges: props.edges,
+  };
+}
+
+const machineOptions = (width: number) => ({ width, narrow: width < 480, padX: 12, gap: 24, labelGap: 12, nameSize: 13, eventSize: 12, measure });
+const flowOptions = (width: number) => ({ width, narrow: width < 480, padX: 12, padY: 8, gap: 24, nameSize: 12.5, countSize: 12, measure });
+
+const center = (box: Box) => [box.x + box.w / 2, box.y + box.h / 2] as const;
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** The nodes grouped into rows by their top, each row ordered left to right. */
+function rows(nodes: (Box & { id: string })[]) {
+  const byTop = new Map<number, (Box & { id: string })[]>();
+  for (const node of nodes) {
+    const top = Math.round(node.y);
+    byTop.set(top, [...(byTop.get(top) ?? []), node]);
+  }
+  return [...byTop.entries()].sort((a, b) => a[0] - b[0]).map(([, row]) => row.sort((a, b) => a.x - b.x).map((node) => node.id));
+}
+
+function assertNear(app: Record<string, Box>, prototype: (Box & { id: string })[]) {
+  assert.equal(Object.keys(app).length, prototype.length, `expected ${prototype.length} nodes, got ${Object.keys(app).length}`);
+  for (const node of prototype) {
+    const placed = app[node.id];
+    const [px, py] = center(node);
+    const [ax, ay] = placed ? center(placed) : [0, 0];
+    const distance = Math.hypot(ax - px, ay - py);
+    assert.ok(distance <= TOLERANCE, `expected node '${node.id}' at (${Math.round(px)}, ${Math.round(py)}) ±${TOLERANCE}, got (${Math.round(ax)}, ${Math.round(ay)})`);
+  }
+}
+
+function assertOrthogonal(routes: { points: Point[] }[], count: number) {
+  assert.equal(routes.length, count, `expected ${count} routes, got ${routes.length}`);
+  for (const [n, route] of routes.entries()) {
+    assert.ok(route.points.length >= 2, `route ${n + 1} has ${route.points.length} points`);
+    for (let i = 1; i < route.points.length; i++) {
+      const [x1, y1] = route.points[i - 1];
+      const [x2, y2] = route.points[i];
+      assert.ok(Math.abs(x1 - x2) < 0.01 || Math.abs(y1 - y2) < 0.01, `route ${n + 1} runs at a slant from (${x1}, ${y1}) to (${x2}, ${y2})`);
+    }
+  }
+}
+
+function assertApart(nodes: Record<string, Box>, what: string, width: number, count: number) {
+  const list = Object.entries(nodes);
+  assert.equal(list.length, count, `${what}: ${list.length} of ${count} placed`);
+  for (const [id, box] of list) {
+    assert.ok(Number.isFinite(box.x) && Number.isFinite(box.y) && box.w > 0 && box.h > 0, `${what}: '${id}' is not placed`);
+    assert.ok(box.x >= -0.5 && box.x + box.w <= width + 0.5, `${what}: '${id}' runs off the drawing (${box.x} to ${box.x + box.w} of ${width})`);
+  }
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) assert.ok(!overlaps(list[i][1], list[j][1]), `${what}: '${list[i][0]}' and '${list[j][0]}' overlap`);
+  }
+}
+
+test("layout gate: the prototype's state machine at 880 px, every state within 16 px of the prototype", () => {
+  const layout = layoutMachine(machineInput("04-states.json"), machineOptions(GATE.width));
+  assertNear(layout.states, GATE.states.nodes);
+});
+
+test("layout gate: the main path runs on one row in order, the exits in the row under it, each row in the prototype's order", () => {
+  const layout = layoutMachine(machineInput("04-states.json"), machineOptions(GATE.width));
+  assert.equal(layout.mode, "row");
+  assert.deepEqual(layout.main, ["cart", "awaiting", "paid", "fulfilling", "shipped", "delivered", "completed"]);
+  const placed = Object.entries(layout.states).map(([id, box]) => ({ id, ...box }));
+  assert.deepEqual(rows(placed), rows(GATE.states.nodes));
+});
+
+test("layout gate: the prototype's flow at 880 px, every node within 16 px of the prototype, in its lane and order", () => {
+  const layout = layoutFlow(flowInput("05-flow.json"), flowOptions(GATE.width));
+  assertNear(layout.nodes, GATE.flow.nodes);
+  const placed = Object.entries(layout.nodes).map(([id, box]) => ({ id, ...box }));
+  assert.deepEqual(rows(placed), rows(GATE.flow.nodes));
+  assert.equal(layout.lanes.length, GATE.flow.lanes.length, `expected ${GATE.flow.lanes.length} lanes`);
+  for (const [k, lane] of GATE.flow.lanes.entries()) {
+    assert.ok(Math.abs(layout.lanes[k].y - lane.y) <= TOLERANCE && Math.abs(layout.lanes[k].h - lane.h) <= TOLERANCE, `lane ${k + 1} at ${layout.lanes[k].y}, height ${layout.lanes[k].h}; the prototype's at ${lane.y}, height ${lane.h}`);
+  }
+});
+
+test("every arrow runs across or down, never at a slant", () => {
+  assertOrthogonal(layoutMachine(machineInput("04-states.json"), machineOptions(880)).transitions, 11);
+  assertOrthogonal(layoutMachine(machineInput("04-states.json"), machineOptions(360)).transitions, 11);
+  assertOrthogonal(layoutMachine(machineInput("stress/states-30.json"), machineOptions(480)).transitions, 60);
+  assertOrthogonal(layoutFlow(flowInput("05-flow.json"), flowOptions(880)).edges, 7);
+  assertOrthogonal(layoutFlow(flowInput("05-flow.json"), flowOptions(360)).edges, 7);
+});
+
+test("the same input lays out the same way", () => {
+  for (const width of [880, 560, 300]) {
+    assert.equal(Object.keys(layoutMachine(machineInput("04-states.json"), machineOptions(width)).states).length, 11, `no layout at ${width}`);
+    assert.deepEqual(layoutMachine(machineInput("04-states.json"), machineOptions(width)), layoutMachine(machineInput("04-states.json"), machineOptions(width)));
+    assert.deepEqual(layoutFlow(flowInput("05-flow.json"), flowOptions(width)), layoutFlow(flowInput("05-flow.json"), flowOptions(width)));
+  }
+});
+
+test("too narrow for the main path's row, the main path runs down the left", () => {
+  const layout = layoutMachine(machineInput("04-states.json"), machineOptions(840));
+  assert.equal(layout.mode, "column");
+  const xs = layout.main.map((id) => layout.states[id].x);
+  assert.equal(new Set(xs).size, 1, `the main path's left edges: ${xs.join(", ")}`);
+  const ys = layout.main.map((id) => layout.states[id].y);
+  assert.deepEqual(ys, [...ys].sort((a, b) => a - b), "the main path runs down in order");
+});
+
+test("thirty states and sixty transitions lay out in under 50 ms, every state placed and none overlapping", () => {
+  const input = machineInput("stress/states-30.json");
+  let fastest = Infinity;
+  for (let run = 0; run < 5; run++) {
+    const started = performance.now();
+    layoutMachine(input, machineOptions(880));
+    fastest = Math.min(fastest, performance.now() - started);
+  }
+  assert.ok(fastest < 50, `took ${fastest.toFixed(1)} ms`);
+  for (const width of [880, 480, 280]) assertApart(layoutMachine(input, machineOptions(width)).states, `30 states at ${width}`, width, 30);
+});
+
+test("a flow of twenty-four nodes in four lanes lays out in under 50 ms, every node placed and none overlapping", () => {
+  const input = flowInput("stress/flow-24.json");
+  let fastest = Infinity;
+  for (let run = 0; run < 5; run++) {
+    const started = performance.now();
+    layoutFlow(input, flowOptions(880));
+    fastest = Math.min(fastest, performance.now() - started);
+  }
+  assert.ok(fastest < 50, `took ${fastest.toFixed(1)} ms`);
+  for (const width of [880, 480, 280]) assertApart(layoutFlow(input, flowOptions(width)).nodes, `24 nodes at ${width}`, width, 24);
+});
+
+test("cyclic, unreachable and disconnected graphs lay out with every node placed and none overlapping", () => {
+  for (const width of [880, 640, 480, 360, 280]) {
+    for (const file of ["stress/states-cycle.json", "stress/states-unreachable.json", "stress/states-long-labels.json", "04-states.json"]) {
+      const input = machineInput(file);
+      const layout = layoutMachine(input, machineOptions(width));
+      assert.equal(Object.keys(layout.states).length, input.states.length, `${file} at ${width}: ${Object.keys(layout.states).length} of ${input.states.length} states placed`);
+      assertApart(layout.states, `${file} at ${width}`, width, input.states.length);
+      assert.equal(layout.transitions.length, input.transitions.length, `${file} at ${width}: a route for each transition`);
+    }
+    for (const file of ["stress/flow-disconnected.json", "stress/flow-long-labels.json", "05-flow.json"]) {
+      const input = flowInput(file);
+      const layout = layoutFlow(input, flowOptions(width));
+      assert.equal(Object.keys(layout.nodes).length, input.nodes.length, `${file} at ${width}: ${Object.keys(layout.nodes).length} of ${input.nodes.length} nodes placed`);
+      assertApart(layout.nodes, `${file} at ${width}`, width, input.nodes.length);
+      assert.equal(layout.edges.length, input.edges.length, `${file} at ${width}: a route for each edge`);
+    }
+  }
+});
+
+test("a transition's label sits clear of every state and of every other label", () => {
+  for (const width of [880, 560, 360, 280]) {
+    for (const file of ["04-states.json", "stress/states-cycle.json", "stress/states-30.json"]) {
+      const input = machineInput(file);
+      const layout = layoutMachine(input, machineOptions(width));
+      const boxes = layout.transitions.flatMap((route, n) => {
+        if (!route.label) return [];
+        const w = measure(input.transitions[n].event, 12, 450);
+        const x = route.label.anchor === "end" ? route.label.x - w : route.label.anchor === "middle" ? route.label.x - w / 2 : route.label.x;
+        return [{ n, box: { x, y: route.label.y - 10, w, h: 13 } }];
+      });
+      assert.ok(boxes.length > 0 || input.transitions.length === 0, `${file} at ${width}: no label placed`);
+      for (const { n, box } of boxes) {
+        for (const [id, state] of Object.entries(layout.states)) assert.ok(!overlaps(box, state), `${file} at ${width}: '${input.transitions[n].event}' sits on '${id}'`);
+        for (const other of boxes) if (other.n > n) assert.ok(!overlaps(box, other.box), `${file} at ${width}: '${input.transitions[n].event}' sits on '${input.transitions[other.n].event}'`);
+      }
+    }
+  }
+});
