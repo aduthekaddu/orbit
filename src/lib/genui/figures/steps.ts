@@ -73,11 +73,11 @@ export const steps: FigureDef = {
   schema: stepsProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "lesson",
   artifactNouns: ["step-by-step lesson"],
-  decision: "Use Steps for an algorithm on up to 16 values; pointers name cell indexes from 0.",
+  decision: "Use Steps for an algorithm on up to 16 values; pointers name cells from 0.",
   examples: [
     { root: "s", elements: { s: { type: "Steps", props: {
       title: "Find 7", cells: [3, 7],
-      steps: [{ text: "3 is not 7.", pointers: [{ name: "i", at: 0 }], compare: true }, { text: "Found 7 at 1.", pointers: [{ name: "i", at: 1 }], found: 1 }],
+      steps: [{ text: "3 is not 7.", pointers: [{ name: "i", at: 0 }], compare: true }, { text: "Found 7.", pointers: [{ name: "i", at: 1 }], found: 1 }],
     }, children: [] } } },
   ],
   actions: () => ["all-steps"],

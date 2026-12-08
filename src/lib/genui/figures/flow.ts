@@ -82,7 +82,7 @@ export const flow: FigureDef = {
   examples: [
     { root: "f", elements: { f: { type: "Flow", props: {
       title: "A site", groups: [{ id: "w", label: "Web" }],
-      nodes: [{ id: "b", label: "Browser", kind: "client" }, { id: "s", label: "App server", kind: "server", group: "w" }],
+      nodes: [{ id: "b", label: "Browser", kind: "client" }, { id: "s", label: "Server", kind: "server", group: "w" }],
       edges: [{ from: "b", to: "s" }], path: { nodes: ["b", "s"] },
     }, children: [] } } },
   ],
