@@ -233,8 +233,8 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
 
   async function memoryPage(target) {
     await target.goto(`${origin}/memory`);
-    // A phone header repeats the page title as a heading, so the page's own heading is the one inside main.
-    await target.locator("main").getByRole("heading", { name: "Memory", level: 1 }).last().waitFor();
+    // On a phone the shell's header holds the title and the page's own is out of the accessibility tree, so the page is read as attached.
+    await target.locator("main [data-page-title]").waitFor({ state: "attached" });
     return observe(target.locator("main"));
   }
 
