@@ -335,3 +335,15 @@ test("no Flow edge runs through a node other than its own two", () => {
     }
   }
 });
+
+test("transitions between two states of the lower row never run along the same line", () => {
+  const input = machineInput("stress/states-parallel.json");
+  for (const root of [16, 20]) {
+    for (const width of [880, 1440, 640, 480, 360]) {
+      const layout = layoutMachine(input, machineOptions(width, root));
+      assert.equal(layout.mode, "row", `${width} with a ${root} px root`);
+      const shared = sharedLine(layout.transitions);
+      assert.equal(shared, null, `at ${width} with a ${root} px root, ${shared}`);
+    }
+  }
+});
