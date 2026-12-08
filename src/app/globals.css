@@ -856,6 +856,117 @@
   }
 }
 
+/*
+ * Temporary switch while the selected segment's look is chosen: html[data-seg="chip"] is the ink chip, "line" the ink
+ * line. Neither is set by the app. Unlayered, so these win over the components layer and a caller's utilities. The
+ * loser and this block go once one look is kept.
+ */
+html[data-seg] [data-slot="toggle-group-item"]:not(:disabled, [data-state="on"]):active {
+  background-color: var(--fill-press);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  html[data-seg] [data-slot="toggle-group-item"]:not(:disabled, [data-state="on"]):hover {
+    background-color: var(--fill-hover);
+  }
+}
+
+/* A: a solid chip in the ink, its label in the page color. No edge, no shadow. */
+html[data-seg="chip"] [data-slot="toggle-group-thumb"] {
+  border: 0;
+  background-color: var(--ink);
+  box-shadow: none;
+}
+html[data-seg="chip"] [data-slot="toggle-group-item"][data-state="on"] {
+  color: var(--bg-page);
+}
+html[data-seg="chip"] [data-slot="toggle-group-item"][data-state="on"] > span[aria-hidden="true"] {
+  box-shadow: 0 0 0 1px var(--bg-page);
+}
+
+/*
+ * B: no chip. The thumb is a 2px ink bar, 3px above the track's bottom (1px above the row's cell in a grid), as wide
+ * as the label plus 8px each side. The label's width is the width of the checked item's ::after, a zero-height grid row
+ * that spans the item's content, named as an anchor in the group's own scope. The bar is placed by --col and --row
+ * from its left and top, which glide as the thumb's translate does.
+ */
+html[data-seg="line"] [data-slot="toggle-group"] {
+  anchor-scope: --seg-on;
+}
+html[data-seg="line"] [data-slot="toggle-group-item"] {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-content: center;
+  justify-content: center;
+  column-gap: 0.375rem;
+  row-gap: 0;
+}
+html[data-seg="line"] [data-slot="toggle-group-item"]::after {
+  content: "";
+  grid-row: 2;
+  grid-column: 1 / -1;
+  height: 0;
+}
+html[data-seg="line"] [data-slot="toggle-group-item"][data-state="on"]::after {
+  anchor-name: --seg-on;
+}
+html[data-seg="line"] [data-slot="toggle-group-item"][data-state="on"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+html[data-seg="line"] [data-slot="toggle-group-thumb"] {
+  position-anchor: --seg-on;
+  top: calc(0.125rem + (var(--row, 0) + 1) * (100% - 0.25rem) / var(--rows, 1) - 3px);
+  left: calc(0.125rem + (var(--col, 0) + 0.5) * (100% - 0.25rem) / var(--cols, 1));
+  width: calc((100% - 0.25rem) / var(--cols, 1) - 1.25rem);
+  height: 2px;
+  translate: -50% 0;
+  border: 0;
+  border-radius: 1px;
+  background-color: var(--ink);
+  box-shadow: none;
+  transition:
+    left var(--dur-snap) var(--ease-snap),
+    top var(--dur-snap) var(--ease-snap);
+}
+@supports (anchor-name: --seg-on) {
+  html[data-seg="line"] [data-slot="toggle-group-thumb"] {
+    width: calc(anchor-size(width) + 1rem);
+  }
+}
+:root[data-input="keyboard"][data-seg="line"] [data-slot="toggle-group-thumb"] {
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-switching:not([data-input="keyboard"])[data-seg="line"] [data-slot="toggle-group-thumb"] {
+    transition:
+      left var(--dur-snap) var(--ease-snap),
+      top var(--dur-snap) var(--ease-snap) !important;
+  }
+}
+
+/* Forced colors paint no fill the page chose, so the selection takes system colors: a Highlight chip with its label in
+   HighlightText, or a Highlight bar under a bold label. */
+@media (forced-colors: active) {
+  html[data-seg="chip"] [data-slot="toggle-group-thumb"] {
+    background-color: Highlight;
+  }
+  /* Without this the label gets Canvas behind it and reads as a black block on the chip. */
+  html[data-seg="chip"] [data-slot="toggle-group-item"][data-state="on"] {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+  html[data-seg="chip"] [data-slot="toggle-group-item"][data-state="on"] > span[aria-hidden="true"] {
+    box-shadow: 0 0 0 1px HighlightText;
+  }
+  html[data-seg="line"] [data-slot="toggle-group-thumb"] {
+    background-color: Highlight;
+  }
+  html[data-seg="line"] [data-slot="toggle-group-item"][data-state="on"] {
+    color: ButtonText;
+  }
+}
+
 /* A control's own motion (proto/core/css/base.css .btn): its colors change over --dur-1, a press scales over --dur-2. */
 @utility transition-press {
   transition-property: color, background-color, opacity, scale;
