@@ -121,6 +121,8 @@ function styleIn(el, pseudo) {
     right: rect.right,
     top: rect.top,
     bottom: rect.bottom,
+    insetLeft: px(style.left),
+    insetBottom: px(style.bottom),
     minWidth: px(style.minWidth),
     minHeight: px(style.minHeight),
     maxWidth: px(style.maxWidth),
@@ -152,6 +154,25 @@ function normalize(raw) {
 }
 
 const read = async (locator, pseudo) => normalize(await locator.evaluate(styleIn, pseudo));
+
+// The segmented control's selection mark is a 2px ink bar on the thumb's ::after, under the checked item: the item's width
+// less 10px each side, 3px above the item's bottom, round ends. The thumb itself is the checked item's box and draws
+// nothing. This look deliberately differs from the prototype's chip (.seg-thumb) by the operator's decision of 2026-12-08.
+async function checkBar(c, what, thumb, item) {
+  const [t, bar, i] = [await read(thumb), await read(thumb, "::after"), await read(item)];
+  c.len(`${what}: thumb left`, t.left, i.left, 1)
+    .len(`${what}: thumb top`, t.top, i.top, 1)
+    .len(`${what}: thumb width`, t.width, i.width, 1)
+    .len(`${what}: thumb height`, t.height, i.height, 1)
+    .ok(`${what}: the thumb draws no fill, edge or shadow`, t.background[3] === 0 && t.borderWidth === 0 && t.boxShadow.length === 0)
+    .len(`${what}: bar width`, bar.width, i.width - 20, 1)
+    .len(`${what}: bar height`, bar.height, 2, 0.1)
+    .len(`${what}: bar inset from the item's left`, t.left + bar.insetLeft - i.left, 10, 1)
+    .len(`${what}: bar above the item's bottom`, i.bottom - (t.bottom - bar.insetBottom), 3, 1)
+    .ok(`${what}: bar ends are round (radius ${bar.radius})`, bar.radius >= bar.height / 2)
+    .color(`${what}: bar is the ink of the checked label`, bar.background, i.color);
+  return { thumb: t, bar, item: i };
+}
 
 // Runs in the page: records every animation and transition that starts on an element matching one of `selectors`,
 // every frame and on animationstart and transitionrun, so one shorter than a frame still counts.
@@ -464,16 +485,10 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       const thumbs = await thumb.count();
       if (thumbs !== 1) c.ok(`one thumb element: found ${thumbs}`, false);
       else {
-        const t = await read(thumb);
-        c.len("thumb height", t.height, want.segmentedThumb.height)
-          .len("thumb width", t.width, (root.width - root.padding[1] - root.padding[3]) / (await group.getByRole("radio").count()))
-          .len("thumb radius", t.radius, want.segmentedThumb.radius)
-          .color("thumb", t.background, TOKENS["--seg-thumb"])
-          .shadow("thumb shadow", t.boxShadow, TOKENS["--seg-thumb-shadow"])
-          .transition("thumb translate", t.transitions.translate, want.segmentedThumb.transitions.translate)
-          .len("thumb under the checked item", t.left, on.left, 1);
+        await checkBar(c, "Dark", thumb, checkedItem());
+        c.transition("thumb translate", (await read(thumb)).transitions.translate, want.segmentedThumb.transitions.translate);
       }
-      step("segmented control: the Theme group is the prototype's .seg (28 high, 2 padding, radius 8, a thumb that moves on its spring)", c.problems.length === 0, c.text());
+      step("segmented control: the Theme group is the prototype's .seg (28 high, 2 padding, radius 8), its thumb a 2px ink bar under the checked item that moves on the prototype's spring", c.problems.length === 0, c.text());
 
       // A click glides the thumb; an arrow key checks the next item and the thumb jumps.
       const m = checker();
@@ -488,7 +503,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       const jump = await motion(page, ['[data-slot="toggle-group-thumb"]'], () => page.keyboard.press("ArrowRight"), () => false);
       m.equal("ArrowRight from Dim checks", (await checkedItem().textContent())?.trim(), "Light");
       m.ok(`keyboard: the thumb moved over ${jump.filter((record) => record.name === "translate").map((record) => `${record.duration}ms`).join(", ")}`, !jump.some((record) => record.name === "translate" && record.duration > 0));
-      if (thumbs === 1) m.len("thumb under the checked item after a key", (await read(thumb)).left, (await read(checkedItem())).left, 1);
+      if (thumbs === 1) await checkBar(m, "after a key", thumb, checkedItem());
       step("segmented control: a click glides the thumb over 290ms, an arrow key checks the next item and the thumb jumps", m.problems.length === 0, m.text());
       await group.getByRole("radio", { name: "Dark", exact: true }).click();
       await eventually(() => page.evaluate(() => document.documentElement.dataset.theme), (theme) => theme === "dark", { timeoutMs: 5_000, what: "Dark again" });
@@ -1089,8 +1104,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
           await radio.tap();
           await eventually(() => radio.getAttribute("aria-checked"), (value) => value === "true", { timeoutMs: 5_000, what: `${name} checked` });
           await settled(touch);
-          const [t, item] = [await read(thumb), await read(radio)];
-          s.len(`thumb left under ${name}`, t.left, item.left, 1).len(`thumb width under ${name}`, t.width, item.width, 1);
+          await checkBar(s, name, thumb, radio);
         }
         await group.getByRole("radio", { name: "Dark", exact: true }).focus();
         const jump = await motion(touch, ['[data-slot="toggle-group-thumb"]'], () => touch.keyboard.press("ArrowRight"), () => false);
@@ -1098,7 +1112,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         s.ok("the thumb animates after a key", !jump.some((record) => record.name === "translate" && record.duration > 0));
         await group.getByRole("radio", { name: "Dark", exact: true }).tap();
       }
-      step("narrow: the thumb sits under every checked theme at the largest text, and a key moves it with no animation", s.problems.length === 0, s.text());
+      step("narrow: the bar sits under every checked theme at the largest text, and a key moves it with no animation", s.problems.length === 0, s.text());
 
       const small = await touch.evaluate((limit) => {
         const slots = ["button", "toggle-group-item", "switch", "select-trigger", "input"];

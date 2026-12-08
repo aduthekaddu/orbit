@@ -50,20 +50,22 @@ async function selectedEffortContrast(grid) {
     while (surface && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
     const background = surface ? getComputedStyle(surface).backgroundColor : "";
     const on = root.querySelector("[role=radio][data-state=on]");
-    const off = [...root.querySelectorAll("[role=radio][data-state=off]")].find((element) => !element.disabled);
-    if (!on || !off) return { selected: Boolean(on), unselected: Boolean(off) };
-    // A segmented control shows the checked item with the thumb under it, so the thumb's edge is the part to read.
-    const indicator = root.querySelector('[data-slot="toggle-group-thumb"]') ?? on;
+    if (!on) return { selected: false };
+    // A segmented control marks the checked item with a 2px bar drawn on the thumb's ::after, so the bar is the part to read.
+    const thumb = root.querySelector('[data-slot="toggle-group-thumb"]');
+    const barColor = thumb ? getComputedStyle(thumb, "::after").backgroundColor : "";
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    const [t, o] = [thumb?.getBoundingClientRect(), on.getBoundingClientRect()];
     return {
       selected: on.textContent.trim(),
       background,
-      selectedBorder: Number(ratio(getComputedStyle(indicator).borderTopColor, background).toFixed(2)),
-      unselectedBorder: Number(ratio(getComputedStyle(off).borderTopColor, background).toFixed(2)),
+      selectedBar: barColor && barColor !== "rgba(0, 0, 0, 0)" ? Number(ratio(barColor, background).toFixed(2)) : 0,
+      underChecked: Boolean(t) && near(t.left, o.left) && near(t.top, o.top) && near(t.width, o.width) && near(t.height, o.height),
     };
   });
 }
 
-const standsOut = (measured) => measured.selectedBorder >= 3 && measured.unselectedBorder < measured.selectedBorder;
+const standsOut = (measured) => measured.selectedBar >= 3 && measured.underChecked;
 
 export default async function modelPicker({ page, origin, mockUrl, step, shot, useProvider }) {
   const browser = page.context().browser();
@@ -188,6 +190,10 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
   await effort(popover, "High").click();
   const popoverEffort = await selectedEffortContrast(popover.getByRole("radiogroup", { name: "Effort", exact: true }));
   step("the selected effort stands out in the popover", standsOut(popoverEffort), JSON.stringify(popoverEffort));
+  await effort(popover, "Low").click();
+  const topRowEffort = await selectedEffortContrast(popover.getByRole("radiogroup", { name: "Effort", exact: true }));
+  step("a top-row effort stands out in the popover", standsOut(topRowEffort), JSON.stringify(topRowEffort));
+  await effort(popover, "High").click();
   await shot("popover");
   await closePicker();
 
