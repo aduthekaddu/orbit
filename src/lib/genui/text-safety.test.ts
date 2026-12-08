@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { CardsDrawing } from "../../components/genui/figures/cards";
+import { CompareDrawing } from "../../components/genui/figures/compare";
 import { DataTable } from "../../components/genui/figures/data-table";
+import { QuizDrawing } from "../../components/genui/figures/quiz";
 import { RefusedLine, RefusedSource } from "../../components/genui/refused-line";
 import { RenderUiPart, SpecView } from "../../components/genui/render-ui";
 import { parseRenderSpec } from "./spec";
@@ -78,6 +81,11 @@ test("each figure shows a hostile title and caption as text", () => {
     ["Flow", { title: HOSTILE[1], caption: hostileText, nodes: [{ id: "a", label: HOSTILE[0].slice(0, 40), detail: HOSTILE[2] }, { id: "b", label: "B" }], edges: [{ from: "a", to: "b" }], path: { label: HOSTILE[3], nodes: ["a", "b"] } }],
     ["Steps", { title: HOSTILE[2], caption: hostileText, cells: ["<b>", 2], steps: [{ text: HOSTILE[0] }, { text: HOSTILE[3] }] }],
     ["Sequence", { title: HOSTILE[3], caption: hostileText, intro: HOSTILE[1], actors: [{ id: "a", label: HOSTILE[0].slice(0, 24) }, { id: "b", label: "B" }], messages: [{ from: "a", to: "b", label: HOSTILE[2].slice(0, 24), say: HOSTILE[3] }] }],
+    ["Quiz", { title: HOSTILE[0], caption: hostileText, questions: [{ prompt: HOSTILE[1], choices: [HOSTILE[2], HOSTILE[3]], answer: 0, explain: HOSTILE[0] }] }],
+    ["Flashcards", { title: HOSTILE[1], caption: hostileText, cards: [{ front: HOSTILE[2], back: HOSTILE[3] }] }],
+    ["Compare", { title: HOSTILE[2], caption: hostileText, options: [{ id: "a", name: HOSTILE[3] }, { id: "b", name: "B" }], criteria: [{ label: HOSTILE[0], values: [HOSTILE[1], "x"] }] }],
+    ["Timeline", { title: HOSTILE[3], caption: hostileText, range: ["1961", "1972"], events: [{ date: "1969", title: HOSTILE[0], detail: HOSTILE[1] }] }],
+    ["Plot", { title: HOSTILE[0], caption: hostileText, x: [0, 1], functions: [{ expr: "x", label: HOSTILE[2] }] }],
   ] as const) {
     const spec = { root: "f", elements: { f: { type, props, children: [] } } };
     const parsed = parseRenderSpec(spec, "new");
@@ -87,6 +95,21 @@ test("each figure shows a hostile title and caption as text", () => {
       status: { type: "complete" }, result: parsed, addResult: () => {}, resume: () => {}, respondToApproval: async () => {},
     } as never));
     inert(html, type);
+  }
+});
+
+test("the quiz, the deck and the comparison draw hostile model text as text", () => {
+  const drawn: [string, (props: { props: Record<string, unknown>; shared: boolean }) => unknown, Record<string, unknown>][] = [
+    ["Quiz", QuizDrawing, { title: HOSTILE[0], questions: [{ prompt: hostileText, choices: [hostileText, HOSTILE[1]], answer: 0, explain: hostileText }] }],
+    ["Flashcards", CardsDrawing, { title: HOSTILE[1], front: HOSTILE[0], back: HOSTILE[2], cards: [{ front: HOSTILE[0], back: HOSTILE[3], example: hostileText }] }],
+    ["Compare", CompareDrawing, { title: HOSTILE[2], options: [{ id: "a", name: hostileText.slice(0, 40) }, { id: "b", name: "B" }], criteria: [{ label: hostileText.slice(0, 40), values: [hostileText.slice(0, 80), HOSTILE[0]], best: "a" }], verdict: { option: "a", reason: hostileText } }],
+  ];
+  for (const [type, Drawing, props] of drawn) {
+    const spec = { root: "f", elements: { f: { type, props, children: [] } } };
+    const parsed = parseRenderSpec(spec, "new");
+    assert.ok(parsed.ok, parsed.ok ? "" : parsed.error);
+    const html = renderToStaticMarkup(createElement(Drawing as never, { props: parsed.ok ? parsed.spec.elements.f.props : {}, shared: false } as never));
+    inert(html, `${type} drawing`);
   }
 });
 

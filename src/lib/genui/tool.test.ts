@@ -149,21 +149,20 @@ test("the contract states what admission holds numbers and cells to: whole index
   assert.ok(RENDER_UI_SYSTEM.includes(FIGURES.Steps.decision));
 });
 
-test("the contract the model reads is at most 12,500 characters", async () => {
+test("the contract the model reads is at most 14,000 characters", async () => {
   const size = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised()), JSON.stringify(renderUiTool.inputExamples ?? [])].join("").length;
   console.log(`render_ui contract: ${size} characters`);
-  assert.ok(size <= 12_500, `the contract is ${size} characters`);
+  assert.ok(size <= 14_000, `the contract is ${size} characters`);
 });
 
-test("the artifact line keeps the built figures in render_ui, and names nothing not built", () => {
-  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart, a part-of-whole figure, a state machine, a flow diagram, a step-by-step lesson or a sequence diagram; use render_ui\./);
-  assert.doesNotMatch(ARTIFACT_INSTRUCTIONS, /quiz|flashcard|comparison|timeline|plot/i);
+test("the artifact line keeps every built figure in render_ui", () => {
+  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart, a part-of-whole figure, a state machine, a flow diagram, a step-by-step lesson, a sequence diagram, a quiz, a deck of flashcards, a comparison, a timeline or a function plot; use render_ui\./);
 });
 
 test("each diagram and the lesson is offered with its own shape, not an open record", async () => {
   const schema = await advertised();
   const branches = schema.properties?.elements?.additionalProperties?.anyOf ?? [];
-  for (const [type, fields] of [["StateMachine", ["initial", "states", "transitions"]], ["Flow", ["nodes", "edges"]], ["Steps", ["cells", "steps"]], ["Sequence", ["actors", "messages"]]] as const) {
+  for (const [type, fields] of [["StateMachine", ["initial", "states", "transitions"]], ["Flow", ["nodes", "edges"]], ["Steps", ["cells", "steps"]], ["Sequence", ["actors", "messages"]], ["Quiz", ["questions"]], ["Flashcards", ["cards"]], ["Compare", ["options", "criteria"]], ["Timeline", ["range", "events"]], ["Plot", ["x", "functions"]]] as const) {
     const props = branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props;
     assert.deepEqual(props?.required, fields, `${type} is advertised as ${JSON.stringify(props)?.slice(0, 120)}`);
   }
@@ -190,4 +189,33 @@ test("a bar chart's advertised notes keep their three forms, each with the field
   const note = (bar?.properties?.annotations as { items?: { anyOf?: { properties?: Record<string, { const?: unknown }>; required?: string[] }[] } } | undefined)?.items;
   const forms = Object.fromEntries((note?.anyOf ?? []).map((form) => [String(form.properties?.kind?.const), [...(form.required ?? [])].sort()]));
   assert.deepEqual(forms, { mean: ["kind"], point: ["kind", "label", "x"], y: ["at", "kind", "label"] }, `a bar chart's note is advertised as ${JSON.stringify(note)}`);
+});
+
+test("the lessons, the comparison, the timeline and the plot advertise what admission holds them to", async () => {
+  const branches = (await advertised()).properties?.elements?.additionalProperties?.anyOf ?? [];
+  const props = (type: string) => branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props as Record<string, unknown> | undefined;
+  const at = (value: unknown, ...path: string[]) => path.reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], value);
+  // A quiz's answer is a whole index; a pair is two values; a cell is text or a number; the ticks are named.
+  assert.equal(at(props("Quiz"), "properties", "questions", "items", "properties", "answer", "type"), "integer", "a quiz's answer is advertised as a number");
+  assert.deepEqual([at(props("Timeline"), "properties", "range", "minItems"), at(props("Timeline"), "properties", "range", "maxItems")], [2, 2], "a timeline's range is not advertised as two dates");
+  for (const field of ["x", "y"]) assert.deepEqual([at(props("Plot"), "properties", field, "minItems"), at(props("Plot"), "properties", field, "maxItems")], [2, 2], `a plot's ${field} is not advertised as a pair`);
+  assert.deepEqual(at(props("Plot"), "properties", "xTicks", "enum"), ["pi"]);
+  const value = at(props("Compare"), "properties", "criteria", "items", "properties", "values", "items") as Record<string, unknown> | undefined;
+  assert.ok(JSON.stringify(value)?.includes("string") && JSON.stringify(value)?.includes("number"), `a comparison's cell is advertised as ${JSON.stringify(value)}`);
+  // What the lean schema leaves to the strict parse is said in each figure's line: the forms, the order, the grammar.
+  assert.match(FIGURES.Quiz.decision, /index/);
+  assert.match(FIGURES.Compare.decision, /one value per option/);
+  assert.match(FIGURES.Timeline.decision, /YYYY, YYYY-MM or YYYY-MM-DD/);
+  assert.match(FIGURES.Plot.decision, /sin cos tan sqrt abs exp ln log/);
+  for (const type of ["Quiz", "Flashcards", "Compare", "Timeline", "Plot"] as const) assert.ok(RENDER_UI_SYSTEM.includes(FIGURES[type].decision), `${type}'s line is not in the system text`);
+});
+
+test("the examples for the new figures parse, one per figure", () => {
+  for (const type of ["Quiz", "Flashcards", "Compare", "Timeline", "Plot"] as const) {
+    assert.equal(FIGURES[type].examples.length >= 1, true, `no example for ${type}`);
+    for (const example of FIGURES[type].examples) {
+      const parsed = parseRenderSpec(example, "new");
+      assert.equal(parsed.ok, true, `${type}: ${parsed.ok ? "" : parsed.error}`);
+    }
+  }
 });

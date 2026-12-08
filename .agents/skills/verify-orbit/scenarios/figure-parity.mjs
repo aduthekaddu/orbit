@@ -8,7 +8,10 @@ import { ask, FIGURE, PART, setTheme, settled } from "../figure-kit.mjs";
 // percents that add to 100 (largest remainder), so Rent reads 37%, not 37.5%.
 const PROTO = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".agents/skills/verify-orbit/data/prototype-figures.json"), "utf8"));
 const LIGHT_EDGES = ["rgb(42, 120, 214)", "rgb(211, 94, 47)", "rgb(23, 149, 104)"];
-const TAGS = { line: "[qa:fig-line] Compound interest.", bar: "[qa:fig-bar] Quarterly sales.", parts: "[qa:fig-parts] Monthly budget.", states: "[qa:fig-states] Order states.", flow: "[qa:fig-flow] Web app.", steps: "[qa:fig-steps] Binary search.", sequence: "[qa:fig-sequence] Handshake." };
+const TAGS = {
+  line: "[qa:fig-line] Compound interest.", bar: "[qa:fig-bar] Quarterly sales.", parts: "[qa:fig-parts] Monthly budget.", states: "[qa:fig-states] Order states.", flow: "[qa:fig-flow] Web app.", steps: "[qa:fig-steps] Binary search.", sequence: "[qa:fig-sequence] Handshake.",
+  quiz: "[qa:fig-quiz] World War I.", cards: "[qa:fig-cards] Spanish verbs.", compare: "[qa:fig-compare] Three laptops.", timeline: "[qa:fig-timeline] Apollo.", plot: "[qa:fig-plot] Sine.",
+};
 const KINDS = Object.keys(TAGS);
 // The layout gate in a browser, on the app's own faces: every node within 16 px of the prototype's at 880 px.
 const LAYOUT_TOLERANCE = 16;
@@ -20,9 +23,12 @@ function measure(kind) {
   const head = fig.querySelector("[data-fig-head]"), body = fig.querySelector("[data-fig-body]"), foot = fig.querySelector("[data-fig-foot]");
   const title = fig.querySelector("[data-fig-title]"), caption = fig.querySelector("[data-fig-caption]");
   const svg = fig.querySelector("svg[data-fig-drawing]");
-  // Steps draws in HTML: its smallest text is a cell's index.
-  const texts = svg ? [...svg.querySelectorAll("text")].filter((t) => t.textContent.trim() && cs(t).display !== "none" && cs(t).visibility !== "hidden") : [...fig.querySelectorAll("[data-cell-index]")];
+  // Steps draws in HTML: its smallest text is a cell's index. The quiz, the deck and the comparison draw in HTML too:
+  // their smallest text is the smallest of every element in the body that shows text of its own.
+  const shows = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()) && cs(el).display !== "none" && cs(el).visibility !== "hidden" && !el.closest('[aria-hidden="true"]') && box(el).width > 1 && box(el).height > 1;
+  const texts = svg ? [...svg.querySelectorAll("text")].filter((t) => t.textContent.trim() && cs(t).display !== "none" && cs(t).visibility !== "hidden") : kind === "steps" ? [...fig.querySelectorAll("[data-cell-index]")] : [...body.querySelectorAll("*")].filter(shows);
   const wide = fig.querySelector("[data-fig-wide]");
+  const firstAction = fig.querySelector("[data-fig-actions] button");
   const out = {
     figureWidth: box(fig).width,
     drawingWidth: box(wide ?? svg ?? body).width,
@@ -31,9 +37,9 @@ function measure(kind) {
     caption: { fontSize: parseFloat(cs(caption).fontSize), color: cs(caption).color, text: caption.textContent },
     headRow: Math.round(box(head).height * 2) / 2,
     gapTitle: Math.round((box(body).top - box(head).bottom) * 2) / 2,
-    gapCaption: Math.round((box(foot).top - box(body).bottom) * 2) / 2,
+    gapCaption: cs(foot).display === "none" ? null : Math.round((box(foot).top - box(body).bottom) * 2) / 2,
     actions: [...fig.querySelectorAll("[data-fig-actions] button")].map((b) => b.textContent.trim()),
-    actionsRestOpacity: Number(cs(fig.querySelector("[data-fig-actions] button")).opacity),
+    actionsRestOpacity: firstAction ? Number(cs(firstAction).opacity) : null,
     svgHeight: svg ? box(svg).height : 0,
     minDrawingText: Math.min(...texts.map((t) => parseFloat(cs(t).fontSize))),
   };
@@ -152,6 +158,82 @@ function measure(kind) {
       arrowMs: token("--dur-5"),
     });
   }
+  if (kind === "quiz") {
+    const rows = [...fig.querySelectorAll("[data-quiz-option]")];
+    Object.assign(out, {
+      prompt: fig.querySelector("[data-quiz-prompt]").textContent,
+      promptSize: parseFloat(cs(fig.querySelector("[data-quiz-prompt]")).fontSize),
+      rows: rows.length,
+      rowHeights: rows.map((row) => Math.round(box(row).height * 2) / 2),
+      letters: rows.map((row) => row.querySelector("[data-quiz-key]").textContent),
+      choices: rows.map((row) => row.querySelector("[data-quiz-text]").textContent),
+      optionSize: parseFloat(cs(rows[0]).fontSize),
+      count: fig.querySelector("[data-quiz-count]").textContent.replace(/\s+/g, " ").trim(),
+      segments: fig.querySelectorAll("[data-quiz-strip] [data-segment]").length,
+      nextShown: cs(fig.querySelector("[data-quiz-next]")).visibility !== "hidden",
+    });
+  }
+  if (kind === "cards") {
+    const deck = fig.querySelector("[data-cards-deck]");
+    const top = fig.querySelector('[data-card][data-slot="0"]');
+    Object.assign(out, {
+      deckHeight: box(deck).height,
+      deckWidth: box(deck).width,
+      label: top.querySelector("[data-card-front] [data-card-label]").textContent,
+      word: top.querySelector("[data-card-word]").textContent,
+      wordSize: parseFloat(cs(top.querySelector("[data-card-word]")).fontSize),
+      behind: [...fig.querySelectorAll("[data-card]")].filter((card) => card !== top && !card.hasAttribute("data-empty") && Number(cs(card).opacity) > 0).map((card) => Math.round(Number(cs(card).opacity) * 100) / 100),
+      buttons: [...fig.querySelectorAll("[data-cards-controls] button")].map((b) => b.textContent.trim()),
+      count: fig.querySelector("[data-cards-count]").textContent.replace(/\s+/g, " ").trim(),
+      piles: [...fig.querySelectorAll("[data-cards-pile]")].map((pile) => pile.textContent.replace(/\s+/g, " ").trim()),
+      segments: fig.querySelectorAll("[data-cards-strip] [data-segment]").length,
+    });
+  }
+  if (kind === "compare") {
+    const table = fig.querySelector("[data-compare-table]");
+    const bodyRows = [...table.querySelectorAll("tbody tr")];
+    const scroller = fig.querySelector("[data-compare-scroll]");
+    Object.assign(out, {
+      verdict: fig.querySelector("[data-compare-verdict]").textContent.replace(/\s+/g, " ").trim(),
+      tag: fig.querySelector("[data-compare-tag]").textContent.trim(),
+      options: [...table.querySelectorAll("thead [data-compare-option]")].map((t) => t.textContent),
+      criteria: bodyRows.map((row) => row.querySelector("th").textContent),
+      rowHeights: bodyRows.map((row) => Math.round(box(row).height * 2) / 2),
+      criterionWidth: Math.round(box(table.querySelector("tbody th")).width * 2) / 2,
+      winners: [...table.querySelectorAll("td[data-win]")].map((td) => td.textContent.replace(/^Best: /, "").trim()),
+      winWeight: Number(cs(table.querySelector("td[data-win]")).fontWeight),
+      checks: table.querySelectorAll("td[data-win] [data-win-mark]").length,
+      recFill: cs(table.querySelector("td[data-rec]")).backgroundColor,
+      scrolls: scroller.scrollWidth > scroller.clientWidth + 1,
+    });
+  }
+  if (kind === "timeline") {
+    const events = [...svg.querySelectorAll("[data-event]")];
+    Object.assign(out, {
+      mode: svg.getAttribute("data-mode"),
+      events: events.length,
+      titles: events.map((g) => g.querySelector("[data-event-title]").textContent),
+      dates: events.map((g) => g.querySelector("[data-event-date]").textContent),
+      sides: svg.getAttribute("data-mode") === "across" ? events.map((g) => g.getAttribute("data-side")) : [],
+      shapes: events.map((g) => g.getAttribute("data-shape")),
+      titleSize: parseFloat(cs(svg.querySelector("[data-event-title]")).fontSize),
+      years: [...svg.querySelectorAll("[data-years] text")].map((t) => t.textContent),
+    });
+  }
+  if (kind === "plot") {
+    const curves = [...svg.querySelectorAll("path[data-curve]")];
+    Object.assign(out, {
+      curves: curves.length,
+      points: curves.map((p) => (p.getAttribute("d").match(/[ML]/g) ?? []).length),
+      strokes: curves.map((p) => ({ width: parseFloat(cs(p).strokeWidth), cap: cs(p).strokeLinecap })),
+      labels: [...svg.querySelectorAll("[data-curve-label]")].map((t) => t.textContent),
+      xTicks: [...svg.querySelectorAll("[data-x-axis] text")].map((t) => t.textContent),
+      yTicks: [...svg.querySelectorAll("[data-y-axis] text")].map((t) => t.textContent),
+      slider: [...fig.querySelectorAll("[data-plot-slider]")].map((label) => ({ name: label.querySelector("[data-plot-name]").textContent, value: label.querySelector("[data-plot-value]").textContent, min: label.querySelector("input").min, max: label.querySelector("input").max, step: label.querySelector("input").step })),
+      equation: fig.querySelector("[data-plot-equation]").textContent.replace(/\s+/g, " ").trim(),
+      reset: [...fig.querySelectorAll("[data-fig-tools] button")].map((b) => b.textContent.trim()).find((label) => label === "Reset") ?? null,
+    });
+  }
   return out;
 }
 
@@ -189,6 +271,25 @@ function hovered(kind) {
     return { count: fig.querySelector("[data-steps-count]").textContent.replace(/\s+/g, " ").trim(), found: cells.findIndex((c) => c.hasAttribute("data-found")), out: cells.filter((c) => c.hasAttribute("data-out")).length, say: fig.querySelector("[data-steps-say]").textContent };
   }
   if (kind === "sequence") return { count: fig.querySelector("[data-sequence-count]").textContent.trim(), say: fig.querySelector("[data-sequence-say]").textContent, now: [...fig.querySelectorAll("[data-message][data-now] [data-message-label]")].map((t) => t.textContent) };
+  if (kind === "quiz") {
+    const rows = [...fig.querySelectorAll("[data-quiz-option]")];
+    return {
+      rest: rows.filter((row) => row.hasAttribute("data-rest")).map((row) => Number(cs(row).opacity)),
+      marks: rows.map((row) => row.querySelector("[data-quiz-mark]")?.textContent.trim() ?? null),
+      why: fig.querySelector("[data-quiz-why]").textContent,
+      next: cs(fig.querySelector("[data-quiz-next]")).visibility !== "hidden" ? fig.querySelector("[data-quiz-next]").textContent.trim() : null,
+      strip: [...fig.querySelectorAll("[data-quiz-strip] [data-segment]")].map((seg) => seg.getAttribute("data-result") || "rest"),
+    };
+  }
+  if (kind === "cards") {
+    const top = fig.querySelector('[data-card][data-slot="0"]');
+    return { flipped: top.hasAttribute("data-flipped"), label: top.querySelector("[data-card-back] [data-card-label]").textContent, meaning: top.querySelector("[data-card-meaning]").textContent, example: top.querySelector("[data-card-example]")?.textContent ?? null };
+  }
+  if (kind === "timeline") {
+    const on = fig.querySelector("[data-event][data-on]");
+    return { on: on?.querySelector("[data-event-title]").textContent ?? null, others: [...fig.querySelectorAll("[data-event]:not([data-on])")].map((g) => Number(cs(g).opacity)), status: fig.querySelector("[data-fig-status]").textContent.replace(/\s+/g, " ").trim() };
+  }
+  if (kind === "plot") return { tip: fig.querySelector("[data-fig-tip]").textContent.replace(/\s+/g, " ").trim(), dots: fig.querySelectorAll("[data-plot-dot]").length };
   // The same reading as scripts/parity/extract-figures.mjs: runs of white space as one space.
   return { tip: fig.querySelector("[data-fig-tip]")?.textContent.replace(/\s+/g, " ").trim() ?? "" };
 }
@@ -203,6 +304,12 @@ async function handle(app, kind) {
     return app.keyboard.press("End");
   }
   if (kind === "sequence") return figure.locator("[data-sequence-controls] button").first().click();
+  if (kind === "quiz") return figure.locator("[data-quiz-option]").nth(2).click();
+  if (kind === "cards") return figure.locator("[data-cards-deck]").click();
+  if (kind === "timeline" || kind === "plot") {
+    await figure.locator(kind === "timeline" ? '[data-event][tabindex="0"]' : "svg[data-fig-drawing]").focus();
+    return app.keyboard.press(kind === "timeline" ? "ArrowRight" : "End");
+  }
   const svg = await app.locator(`${PART} svg[data-fig-drawing]`).first().boundingBox();
   await app.mouse.move(svg.x + svg.width * (kind === "bar" ? 0.6 : kind === "parts" ? 0.2 : 0.5), svg.y + (kind === "parts" ? 20 : svg.height * 0.5));
 }
@@ -258,6 +365,7 @@ export default async function figureParity({ page, origin, step, shot }) {
           if (kind === "parts") expectedHover.readout = "37%";
           compare(step, `${name} ${kind} hover`, hover, expectedHover);
           await app.mouse.move(0, 0);
+          if (kind === "timeline" || kind === "plot") await app.keyboard.press("Escape");
         }
       }
     } finally {
@@ -273,6 +381,30 @@ export default async function figureParity({ page, origin, step, shot }) {
     return { trace: ms(v("--dur-6")), stagger: ms(v("--stagger-trace")), morph: ms(v("--dur-5")), barStagger: ms(v("--stagger")), traceRequest: ms(v("--dur-trace-request")), autoplayStep: ms(v("--dur-autoplay-step")) };
   });
   compare(step, "motion tokens", motion, PROTO.views["1440-dark"].motion);
+  // The card's flip and the quiz's press, with motion on: 320 ms and 120 ms on the prototype's curve.
+  await page.goto(urls.cards);
+  await page.locator(`${PART} ${FIGURE}[data-figure="cards"]`).first().waitFor({ timeout: 30_000 }).catch(() => {});
+  const flip = await page.evaluate(() => {
+    const inner = document.querySelector('[data-figure="cards"] [data-card][data-slot="0"] [data-card-inner]');
+    if (!inner) return null;
+    const style = getComputedStyle(inner);
+    const properties = style.transitionProperty.split(",").map((p) => p.trim());
+    const i = Math.max(0, properties.indexOf("transform"));
+    const ms = (text) => (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000);
+    return { durationMs: ms(style.transitionDuration.split(",")[i].trim()), easing: style.transitionTimingFunction.split(/,(?![^(]*\))/)[i].trim() };
+  });
+  await page.goto(urls.quiz);
+  await page.locator(`${PART} ${FIGURE}[data-figure="quiz"]`).first().waitFor({ timeout: 30_000 }).catch(() => {});
+  const press = await page.evaluate(() => {
+    const option = document.querySelector('[data-figure="quiz"] [data-quiz-option]');
+    if (!option) return null;
+    const style = getComputedStyle(option);
+    const properties = style.transitionProperty.split(",").map((p) => p.trim());
+    const i = Math.max(0, properties.indexOf("scale"));
+    const ms = (text) => (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000);
+    return { durationMs: ms(style.transitionDuration.split(",")[i].trim()), easing: style.transitionTimingFunction.split(/,(?![^(]*\))/)[i].trim() };
+  });
+  compare(step, "lesson motion", { flip, press }, PROTO.views["1440-dark"].lessonMotion);
 
   // The layout gate on the app's faces: the state machine and the flow in a host of 880 px with no gutter, every node
   // within 16 px of where the prototype puts it.

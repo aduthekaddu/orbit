@@ -171,7 +171,10 @@ test("text with a bad escape or a raw control character in a string never throws
 
 // The diagrams and the lesson stream like a chart: a frame from the head, nothing drawn from data until the whole call
 // is in, and a figure the tool accepted draws.
-for (const [file, type, title] of [["04-states.json", "StateMachine", "Order states"], ["05-flow.json", "Flow", "Web app architecture"], ["06-steps.json", "Steps", "Binary search for 23"], ["11-sequence.json", "Sequence", "TCP three-way handshake"]] as const) {
+for (const [file, type, title] of [
+  ["04-states.json", "StateMachine", "Order states"], ["05-flow.json", "Flow", "Web app architecture"], ["06-steps.json", "Steps", "Binary search for 23"], ["11-sequence.json", "Sequence", "TCP three-way handshake"],
+  ["07-quiz.json", "Quiz", "Causes of World War I"], ["08-cards.json", "Flashcards", "The 10 most common Spanish verbs"], ["09-compare.json", "Compare", "Three laptops for a student who codes"], ["10-timeline.json", "Timeline", "The Apollo program"], ["12-plot.json", "Plot", "y = sin(kx) against y = sin(x)"],
+] as const) {
   test(`a streaming ${type} waits, shows its frame from the head, holds it, then draws what the tool accepted`, async () => {
     const spec = JSON.parse(readFileSync(`scripts/qa/fixtures/figures/${file}`, "utf8"));
     const text = JSON.stringify(spec);

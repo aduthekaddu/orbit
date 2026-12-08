@@ -104,9 +104,9 @@ export default async function figuresBytes({ page, origin, step }) {
   const figureFiles = new Set([...chartFiles, ...partsScripts.map((script) => script.file)]);
   console.log(`MEASURE parts chunks: ${partsScripts.map((script) => `${script.file} ${script.transferred}/${script.decoded}`).join(", ")}`);
 
-  // The diagrams and the lesson: each adds its own code after its head and asks for nothing already loaded, so the flow
+  // The diagrams and the lessons: each adds its own code after its head and asks for nothing already loaded, so the flow
   // reuses the layout code the state machine brought. A new chat and a saved chat with no figure load none of it.
-  for (const [tag, marker] of [["fig-states", '"type":"StateMachine"'], ["fig-flow", '"type":"Flow"'], ["fig-steps", '"type":"Steps"'], ["fig-sequence", '"type":"Sequence"']]) {
+  for (const [tag, marker] of [["fig-states", '"type":"StateMachine"'], ["fig-flow", '"type":"Flow"'], ["fig-steps", '"type":"Steps"'], ["fig-sequence", '"type":"Sequence"'], ["fig-quiz", '"type":"Quiz"'], ["fig-cards", '"type":"Flashcards"'], ["fig-compare", '"type":"Compare"'], ["fig-timeline", '"type":"Timeline"'], ["fig-plot", '"type":"Plot"']]) {
     await page.evaluate((marker) => { window.__figMarkers = [marker]; window.__fig.marks = {}; }, marker);
     const at = seen.length;
     await send(page, `[qa:${tag}] A diagram.`);
