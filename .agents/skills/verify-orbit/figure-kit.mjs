@@ -162,17 +162,26 @@ export function instrument() {
   };
 }
 
-/** Brings every figure into view once, as a reader scrolling would, so each draws in, then waits for the motion to end. */
+/**
+ * Brings every figure into view, as a reader scrolling would, until each has drawn, then waits for the motion to end.
+ * A figure draws only once it is near the view, and one whose code arrives after a pass has moved on stays undrawn, so
+ * each pass brings in the figures that still show their frame or a drawing with no marks.
+ */
 export async function drawAll(page) {
-  await page.evaluate(async () => {
-    for (const figure of document.querySelectorAll("[data-figure]")) {
+  let pass = 0;
+  await eventually(() => page.evaluate(async (first) => {
+    const undrawn = () => [...document.querySelectorAll("[data-figure]")].filter((figure) => {
+      const state = figure.getAttribute("data-genui-state");
+      return state === "frame" || (state === "ready" && !figure.querySelector("[data-mark]"));
+    });
+    // The first pass brings in every figure, so each plays its draw-in; the later ones only those still undrawn.
+    for (const figure of first ? document.querySelectorAll("[data-figure]") : undrawn()) {
       figure.scrollIntoView({ block: "center" });
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }
-    window.scrollTo(0, 0);
-  });
-  // A mounted drawing then loads its code: on a busy machine some still show their frame when the pass ends.
-  await eventually(() => page.locator('[data-figure][data-genui-state="frame"]').count(), (framed) => framed === 0, { timeoutMs: 30_000, what: "every figure drawn" }).catch(() => {});
+    return undrawn().length;
+  }, pass++ === 0), (left) => left === 0, { timeoutMs: 30_000, what: "every figure drawn" }).catch(() => {});
+  await page.evaluate(() => window.scrollTo(0, 0));
   await settled(page);
 }
 
