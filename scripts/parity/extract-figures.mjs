@@ -318,6 +318,8 @@ try {
     const result = {};
     for (const id of FIGURES) {
       await page.locator(`#${id} .figure`).scrollIntoViewIfNeeded();
+      // A figure hides its marks until it first enters the viewport (its `pre` class): read it once it has drawn in.
+      await page.waitForFunction((id) => !document.querySelector(`#${id} .pre, #${id} .st-pre`), id);
       await page.waitForFunction((id) => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity).length === 0, id);
       result[id] = await page.evaluate(measure, id);
       if (!view.touch) {

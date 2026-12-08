@@ -103,7 +103,7 @@ test("the contract the model reads is at most 12,500 characters", async () => {
 });
 
 test("the artifact line keeps the built figures in render_ui, and names nothing not built", () => {
-  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart, a part-of-whole figure, a state machine, a flow diagram, a sequence diagram or a step-by-step lesson; use render_ui\./);
+  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart, a part-of-whole figure, a state machine, a flow diagram, a step-by-step lesson or a sequence diagram; use render_ui\./);
   assert.doesNotMatch(ARTIFACT_INSTRUCTIONS, /quiz|flashcard|comparison|timeline|plot/i);
 });
 

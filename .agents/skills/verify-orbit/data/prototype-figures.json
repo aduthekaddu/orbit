@@ -2005,7 +2005,10 @@
         ],
         "cellHeight": 46,
         "valueSize": 15,
-        "pointers": [],
+        "pointers": [
+          "low",
+          "high"
+        ],
         "out": 0,
         "say": "The list is sorted, so we can skip half of it at every look. Start with the whole list: low at 0, high at 9.",
         "count": "Step 1 of 5·0 comparisons",
@@ -2435,7 +2438,10 @@
         ],
         "cellHeight": 46,
         "valueSize": 15,
-        "pointers": [],
+        "pointers": [
+          "low",
+          "high"
+        ],
         "out": 0,
         "say": "The list is sorted, so we can skip half of it at every look. Start with the whole list: low at 0, high at 9.",
         "count": "Step 1 of 5·0 comparisons",

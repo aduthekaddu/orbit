@@ -122,6 +122,8 @@ export function figureArgs(scenario) {
     "fig-max": maxLine(),
     "fig-share": FIGURE_FIXTURES.line,
     "fig-below": FIGURE_FIXTURES.line,
+    // A state machine, a paragraph, then a flow: content below a diagram whose height its data decides.
+    "fig-below-diagrams": FIGURE_FIXTURES.states,
     ...diagramTags,
     // Each diagram and the lesson with model text that looks like markup in every label they draw.
     "fig-diagrams-hostile": cardOf("Hostile labels", {

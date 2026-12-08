@@ -1,5 +1,5 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { FIGURE, openNewChat, PART, send, settled } from "../figure-kit.mjs";
+import { ask, chatIdOf, FIGURE, instrument, openNewChat, PART, send, settled, shareChat, stopSharing } from "../figure-kit.mjs";
 
 // The state machine, the flow, the sequence and the Steps lesson under a hand, a key and a touch, at the widths where
 // their layouts change: picking a state, lighting a node, tracing a request, stepping a lesson and a sequence, their
@@ -45,6 +45,8 @@ async function stateMachine(page, origin, step, shot) {
   const arrows = await figure.locator("[data-transition] path[data-edge]").evaluateAll((nodes) => nodes.map((node) => /^M[\d.]+,[\d.]+(L[\d.]+,[\d.]+)+$/.test(node.getAttribute("d") ?? "")));
   step("every transition draws an arrow with a head", arrows.length === 11 && arrows.every(Boolean) && (await figure.locator("[data-transition] [data-head]").count()) === 11, JSON.stringify(arrows));
   const caption = await figure.locator("[data-fig-caption]").textContent();
+  const firstStop = await drawing.locator('[tabindex="0"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")));
+  step("before any pick, the drawing's one tab stop is the initial state", firstStop.length === 1 && /^Cart, in progress/.test(firstStop[0] ?? ""), JSON.stringify(firstStop));
 
   // A click keeps the state and what it reaches at full strength; the rest drop to 0.3; the status line says what follows.
   await figure.getByRole("button", { name: /^Delivered,/ }).click();
@@ -61,8 +63,10 @@ async function stateMachine(page, origin, step, shot) {
   await settled(page);
   step("a second click on the picked state clears the pick", (await figure.locator("[data-state][data-faded]").count()) === 0 && (await status(figure)) === "", await status(figure));
 
-  // Keys: one tab stop on the initial state; arrows move; Enter picks; a move while picked picks the next; Home; Escape.
+  // Keys: one tab stop, on the state last clicked; arrows move; Enter picks; a move while picked picks the next; Home;
+  // Escape. Home first, so the walk starts from the initial state.
   await drawing.locator('[tabindex="0"]').focus();
+  await page.keyboard.press("Home");
   const first = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   await page.keyboard.press("ArrowRight");
   const second = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
@@ -75,7 +79,7 @@ async function stateMachine(page, origin, step, shot) {
   await page.keyboard.press("Escape");
   const cleared = await status(figure);
   const stops = await drawing.locator('[tabindex="0"]').count();
-  step("Tab lands on the initial state, the only tab stop in the drawing", stops === 1 && /^Cart, in progress/.test(first ?? ""), JSON.stringify({ stops, first }));
+  step("the drawing keeps one tab stop, and Home goes to the initial state", stops === 1 && /^Cart, in progress/.test(first ?? ""), JSON.stringify({ stops, first }));
   step("arrow keys move between states, and Enter picks one", /^Awaiting payment/.test(second ?? "") && /^Awaiting payment can go to Paid \(pay\), Expired \(30 min pass\), or Cancelled \(cancel\)\.$/.test(picked), JSON.stringify({ second, picked }));
   step("an arrow key while a state is picked picks the next one", /^Paid can go to /.test(moved), JSON.stringify(moved));
   step("Home goes to the initial state and Escape clears the pick", /^Cart/.test(home ?? "") && cleared === "", JSON.stringify({ home, cleared }));
@@ -272,25 +276,14 @@ async function sequence(page, origin, step, shot) {
   await page.keyboard.press("ArrowLeft");
   step("an arrow key steps back", (await count()) === "Step 2 of 3", await count());
 
-  // Replay: from the start, each arrow draws in 320 ms, one after the other, to the end.
-  await page.evaluate(() => {
-    window.__arrows = [];
-    const node = document.querySelector('[data-figure="sequence"]');
-    const seen = new Set();
-    const look = () => {
-      for (const animation of node.getAnimations({ subtree: true })) {
-        if (seen.has(animation) || !animation.effect?.target?.matches?.("[data-message] [data-edge]")) continue;
-        seen.add(animation);
-        window.__arrows.push(animation.effect.getTiming().duration);
-      }
-      if (window.__arrows.length < 3) requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  });
+  // Replay: from the start, each arrow draws in 320 ms, one after the other, to the end (the arrows' draw-ins are
+  // recorded as they start, by the page's own record of animate()).
+  await page.evaluate(() => { window.__arrowDraws = []; });
   await figure.getByRole("button", { name: "Replay" }).click();
   const replayed = await eventually(() => count(), (said) => said === "Step 3 of 3", { timeoutMs: 8_000, what: "Replay to reach the end" }).catch(() => "");
-  const arrows = await page.evaluate(() => window.__arrows);
-  step("Replay draws each arrow in 320 ms, one after the other, to the end", replayed === "Step 3 of 3" && arrows.length === 3 && arrows.every((ms) => Math.abs(ms - 320) <= 5), JSON.stringify({ replayed, arrows }));
+  await settled(page);
+  const arrows = await page.evaluate(() => window.__arrowDraws);
+  step("Replay draws each arrow in 320 ms, one after the other, to the end", replayed === "Step 3 of 3" && JSON.stringify(arrows.map((arrow) => arrow.message)) === "[0,1,2]" && arrows.every((arrow) => Math.abs(arrow.duration - 320) <= 5), JSON.stringify({ replayed, arrows }));
 
   await figure.hover();
   await figure.getByRole("button", { name: "Outline", exact: true }).click();
@@ -386,7 +379,49 @@ async function hostile(page, origin, step) {
   step("model text that looks like markup draws as text in all four figures", drawn === 4 && read.tags === 0 && missing.length === 0, JSON.stringify({ drawn, tags: read.tags, missing }));
 }
 
+async function below(page, origin, step) {
+  // A saved and a shared chat of a state machine, a paragraph and a flow: the diagrams take their data's height, so a
+  // reload or a share must paint them at that height from the first paint, and the paragraph never moves.
+  const url = await ask(page, origin, "[qa:fig-below-diagrams] Two diagrams and a paragraph.").catch(() => null);
+  if (!url) return step("[qa:fig-below-diagrams] draws", false, "the reply did not settle");
+  for (const label of ["reload", "share"]) {
+    const shared = label === "share" ? await shareChat(page, origin, chatIdOf(url)) : null;
+    const context = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ...(shared ? {} : { storageState: await page.context().storageState() }) });
+    try {
+      await context.addInitScript(instrument);
+      await context.addInitScript(() => {
+        window.__belowTops = [];
+        const look = () => {
+          const text = [...document.querySelectorAll("p")].find((node) => node.textContent.startsWith("The balance grows faster"));
+          const message = text?.closest("[data-message-role]");
+          if (text && message) window.__belowTops.push(Math.round((text.getBoundingClientRect().top - message.getBoundingClientRect().top) * 10) / 10);
+          if (window.__belowTops.length < 120) requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      const reader = await context.newPage();
+      await reader.goto(shared ? `${origin}${shared.url}` : url);
+      const drawn = await reader.locator(`${FIGURE}[data-figure="flow"][data-genui-state="ready"]`).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      await settled(reader);
+      const read = await reader.evaluate(() => ({ shifts: window.__fig.shifts.filter((shift) => shift.inThread), tops: [...new Set(window.__belowTops)] }));
+      step(`[qa:fig-below-diagrams] ${label}: both diagrams draw with zero layout shift in the thread`, drawn && read.shifts.length === 0, JSON.stringify({ drawn, shifts: read.shifts }).slice(0, 300));
+      step(`[qa:fig-below-diagrams] ${label}: the paragraph below keeps its place from first paint`, drawn && read.tops.length === 1, JSON.stringify(read.tops));
+    } finally {
+      await context.close();
+      if (shared) await stopSharing(page, origin, chatIdOf(url));
+    }
+  }
+}
+
 export default async function figuresDiagrams({ page, origin, step, shot }) {
+  await page.addInitScript(() => {
+    window.__arrowDraws = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      if (this.matches?.("[data-message] [data-edge]")) window.__arrowDraws.push({ message: Number(this.closest("[data-message]").getAttribute("data-message")), duration: typeof options === "number" ? options : options?.duration });
+      return animate.call(this, frames, options);
+    };
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
   await stateMachine(page, origin, step, shot);
   await flow(page, origin, step, shot);
@@ -395,5 +430,6 @@ export default async function figuresDiagrams({ page, origin, step, shot }) {
   await touch(page, origin, step);
   await copyImage(page, origin, step);
   await hostile(page, origin, step);
+  await below(page, origin, step);
   console.log(`figures-diagrams: ${text("done")}`);
 }
