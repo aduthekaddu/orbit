@@ -1,6 +1,6 @@
 # Widgets and tool lines
 
-This recipe checks how a `render_ui` reply and finished tool calls look in Chrome, at 1440 by 900, at 390 and 360 wide with touch, and once in the light theme. It uses the local model fixture and the local SearXNG fixture. It calls no provider and no search engine.
+This recipe checks how a `render_ui` reply, the generated figures and finished tool calls look in Chrome. It uses the local model fixture and the local SearXNG fixture. It calls no provider and no search engine.
 
 ## Run
 
@@ -14,15 +14,26 @@ On macOS, run these inside the Linux Playwright image, because verify-orbit read
 
 ## `browse widgets`
 
-- `[qa:all]` renders inside `[data-tool-name="render_ui"]` with no "Generated UI" or "Succeeded" text, on one `[data-genui]` surface. No element inside the surface has a solid border on all four sides. `42,000` shows with tabular figures. The editable text has a dashed border at rest and a solid one on focus. **Save note** shows the focus outline after Tab. At 390 and 360 wide with touch, **Save note** is at least 44px tall.
-- `[qa:tones]` shows each callout's left rule in `--info`, `--warning`, or `--positive`. A rise shows an up arrow in the positive color. A drop of 8% with `changeTone: "positive"` is positive. `2026` has no comma.
-- `[qa:huge]` opens at 12 rows, under 900px tall at 390 wide, with a fade on the right edge. Number cells align right. **Show all 220 rows** shows 220 rows, and **Show fewer** returns to 12.
-- `[qa:invalid]` shows one line, "Could not show this view", and no JSON until **Details** opens.
-- `[qa:loop]`, a view whose parts loop back to one another, shows the same one line, "Could not show this view", live and after a reload, and the tab stays responsive.
-- `[qa:long]` leaves no page-level sideways scroll at 360 wide.
-- `[qa:repeat]`, a view the model sends with a `repeat`, shows the same one line, "Could not show this view", live and after a reload, and **Details** names `elements.card.repeat`. A saved view with a `repeat` still draws, with no rows, and the unit tests cover it.
-- After a reload, the `[qa:all]`, `[qa:tones]`, and `[qa:huge]` checks still hold.
-- The run prints `MEASURE` lines: the huge widget's height, the depth of nested border boxes, the share of text under 13px on the error screen, and the number of text colors in the widget.
+The original eight in the figure style, at 1440 by 900, at 390 wide with touch, and at 390 in the light theme.
+
+- `[qa:all]`: a Card is a titled section with no box or fill, its title 14/600 and its description in `--ink-3`. `42,000` shows in tabular figures. No generated text is editable. **Save note** looks different focused than hovered.
+- `[qa:tones]`: each callout is a 2 px left rule in `--ink-2`, `--status-warning` or `--status-success`, with no fill and its tone as a hidden word. A change's number is in `--ink-2`; only its arrow takes a status color.
+- `[qa:huge]`: the table opens at 12 rows under a plain header with rules only, rows 36 px, the first column held while the rest scroll sideways in their own box. **Show all 220 rows** and **Show fewer** work, and a click on a header sorts.
+- `[qa:invalid]`, `[qa:loop]` and `[qa:repeat]` each show one quiet line, "Could not draw this view.", never red and never a disclosure. **Show data** names `elements.card.repeat` and shows the JSON, and closing it gives focus back.
+- `[qa:long]` leaves no page-level sideways scroll.
+
+## Figures (slice 25)
+
+Each runs after `launch --mock` with `browse <name>`. The mock's `[qa:fig-*]` tags are in `scripts/qa/figure-replies.mjs`, from the fixtures in `scripts/qa/fixtures/figures/`.
+
+- `browse figures-frame`: `[qa:fig-line]` draws a figure with its title, caption and the actions Expand, Data and Copy image, no surface. Data shows the 31 rows; Expand shows the chart large; Escape returns focus to each button; Tab from the skip link reaches Expand; Copy image puts a PNG at twice the drawing's size on the clipboard. Reload draws the stored figure, and a share link draws it for a signed-out reader. No sideways scroll at 375; at 667 by 375 the dialog's Close is on screen. Each refused tag (`fig-invalid`, `fig-proto`, `fig-proto-child`, `fig-diamond`, `fig-diamond-wide`, `fig-huge-text`, `fig-big-over`) is one quiet line, not an alert, not red, with no task over 200 ms; `fig-diamond-ok` and `fig-big` draw; `fig-old` has no editable text.
+- `browse figures-stream`: the end states of a streamed figure. The frame shows within 300 ms of the head and the title within 300 ms of its string closing, busy, with no mark until the spec completes, and keeps its height into the drawing with no layout shift in the figure or above it (`-slow` tags). The reply's own footer, its Thinking line and action row, sits after the part and moves down whenever the reply grows, so its shifts are printed but not counted. A bar never draws from a cut number (`fig-partial-number`). Four silent seconds change nothing (`fig-line-stall`). Stop, once the title shows, leaves the Stopped line under the title and nothing touches it after; a dropped connection reloads as Stopped (`fig-line-cut`). Admission refusals freeze nothing. A blocked chunk shows "Could not load this chart." with Retry. `[qa:fig-below]` shifts nothing in the thread on reload or on its share page, and the paragraph below the first figure keeps its place in its message from first paint.
+- `browse figures-charts`: the line chart's crosshair, tooltip, keys and Linear and Log, and an end label that mutes its line; the bar chart's readout and dimming, by pointer and by keys; Parts' lift and readout, Amount and Share, and its 40 px rows when narrow.
+- `browse figures-a11y`: names, no control inside an image, Data tables, one tab stop per drawing, focus kept through a resize, cues beyond color, live regions, contrast and size in both themes, and reduced motion.
+- `browse figures-sizes`: the prototype's size checks (`figure-checks.mjs`) on the gallery and the stress set, after proving the checker fails its three trap pages: containers from 280 to 880, a drag from 880 to 280, a sweep every 8 px, eleven windows with touch at 720 and below, and root sizes 15, 18 and 20 px. It prints the report as a table.
+- `browse figures-bytes`: the scripts a figure adds, asked for after its head and not before, none in a new chat or a saved chat with no figure, none among the chat route's first-load chunks in `.next/diagnostics/route-bundle-stats.json`; then MEASURE lines for a saved thread of 30 figures (Earlier messages mounts them all; the scroll runs from the end to the first message) and the largest stream. The chat first takes three turns, so the thread's own map of prompts is loaded before any figure is measured.
+- `browse figure-parity`: line, bar and parts beside the numbers in `data/prototype-figures.json` (written by `scripts/parity/extract-figures.mjs`), at 1440 and 375 in Dark and Light.
+- `browse figures-real` (not run in CI): a real model on prompts 2, 14 and 6 of the real-model baseline, three runs each, with the acceptance gates. Load the key inside the one command: `bash -c 'set -a; . ~/.orbit-keys.env; set +a; node .agents/skills/verify-orbit/verify.mjs browse figures-real'`.
 
 ## `browse tool-cards`
 

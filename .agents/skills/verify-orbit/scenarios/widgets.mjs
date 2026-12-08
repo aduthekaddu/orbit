@@ -114,12 +114,14 @@ export default async function widgets({ page, origin, step, shot }) {
         const row = root.querySelector("tbody tr");
         const first = root.querySelector("tbody tr > :first-child");
         return {
-          rows: root.querySelectorAll("tbody tr").length, headerBg: head && getComputedStyle(head).backgroundColor, headerSize: head && getComputedStyle(head).fontSize,
+          rows: root.querySelectorAll("tbody tr").length, headerSize: head && getComputedStyle(head).fontSize,
+          // The held first column is painted with the page, so scrolled cells pass under it; no header has a fill of its own.
+          headerFill: [...root.querySelectorAll("thead th")].some((cell) => !["rgba(0, 0, 0, 0)", getComputedStyle(document.body).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue("--bg-page")].includes(getComputedStyle(cell).backgroundColor)),
           rowHeight: row && Math.round(row.getBoundingClientRect().height), sticky: first && getComputedStyle(first).position,
           pageScroll: document.documentElement.scrollWidth > document.documentElement.clientWidth,
         };
       });
-      step(`${view.name}: huge opens at 12 rows under a plain header, rules only`, table.rows === 12 && table.headerBg === "rgba(0, 0, 0, 0)" && table.headerSize === "12.5px", JSON.stringify(table));
+      step(`${view.name}: huge opens at 12 rows under a plain header, rules only`, table.rows === 12 && !table.headerFill && table.headerSize === "12.5px", JSON.stringify(table));
       step(`${view.name}: rows are 36 px and the first column holds while the rest scroll`, table.rowHeight === 36 && table.sticky === "sticky" && !table.pageScroll, JSON.stringify(table));
       const showAll = huge.getByRole("button", { name: "Show all 220 rows" });
       if (await showAll.count()) {

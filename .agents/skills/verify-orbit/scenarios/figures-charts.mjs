@@ -19,11 +19,11 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   const hover = await line.evaluate((node) => ({
     tip: [node.querySelector("[data-tip-year]")?.textContent ?? "", ...[...node.querySelectorAll("[data-tip-row]")].map((row) => [...row.children].map((cell) => cell.textContent).join(" ").trim())],
     tipTransition: getComputedStyle(node.querySelector("[data-fig-tip]") ?? node).transitionDuration,
-    crosshair: Number(node.querySelector("[data-crosshair]")?.getAttribute("x1")),
-    rows: [...node.querySelectorAll("[data-row-x]")].map((tick) => Number(tick.getAttribute("data-row-x"))),
+    row: node.querySelector("[data-crosshair]")?.getAttribute("data-row") ?? null,
   }));
   step("hovering the line chart shows a tooltip with the year and three values", JSON.stringify(hover.tip) === JSON.stringify(["Year 15", "$41,772 10%", "$27,590 7%", "$18,009 4%"]), JSON.stringify(hover.tip));
-  step("the crosshair snaps to a row", hover.rows.some((x) => Math.abs(x - hover.crosshair) < 0.6), `crosshair at ${hover.crosshair}`);
+  // In this fixture row n is year n, so the crosshair's row and the tooltip's year agree only when it snapped.
+  step("the crosshair snaps to a row", hover.row !== null && `Year ${hover.row}` === hover.tip[0], JSON.stringify({ row: hover.row, year: hover.tip[0] }));
   step("the tooltip moves with no transition", hover.tipTransition === "0s", hover.tipTransition);
   await shot("line-hover");
   await page.mouse.move(0, 0);
@@ -39,6 +39,7 @@ export default async function figuresCharts({ page, origin, step, shot }) {
 
   const tenPercent = line.getByRole("button", { name: /^10%/ });
   await tenPercent.click();
+  await settled(page);
   const muted = await line.evaluate((node) => ({
     pressed: node.querySelector('[data-end-label][aria-pressed="false"]')?.textContent ?? null,
     strokes: [...node.querySelectorAll("path[data-series]")].map((path) => getComputedStyle(path).opacity),
@@ -48,6 +49,7 @@ export default async function figuresCharts({ page, origin, step, shot }) {
 
   const log = line.getByRole("radio", { name: "Log" });
   await log.click();
+  await settled(page);
   const logState = await line.evaluate((node) => ({
     checked: node.querySelector('[role="radio"][aria-checked="true"]')?.textContent,
     ticks: [...node.querySelectorAll('[data-scale="log"] text')].map((text) => text.textContent),
@@ -97,7 +99,7 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   await page.mouse.move(rent.x + 20, rent.y + rent.height / 2);
   await settled(page);
   const partsHover = await parts.evaluate((node) => ({
-    readout: node.querySelector("[data-parts-readout]")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+    readout: [...node.querySelectorAll("[data-parts-readout] > *")].map((part) => part.textContent.replace(/\s+/g, " ").trim()).join(" "),
     lift: getComputedStyle(node.querySelector("[data-part].is-on, [data-part][data-on]") ?? node).translate,
     others: [...node.querySelectorAll("[data-part]")].slice(1).map((group) => getComputedStyle(group).opacity),
   }));

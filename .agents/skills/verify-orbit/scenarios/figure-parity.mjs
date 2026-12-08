@@ -44,6 +44,7 @@ function measure(kind) {
       tickNumeric: cs(svg.querySelector("[data-tick]")).fontVariantNumeric,
       xTicks: [...svg.querySelectorAll("[data-x-axis] text")].map((t) => t.textContent),
       endLabels: [...fig.querySelectorAll("[data-end-label]")].map((b) => b.textContent.replace(/\s+/g, " ").trim()),
+      morphMs: parseFloat(cs(series[0]).transitionDuration.split(",")[0]) * 1000,
       tipTransitionMs: parseFloat(cs(fig.querySelector("[data-fig-tip]")).transitionDuration) * 1000,
     });
   }
@@ -79,7 +80,8 @@ function hovered(kind) {
     const on = segs.find((g) => g.hasAttribute("data-on"));
     return { lift: on ? cs(on).translate : null, others: segs.filter((g) => g !== on).map((g) => Number(cs(g).opacity)), readout: fig.querySelector("[data-parts-readout] [data-big]").textContent };
   }
-  return { tip: fig.querySelector("[data-fig-tip]")?.textContent.replace(/\s+/g, "") ?? "" };
+  // The same reading as scripts/parity/extract-figures.mjs: runs of white space as one space.
+  return { tip: fig.querySelector("[data-fig-tip]")?.textContent.replace(/\s+/g, " ").trim() ?? "" };
 }
 
 function compare(step, label, app, proto, keyPath = []) {

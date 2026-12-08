@@ -989,7 +989,7 @@ function chromePath() {
 }
 
 async function browse(scenario) {
-  if (!scenario || !/^[a-z-]+$/.test(scenario)) fail("usage: verify.mjs browse <scenario>");
+  if (!scenario || !/^[a-z0-9-]+$/.test(scenario)) fail("usage: verify.mjs browse <scenario>");
   const scenarioPath = path.join(scenarioDir, `${scenario}.mjs`);
   if (!fs.existsSync(scenarioPath)) fail(`no scenario at ${scenarioPath}`);
   assertOurServer();

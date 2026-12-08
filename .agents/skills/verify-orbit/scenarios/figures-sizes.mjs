@@ -1,5 +1,5 @@
 import { check, CONTAINERS, redrawLag, ROOT_SIZES, SWEEP, TEXT_SIZE_CONTAINERS, TRAPS, WINDOWS } from "../figure-checks.mjs";
-import { ask, FIGURE, PART, setTheme, settled } from "../figure-kit.mjs";
+import { ask, drawAll, FIGURE, PART, setTheme, settled } from "../figure-kit.mjs";
 
 // The prototype's size check (proto/figures/tools/sizes.mjs), ported: every built figure on the gallery and the stress
 // set, at container widths 280 to 880 (no gutter bleed), dragged from 880 to 280 one step a frame, swept every 8 px,
@@ -30,6 +30,11 @@ export default async function figuresSizes({ page, origin, step }) {
 
   const urls = {};
   for (const tag of ["fig-gallery", "fig-stress"]) urls[tag] = await ask(page, origin, `[qa:${tag}] Sizes.`);
+  const figures = await page.locator(`${PART} ${FIGURE}`).count();
+  if (!figures) {
+    step("the stress set draws figures to measure", false, "no figure to measure");
+    return;
+  }
   const rows = [];
   const report = (pass, where, fails) => {
     rows.push(`${pass.padEnd(10)} ${where.padEnd(28)} ${fails.length ? `${fails.length} FAIL` : "ok"}`);
@@ -44,7 +49,8 @@ export default async function figuresSizes({ page, origin, step }) {
     try {
       for (const [tag, url] of Object.entries(urls)) {
         await calm.goto(url);
-        await calm.locator(`${PART} ${FIGURE}`).first().waitFor({ timeout: 30_000 });
+        await calm.locator(`${PART} ${FIGURE}`).first().waitFor({ timeout: 30_000 }).catch(() => {});
+        await drawAll(calm);
         const counted = await calm.locator(`${PART} ${FIGURE}`).count();
         if (!counted) {
           step(`${tag} ${theme}: figures to measure`, false, "no figure to measure");
@@ -105,7 +111,7 @@ export default async function figuresSizes({ page, origin, step }) {
         for (const [tag, url] of Object.entries(urls)) {
           await windowPage.goto(url);
           await windowPage.locator(`${PART} ${FIGURE}`).first().waitFor({ timeout: 30_000 }).catch(() => {});
-          await settled(windowPage);
+          await drawAll(windowPage);
           const { fails } = await windowPage.evaluate(check, { touch });
           windowFails += fails.length;
           report("window", `${tag} ${theme} ${width}x${height}`, fails);

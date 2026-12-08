@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
+import { FigureHost } from "./figure-frame";
+import { STATIC_DRAWINGS } from "./figures/static";
 import { RenderUiPart, SpecView } from "./render-ui";
 import { parseRenderSpec } from "../../lib/genui/spec";
 import { renderUiTool } from "../../lib/genui/tool";
@@ -49,7 +51,11 @@ test("frame: once the head is known the figure shows its title and a frame, busy
 });
 
 test("ready: an accepted spec draws its figure with title and caption, no longer busy", async () => {
-  const html = renderPart({ argsText: lineText, args: line, status: { type: "complete" }, result: await accepted(line) });
+  // A server render cannot wait for a lazy chunk, so this draws from the page's own code, as a share page does.
+  const html = renderToStaticMarkup(<FigureHost.Provider value={{ drawings: STATIC_DRAWINGS, shared: false }}><RenderUiPart
+    type="tool-call" toolCallId="view" toolName="render_ui" args={line} argsText={lineText} status={{ type: "complete" }} result={await accepted(line)}
+    addResult={() => {}} resume={() => {}} respondToApproval={async () => {}}
+  /></FigureHost.Provider>);
   assert.match(html, /<figure[^>]*data-genui-state="ready"/);
   assert.match(html, /data-figure="chart"/);
   assert.match(html, />Balance over 30 years</);

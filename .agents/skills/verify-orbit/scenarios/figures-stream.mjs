@@ -1,22 +1,34 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { ask, chatIdOf, FIGURE, instrument, PART, send, settled, shareChat } from "../figure-kit.mjs";
+import { ask, chatIdOf, FIGURE, instrument, openNewChat, PART, send, settled, shareChat, stopSharing } from "../figure-kit.mjs";
 
 // Streaming is frame first, draw on completion: the title and a frame at the reserved height from the head, nothing
 // drawn from data until the spec is complete and admitted, then one draw-in. One row per end state of the plan's table.
 const HEADS = { line: '"kind":"line"', bar: '"kind":"bar"', parts: '"type":"Parts"' };
+// Each fixture's title as it stands once its string has closed: the rest of the head.
+const TITLES = { line: '"title":"Balance over 30 years"', bar: '"title":"Sales by quarter"', parts: '"title":"Monthly budget"' };
+/** Layout shifts that moved something inside a message; any other shift is reported beside them. */
+const inThread = (shifts) => shifts.filter((shift) => shift.inThread);
+/**
+ * Layout shifts that moved the figure or anything above it. A streaming reply's own footer (its Thinking line and its
+ * action row) sits after the part and moves down whenever the reply grows, by a frame or by a line of text alike.
+ */
+const ofFigure = (shifts) => shifts.filter((shift) => shift.where.some((place) => place === "part" || place === "thread"));
 
 async function fresh(page, origin) {
-  await page.goto(`${origin}/new`);
-  await page.getByPlaceholder("Ask anything").waitFor();
-  await page.evaluate((heads) => {
-    window.__figMarkers = Object.values(heads);
+  // A reply still running, or a draft still taking its chat URL, would interrupt the next navigation.
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await openNewChat(page, origin);
+  await page.evaluate((markers) => {
+    window.__figMarkers = markers;
     window.__fig.marks = {};
     window.__fig.text = "";
     window.__fig.states = [];
     window.__fig.earlyMarks = 0;
+    window.__fig.titleAt = undefined;
     window.__fig.shifts = [];
     window.__fig.longTasks = [];
-  }, HEADS);
+  }, [...Object.values(HEADS), ...Object.values(TITLES)]);
 }
 
 const record = (page) => page.evaluate(() => structuredClone(window.__fig));
@@ -43,13 +55,16 @@ export default async function figuresStream({ page, origin, step, shot }) {
     const ready = fig.states.find((entry) => entry.state === "ready");
     const delay = head === undefined ? Infinity : frame.at - head;
     step(`[qa:${tag}] shows its frame within 300 ms of the head`, delay <= 300, `frame ${Math.round(delay)} ms after the head`);
+    const titled = fig.marks[TITLES[kind]];
+    const titleDelay = titled === undefined || fig.titleAt === undefined ? Infinity : fig.titleAt - titled;
+    step(`[qa:${tag}] shows its title within 300 ms of the title's string closing`, titleDelay <= 300, `title ${Math.round(titleDelay)} ms after its string closed`);
     step(`[qa:${tag}] is busy only while it is a frame`, frame.busy === "true" && ready?.busy === null, JSON.stringify({ frame: frame.busy, ready: ready?.busy }));
     step(`[qa:${tag}] draws no mark before the spec is complete`, (fig.earlyMarks ?? 0) === 0, `${fig.earlyMarks} marks drawn in the frame`);
     const drawn = await page.locator(`${PART} ${FIGURE} [data-mark]`).count();
     step(`[qa:${tag}] draws ${marks} marks once complete`, drawn === marks, `${drawn} marks`);
     const height = await page.locator(`${PART} ${FIGURE}`).first().evaluate((node) => node.getBoundingClientRect().height);
     if (kind !== "parts") step(`[qa:${tag}] keeps its height from frame to drawing`, Math.abs(height - frame.height) <= 0.5, `frame ${frame.height}, drawn ${height}`);
-    step(`[qa:${tag}] shifts no layout`, fig.shifts.length === 0, JSON.stringify(fig.shifts).slice(0, 200));
+    step(`[qa:${tag}] shifts nothing in the figure or above it`, ofFigure(fig.shifts).length === 0, JSON.stringify(fig.shifts).slice(0, 300));
   }
 
   // Partial number: a bar of 9 or 16 never draws from a cut row.
@@ -85,7 +100,8 @@ export default async function figuresStream({ page, origin, step, shot }) {
   // Cancelled: Stop during the frame leaves the muted Stopped line, and nothing touches it after.
   await fresh(page, origin);
   await send(page, "[qa:fig-line-slow] Stop me.");
-  await eventually(() => record(page), (fig) => fig.states.some((entry) => entry.state === "frame"), { timeoutMs: 20_000, what: "a frame" });
+  // The head is whole once the title shows; the mock then pauses 600 ms, and Stop lands in that pause.
+  await page.locator(`${PART} ${FIGURE}[data-genui-state="frame"] [data-fig-title]`).filter({ hasText: "Balance over 30 years" }).waitFor({ timeout: 20_000 });
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   const stopped = page.locator(`${PART} [data-genui-state="stopped"]`);
   const wasStopped = await stopped.first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
@@ -160,11 +176,13 @@ export default async function figuresStream({ page, origin, step, shot }) {
     try {
       if (owner) reader.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
       await reader.addInitScript(() => {
-        // The top of the paragraph below the first figure, from its first paint to the end.
+        // The top of the paragraph below the first figure, from its first paint to the end, measured from the top of
+        // its message: the thread scrolling to its end and a message's entrance move both alike, a figure above only it.
         window.__belowTops = [];
         const look = () => {
           const text = [...document.querySelectorAll("p")].find((node) => node.textContent.startsWith("The balance grows faster"));
-          if (text) window.__belowTops.push(Math.round(text.getBoundingClientRect().top * 10) / 10);
+          const message = text?.closest("[data-message-role]");
+          if (text && message) window.__belowTops.push(Math.round((text.getBoundingClientRect().top - message.getBoundingClientRect().top) * 10) / 10);
           if (window.__belowTops.length < 120) requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
@@ -173,11 +191,12 @@ export default async function figuresStream({ page, origin, step, shot }) {
       await reader.locator(`${FIGURE}[data-genui-state="ready"]`).nth(1).waitFor({ timeout: 30_000 });
       await settled(reader);
       const read = await reader.evaluate(() => ({ shifts: window.__fig.shifts, tops: [...new Set(window.__belowTops)], frames: window.__fig.states.filter((entry) => entry.state === "frame").length }));
-      step(`[qa:fig-below] ${label}: zero layout shifts`, read.shifts.length === 0, JSON.stringify(read.shifts).slice(0, 200));
+      step(`[qa:fig-below] ${label}: zero layout shifts in the thread`, inThread(read.shifts).length === 0, JSON.stringify(read.shifts).slice(0, 300));
       step(`[qa:fig-below] ${label}: the paragraph below keeps its place from first paint`, read.tops.length === 1, `tops ${JSON.stringify(read.tops)}`);
       step(`[qa:fig-below] ${label}: no frame is painted`, read.frames === 0, `${read.frames} frames`);
     } finally {
       await owner?.close();
+      if (label === "share") await stopSharing(page, origin, chatIdOf(belowUrl));
     }
   }
   const hydration = consoleErrors.filter((text) => /hydrat/i.test(text));

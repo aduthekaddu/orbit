@@ -1,14 +1,15 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { ask, chatIdOf, FIGURE, instrument, PART, settled, shareChat } from "../figure-kit.mjs";
+import { ask, chatIdOf, FIGURE, instrument, openNewChat, PART, send, settled, shareChat, stopSharing } from "../figure-kit.mjs";
 
 // The frame every figure sits in: title, drawing, one caption line and quiet actions, no card. A refused spec is one
 // quiet line. Reload and share keep the figure. Dialogs give focus back. Copy image puts the drawing on the clipboard.
 const REFUSED = {
   "fig-invalid": /Could not draw this chart\. y 'revenue' is not a column/,
   "fig-proto": /Could not draw this view\..*constructor/,
-  "fig-proto-child": /Could not draw this view\..*__proto__/,
+  // The AI SDK's own JSON reader refuses a __proto__ key before Orbit sees the call; either refusal is one quiet line.
+  "fig-proto-child": /Could not draw this view\..*(__proto__|not valid JSON)/,
   "fig-diamond": /Could not draw this view\..*deeper than 8/,
-  "fig-diamond-wide": /Could not draw this view\..*more than the 500 a view can draw/,
+  "fig-diamond-wide": /Could not draw this view\..*[Mm]ore than the 500 a view can draw/,
   "fig-huge-text": /Could not draw this chart\..*100,000 characters/,
   "fig-big-over": /Could not draw this chart\..*500 rows/,
 };
@@ -109,6 +110,7 @@ export default async function figuresFrame({ page, origin, step, shot }) {
     step("a share link draws the figure for a signed-out reader", readOnly.title === "Balance over 30 years" && readOnly.drawn === 3, JSON.stringify(readOnly));
   } finally {
     await reader.close();
+    await stopSharing(page, origin, chatIdOf(lineUrl));
   }
 
   // 375 wide: no sideways scroll, and the actions on their own line under the caption.
@@ -133,7 +135,11 @@ export default async function figuresFrame({ page, origin, step, shot }) {
 
   // Refused specs: one quiet line each, never red, never an alert, and no freeze.
   for (const [tag, message] of Object.entries(REFUSED)) {
-    await ask(page, origin, `[qa:${tag}] Draw it.`);
+    // Long tasks counted from the send on, not from the page's own load.
+    await openNewChat(page, origin);
+    await page.evaluate(() => { window.__fig.longTasks = []; });
+    await send(page, `[qa:${tag}] Draw it.`);
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
     const part = page.locator(PART).first();
     const line = part.locator("[data-genui-fallback]");
     await line.first().waitFor({ timeout: 20_000 });

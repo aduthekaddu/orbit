@@ -37,7 +37,10 @@ test("no genui source writes markup, evaluates code or sets a URL or style attri
 });
 
 function inert(html: string, where: string) {
-  assert.doesNotMatch(html, /<img|<script|<svg onload| onerror=| onload=/i, `${where} drew markup from model text`);
+  // Model text is escaped in text and in attribute values, so a tag or a handler can only come from markup the
+  // component itself wrote. Attribute values are blanked first: an escaped value is inert.
+  const tags = html.replace(/="[^"]*"/g, '=""');
+  assert.doesNotMatch(tags, /<(img|script)\b|<[a-z][^>]*\son[a-z]+=/i, `${where} drew markup from model text`);
   const text = html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
   for (const hostile of HOSTILE) assert.ok(text.includes(hostile), `${where} does not show ${JSON.stringify(hostile)} as text`);
 }
@@ -68,8 +71,8 @@ test("the original eight show hostile strings as text", () => {
 
 test("a chart and a parts figure show a hostile title and caption as text", () => {
   for (const [type, props] of [
-    ["Chart", { kind: "bar", title: hostileText, caption: hostileText, columns: [{ key: "q", label: hostileText }, { key: "v", label: "V" }], x: "q", y: ["v"], rows: [[hostileText, 1]] }],
-    ["Parts", { title: hostileText, caption: hostileText, items: [{ label: hostileText, value: 1 }, { label: "B", value: 2 }] }],
+    ["Chart", { kind: "bar", title: HOSTILE[0], caption: hostileText, columns: [{ key: "q", label: HOSTILE[1] }, { key: "v", label: "V" }], x: "q", y: ["v"], rows: [[HOSTILE[2], 1]] }],
+    ["Parts", { title: HOSTILE[3], caption: hostileText, items: [{ label: HOSTILE[0], value: 1 }, { label: "B", value: 2 }] }],
   ] as const) {
     const spec = { root: "f", elements: { f: { type, props, children: [] } } };
     const parsed = parseRenderSpec(spec, "new");

@@ -9,9 +9,20 @@ export async function setTheme(page, origin, theme) {
   if (!response.ok()) throw new Error(`theme ${theme}: HTTP ${response.status()}`);
 }
 
+/**
+ * Opens a new chat and waits until the draft has its own document: `/new` sends the browser on to `/c/<id>?new`, and
+ * anything a scenario sets in the page before that is gone.
+ */
+export async function openNewChat(page, origin) {
+  await page.goto(`${origin}/new`);
+  await page.waitForURL(/\/c\/[^/?]+/, { timeout: 30_000 });
+  await page.getByPlaceholder("Ask anything").waitFor({ timeout: 30_000 });
+  await page.waitForLoadState("networkidle").catch(() => {});
+}
+
 /** Opens a new chat, sends `prompt`, and waits until the reply has finished. Returns the chat URL. */
 export async function ask(page, origin, prompt, { wait = "done", timeout = 45_000 } = {}) {
-  await page.goto(`${origin}/new`);
+  await openNewChat(page, origin);
   const composer = page.getByPlaceholder("Ask anything");
   await composer.fill(prompt);
   await composer.press("Enter");
@@ -19,15 +30,20 @@ export async function ask(page, origin, prompt, { wait = "done", timeout = 45_00
   if (wait === "done") {
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout });
     await page.waitForURL(/\/c\/[^/?]+/, { timeout });
+    // A view settles after its reply ends: its drawing's code may still be loading.
+    await eventually(() => page.evaluate((part) => [...document.querySelectorAll(part)].map((node) => node.querySelector("[data-genui-state]")?.getAttribute("data-genui-state") ?? null), PART), (states) => states.length > 0 && states.every((state) => state !== null && state !== "waiting" && state !== "frame"), { timeoutMs: timeout, what: "every view in the reply to settle" });
   }
   return page.url();
 }
 
-/** Sends `prompt` in the open chat without waiting for the reply. */
+/** Sends `prompt` in the open chat and waits until the reply has started, without waiting for it to end. */
 export async function send(page, prompt) {
+  const replies = page.locator('[data-message-role="assistant"]');
+  const before = await replies.count();
   const composer = page.getByPlaceholder("Ask anything");
   await composer.fill(prompt);
   await composer.press("Enter");
+  await eventually(() => replies.count(), (count) => count > before, { timeoutMs: 30_000, what: "the reply to start" });
 }
 
 export async function stateOf(locator) {
@@ -50,7 +66,22 @@ export function instrument() {
   w.__fig = { shifts: [], longTasks: [], marks: {}, text: "" };
   try {
     new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) if (!entry.hadRecentInput) w.__fig.shifts.push({ value: entry.value, at: entry.startTime, sources: (entry.sources ?? []).map((s) => s.node?.nodeName ?? "") });
+      // Where each moved node sits: in a figure's part, after a part in its reply (the reply's own footer, which any
+      // growth of a streaming reply moves), elsewhere in a message, or on the page around the thread.
+      const element = (node) => (node?.nodeType === 1 ? node : node?.parentElement ?? null);
+      const where = (node) => {
+        const el = element(node);
+        const message = el?.closest("[data-message-role]");
+        if (!el || !message) return "page";
+        if (el.closest('[data-tool-name="render_ui"]')) return "part";
+        const parts = [...message.querySelectorAll('[data-tool-name="render_ui"]')];
+        return parts.some((part) => part.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) ? "after" : "thread";
+      };
+      for (const entry of list.getEntries()) {
+        if (entry.hadRecentInput) continue;
+        const places = (entry.sources ?? []).map((s) => where(s.node));
+        w.__fig.shifts.push({ value: entry.value, at: entry.startTime, sources: (entry.sources ?? []).map((s) => s.node?.nodeName ?? ""), where: places, inThread: places.some((place) => place !== "page") });
+      }
     }).observe({ type: "layout-shift", buffered: true });
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) w.__fig.longTasks.push({ at: entry.startTime, duration: entry.duration });
@@ -71,29 +102,57 @@ export function instrument() {
     for (const node of document.querySelectorAll('[data-genui-state="frame"]')) {
       const marks = node.querySelectorAll("[data-mark], path[data-series]").length;
       if (marks) w.__fig.earlyMarks = Math.max(w.__fig.earlyMarks ?? 0, marks);
+      if (w.__fig.titleAt === undefined && node.querySelector("[data-fig-title]")) w.__fig.titleAt = performance.now();
     }
   };
-  const start = () => new MutationObserver(record).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-genui-state", "aria-busy"] });
-  if (document.documentElement) start();
-  else addEventListener("DOMContentLoaded", start);
+  // The document itself, not its root element: a root React renders again would leave an observer behind.
+  new MutationObserver(record).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-genui-state", "aria-busy"] });
   const fetch = w.fetch.bind(w);
   w.fetch = async (input, init) => {
     const response = await fetch(input, init);
-    const url = typeof input === "string" ? input : input.url;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (!url.includes("/api/chat") || !response.body) return response;
     const [mine, theirs] = response.body.tee();
     const reader = mine.getReader();
     const decoder = new TextDecoder();
+    // The stream is server-sent events; a tool call's arguments arrive as tool-input-delta events, in pieces that can
+    // split a marker, so the markers are searched in the arguments as rebuilt, not in the raw stream.
     (async () => {
+      let pending = "";
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        w.__fig.text += decoder.decode(value, { stream: true }).replace(/\\"/g, '"');
+        pending += decoder.decode(value, { stream: true });
+        const lines = pending.split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          let event;
+          try {
+            event = JSON.parse(line.slice(6));
+          } catch {
+            continue;
+          }
+          if (event?.type === "tool-input-delta" && typeof event.inputTextDelta === "string") w.__fig.text += event.inputTextDelta;
+          else if (event?.type === "tool-input-start") w.__fig.text = "";
+        }
         for (const marker of w.__figMarkers ?? []) if (!(marker in w.__fig.marks) && w.__fig.text.includes(marker)) w.__fig.marks[marker] = performance.now();
       }
     })();
     return new Response(theirs, { headers: response.headers, status: response.status, statusText: response.statusText });
   };
+}
+
+/** Brings every figure into view once, as a reader scrolling would, so each draws in, then waits for the motion to end. */
+export async function drawAll(page) {
+  await page.evaluate(async () => {
+    for (const figure of document.querySelectorAll("[data-figure]")) {
+      figure.scrollIntoView({ block: "center" });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    window.scrollTo(0, 0);
+  });
+  await settled(page);
 }
 
 /** Waits until no finite animation runs on the page, so a measurement sees the drawn state. */
@@ -103,6 +162,14 @@ export async function settled(page, timeoutMs = 15_000) {
     (running) => running === 0,
     { timeoutMs, what: "every figure animation finished" },
   );
+}
+
+/** Stops sharing a chat, so a scenario leaves no shared link for the next one: share.mjs reads the whole list. */
+export async function stopSharing(page, origin, chatId) {
+  const link = await page.request.get(`${origin}/api/chats/${chatId}/share`, { headers: { origin } });
+  const { revision } = await link.json();
+  const stopped = await page.request.delete(`${origin}/api/chats/${chatId}/share`, { headers: { origin, "if-match": `"${revision}"` } });
+  if (stopped.status() !== 204) throw new Error(`stop sharing HTTP ${stopped.status()}`);
 }
 
 export async function shareChat(page, origin, chatId) {

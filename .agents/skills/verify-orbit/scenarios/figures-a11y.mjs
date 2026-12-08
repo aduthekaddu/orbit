@@ -1,5 +1,5 @@
 import { audit } from "../figure-checks.mjs";
-import { ask, FIGURE, instrument, PART, setTheme, settled } from "../figure-kit.mjs";
+import { ask, drawAll, FIGURE, instrument, PART, setTheme, settled } from "../figure-kit.mjs";
 
 // Names, text alternatives, keyboard paths, focus, cues beyond color, reduced motion, live regions and contrast for
 // the built figures, on the gallery and the stress set, in both themes.
@@ -96,7 +96,7 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     await setTheme(page, origin, theme);
     for (const tag of ["fig-gallery", "fig-stress"]) {
       await ask(page, origin, `[qa:${tag}] Audit.`);
-      await settled(page);
+      await drawAll(page);
       const result = await page.evaluate(audit);
       step(`${tag} ${theme}: every resting text is 12 px or more and at AA contrast`, result.small.length === 0 && result.low.length === 0 && !result.overflow, JSON.stringify(result).slice(0, 300));
     }
@@ -110,7 +110,8 @@ export default async function figuresA11y({ page, origin, step, shot }) {
   try {
     await calm.goto(gallery);
     await calm.locator(`${PART} ${FIGURE}`).first().waitFor();
-    const animations = () => calm.evaluate((moving) => document.getAnimations().map((animation) => {
+    // The figures' own motion; the composer and the thread's controls around them are not this slice's.
+    const animations = () => calm.evaluate((moving) => document.getAnimations().filter((animation) => animation.effect?.target?.closest?.('[data-tool-name="render_ui"]')).map((animation) => {
       const effect = animation.effect;
       const frames = effect?.getKeyframes?.() ?? [];
       const props = [...new Set(frames.flatMap((frame) => Object.keys(frame)).concat(animation.transitionProperty ? [animation.transitionProperty] : []))].filter((key) => !["offset", "easing", "composite", "computedOffset"].includes(key));
