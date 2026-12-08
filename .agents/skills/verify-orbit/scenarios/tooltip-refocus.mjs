@@ -139,7 +139,9 @@ async function touchThenKeys(view, page, { step }) {
   await blur(page);
   await reload.focus();
   await eventually(() => snapshot(page), (state) => isOpen(state, "Reload"), { timeoutMs: 3_000, what: `${view} Reload tooltip to open before the touch` });
-  await copy.evaluate((node) => node.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true })));
+  await copy.evaluate((node) => {
+    for (const type of ["pointerdown", "pointerup"]) node.dispatchEvent(new PointerEvent(type, { pointerType: "touch", bubbles: true }));
+  });
   await page.keyboard.press("Tab");
   const afterKey = await eventually(() => snapshot(page), (state) => state.active === "Copy", { timeoutMs: 3_000, what: `${view} focus to reach Copy by Tab` });
   const opened = await eventually(() => snapshot(page), (state) => isOpen(state, "Copy"), { timeoutMs: 3_000, what: `${view} Copy tooltip to open on a keyboard focus` }).then(() => true, () => false);
