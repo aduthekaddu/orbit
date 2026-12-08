@@ -120,7 +120,7 @@ export function DefaultModelSettings({
       <Row id="default-model" label="Model" labelledControl={false}>
         <div className="flex min-w-0 flex-col gap-2">
           {list.status === "failed" ? <Alert text={(list.failure.kind === "http" && list.failure.error) || "Could not load models."} onRetry={() => onRetry(connection.id)} className="mt-0" /> : null}
-          {!loaded && list.status !== "failed" ? <Skeleton role="status" aria-label="Loading models" className="h-8 w-52" /> : null}
+          {!loaded && list.status !== "failed" ? <Skeleton role="status" aria-label="Loading models" className="h-8 w-52 max-w-full" /> : null}
           {options.length > 0 ? (
             <Select
               value={selectedIndex === NO_OPTION ? "" : String(selectedIndex)}

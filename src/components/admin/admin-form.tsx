@@ -122,7 +122,7 @@ function DreamSettings({ initial }: { initial: number }) {
       <Row id="dream-hour" label="Hour" labelledControl={false}>
         <SaveNotice state={submit.state} />
         <Select value={String(hour)} disabled={submit.pending} onValueChange={(value) => submit.save({ dreamHour: Number(value) }, (body) => setHour(body.dreamHour))}>
-          <SelectTrigger aria-labelledby="dream-hour-label" className="w-52 max-w-full tabular-nums"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Hour" className="w-52 max-w-full tabular-nums"><SelectValue /></SelectTrigger>
           <SelectContent align="end">
             {hours.map((label, index) => <SelectItem key={label} value={String(index)} className="tabular-nums">{label}</SelectItem>)}
           </SelectContent>

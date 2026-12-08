@@ -136,7 +136,7 @@ export function HostingSettings({
         <Row id="hosting-mode" label="Hosting mode" labelledControl={false}>
           {!open && (submit.state.status === "succeeded" || submit.state.status === "failed") ? <SaveNotice state={submit.state} /> : null}
           <Select value={mode.hostingMode} disabled={submit.pending} onValueChange={chooseHosting}>
-            <SelectTrigger ref={trigger} aria-labelledby="hosting-mode-label" className="w-52 max-w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger ref={trigger} aria-label="Hosting mode" className="w-52 max-w-full"><SelectValue /></SelectTrigger>
             <SelectContent align="end">
               <SelectItem value="personal" className="pointer-coarse:min-h-touch">Personal</SelectItem>
               <SelectItem value="team" className="pointer-coarse:min-h-touch">Team</SelectItem>
@@ -149,7 +149,7 @@ export function HostingSettings({
         <Section heading="Signup" headingId="signup-heading">
           <Row id="signup-mode" label="Signup mode" labelledControl={false}>
             <Select value={mode.signupMode} disabled={submit.pending} onValueChange={(signupMode) => submit.save({ signupMode }, onSaved)}>
-              <SelectTrigger aria-labelledby="signup-mode-label" className="w-52 max-w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Signup mode" className="w-52 max-w-full"><SelectValue /></SelectTrigger>
               <SelectContent align="end">
                 <SelectItem value="invite" className="pointer-coarse:min-h-touch">Invite only</SelectItem>
                 <SelectItem value="open" className="pointer-coarse:min-h-touch">Open</SelectItem>
