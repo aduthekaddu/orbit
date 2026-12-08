@@ -96,12 +96,13 @@ export function StepsDrawing({ props, shared, onAnswer }: DrawingProps) {
   };
   const dirRef = useRef(0);
 
-  // Autoplay: one step each --dur-autoplay-step, and it stops at the last step.
+  // Autoplay: one step each --dur-autoplay-step, and it stops at the last step. The timer belongs to the step on
+  // screen, so a resize or any other render leaves it running.
   useEffect(() => {
     if (!run.playing) return;
     const timer = setTimeout(() => apply({ kind: "tick" }), tokenMs("--dur-autoplay-step", 1500));
     return () => clearTimeout(timer);
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run.at, run.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The sentence slides in 4 px from the way the lesson moved.
   useEffect(() => {
@@ -113,7 +114,10 @@ export function StepsDrawing({ props, shared, onAnswer }: DrawingProps) {
 
   // The draw-in: the cells settle in, then the pointers and the sentence appear. Once.
   const [shown, setShown] = useState(false);
-  useMotionStop(figureRef);
+  // Reduced motion turned on stops Autoplay.
+  useMotionStop(figureRef, () => {
+    if (runRef.current.playing) apply({ kind: "play" });
+  });
   useEffect(() => {
     const body = bodyRef.current;
     if (!client || width <= 0 || shown || !entered || !body) return;
@@ -127,10 +131,13 @@ export function StepsDrawing({ props, shared, onAnswer }: DrawingProps) {
     const ease = getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim() || "ease-out";
     body.querySelectorAll("[data-cell]").forEach((cell, i) => cell.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: d4, easing: ease, delay: Math.min(i, 6) * stagger, fill: "backwards" }));
     const after = 6 * stagger + d4 * 0.5;
-    for (const node of body.querySelectorAll("[data-window], [data-pointer], [data-steps-say]")) node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: d4, easing: ease, delay: after, fill: "backwards" });
+    for (const node of body.querySelectorAll("[data-window], [data-pointer]:not([data-gone]), [data-steps-say]")) node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: d4, easing: ease, delay: after, fill: "backwards" });
   }, [client, width, entered, shown]);
 
+  // The lesson's keys work from its controls and the progress bar. The cell row, once it scrolls, keeps its own arrow,
+  // Home and End keys: they are how a reader reaches the cells off screen.
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (scrolls && event.target === stageRef.current) return;
     const to = ({ ArrowRight: run.at + 1, ArrowLeft: run.at - 1, Home: 0, End: total - 1 } as Record<string, number>)[event.key];
     if (to === undefined) return;
     event.preventDefault();
@@ -205,7 +212,7 @@ export function StepsDrawing({ props, shared, onAnswer }: DrawingProps) {
               const hiddenMerged = at !== undefined && !label;
               // The caret stays on its cell; a label by either end moves in, so it stays inside the row.
               return (
-                <div key={name} data-pointer={name} data-gone={at === undefined || hiddenMerged ? "" : undefined} className={cn("st-ptr", name === "mid" ? "above" : "below", at === undefined && "gone", hiddenMerged && "hidden-merged")} style={{ translate: `${x(at ?? 0) + cw / 2}px 0` }}>
+                <div key={name} data-pointer={name} data-gone={at === undefined || hiddenMerged ? "" : undefined} aria-hidden={at === undefined || hiddenMerged ? true : undefined} className={cn("st-ptr", name === "mid" ? "above" : "below", at === undefined && "gone", hiddenMerged && "hidden-merged")} style={{ translate: `${x(at ?? 0) + cw / 2}px 0` }}>
                   <span className="st-caret" />
                   {label?.row ? <span className="st-stem" style={{ height: label.row * 16 - 2 }} /> : null}
                   <span data-pointer-name className="st-lbl" style={label?.shift ? { translate: `${label.shift}px 0` } : undefined}>{label?.text ?? name}</span>
@@ -215,7 +222,9 @@ export function StepsDrawing({ props, shared, onAnswer }: DrawingProps) {
           </div>
         </div>
         <div className="st-sayw">
-          <p ref={sayRef} data-steps-say aria-live="polite" className="st-say">{step.text}</p>
+          <p ref={sayRef} data-steps-say className="st-say">{step.text}</p>
+          {/* One live region: the step number goes with the sentence, so two steps with one sentence are both announced. */}
+          <p data-steps-live aria-live="polite" aria-atomic="true" className="sr-only">{`Step ${run.at + 1} of ${total}. ${step.text}`}</p>
           <div aria-hidden data-fig-skip className="st-sizer">{spec.steps.map((one, k) => <p key={k} className="st-say">{one.text}</p>)}</div>
         </div>
         <div data-steps-progress role="group" aria-label="Steps" className="st-prog">
