@@ -58,7 +58,6 @@ const LEFTOVERS: Leftover[] = [
   { file: "src/components/chat/reply-label.tsx", name: /^font-mono$/, slice: "27" },
   { file: "src/components/chat/code-block.tsx", name: /^font-mono$/, slice: "27" },
   { file: "src/components/chat/model-picker.tsx", name: /^font-mono$/, slice: "28" },
-  { file: "src/components/tools/run-card.tsx", name: /^font-mono$/, slice: "29" },
   { file: "src/components/admin/admin-form.tsx", name: /^font-mono$/, slice: "31" },
   { file: "src/components/share/shared-thread.tsx", name: /^font-mono$/, slice: "32" },
   { file: "src/components/auth/auth-demo.css", name: /^#/, slice: "32" },

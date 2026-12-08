@@ -7,10 +7,9 @@ import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { useAISDKChat } from "@assistant-ui/react-ai-sdk";
 import type { UIMessage } from "ai";
 import { CaretRightIcon, PlugsConnectedIcon } from "@phosphor-icons/react";
-import { disclosureBody, disclosureTrigger } from "@/components/chat/disclosure";
+import { ActivityLabel, activityBody, activityCaret, activityLine, activityOpen } from "@/components/chat/activity-line";
 import { useChatId } from "@/components/chat/chat-id";
 import { useReplyLink } from "@/components/chat/reply-link";
-import { OrbitMark } from "@/components/orbit-mark";
 import { Button } from "@/components/ui/button";
 import { ScrollFade } from "@/components/ui/scroll-fade";
 import type { McpCallView } from "@/lib/mcp/types";
@@ -21,6 +20,7 @@ import { GenericOutput } from "./generic-output";
 import { callsInHistory, mcpCardModel, pendingAnswers, withCall, type McpCardModel } from "./mcp-call";
 import { hintWords, mcpDecisionSchema } from "./mcp-view";
 import { Alert } from "./tool-status";
+import { cardHeader, cardRule, cardShell, cardStatus, type StatusTone } from "./card-shell";
 import { ToolLine } from "./tool-line";
 
 /** A card's own request: idle, sending an answer, or reading the chat back after an answer whose reply was lost. */
@@ -38,14 +38,16 @@ export const visible = (text: string) => text.replace(INVISIBLE, (mark) => `\\u$
 /** The arguments as the server saved them, indented, with every value escaped by JSON and React. */
 export const formatArgs = (args: unknown) => (args === undefined ? null : visible(JSON.stringify(args, null, 2)));
 
-const statusTone = (call: McpCallView) => {
+/** The dot beside a call's status, and whether the word is in the error color. A call waiting for an answer is neutral. */
+const statusTone = (call: McpCallView): { dot: StatusTone; word: string } => {
   switch (call.state.status) {
-    case "succeeded": return "text-muted-foreground";
+    case "succeeded": return { dot: "success", word: "text-muted-foreground" };
     case "failed":
     case "unknown":
-    case "not-sent": return "text-destructive";
-    case "waiting": return "text-foreground";
-    default: return "text-muted-foreground";
+    case "not-sent": return { dot: "error", word: "text-destructive" };
+    case "denied": return { dot: "error", word: "text-muted-foreground" };
+    case "waiting": return { dot: "neutral", word: "text-foreground" };
+    default: return { dot: "neutral", word: "text-muted-foreground" };
   }
 };
 
@@ -78,88 +80,86 @@ export function McpCallCardView({
   const busy = decision.kind !== "idle";
   const error = decision.kind === "idle" ? decision.error : decision.kind === "checking" ? decision.error : undefined;
   const recovery = recoveryFor(call);
-  const choice = (approved: boolean, label: string, variant: "default" | "outline") => {
+  const tone = statusTone(call);
+  const choice = (approved: boolean, label: string, variant: "default" | "ghost") => {
     const pressed = decision.kind === "submitting" && decision.approved === approved;
     return (
       <Button
         type="button"
         variant={variant}
-        size="sm"
         aria-disabled={busy || undefined}
         aria-busy={busy || undefined}
         onClick={() => { if (!busy) onDecide(approved); }}
         className="aria-disabled:cursor-default aria-disabled:opacity-50 max-sm:min-h-touch"
       >
-        {pressed ? <OrbitMark busy tone="mono" className="size-3.5" /> : null}
-        {label}
+        {pressed ? <ActivityLabel text={label} running /> : label}
       </Button>
     );
   };
   return (
-    <section data-mcp-call={call.callId} data-mcp-status={call.state.status} className="my-3 min-w-0 max-w-chat rounded-lg border bg-card first:mt-0">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2.5 text-meta">
-        {call.state.status === "dispatching" ? (
-          <OrbitMark busy tone="mono" className="size-4 shrink-0" />
-        ) : (
-          <PlugsConnectedIcon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
-        )}
-        <span data-mcp-tool-name className="min-w-0 font-mono font-medium wrap-anywhere">{visible(call.toolName)}</span>
-        <span ref={statusRef} tabIndex={-1} role="status" className={cn("ml-auto min-w-0 text-right wrap-anywhere outline-none", statusTone(call))}>
-          {call.state.status === "succeeded" && <span aria-hidden className="mr-1.5 inline-block size-1.5 rounded-full bg-success align-middle" />}
+    <section data-mcp-call={call.callId} data-mcp-status={call.state.status} className={cardShell}>
+      <div className={cardHeader}>
+        <PlugsConnectedIcon weight="bold" className="size-3.5 shrink-0 text-tertiary" />
+        <span data-mcp-tool-name className="min-w-0 font-mono text-[0.8125rem] leading-5 text-foreground wrap-anywhere">{visible(call.toolName)}</span>
+        <span ref={statusRef} tabIndex={-1} role="status" className={cn(cardStatus(tone.dot), tone.word, "text-right wrap-anywhere outline-none")}>
           {call.text}
         </span>
       </div>
-      <div className="flex min-w-0 flex-col gap-2.5 p-3">
-        <p className="min-w-0 text-meta text-muted-foreground wrap-anywhere">
+      <div className="flex min-w-0 flex-col gap-2 px-4 pb-3">
+        <p className="min-w-0 text-sm text-muted-foreground wrap-anywhere">
           <span data-mcp-server-label className="text-foreground">{visible(call.serverLabel)}</span>
           {" · "}
-          <span data-mcp-origin className="font-mono">{call.origin}</span>
+          <span data-mcp-origin className="font-mono text-meta">{call.origin}</span>
         </p>
         {hints.length > 0 ? (
           <span className="flex flex-wrap gap-1">
             {hints.map((word) => (
-              <span key={word} className={cn("rounded-sm border px-1.5 text-meta", word === "Destructive" ? "border-destructive/40 text-destructive" : "text-muted-foreground")}>
+              <span key={word} className={cn("rounded-sm px-1.5 text-meta shadow-[inset_0_0_0_1px_var(--line)]", word === "Destructive" ? "text-destructive" : "text-muted-foreground")}>
                 {word}
               </span>
             ))}
           </span>
         ) : null}
-        {args !== null ? (
-          <ScrollFade axis="y" fade="var(--bg-sunken)" className="rounded-md bg-sunken" scrollerClassName="max-h-tool-content" scrollerLabel="Arguments">
-            <pre data-mcp-args className="p-3 font-mono text-code whitespace-pre-wrap text-foreground wrap-anywhere">{args}</pre>
-          </ScrollFade>
-        ) : null}
-        {model.output !== undefined ? (
-          <details className="group/output min-w-0">
-            <summary className={cn(disclosureTrigger, "w-fit group-open/output:text-foreground")}>
-              Output
-              <CaretRightIcon weight="regular" className="size-3 shrink-0 transition-transform duration-200 ease-out group-open/output:rotate-90" />
-            </summary>
-            <div className={disclosureBody}>
-              <GenericOutput output={model.output} />
-            </div>
-          </details>
-        ) : null}
-        {error ? <Alert text={error} /> : null}
-        {canDecide ? (
-          <div className="flex flex-wrap justify-end gap-2">
-            {choice(false, "Deny", "outline")}
-            {choice(true, "Allow once", "default")}
-          </div>
-        ) : null}
-        {offerContinue || recovery ? (
-          <div className="flex flex-wrap justify-end gap-2">
-            {recovery ? (
-              <Button asChild variant="outline" size="sm" className="max-sm:min-h-touch">
-                <Link href="/tools">{recovery}</Link>
-              </Button>
-            ) : null}
-            {offerContinue ? (
-              <Button type="button" size="sm" className="max-sm:min-h-touch" onClick={onContinue}>Continue</Button>
-            ) : null}
-          </div>
-        ) : null}
       </div>
+      {args !== null ? (
+        <ScrollFade axis="y" fade="var(--bg-sunken)" className={cn("min-w-0", cardRule)} scrollerClassName="max-h-tool-content" scrollerLabel="Arguments">
+          <pre data-mcp-args className="px-4 py-3 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-foreground wrap-anywhere">{args}</pre>
+        </ScrollFade>
+      ) : null}
+      {model.output !== undefined ? (
+        <details className={cn("group/line min-w-0 px-4 py-1", cardRule)}>
+          <summary className={cn(activityLine, activityOpen)}>
+            Output
+            <CaretRightIcon weight="bold" className={cn(activityCaret, "group-open/line:rotate-90")} />
+          </summary>
+          <div className={cn(activityBody, "mb-3")}>
+            <GenericOutput output={model.output} />
+          </div>
+        </details>
+      ) : null}
+      {error || canDecide || offerContinue || recovery ? (
+        <div className={cn("flex min-w-0 flex-col gap-3 px-4 py-3", cardRule)}>
+          {error ? <Alert text={error} /> : null}
+          {canDecide ? (
+            <div className="flex flex-wrap justify-end gap-2">
+              {choice(false, "Deny", "ghost")}
+              {choice(true, "Allow once", "default")}
+            </div>
+          ) : null}
+          {offerContinue || recovery ? (
+            <div className="flex flex-wrap justify-end gap-2">
+              {recovery ? (
+                <Button asChild className="max-sm:min-h-touch">
+                  <Link href="/tools">{recovery}</Link>
+                </Button>
+              ) : null}
+              {offerContinue ? (
+                <Button type="button" className="max-sm:min-h-touch" onClick={onContinue}>Continue</Button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }
