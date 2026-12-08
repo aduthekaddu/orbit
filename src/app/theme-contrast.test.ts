@@ -99,18 +99,24 @@ test("the resolver composites a translucent mix over a surface", () => {
   assert.ok(line.slice(0, 3).every((channel, i) => channel > page[i]), `the dark hairline is lighter than the page: ${line} over ${page}`);
 });
 
-// The segmented thumb's edge is what makes the checked item stand out at 3:1 (WCAG 1.4.11) against the surface around
-// the control: the page, and the raised surface that cards, popovers, dialogs and sheets share. It is the quietest line
-// that passes, so it stays between 3:1 and 3.5:1 on the harder of the two, and the thumb draws no second ring.
+// The segmented thumb's edge is what makes the checked item stand out at 3:1 (WCAG 1.4.11). The color right beside it is
+// the track (ink at 6% over the host surface), and the host surface is the page or the raised surface that cards,
+// popovers, dialogs and sheets share. The edge reads at 3:1 against the surface and against the track composited over
+// it, and stays within 3.6:1 on the hardest pair so it is the quietest line that passes. The thumb draws no second ring.
 const SEG_SURFACES = ["--bg-page", "--bg-raised"];
 for (const theme of THEMES) {
-  test(`${theme}: the segmented thumb's edge reads at 3:1 on every surface and at most 3.5:1 on the hardest`, () => {
+  test(`${theme}: the segmented thumb's edge reads at 3:1 on every surface and its track, and at most 3.6:1 on the hardest`, () => {
     // The model-picker check reads the computed border color as rgb(); a color-mix() serializes as color(srgb ...).
     assert.match(tokens.raw("--seg-thumb-edge", theme) ?? "", /^(light-dark\()?#[0-9a-f]{6}(, #[0-9a-f]{6}\))?$/i);
     const edge = tokens.color("var(--seg-thumb-edge)", theme);
-    const ratios = SEG_SURFACES.map((surface) => contrast(edge, tokens.color(`var(${surface})`, theme)));
-    assert.ok(Math.min(...ratios) >= 3, `${theme}: the edge reads ${ratios.map((ratio) => ratio.toFixed(2)).join(" and ")} on ${SEG_SURFACES.join(" and ")}, needs at least 3`);
-    assert.ok(Math.min(...ratios) <= 3.5, `${theme}: the edge reads ${Math.min(...ratios).toFixed(2)} on the hardest surface, at most 3.5 keeps it quiet`);
+    const pairs = SEG_SURFACES.flatMap((surface) => [
+      { name: surface, ratio: contrast(edge, tokens.color(`var(${surface})`, theme)) },
+      { name: `--seg-track on ${surface}`, ratio: contrast(edge, tokens.on("--seg-track", surface, theme)) },
+    ]);
+    const read = pairs.map(({ name, ratio }) => `${name} ${ratio.toFixed(2)}`).join(", ");
+    const hardest = Math.min(...pairs.map(({ ratio }) => ratio));
+    assert.ok(hardest >= 3, `${theme}: the edge reads ${read}, needs at least 3 on each`);
+    assert.ok(hardest <= 3.6, `${theme}: the edge reads ${hardest.toFixed(2)} on the hardest pair (${read}), at most 3.6 keeps it quiet`);
   });
 }
 
