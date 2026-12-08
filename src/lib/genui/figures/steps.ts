@@ -22,7 +22,7 @@ export const stepsProps = z.object({
   steps: z.array(z.object({
     text: z.string().min(1).max(240),
     pointers: optional(pointerList),
-    window: optional(z.tuple([z.number(), z.number()])),
+    window: optional(z.array(z.number()).length(2)),
     compare: optional(z.boolean()),
     found: optional(z.number()),
   })).min(2, { error: stepCount }).max(12, { error: stepCount }),
@@ -73,11 +73,11 @@ export const steps: FigureDef = {
   schema: stepsProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "lesson",
   artifactNouns: ["step-by-step lesson"],
-  decision: "Use Steps to show an algorithm on up to 16 values step by step; pointers name cell indexes from 0.",
+  decision: "Use Steps for an algorithm on up to 16 values; pointers name cell indexes from 0.",
   examples: [
-    { root: "search", elements: { search: { type: "Steps", props: {
-      title: "Find 7", cells: [3, 7, 9],
-      steps: [{ text: "Index 0 holds 3, not 7.", pointers: [{ name: "i", at: 0 }], compare: true }, { text: "Index 1 holds 7: found.", pointers: [{ name: "i", at: 1 }], compare: true, found: 1 }],
+    { root: "s", elements: { s: { type: "Steps", props: {
+      title: "Find 7", cells: [3, 7],
+      steps: [{ text: "3 is not 7.", pointers: [{ name: "i", at: 0 }], compare: true }, { text: "Found 7 at 1.", pointers: [{ name: "i", at: 1 }], found: 1 }],
     }, children: [] } } },
   ],
   actions: () => ["all-steps"],

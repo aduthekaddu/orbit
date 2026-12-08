@@ -54,12 +54,12 @@ export const stateMachine: FigureDef = {
   schema: stateMachineProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "diagram",
   artifactNouns: ["state machine"],
-  decision: "Use StateMachine for states and the events between them, such as an order's life; kind exit is a way out, done a good end.",
+  decision: "Use StateMachine for states and events; kind exit is a way out, done a good end.",
   examples: [
-    { root: "door", elements: { door: { type: "StateMachine", props: {
-      title: "A door", initial: "closed",
-      states: [{ id: "closed", label: "Closed" }, { id: "open", label: "Open" }],
-      transitions: [{ from: "closed", to: "open", event: "open" }, { from: "open", to: "closed", event: "close" }],
+    { root: "d", elements: { d: { type: "StateMachine", props: {
+      title: "A door", initial: "c",
+      states: [{ id: "c", label: "Closed" }, { id: "o", label: "Open" }],
+      transitions: [{ from: "c", to: "o", event: "open" }, { from: "o", to: "c", event: "close" }],
     }, children: [] } } },
   ],
   actions: () => ["outline", "copy-image"],

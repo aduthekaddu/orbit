@@ -73,11 +73,11 @@ export const sequence: FigureDef = {
   schema: sequenceProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "diagram",
   artifactNouns: ["sequence diagram"],
-  decision: "Use Sequence for messages between 2 or 3 actors in order, such as a handshake, with each side's state after a message.",
+  decision: "Use Sequence for messages between 2 or 3 actors, such as a handshake.",
   examples: [
-    { root: "ping", elements: { ping: { type: "Sequence", props: {
+    { root: "p", elements: { p: { type: "Sequence", props: {
       title: "Ping", actors: [{ id: "a", label: "Client" }, { id: "b", label: "Server" }],
-      messages: [{ from: "a", to: "b", label: "PING", say: "The client asks." }, { from: "b", to: "a", label: "PONG", say: "The server answers." }],
+      messages: [{ from: "a", to: "b", label: "PING", say: "The client asks." }, { from: "b", to: "a", label: "PONG" }],
     }, children: [] } } },
   ],
   actions: () => ["outline", "copy-image"],

@@ -78,12 +78,12 @@ export const flow: FigureDef = {
   schema: flowProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "diagram",
   artifactNouns: ["flow diagram"],
-  decision: "Use Flow for the parts of a system in up to 4 lanes, edges by node id, and a path whose every hop is an edge.",
+  decision: "Use Flow for a system's parts in up to 4 lanes; each path hop is an edge.",
   examples: [
-    { root: "site", elements: { site: { type: "Flow", props: {
-      title: "A site", groups: [{ id: "web", label: "Web" }],
-      nodes: [{ id: "user", label: "Browser", kind: "client" }, { id: "app", label: "App server", kind: "server", group: "web" }, { id: "db", label: "Database", kind: "database", group: "web" }],
-      edges: [{ from: "user", to: "app" }, { from: "app", to: "db" }], path: { nodes: ["user", "app", "db"], back: true },
+    { root: "f", elements: { f: { type: "Flow", props: {
+      title: "A site", groups: [{ id: "w", label: "Web" }],
+      nodes: [{ id: "b", label: "Browser", kind: "client" }, { id: "s", label: "App server", kind: "server", group: "w" }],
+      edges: [{ from: "b", to: "s" }], path: { nodes: ["b", "s"] },
     }, children: [] } } },
   ],
   actions: () => ["outline", "copy-image"],
