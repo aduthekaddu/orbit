@@ -105,6 +105,8 @@ test("the resolver composites a translucent mix over a surface", () => {
 const SEG_SURFACES = ["--bg-page", "--bg-raised"];
 for (const theme of THEMES) {
   test(`${theme}: the segmented thumb's edge reads at 3:1 on every surface and at most 3.5:1 on the hardest`, () => {
+    // The model-picker check reads the computed border color as rgb(); a color-mix() serializes as color(srgb ...).
+    assert.match(tokens.raw("--seg-thumb-edge", theme) ?? "", /^(light-dark\()?#[0-9a-f]{6}(, #[0-9a-f]{6}\))?$/i);
     const edge = tokens.color("var(--seg-thumb-edge)", theme);
     const ratios = SEG_SURFACES.map((surface) => contrast(edge, tokens.color(`var(${surface})`, theme)));
     assert.ok(Math.min(...ratios) >= 3, `${theme}: the edge reads ${ratios.map((ratio) => ratio.toFixed(2)).join(" and ")} on ${SEG_SURFACES.join(" and ")}, needs at least 3`);
