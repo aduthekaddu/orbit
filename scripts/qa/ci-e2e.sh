@@ -25,15 +25,8 @@ fi
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 
-export ORBIT_VERIFY_PORT="${ORBIT_VERIFY_PORT:-3210}"
-# Every server and fixture this suite starts labels its sandbox containers with this owner, so the
-# leftover check at the end sees only this suite's containers.
-export ORBIT_SANDBOX_OWNER="${ORBIT_SANDBOX_OWNER:-ci-e2e-$(node -p 'crypto.randomUUID()')}"
-
+# The arguments are checked before anything starts.
 suite=${1:-}
-scenarios_dir=.agents/skills/verify-orbit/scenarios
-failures=()
-
 usage() {
   echo "usage: $0 core|browse|sandbox, or $0 browse <shard>/<shards>, for example browse 1/2" >&2
   exit 2
@@ -44,8 +37,10 @@ shards=1
 label=$suite
 case $suite in
   browse)
-    if [ $# -ge 2 ]; then
-      [[ $2 =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || usage
+    [ $# -le 2 ] || usage
+    if [ $# -eq 2 ]; then
+      # At most four digits each, so neither number can pass the range Bash arithmetic holds and wrap.
+      [[ $2 =~ ^([1-9][0-9]{0,3})/([1-9][0-9]{0,3})$ ]] || usage
       shard=${BASH_REMATCH[1]}
       shards=${BASH_REMATCH[2]}
       ((shard <= shards)) || usage
@@ -55,6 +50,14 @@ case $suite in
   core | sandbox) [ $# -eq 1 ] || usage ;;
   *) usage ;;
 esac
+
+export ORBIT_VERIFY_PORT="${ORBIT_VERIFY_PORT:-3210}"
+# Every server and fixture this suite starts labels its sandbox containers with this owner, so the
+# leftover check at the end sees only this suite's containers.
+export ORBIT_SANDBOX_OWNER="${ORBIT_SANDBOX_OWNER:-ci-e2e-$(node -p 'crypto.randomUUID()')}"
+
+scenarios_dir=.agents/skills/verify-orbit/scenarios
+failures=()
 
 verify() { node .agents/skills/verify-orbit/verify.mjs "$@"; }
 
@@ -112,8 +115,9 @@ check() {
   fi
 }
 
+# Byte order, so every machine lists the scenarios in the same order and the shards of one run never overlap or leave a gap.
 scenario_names() {
-  local file
+  local file LC_ALL=C
   for file in "$scenarios_dir"/*.mjs; do
     basename "$file" .mjs
   done
