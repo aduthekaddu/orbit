@@ -32,6 +32,54 @@ export function check({ touch }) {
     }
     return null;
   };
+  // An edge as straight runs in screen px: a line, or a path of absolute M, L and Q commands, with each Q (a corner of
+  // 6 px at most) split into four runs. Each run is tested whole against each label, which finds every crossing the
+  // old 1.5 px sampling found without thousands of getPointAtLength calls on a large graph. Another path: null, and
+  // the caller samples it.
+  const runsOf = (e, m) => {
+    const screen = ([x, y]) => {
+      const p = new DOMPoint(x, y).matrixTransform(m);
+      return [p.x, p.y];
+    };
+    if (e.tagName === "line") return [[screen([+e.getAttribute("x1"), +e.getAttribute("y1")]), screen([+e.getAttribute("x2"), +e.getAttribute("y2")])]];
+    const d = e.getAttribute("d") ?? "";
+    if (!/^M[MLQ\d.,\s-]*$/.test(d.trim())) return null;
+    const parts = d.match(/[MLQ]|-?\d*\.?\d+/g);
+    const runs = [];
+    let at = null;
+    for (let i = 0; i < parts.length;) {
+      const command = parts[i++];
+      const next = (count) => parts.slice(i, (i += count)).map(Number);
+      if (command === "M") at = next(2);
+      else if (command === "L" && at) {
+        const to = next(2);
+        runs.push([at, to]);
+        at = to;
+      } else if (command === "Q" && at) {
+        const [cx, cy, x, y] = next(4);
+        let from = at;
+        for (let k = 1; k <= 4; k++) {
+          const t = k / 4, u = 1 - t;
+          const to = [u * u * at[0] + 2 * u * t * cx + t * t * x, u * u * at[1] + 2 * u * t * cy + t * t * y];
+          runs.push([from, to]);
+          from = to;
+        }
+        at = [x, y];
+      } else return null;
+    }
+    return runs.map(([a, b]) => [screen(a), screen(b)]);
+  };
+  // Whether a run from a to b passes through the inside of a box, its border excluded (Liang-Barsky clipping).
+  const through = ([x0, y0], [x1, y1], { left, right, top, bottom }) => {
+    let lo = 0, hi = 1;
+    for (const [p, q] of [[x0 - x1, x0 - left], [x1 - x0, right - x0], [y0 - y1, y0 - top], [y1 - y0, bottom - y0]]) {
+      if (p === 0) {
+        if (q <= 0) return false;
+      } else if (p < 0) lo = Math.max(lo, q / p);
+      else hi = Math.min(hi, q / p);
+    }
+    return lo < hi;
+  };
   const figures = [...document.querySelectorAll("[data-figure]")];
   figures.forEach((fig, index) => {
     const name = `${fig.getAttribute("data-figure")}${fig.getAttribute("data-chart") ? `:${fig.getAttribute("data-chart")}` : ""} #${index + 1}`;
@@ -121,10 +169,16 @@ export function check({ touch }) {
         const len = e.getTotalLength(), m = e.getScreenCTM();
         if (!len || !m) continue;
         const hitLabels = new Set();
-        for (let d = 0; d <= len; d += 1.5) {
-          const at = e.getPointAtLength(d);
-          const p = new DOMPoint(at.x, at.y).matrixTransform(m);
-          for (const x of labels) if (p.x > x.r.left + 1 && p.x < x.r.right - 1 && p.y > x.r.top + 3 && p.y < x.r.bottom - 2) hitLabels.add(x.label);
+        const inside = (x) => ({ left: x.r.left + 1, right: x.r.right - 1, top: x.r.top + 3, bottom: x.r.bottom - 2 });
+        const runs = runsOf(e, m);
+        if (runs) {
+          for (const x of labels) if (runs.some(([a, b]) => through(a, b, inside(x)))) hitLabels.add(x.label);
+        } else {
+          for (let d = 0; d <= len; d += 1.5) {
+            const at = e.getPointAtLength(d);
+            const p = new DOMPoint(at.x, at.y).matrixTransform(m);
+            for (const x of labels) if (through([p.x, p.y], [p.x, p.y], inside(x))) hitLabels.add(x.label);
+          }
         }
         for (const label of hitLabels) say(`a line runs through ${label}`);
       }

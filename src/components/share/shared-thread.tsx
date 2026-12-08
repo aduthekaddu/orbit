@@ -14,8 +14,9 @@ import { cn } from "@/lib/utils";
 import { ArtifactCard } from "@/components/chat/artifact-card";
 import { codeHeaderClass, HighlightedCode } from "@/components/chat/highlighted-code";
 import { markdownElements } from "@/components/chat/markdown-elements";
-import { FigureHost } from "@/components/genui/figure-frame";
+import { DATA_HEIGHT, FigureHost } from "@/components/genui/figure-frame";
 import { STATIC_DRAWINGS } from "@/components/genui/figures/static";
+import { useClient } from "@/components/genui/use-figure-enter";
 import { ReadOnlyWidget } from "@/components/genui/render-ui";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { SharedArtifactPanel, type ArtifactFrames, type SharedArtifact } from "./shared-artifact-panel";
@@ -164,9 +165,20 @@ export function SharedThread({ snapshot, artifacts }: { snapshot: ShareSnapshot;
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [cards]);
+  // A diagram's height follows the reader's width, which the server does not know. From the first message that holds
+  // one, the server's copy is in the page but out of its flow and unseen, so nothing is painted where a diagram will push
+  // it; the browser lays the diagrams out at the reader's width as it takes over, then shows them in place.
+  const client = useClient();
+  const late = snapshot.messages.findIndex((message) => message.parts.some((part) => part.type === "widget" && DATA_HEIGHT.has(part.spec.elements[part.spec.root]?.type ?? "")));
+  const split = late < 0 ? snapshot.messages.length : late;
   return (
-    <div className="flex w-full min-w-0 flex-col gap-8">
-      {snapshot.messages.map((message) => <MessageView key={message.id} message={message} cards={cards} onOpen={onOpen} />)}
+    <div className="relative flex w-full min-w-0 flex-col gap-8">
+      {snapshot.messages.slice(0, split).map((message) => <MessageView key={message.id} message={message} cards={cards} onOpen={onOpen} />)}
+      {split < snapshot.messages.length ? (
+        <div data-shared-later className={cn("flex w-full min-w-0 flex-col gap-8", !client && "invisible absolute inset-x-0 top-full")}>
+          {snapshot.messages.slice(split).map((message) => <MessageView key={message.id} message={message} cards={cards} onOpen={onOpen} />)}
+        </div>
+      ) : null}
       <SharedArtifactPanel artifact={open} frames={artifacts} onClose={onClose} returnFocus={() => opener.current?.focus()} />
     </div>
   );

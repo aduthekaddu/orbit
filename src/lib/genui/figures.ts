@@ -1,12 +1,16 @@
 import { FIGURE_TYPES, type FigureType } from "./component-names";
 import { chart } from "./figures/chart";
 import type { FigureDef } from "./figures/common";
+import { flow } from "./figures/flow";
 import { parts } from "./figures/parts";
+import { sequence } from "./figures/sequence";
+import { stateMachine } from "./figures/states";
+import { steps } from "./figures/steps";
 
 /** The version newly accepted figures store in `props.v`. Stored figures are read through `readFigure`. */
 export const FIGURE_VERSION = 1;
 
-export const FIGURES: Record<FigureType, FigureDef> = { Chart: chart, Parts: parts };
+export const FIGURES: Record<FigureType, FigureDef> = { Chart: chart, Parts: parts, StateMachine: stateMachine, Flow: flow, Steps: steps, Sequence: sequence };
 
 /** What the model is offered: the built figures, then the three old types that stay advertised. */
 export const ADVERTISED_COMPONENTS = [...FIGURE_TYPES, "Table", "Metric", "Callout"] as const;

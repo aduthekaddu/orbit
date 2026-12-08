@@ -1,0 +1,36 @@
+{
+  "root": "detour",
+  "elements": {
+    "detour": {
+      "type": "Flow",
+      "props": {
+        "title": "An edge that passes a node",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Browser",
+            "kind": "client"
+          },
+          {
+            "id": "b",
+            "label": "Proxy",
+            "kind": "balancer"
+          },
+          {
+            "id": "c",
+            "label": "Server",
+            "kind": "server"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "c"
+          }
+        ],
+        "caption": "The edge runs under the proxy"
+      },
+      "children": []
+    }
+  }
+}

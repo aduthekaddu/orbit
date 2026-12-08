@@ -130,6 +130,37 @@ async function hoverReturn(page, { step }) {
   step("click on Reload closes its tooltip", !isOpen(clicked, "Reload"), format(clicked));
 }
 
+// A touch gesture that ends with no click and no pointercancel must not stop a later keyboard focus from opening the
+// tooltip, and a tap must open none while the keys still do (a phone with a keyboard has both).
+async function touchThenKeys(view, page, { step }) {
+  const panel = toolbar(page);
+  const copy = panel.getByRole("button", { name: "Copy", exact: true });
+  const reload = panel.getByRole("button", { name: "Reload", exact: true });
+  await blur(page);
+  await reload.focus();
+  await eventually(() => snapshot(page), (state) => isOpen(state, "Reload"), { timeoutMs: 3_000, what: `${view} Reload tooltip to open before the touch` });
+  await copy.evaluate((node) => {
+    for (const type of ["pointerdown", "pointerup"]) node.dispatchEvent(new PointerEvent(type, { pointerType: "touch", bubbles: true }));
+  });
+  await page.keyboard.press("Tab");
+  const afterKey = await eventually(() => snapshot(page), (state) => state.active === "Copy", { timeoutMs: 3_000, what: `${view} focus to reach Copy by Tab` });
+  const opened = await eventually(() => snapshot(page), (state) => isOpen(state, "Copy"), { timeoutMs: 3_000, what: `${view} Copy tooltip to open on a keyboard focus` }).then(() => true, () => false);
+  step(`${view} a touch with no click does not stop a later keyboard focus from opening the tooltip`, opened, format(opened ? await snapshot(page) : afterKey));
+
+  await blur(page);
+  await settled(page);
+  await copy.tap();
+  const tapped = await eventually(() => snapshot(page), (state) => state.active === "Copy", { timeoutMs: 3_000, what: `${view} focus to reach Copy by a tap` });
+  step(`${view} a tap on Copy opens no tooltip`, !isOpen(tapped, "Copy"), format(tapped));
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  const back = await eventually(() => snapshot(page), (state) => state.active === "Copy" && isOpen(state, "Copy"), { timeoutMs: 3_000, what: `${view} Copy tooltip to open on a keyboard focus after a tap` }).then(
+    (state) => state,
+    () => snapshot(page),
+  );
+  step(`${view} keys open the tooltip again after a tap`, back.active === "Copy" && isOpen(back, "Copy"), format(back));
+}
+
 export default async function tooltipRefocus({ page, origin, step, shot }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { id } = await (await page.request.post(`${origin}/api/chats`)).json();
@@ -164,6 +195,7 @@ export default async function tooltipRefocus({ page, origin, step, shot }) {
       await settled(tab);
       await deliberateClose(view.name, tab, { step });
       if (view.name === "desktop") await hoverReturn(tab, { step });
+      if (view.name === "phone") await touchThenKeys(view.name, tab, { step });
     } finally {
       await context.close();
     }

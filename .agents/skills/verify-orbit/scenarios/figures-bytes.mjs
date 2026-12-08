@@ -104,6 +104,20 @@ export default async function figuresBytes({ page, origin, step }) {
   const figureFiles = new Set([...chartFiles, ...partsScripts.map((script) => script.file)]);
   console.log(`MEASURE parts chunks: ${partsScripts.map((script) => `${script.file} ${script.transferred}/${script.decoded}`).join(", ")}`);
 
+  // The diagrams and the lesson: each adds its own code after its head and asks for nothing already loaded, so the flow
+  // reuses the layout code the state machine brought. A new chat and a saved chat with no figure load none of it.
+  for (const [tag, marker] of [["fig-states", '"type":"StateMachine"'], ["fig-flow", '"type":"Flow"'], ["fig-steps", '"type":"Steps"'], ["fig-sequence", '"type":"Sequence"']]) {
+    await page.evaluate((marker) => { window.__figMarkers = [marker]; window.__fig.marks = {}; }, marker);
+    const at = seen.length;
+    await send(page, `[qa:${tag}] A diagram.`);
+    await done();
+    const headAt = (await page.evaluate((marker) => window.__fig.marks[marker], marker)) ?? null;
+    const scripts = await settledScripts(seen.slice(at));
+    step(`${tag} adds its own code after its head, and asks for none already loaded`, scripts.length >= 1 && headAt !== null && scripts.every((script) => script.at >= headAt && !figureFiles.has(script.file)), JSON.stringify({ headAt, scripts: scripts.map((script) => [script.file, Math.round(script.at)]) }));
+    console.log(`MEASURE ${tag} chunks: ${scripts.map((script) => `${script.file} ${script.transferred}/${script.decoded}`).join(", ")}`);
+    for (const script of scripts) figureFiles.add(script.file);
+  }
+
   step("a new chat loads no figure code", [...figureFiles].every((file) => !freshFiles.has(file)), JSON.stringify([...figureFiles].filter((file) => freshFiles.has(file))));
   const saved = await coldScripts(page, origin, new URL(plainUrl).pathname, (cold) => cold.locator(PART).first().waitFor({ timeout: 30_000 }));
   step("a saved chat with no figure loads no figure code", saved.every((script) => !figureFiles.has(script.file)), JSON.stringify(saved.filter((script) => figureFiles.has(script.file)).map((script) => script.file)));

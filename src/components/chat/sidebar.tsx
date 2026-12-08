@@ -16,6 +16,7 @@ import { OrbitMark } from "@/components/orbit-mark";
 import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
 import { subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd } from "@/components/shell/shortcuts";
+import { useAnyLeaving, useLeaving } from "@/components/shell/leaving";
 import { preloadPalette } from "@/components/shell/command-palette";
 import { ChatRow, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "./chat-row-menu";
 
@@ -26,6 +27,73 @@ function useToday(serverToday: Today | null) {
 
 const footerLinkClass =
   "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors pointer-coarse:h-11";
+
+function HomeLink({ href, onNavigate }: { href: string; onNavigate: (href: string, event: NavigateEvent) => void }) {
+  const leaving = useLeaving(href);
+  const anyLeaving = useAnyLeaving();
+  return (
+    <Link
+      href={href}
+      data-home-link=""
+      onNavigate={(event) => onNavigate(href, event)}
+      aria-busy={leaving || undefined}
+      className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1", leaving && "bg-fill-selected")}
+    >
+      <OrbitMark className="size-5" busy={anyLeaving} />
+      <span className="text-sm font-medium tracking-tight">orbit</span>
+    </Link>
+  );
+}
+
+function NewChatButton({ onClick }: { onClick: () => void }) {
+  const leaving = useLeaving("/new");
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onClick}
+          aria-label="New chat"
+          aria-busy={leaving || undefined}
+          className={cn("text-muted-foreground hover:text-foreground", leaving && "bg-fill-selected text-foreground transition-none")}
+        >
+          <NotePencilIcon weight="light" className="size-[18px]" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="flex items-center gap-2">
+        New chat <ShortcutKbd name="newChat" />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function FooterLink({ href, label, Icon, onNavigate }: {
+  href: string;
+  label: string;
+  Icon: typeof BrainIcon;
+  onNavigate: (href: string, event: NavigateEvent) => void;
+}) {
+  const pathname = usePathname();
+  const leaving = useLeaving(href);
+  return (
+    <Link
+      href={href}
+      onNavigate={(event) => onNavigate(href, event)}
+      aria-current={pathname === href ? "page" : undefined}
+      aria-busy={leaving || undefined}
+      className={cn(
+        footerLinkClass,
+        pathname === href || leaving ? "bg-fill-selected text-foreground" : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
+        // A press shows at once. A fade would keep the old fill on screen for the first frames after the tap.
+        leaving && "transition-none",
+      )}
+    >
+      <Icon weight="light" className="size-[18px] shrink-0" />
+      {label}
+    </Link>
+  );
+}
 
 export function Sidebar({
   chats,
@@ -38,7 +106,6 @@ export function Sidebar({
   onDelete,
   beforeSignOut,
   onCollapse,
-  leaving,
   onNavigate,
 }: {
   chats: ChatSummary[];
@@ -53,8 +120,6 @@ export function Sidebar({
   /** Runs before Sign out ends the session. */
   beforeSignOut: () => Promise<boolean>;
   onCollapse?: () => void;
-  /** The link whose page is on its way. Its row looks pressed until that page arrives. */
-  leaving: string | null;
   /** Called when a link is followed, including the current page's. `event.preventDefault()` takes the navigation over. */
   onNavigate: (href: string, event: NavigateEvent) => void;
 }) {
@@ -90,16 +155,7 @@ export function Sidebar({
   return (
     <div className="flex h-full w-64 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-14">
-        <Link
-          href={homeHref}
-          data-home-link=""
-          onNavigate={(event) => onNavigate(homeHref, event)}
-          aria-busy={leaving === homeHref || undefined}
-          className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1", leaving === homeHref && "bg-fill-selected")}
-        >
-          <OrbitMark className="size-5" busy={leaving !== null} />
-          <span className="text-sm font-medium tracking-tight">orbit</span>
-        </Link>
+        <HomeLink href={homeHref} onNavigate={onNavigate} />
         {onCollapse && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -112,23 +168,7 @@ export function Sidebar({
             </TooltipContent>
           </Tooltip>
         )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onNewChat}
-              aria-label="New chat"
-              aria-busy={leaving === "/new" || undefined}
-              className={cn("text-muted-foreground hover:text-foreground", leaving === "/new" && "bg-fill-selected text-foreground transition-none")}
-            >
-              <NotePencilIcon weight="light" className="size-[18px]" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" className="flex items-center gap-2">
-            New chat <ShortcutKbd name="newChat" />
-          </TooltipContent>
-        </Tooltip>
+        <NewChatButton onClick={onNewChat} />
       </div>
 
       <button
@@ -160,7 +200,6 @@ export function Sidebar({
                 key={chat.id}
                 chat={chat}
                 active={active}
-                pending={leaving === href}
                 onNavigate={rowHandlers.navigate}
                 onRename={rowHandlers.rename}
                 onDelete={rowHandlers.remove}
@@ -181,22 +220,7 @@ export function Sidebar({
             ...(role === "admin" ? [{ href: "/admin", label: "Admin", Icon: ShieldCheckIcon }] : []),
           ] as const
         ).map(({ href, label, Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            onNavigate={(event) => onNavigate(href, event)}
-            aria-current={pathname === href ? "page" : undefined}
-            aria-busy={leaving === href || undefined}
-            className={cn(
-              footerLinkClass,
-              pathname === href || leaving === href ? "bg-fill-selected text-foreground" : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
-              // A press shows at once. A fade would keep the old fill on screen for the first frames after the tap.
-              leaving === href && "transition-none",
-            )}
-          >
-            <Icon weight="light" className="size-[18px] shrink-0" />
-            {label}
-          </Link>
+          <FooterLink key={href} href={href} label={label} Icon={Icon} onNavigate={onNavigate} />
         ))}
         <div className="mt-1 flex items-center gap-2 pl-1.5">
           <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border bg-card text-meta font-medium text-foreground uppercase">

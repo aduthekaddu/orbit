@@ -40,7 +40,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Pages](./pages.md) checks Settings, Memory, Tools, Files and Admin against the prototype's settings page and at 27 window and text sizes.
 - [Durable replies](./durable-replies.md) reconnects a dropped stream and checks that Stop saves the thinking duration.
 - [Reading and appearance](./appearance.md) measures reply type, line length, input sizes, and contrast in every theme, and checks that saved appearance paints from the server.
-- [Widgets, figures and tool lines](./widgets.md) checks the original eight in the figure style, the generated figures (frame, streaming, charts, accessibility, sizes, bytes, parity with the prototype), and that finished tool calls shrink to one line.
+- [Widgets, figures and tool lines](./widgets.md) checks the original eight in the figure style, the generated figures (frame, streaming, charts, diagrams and the Steps lesson, accessibility, sizes, bytes, parity with the prototype), and that finished tool calls shrink to one line.
 - [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, a new message after a refused send, the empty chat, sign out, and the thread map shortcut.
 - [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, sidebar links on a slow phone, failed requests, the empty chat, sign out, and the thread map shortcut.
 - [Browse](./browse.md) drives Chrome for retry and stop, the palette, short-screen settings, failed requests, the empty chat, sign out, the thread map shortcut, and focus when each dialog opens.

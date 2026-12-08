@@ -1,0 +1,85 @@
+{
+  "root": "apart",
+  "elements": {
+    "apart": {
+      "type": "Flow",
+      "props": {
+        "title": "Two systems that never meet",
+        "groups": [
+          {
+            "id": "front",
+            "label": "Front"
+          },
+          {
+            "id": "back",
+            "label": "Back"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "web",
+            "label": "Web app",
+            "kind": "client",
+            "group": "front",
+            "detail": "Pages people use."
+          },
+          {
+            "id": "api",
+            "label": "API",
+            "kind": "server",
+            "group": "front",
+            "detail": "Answers the web app."
+          },
+          {
+            "id": "db",
+            "label": "Database",
+            "kind": "database",
+            "group": "back",
+            "detail": "Keeps the records."
+          },
+          {
+            "id": "cron",
+            "label": "Scheduler",
+            "kind": "worker",
+            "group": "front",
+            "detail": "Starts a job every hour."
+          },
+          {
+            "id": "jobs",
+            "label": "Job queue",
+            "kind": "queue",
+            "group": "back",
+            "detail": "Holds the jobs."
+          },
+          {
+            "id": "mail",
+            "label": "Mail sender",
+            "kind": "worker",
+            "group": "back",
+            "detail": "Sends the emails."
+          }
+        ],
+        "edges": [
+          {
+            "from": "web",
+            "to": "api"
+          },
+          {
+            "from": "api",
+            "to": "db"
+          },
+          {
+            "from": "cron",
+            "to": "jobs"
+          },
+          {
+            "from": "jobs",
+            "to": "mail"
+          }
+        ],
+        "caption": "Two components"
+      },
+      "children": []
+    }
+  }
+}

@@ -31,10 +31,26 @@ export function todayIn(timeZone: string, now: number): Today {
   return { timeZone, day: calendarDay(now, timeZone) };
 }
 
+// A tap re-renders the sidebar with the same chats, and a date format costs about 20 microseconds a chat, so a long
+// list pays milliseconds on a phone. The key holds the instant's text and the zone, which fix the day.
+const MAX_CACHED_DAYS = 4_000;
+const chatDays = new Map<string, number>();
+
+function chatDay(updatedAt: string, timeZone: string) {
+  const key = `${timeZone}|${updatedAt}`;
+  let day = chatDays.get(key);
+  if (day === undefined) {
+    if (chatDays.size >= MAX_CACHED_DAYS) chatDays.clear();
+    day = calendarDay(Date.parse(updatedAt), timeZone);
+    chatDays.set(key, day);
+  }
+  return day;
+}
+
 export function groupChatsByRecency<T extends { updatedAt: string }>(chats: T[], today: Today): ChatGroup<T>[] {
   const groups: ChatGroup<T>[] = buckets.map((bucket) => ({ label: bucket.label, chats: [] }));
   for (const chat of chats) {
-    const daysAgo = today.day - calendarDay(Date.parse(chat.updatedAt), today.timeZone);
+    const daysAgo = today.day - chatDay(chat.updatedAt, today.timeZone);
     groups[buckets.findIndex((bucket) => daysAgo <= bucket.maxDaysAgo)].chats.push(chat);
   }
   return groups.filter((group) => group.chats.length > 0);

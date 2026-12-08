@@ -1,0 +1,285 @@
+{
+  "root": "longseq",
+  "elements": {
+    "longseq": {
+      "type": "Sequence",
+      "props": {
+        "title": "A sequence with the longest labels it can take xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "actors": [
+          {
+            "id": "a",
+            "label": "The first actor's name x",
+            "state": "STARTING-STATE-AS-LONG x"
+          },
+          {
+            "id": "b",
+            "label": "The second actor's name ",
+            "state": "ANOTHER-LONG-STATE-NAME "
+          },
+          {
+            "id": "c",
+            "label": "The third actor's name x",
+            "state": "THIRD-LONG-STATE-NAMED x"
+          }
+        ],
+        "intro": "Before any message: an introduction as long as an introduction can be, so the sentence area must hold its height at every width while the steps go by one at a time, which is the whole point of a sequence figure like this one xxxxxxxxxxxxxxx",
+        "messages": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "MESSAGE-1-WITH-A-LONG-NA",
+            "values": "seq = 1000, ack = 2000, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-1-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-1-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-1-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 1 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "b",
+            "to": "a",
+            "label": "MESSAGE-2-WITH-A-LONG-NA",
+            "values": "seq = 1001, ack = 2001, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-2-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-2-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-2-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 2 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "c",
+            "to": "a",
+            "label": "MESSAGE-3-WITH-A-LONG-NA",
+            "values": "seq = 1002, ack = 2002, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-3-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-3-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-3-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 3 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "a",
+            "to": "c",
+            "label": "MESSAGE-4-WITH-A-LONG-NA",
+            "values": "seq = 1003, ack = 2003, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-4-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-4-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-4-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 4 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "label": "MESSAGE-5-WITH-A-LONG-NA",
+            "values": "seq = 1004, ack = 2004, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-5-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-5-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-5-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 5 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "c",
+            "to": "b",
+            "label": "MESSAGE-6-WITH-A-LONG-NA",
+            "values": "seq = 1005, ack = 2005, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-6-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-6-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-6-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 6 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "a",
+            "to": "b",
+            "label": "MESSAGE-7-WITH-A-LONG-NA",
+            "values": "seq = 1006, ack = 2006, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-7-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-7-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-7-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 7 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "b",
+            "to": "a",
+            "label": "MESSAGE-8-WITH-A-LONG-NA",
+            "values": "seq = 1007, ack = 2007, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-8-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-8-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-8-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 8 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "c",
+            "to": "a",
+            "label": "MESSAGE-9-WITH-A-LONG-NA",
+            "values": "seq = 1008, ack = 2008, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-9-1-LONGEST-NAME x"
+              },
+              {
+                "actor": "b",
+                "state": "STATE-9-2-LONGEST-NAME x"
+              },
+              {
+                "actor": "c",
+                "state": "STATE-9-3-LONGEST-NAME x"
+              }
+            ],
+            "say": "Message 9 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxxx"
+          },
+          {
+            "from": "a",
+            "to": "c",
+            "label": "MESSAGE-10-WITH-A-LONG-N",
+            "values": "seq = 1009, ack = 2009, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-10-1-LONGEST-NAME "
+              },
+              {
+                "actor": "b",
+                "state": "STATE-10-2-LONGEST-NAME "
+              },
+              {
+                "actor": "c",
+                "state": "STATE-10-3-LONGEST-NAME "
+              }
+            ],
+            "say": "Message 10 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxx"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "label": "MESSAGE-11-WITH-A-LONG-N",
+            "values": "seq = 1010, ack = 2010, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-11-1-LONGEST-NAME "
+              },
+              {
+                "actor": "b",
+                "state": "STATE-11-2-LONGEST-NAME "
+              },
+              {
+                "actor": "c",
+                "state": "STATE-11-3-LONGEST-NAME "
+              }
+            ],
+            "say": "Message 11 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxx"
+          },
+          {
+            "from": "c",
+            "to": "b",
+            "label": "MESSAGE-12-WITH-A-LONG-N",
+            "values": "seq = 1011, ack = 2011, window = 65535, flags xxxxxxxxxxxxxx",
+            "states": [
+              {
+                "actor": "a",
+                "state": "STATE-12-1-LONGEST-NAME "
+              },
+              {
+                "actor": "b",
+                "state": "STATE-12-2-LONGEST-NAME "
+              },
+              {
+                "actor": "c",
+                "state": "STATE-12-3-LONGEST-NAME "
+              }
+            ],
+            "say": "Message 12 carries the longest label, values and states a message can carry, and this sentence is as long as a step's sentence can be so that the figure has to hold the height of the longest one without moving the controls under it xxxxxxxx"
+          }
+        ],
+        "caption": "Three actors and twelve messages xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "children": []
+    }
+  }
+}

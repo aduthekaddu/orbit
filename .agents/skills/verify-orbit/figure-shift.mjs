@@ -8,6 +8,10 @@
 const EDGE = 0.5;
 const same = (a, b) => Math.abs(a - b) <= EDGE;
 
+// A diagram or a lesson lays out from its data (its states, lanes, cells or messages), so its drawn height is the data's
+// and may differ from the frame's by any amount: still once, at the swap, with the top edge where it was.
+const DATA_HEIGHT = new Set(["states", "flow", "steps", "sequence"]);
+
 export function shiftProblems({ samples, facts }) {
   const frames = samples.filter((sample) => sample.state === "frame");
   const drawn = samples.filter((sample) => sample.state === "ready");
@@ -25,6 +29,7 @@ export function shiftProblems({ samples, facts }) {
   const drawnHeight = drawn[0].height;
   if (!drawn.every((sample) => same(sample.height, drawnHeight))) once.push(`the drawing changed height after the swap: ${drawn.map((sample) => sample.height).join(", ")}`);
   const extra = drawnHeight - frameHeight;
+  if (DATA_HEIGHT.has(facts.kind)) return { extra, least: -Infinity, most: Infinity, top, once, amount };
   const list = facts.listHeight > 0 ? facts.listHeight + facts.listMargin : 0;
   const least = list;
   const most = (facts.captionLines - 1) * facts.captionLineHeight + (facts.kind === "bar" ? facts.noteHeight : 0) + list;

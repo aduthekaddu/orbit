@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { quoted, shortName } from "../quote";
+
+export { quoted };
 
 /** A quiet text action on a figure's caption line. */
-export type FigureAction = "expand" | "data" | "copy-image";
+export type FigureAction = "expand" | "data" | "outline" | "all-steps" | "copy-image";
 
 /** One figure component: its strict props, how the prompt offers it, and what a public share may copy of it. */
 export type FigureDef = {
@@ -33,6 +36,11 @@ export const label = (max = 80) => z.string().min(1).max(max);
 /** A field the shapes mark optional: left out or null, and read as left out. */
 export const optional = <T extends z.ZodType>(schema: T) => schema.nullable().optional();
 export const amount = () => z.number().min(-MAX_CELL).max(MAX_CELL);
+/**
+ * A number the figure's own check holds to a whole one. The model reads it as an integer; a fraction still reaches that
+ * check, whose message names the node or the step.
+ */
+export const whole = () => z.number().meta({ type: "integer" });
 export const cell = () => z.union([z.string().max(80), amount()]);
 export const caption = () => optional(z.string().min(1).max(160));
 
@@ -61,4 +69,4 @@ export function pick(source: Record<string, unknown>, keys: readonly string[]) {
 }
 
 /** A list of the given ids, as the prototype's messages print it. */
-export const listed = (values: Iterable<unknown>) => [...values].map(String).join(", ");
+export const listed = (values: Iterable<unknown>) => [...values].map(shortName).join(", ");

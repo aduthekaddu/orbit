@@ -61,3 +61,12 @@ test("a figure with no frame or no drawing sampled is named", () => {
   assert.equal(problems([ready(340)]).once, 1);
   assert.equal(problems([frame(340)]).once, 1);
 });
+
+test("a diagram or a lesson may take its data's height at the swap, once, with its top where it was", () => {
+  for (const kind of ["states", "flow", "steps", "sequence"] as const) {
+    assert.deepEqual(problems([frame(214), frame(214), ready(486)], { kind }), { top: 0, once: 0, amount: 0 });
+    assert.deepEqual(problems([frame(214), ready(150)], { kind }), { top: 0, once: 0, amount: 0 });
+    assert.equal(problems([frame(214), ready(486, 230)], { kind }).top, 1);
+    assert.equal(problems([frame(214), ready(486), ready(520)], { kind }).once, 1);
+  }
+});

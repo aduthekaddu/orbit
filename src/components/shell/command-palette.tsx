@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ChatSummary } from "@/components/chat/chat-row-menu";
 import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
+import { afterPaint } from "@/lib/after-paint";
 import type { Role } from "@/lib/session";
 
 // The list, its search and cmdk (8 KB gzip) load the first time the palette opens, or when the Search button is hovered
@@ -38,7 +39,7 @@ export function CommandPalette({
   role: Role;
   /** Chats deleted or waiting for Undo. Their message hits stay out of the list. */
   hiddenChatIds: ReadonlySet<string>;
-  /** Opens a picked page. The palette has closed by then. */
+  /** Opens a picked page. The palette closes after the frame that shows the pick's wait. */
   onPick: (href: string) => void;
 }) {
   // The search text lives here, so what is typed while the list's code downloads is kept, and so is an Enter.
@@ -66,9 +67,26 @@ export function CommandPalette({
   useLayoutEffect(() => {
     latest.current = { onOpenChange, onPick };
   });
+  // The pick's wait is what the next frame must show. Closing the palette restyles its whole list and runs the
+  // dialog's teardown, so it waits for that frame. An opening takes one pick, and a close that has not run yet is
+  // cancelled when the palette closes or opens again, or goes away, so it never closes a later opening.
+  const picked = useRef(false);
+  const cancelClose = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    picked.current = false;
+    return () => {
+      cancelClose.current?.();
+      cancelClose.current = null;
+    };
+  }, [open]);
   const [run] = useState(() => (href: string) => {
-    latest.current.onOpenChange(false);
+    if (picked.current) return;
+    picked.current = true;
     latest.current.onPick(href);
+    cancelClose.current = afterPaint(() => {
+      cancelClose.current = null;
+      latest.current.onOpenChange(false);
+    });
   });
 
   const loading = (
