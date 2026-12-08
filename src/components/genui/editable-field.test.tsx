@@ -123,3 +123,25 @@ test("Enter and a multiline paste read back with their line breaks", async () =>
     }
   }
 });
+
+test("without plaintext-only, typing raises no error and a formatting command changes nothing", async () => {
+  const { context, page } = await open("start", { unknownValue: true });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await field(page).focus();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" abc");
+    await page.keyboard.press("Control+B");
+    await page.keyboard.press("Control+I");
+    const formatted = await field(page).evaluate((el) => {
+      const event = new InputEvent("beforeinput", { inputType: "formatBold", bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      return { prevented: event.defaultPrevented, text: el.textContent, elements: el.querySelectorAll("*").length };
+    });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(formatted, { prevented: true, text: "start abc", elements: 0 });
+  } finally {
+    await context.close();
+  }
+});
