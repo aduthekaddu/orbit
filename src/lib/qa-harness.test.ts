@@ -67,6 +67,7 @@ if (process.argv[2] === "launch") {
   if (process.env.STUB_HOLD) await new Promise(() => {});
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
+if (process.argv[2] === "browse") fs.appendFileSync(".verify/browsed.txt", process.argv[3] + "\\n");
 `;
 
 // Loaded with --import, this hides /proc from verify.mjs as on macOS, while ORBIT_PROCESS_LOOKUP=ps picks the macOS lookups.
@@ -855,6 +856,25 @@ function ciRun(checkout: Checkout, env: Record<string, string> = {}, detached = 
   return run("bash", [path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), "browse"], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230", ...env }, detached });
 }
 
+function ciBrowse(checkout: Checkout, shard?: string) {
+  const args = shard === undefined ? ["browse"] : ["browse", shard];
+  return run("bash", [path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), ...args], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230" } }).done;
+}
+
+// A checkout whose scenario folder holds every kind of name the browse suite sorts: plain ones, sandbox ones it leaves to
+// the sandbox suite, ones that need a real provider or their own launch, and the two it runs by hand.
+function browseCheckout(): Checkout {
+  const checkout = new Checkout({ stubVerify: true });
+  for (const name of ["alpha", "bravo", "charlie", "delta", "echo", "settings-sandbox", "sandbox", "sandbox-files", "sandbox-failure", "chat-real", "launch-mode", "signup-early"]) {
+    fs.writeFileSync(path.join(checkout.dir, ".agents/skills/verify-orbit/scenarios", `${name}.mjs`), "");
+  }
+  return checkout;
+}
+
+function browsed(checkout: Checkout): string[] {
+  return fs.readFileSync(path.join(checkout.dir, ".verify/browsed.txt"), "utf8").trim().split("\n");
+}
+
 function ollamaSeen(checkout: Checkout): { url: string; answer: string } | null {
   try {
     const record = fs.readFileSync(path.join(checkout.dir, ".verify/ollama-seen.txt"), "utf8");
@@ -894,6 +914,27 @@ test("two ci-e2e.sh runs at once each start a mock Ollama on their own port and 
   for (const seen of [seenA, seenB]) {
     const port = Number(new URL(seen.url).port);
     await eventually(() => status(port, "/qa/received"), (code) => code === "ECONNREFUSED", `mock Ollama on ${port} stopped`);
+  }
+});
+
+test("the browse shards of ci-e2e.sh together run each browse scenario once", async () => {
+  const [whole, first, second] = [browseCheckout(), browseCheckout(), browseCheckout()];
+  const results = await Promise.all([ciBrowse(whole), ciBrowse(first, "1/2"), ciBrowse(second, "2/2")]);
+  for (const result of results) assert.equal(result.code, 0, result.out);
+  const every = ["alpha", "bravo", "charlie", "delta", "echo", "one", "settings-sandbox", "launch-mode"];
+  assert.deepEqual(browsed(whole), every, "with no shard the suite runs every browse scenario");
+  const [a, b] = [browsed(first), browsed(second)];
+  assert.deepEqual([...a, ...b].sort(), [...every].sort(), "the two shards cover the suite with no scenario run twice");
+  assert.ok(Math.abs(a.length - b.length) <= 1, `the shards are even: ${a.length} and ${b.length}`);
+});
+
+test("ci-e2e.sh refuses a shard it cannot run before it starts anything", async () => {
+  for (const args of [["browse", "3/2"], ["browse", "0/2"], ["browse", "half"], ["core", "1/2"], ["sandbox", "1/2"]]) {
+    const checkout = new Checkout({ stubVerify: true });
+    const result = await run("bash", [path.join(checkout.dir, "scripts/qa/ci-e2e.sh"), ...args], { cwd: checkout.dir, env: { ORBIT_VERIFY_PORT: "3230" } }).done;
+    assert.equal(result.code, 2, `${args.join(" ")}: ${result.out}`);
+    assert.match(result.out, /usage:/);
+    assert.equal(fs.existsSync(path.join(checkout.dir, ".verify")), false, `${args.join(" ")}: nothing ran`);
   }
 });
 

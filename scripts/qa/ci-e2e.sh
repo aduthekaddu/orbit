@@ -3,6 +3,7 @@
 #
 #   scripts/qa/ci-e2e.sh core     sign up, sign in, and add a provider connection over HTTP
 #   scripts/qa/ci-e2e.sh browse   every mock-provider browser scenario, sandbox off
+#   scripts/qa/ci-e2e.sh browse 1/2   the first of two shards of the browse suite. CI runs each shard as its own job.
 #   scripts/qa/ci-e2e.sh sandbox  every sandbox scenario, sandbox on, with real Docker
 #
 # Run it after `npm run build`, with ORBIT_VERIFY_PORT free on 127.0.0.1 (default 3210).
@@ -10,6 +11,8 @@
 # so two runs on one host need only different ORBIT_VERIFY_PORT values, each outside the OS's
 # automatic port range. The browse and sandbox suites find their scenarios by name, so a new
 # scenario runs in CI without an edit.
+# A shard takes every Nth browse scenario in name order, so the shards stay even as the suite grows,
+# and the last shard also runs launch-mode.
 # Scenarios that need a real provider (`*-real`) are skipped. Every scenario runs even when an
 # earlier one fails, and the script exits 1 if any failed.
 
@@ -31,12 +34,26 @@ suite=${1:-}
 scenarios_dir=.agents/skills/verify-orbit/scenarios
 failures=()
 
+usage() {
+  echo "usage: $0 core|browse|sandbox, or $0 browse <shard>/<shards>, for example browse 1/2" >&2
+  exit 2
+}
+
+shard=1
+shards=1
+label=$suite
 case $suite in
-  core | browse | sandbox) ;;
-  *)
-    echo "usage: $0 core|browse|sandbox" >&2
-    exit 2
+  browse)
+    if [ $# -ge 2 ]; then
+      [[ $2 =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || usage
+      shard=${BASH_REMATCH[1]}
+      shards=${BASH_REMATCH[2]}
+      ((shard <= shards)) || usage
+      label="browse $2"
+    fi
     ;;
+  core | sandbox) [ $# -eq 1 ] || usage ;;
+  *) usage ;;
 esac
 
 verify() { node .agents/skills/verify-orbit/verify.mjs "$@"; }
@@ -123,11 +140,11 @@ finish() {
   cleanup_server > /dev/null 2>&1 || true
   if ((${#failures[@]} > 0)); then
     echo
-    echo "Failed in the $suite suite:"
+    echo "Failed in the $label suite:"
     printf '  %s\n' "${failures[@]}"
     exit 1
   fi
-  echo "The $suite suite passed."
+  echo "The $label suite passed."
 }
 trap finish EXIT
 
@@ -150,12 +167,15 @@ case $suite in
     start_mock_ollama || die "mock ollama"
     verify launch --mock || die "verify launch --mock"
     verify doctor || die "verify doctor"
+    position=0
     for name in $(scenario_names); do
       is_special "$name" && continue
       is_sandbox "$name" && [ "$name" != settings-sandbox ] && continue
+      position=$((position + 1))
+      ((position % shards == shard % shards)) || continue
       check verify browse "$name"
     done
-    check verify browse launch-mode
+    if ((shard == shards)); then check verify browse launch-mode; fi
     ;;
   sandbox)
     ORBIT_SANDBOX=on verify launch --mock || die "launch with the sandbox on"
