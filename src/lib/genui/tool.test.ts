@@ -58,7 +58,7 @@ test("a view without a repeat passes", async () => {
   assert.equal(result.ok, true);
 });
 
-type Schema = { properties?: Record<string, Schema>; additionalProperties?: Schema; anyOf?: Schema[]; const?: unknown; required?: string[] };
+type Schema = { type?: string | string[]; properties?: Record<string, Schema>; additionalProperties?: Schema; items?: Schema; anyOf?: Schema[]; const?: unknown; required?: string[] };
 
 async function advertised() {
   return (await asSchema(renderUiTool.inputSchema).jsonSchema) as Schema;
@@ -114,8 +114,39 @@ test("the system text names the length limits a real model overran: a caption's 
   };
   assert.equal(withText(160, 60), true, "a 160-character caption and 60-character values are accepted");
   assert.equal(withText(161, 60) || withText(160, 61), false, "one character more is refused");
-  assert.match(RENDER_UI_SYSTEM, /caption under 160 characters/);
-  assert.match(RENDER_UI_SYSTEM, /values under 60 characters/);
+  // "Under 160" would exclude the 160th character, which admission accepts.
+  assert.match(RENDER_UI_SYSTEM, /caption up to 160 characters/);
+  assert.match(RENDER_UI_SYSTEM, /values up to 60 characters/);
+});
+
+test("the contract states what admission holds numbers and cells to: whole indexes and counts, cells of up to 6 characters", async () => {
+  const branches = (await advertised()).properties?.elements?.additionalProperties?.anyOf ?? [];
+  const props = (type: string) => branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props;
+  const node = props("Flow")?.properties?.nodes?.items;
+  const step = props("Steps")?.properties?.steps?.items;
+  const whole = {
+    "Flow node count": node?.properties?.count?.type,
+    "Steps pointer at": step?.properties?.pointers?.items?.properties?.at?.type,
+    "Steps window": step?.properties?.window?.items?.type,
+    "Steps found": step?.properties?.found?.type,
+  };
+  assert.deepEqual(whole, Object.fromEntries(Object.keys(whole).map((key) => [key, "integer"])), "a field admission holds to whole numbers is advertised as a number");
+  const flow = (count: number) => {
+    const spec = structuredClone(FIGURES.Flow.examples[0]) as { root: string; elements: Record<string, { props: { nodes: { count?: number }[] } }> };
+    spec.elements[spec.root].props.nodes[1].count = count;
+    return parseRenderSpec(spec, "new").ok;
+  };
+  assert.equal(flow(2), true, "a count of 2 is accepted");
+  assert.equal(flow(1.5), false, "a count of 1.5 is refused");
+  const steps = (cell: string) => {
+    const spec = structuredClone(FIGURES.Steps.examples[0]) as { root: string; elements: Record<string, { props: { cells: (string | number)[] } }> };
+    spec.elements[spec.root].props.cells[0] = cell;
+    return parseRenderSpec(spec, "new").ok;
+  };
+  assert.equal(steps("abcdef"), true, "a 6-character cell is accepted");
+  assert.equal(steps("abcdefg"), false, "a 7-character cell is refused");
+  assert.match(FIGURES.Steps.decision, /up to 6 characters/, "the Steps line names the cell limit");
+  assert.ok(RENDER_UI_SYSTEM.includes(FIGURES.Steps.decision));
 });
 
 test("the contract the model reads is at most 12,500 characters", async () => {
