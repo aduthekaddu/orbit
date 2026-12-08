@@ -12,3 +12,6 @@ export type FigureAnswer =
   | { kind: "steps"; completed: number; total: number };
 
 export type FigureAnswerHandler = (answer: FigureAnswer) => void;
+
+/** Delivers a figure's answer: to `onAnswer` when a host passes one, and to a scenario that listens. Scaffold for 25c. */
+export function raiseAnswer(_answer: FigureAnswer, _onAnswer?: FigureAnswerHandler) {}
