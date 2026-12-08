@@ -44,5 +44,10 @@ function Table({ node: _node, className, ...props }: ComponentProps<"table"> & {
   );
 }
 
+// The bullets are drawn by thread.css, which sets list-style: none; Safari then stops announcing the list, so the role is explicit.
+function BulletList({ node: _node, ...props }: ComponentProps<"ul"> & { node?: unknown }) {
+  return <ul role="list" {...props} />;
+}
+
 /** How a reply's Markdown looks, without code blocks, for the chat and for a shared copy alike. */
-export const markdownElements = { a: Link, img: ImageLink, table: Table };
+export const markdownElements = { a: Link, img: ImageLink, table: Table, ul: BulletList };

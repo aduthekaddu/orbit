@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 // The prototype's 28px icon button in the thread (reply.css .reply-foot .icon-btn): radius 6, a 16px icon, 40px on touch.
 export const replyActionClass =
-  "flex size-7 items-center justify-center rounded-sm text-muted-foreground transition-press hover:bg-fill-hover hover:text-foreground active:bg-fill-press motion-safe:active:scale-(--press-scale) disabled:pointer-events-none disabled:text-tertiary disabled:opacity-50 pointer-coarse:size-10 max-[45rem]:size-10 [&_svg]:size-4";
+  "flex size-7 items-center justify-center rounded-sm text-muted-foreground transition-press hover:bg-fill-hover hover:text-foreground active:bg-fill-press motion-safe:active:scale-(--press-scale) disabled:pointer-events-none disabled:text-tertiary disabled:opacity-50 pointer-coarse:size-[max(2.5rem,40px)] max-[45rem]:size-[max(2.5rem,40px)] [&_svg]:size-4";
 
 // The artifact panel's icon buttons keep their look until stage 30 restyles the panel.
 export const iconActionClass =

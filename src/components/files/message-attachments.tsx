@@ -80,9 +80,9 @@ export function SentFileChip({ view }: { view: SentFileView }) {
       ) : (
         <Badge view={view} />
       )}
-      <span className="min-w-0 truncate">
-        <span className={cn("font-label", view.state === "sent" ? "text-foreground" : "text-muted-foreground")}>{view.name}</span>
-        {meta ? <span className="tabular-nums text-tertiary"> {meta}</span> : null}
+      <span className="flex min-w-0 items-baseline gap-1">
+        <span className={cn("min-w-0 truncate font-label", view.state === "sent" ? "text-foreground" : "text-muted-foreground")}>{view.name}</span>
+        {meta ? <span className="shrink-0 whitespace-nowrap tabular-nums text-tertiary">{meta}</span> : null}
       </span>
       {download}
     </li>

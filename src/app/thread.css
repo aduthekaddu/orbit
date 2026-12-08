@@ -57,6 +57,27 @@
     grid-template-rows: 0fr;
   }
 }
+/* Under reduced motion nothing travels: the check fades in and the reasoning fades open. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes code-copied {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes act-open {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes act-close {
+    to {
+      opacity: 0;
+    }
+  }
+}
 
 /* The rules sit in the components layer, so a caller's utilities win. */
 @layer components {
@@ -116,6 +137,12 @@
   .msg-person[data-flash] .bubble {
     outline-offset: 2px;
     border-radius: var(--r-16) var(--r-16) var(--r-tail) var(--r-16);
+  }
+  /* A prompt that has only a file has no bubble: its files carry the mark. */
+  .msg-person[data-flash]:not(:has(.bubble)) > ul[aria-label="Files"] {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 2px;
+    border-radius: var(--r-8);
   }
 
   /* ---------- The person's message ---------- */
@@ -247,12 +274,15 @@
     background: var(--fill-selected);
     white-space: nowrap;
   }
-  /* In a narrow reply a span of code may be wider than the column, so it wraps there rather than run past the edge. */
-  @container (width < 30rem) {
-    .reply-prose :not(pre, th, td) > code {
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
+  /* A span of code stays on one line unless it is wider than the column, and then it breaks anywhere rather than run
+     past the edge: a box that is as wide as its text up to the column's width. */
+  .reply-prose :not(pre, th, td) > code {
+    display: inline-block;
+    max-width: 100%;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: baseline;
   }
 
   /* The quote is the prototype's callout: a 2px rule in secondary ink, no fill, no icon. */
@@ -318,18 +348,28 @@
     box-shadow: inset 1px 0 0 var(--code-ring), inset -1px 0 0 var(--code-ring), inset 0 -1px 0 var(--code-ring);
     overflow: hidden;
   }
-  .code-body.code-alone {
-    container-type: inline-size;
-    border-radius: var(--r-12);
-    box-shadow: inset 0 0 0 1px var(--code-ring);
-  }
-  .code-body.code-alone pre {
-    padding-top: 1rem;
-  }
+  /* The language shrinks and truncates before it can push Wrap, Edit and Copy out of the head. */
   .code-lang {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-meta);
     line-height: var(--text-meta--line-height);
     color: var(--ink-3);
+  }
+  .code-head > :not(.code-lang) {
+    flex-shrink: 0;
+  }
+  .code-head {
+    gap: 0.5rem;
+  }
+  /* A collapsed block shows whole lines: the cap is its line count times the line height the code is drawn at. */
+  .code-body {
+    --code-lh: var(--text-code--line-height);
+  }
+  .code-capped {
+    max-height: calc(var(--code-cap) * var(--code-lh));
   }
   .code-body pre {
     padding: 0 1rem 1rem;
@@ -353,6 +393,9 @@
     .code-head {
       padding-left: 0.875rem;
     }
+    .code-body {
+      --code-lh: 1.25rem;
+    }
     .code-body pre {
       padding: 0 0.875rem 0.875rem;
       font-size: 0.8125rem;
@@ -368,6 +411,8 @@
   .md-table table {
     border-collapse: separate;
     border-spacing: 0;
+    /* As wide as its columns want, so the held column wraps only at its cap and is not squeezed by the others. */
+    width: max-content;
     min-width: 100%;
     font-variant-numeric: tabular-nums;
   }
@@ -396,6 +441,10 @@
     left: 0;
     z-index: 1;
     min-width: 4rem;
+    /* A long value in the held column wraps at this width, so the other columns can scroll clear of it. */
+    max-width: min(16rem, 50cqw);
+    white-space: normal;
+    overflow-wrap: anywhere;
     padding-left: 0;
     padding-right: 0.75rem;
     background: var(--bg-page);

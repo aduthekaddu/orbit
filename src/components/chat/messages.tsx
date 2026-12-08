@@ -194,8 +194,9 @@ function UserMessage() {
   const editing = useAuiState((s) => s.message.composer.isEditing);
   const hasText = useAuiState((s) => s.message.parts.some((part) => part.type === "text" && part.text.trim() !== ""));
   // A prompt lands when it mounts as the newest prompt of a reply that is starting. Saved prompts, earlier ones that
-  // mount as the reader scrolls up, and a branch switch show at once. The server never runs this, so hydration matches.
-  const [landing] = useState(() => {
+  // mount as the reader scrolls up, and a branch switch show at once. The landing ends with its animation, so Edit and
+  // Cancel bring the bubble back without it. The server never runs this, so hydration matches.
+  const [landing, setLanding] = useState(() => {
     const thread = aui.thread.getState();
     return thread.isRunning && thread.messages.findLast((message) => message.role === "user")?.id === id;
   });
@@ -222,7 +223,7 @@ function UserMessage() {
         </ActionBarPrimitive.Root>
         {hasText ? (
           <div className="flex min-w-0 max-w-[min(85%,calc(100%-4rem))] justify-end pointer-coarse:max-w-none pointer-coarse:basis-full">
-            <div className={cn("bubble min-w-0 whitespace-pre-wrap pointer-coarse:max-w-[85%]", landing && "message-land")}>
+            <div onAnimationEnd={() => setLanding(false)} className={cn("bubble min-w-0 whitespace-pre-wrap pointer-coarse:max-w-[85%]", landing && "message-land")}>
               <UserText key={id} />
             </div>
           </div>
