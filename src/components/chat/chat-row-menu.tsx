@@ -7,6 +7,7 @@ import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger, useSheetClose } from "@/components/ui/sheet";
+import { useLeaving } from "@/components/shell/leaving";
 import { useCoarsePointer } from "@/components/use-coarse-pointer";
 
 export type ChatSummary = ReturnType<typeof listChats>[number];
@@ -101,20 +102,17 @@ function SheetActions({ label, active, onChoose, choose, run, noteInput }: {
   );
 }
 
-// Memoized, so a tap that marks one row pending re-renders that row and not the whole list. The handlers take the
-// chat, so the sidebar can pass the same functions to every row.
+// Memoized, and each row reads its own pending state, so a tap re-renders that row and not the whole list. The handlers
+// take the chat, so the sidebar can pass the same functions to every row.
 export const ChatRow = memo(function ChatRow({
   chat,
   active,
-  pending = false,
   onNavigate,
   onRename,
   onDelete,
 }: {
   chat: ChatSummary;
   active: boolean;
-  /** The chat is on its way after a tap on this row. */
-  pending?: boolean;
   onNavigate?: (href: string, event: NavigateEvent) => void;
   onRename: (chat: ChatSummary, title: string) => void;
   onDelete: (chat: ChatSummary, active: boolean, input: DeleteInput) => void;
@@ -143,6 +141,8 @@ export const ChatRow = memo(function ChatRow({
   const refocusLink = useRef(false);
   const label = chatLabel(chat.title);
   const href = `/c/${chat.id}`;
+  // The chat is on its way after a tap on this row.
+  const pending = useLeaving(href);
 
   // The menu traps focus while open, so the field takes it once the menu has closed.
   useEffect(() => {
