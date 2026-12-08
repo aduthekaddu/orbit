@@ -115,7 +115,7 @@ for (const theme of THEMES) {
 test("the segmented thumb takes its edge from the token and adds no ring to its shadow", () => {
   const css = fs.readFileSync(GLOBALS_CSS_PATH, "utf8");
   const thumb = /^ {2}\[data-slot="toggle-group-thumb"\] \{([^}]*)\}/m.exec(css)?.[1] ?? "";
-  assert.match(thumb, /border:\s*1px solid var\(--seg-thumb-edge\)/);
+  assert.match(thumb, /border:\s*0.5px solid var\(--seg-thumb-edge\)/);
   const shadows = [...css.matchAll(/--seg-thumb-shadow:\s*([^;]*);/g)].map((match) => match[1]);
   assert.ok(shadows.length >= 2, "the dark set and the light set each define the thumb shadow");
   for (const shadow of shadows) assert.doesNotMatch(shadow, /0 0 0 0\.5px/, `a second ring doubles the edge: ${shadow}`);

@@ -653,7 +653,7 @@
     z-index: -10;
     width: calc((100% - 0.25rem) / var(--cols, 1));
     height: calc((100% - 0.25rem) / var(--rows, 1));
-    border: 1px solid var(--seg-thumb-edge);
+    border: 0.5px solid var(--seg-thumb-edge);
     border-radius: var(--r-6);
     background-color: var(--seg-thumb);
     box-shadow: var(--seg-thumb-shadow);
