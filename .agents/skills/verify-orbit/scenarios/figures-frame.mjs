@@ -105,12 +105,18 @@ export default async function figuresFrame({ page, origin, step, shot }) {
   // any reader, is not read, and the copy says Not copied. A new page load starts with no face read yet.
   const foreign = new URL(origin);
   foreign.hostname = foreign.hostname === "localhost" ? "127.0.0.1" : "localhost";
+  // A read is a response from the other origin; the browser may still report the request it then refuses.
   const crossed = [];
-  const watch = (request) => {
-    if (request.url().startsWith(foreign.origin) && request.resourceType() === "fetch") crossed.push(request.url());
+  const refused = [];
+  const watch = (response) => {
+    if (response.url().startsWith(foreign.origin) && response.request().resourceType() === "fetch") crossed.push(response.url());
+  };
+  const failed = (request) => {
+    if (request.url().startsWith(foreign.origin)) refused.push(request.failure()?.errorText ?? "failed");
   };
   const faces = (url) => url.pathname.endsWith(".woff2");
-  page.on("request", watch);
+  page.on("response", watch);
+  page.on("requestfailed", failed);
   await page.context().route(faces, (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== foreign.origin) return route.fulfill({ status: 302, headers: { location: `${foreign.origin}${url.pathname}` } });
@@ -121,9 +127,10 @@ export default async function figuresFrame({ page, origin, step, shot }) {
     await stored.hover();
     await stored.getByRole("button", { name: "Copy image" }).click();
     const said = await eventually(() => stored.locator("[data-fig-actions]").innerText(), (text) => /Copied|Not copied/.test(text), { timeoutMs: 15_000, what: "the copy's outcome" }).catch(() => "");
-    step("Copy image reads no font bytes from another origin after a redirect, and says Not copied", /Not copied/.test(said) && crossed.length === 0, `${JSON.stringify(said.replace(/\s+/g, " "))}; ${crossed.length} reads from ${foreign.origin}`);
+    step("Copy image reads no font bytes from another origin after a redirect, and says Not copied", /Not copied/.test(said) && crossed.length === 0, `${JSON.stringify(said.replace(/\s+/g, " "))}; ${crossed.length} reads from ${foreign.origin}; refused: ${JSON.stringify(refused)}`);
   } finally {
-    page.off("request", watch);
+    page.off("response", watch);
+    page.off("requestfailed", failed);
     await page.context().unroute(faces);
   }
   const { url: shareUrl } = await shareChat(page, origin, chatIdOf(lineUrl));
@@ -151,8 +158,8 @@ export default async function figuresFrame({ page, origin, step, shot }) {
       const read = seen ? await failing.evaluate(() => ({
         line: document.querySelector("[data-genui-fallback]")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
         show: [...document.querySelectorAll("button")].filter((button) => button.textContent.trim() === "Show data").length,
-        error: document.body.textContent.includes("measureText"),
-        spec: document.body.textContent.includes("elements"),
+        error: document.body.innerText.includes("measureText"),
+        spec: document.body.innerText.includes("elements"),
       })) : null;
       step("a figure that fails to draw on a share page shows one sentence, with no Show data, error or spec", read !== null && read.line === "Could not draw this chart." && read.show === 0 && !read.error && !read.spec, JSON.stringify(read));
     } finally {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { amount, caption, cell, type FigureDef, format, id, label, listed, optional, pick, publicFormat } from "./common";
+import { amount, caption, cell, type FigureDef, format, id, label, listed, MIN_LOG, optional, pick, publicFormat } from "./common";
 
 // Chart: a line chart (series over a rising x) or a bar chart (one series over categories). The shapes, limits and
 // messages are the prototype's (proto/figures/shapes.md, js/line.js, js/bar.js), with the plan's corrections: columns
@@ -68,7 +68,11 @@ function check(props: ChartProps, ctx: z.RefinementCtx) {
     }
     const scales = props.scales ?? ["linear"];
     if (new Set(scales).size !== scales.length) fail("Each scale is named once.", ["scales"]);
-    if (scales.includes("log") && props.rows.some((row) => yi.some((i) => (row[i] as number) <= 0))) fail("A log scale needs every value above 0.", ["scales"]);
+    if (scales.includes("log")) {
+      const values = props.rows.flatMap((row) => yi.map((i) => row[i] as number));
+      if (values.some((value) => value <= 0)) fail("A log scale needs every value above 0.", ["scales"]);
+      else if (values.some((value) => value < MIN_LOG)) fail("A log scale needs every value from 1e-12 up.", ["scales"]);
+    }
     return;
   }
   const yKey = props.y[0];

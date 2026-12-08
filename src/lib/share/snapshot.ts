@@ -5,7 +5,7 @@ import { artifactKey } from "../artifacts/detect";
 import { extractArtifactBlocks } from "../artifacts/extract";
 import { listChatArtifacts } from "../artifacts/store";
 import { pathTo } from "../chat-tree";
-import { admitSpec, drawnCount, MAX_DRAWN, MAX_STORED_CHARS } from "../genui/admission";
+import { drawnCount, MAX_DRAWN, MAX_SPEC_ELEMENTS, MAX_STORED_CHARS } from "../genui/admission";
 import { RENDER_UI_TOOL, catalog } from "../genui/catalog";
 import { isFigureType } from "../genui/component-names";
 import { FIGURES } from "../genui/figures";
@@ -73,6 +73,20 @@ function shownWhen(notes: string[]): PublicRule {
 }
 
 /**
+ * The rules a share has always had, read before anything parses: no repeat, since a share has no state to repeat over,
+ * and no more elements than a model's view may hold (#300). Anything else is for the gate and the parse.
+ */
+function shareLeavesOut(spec: unknown) {
+  const elements = (spec as { elements?: unknown } | null)?.elements;
+  if (typeof elements !== "object" || elements === null) return false;
+  const keys = Object.keys(elements);
+  return keys.length > MAX_SPEC_ELEMENTS || keys.some((key) => {
+    const element = (elements as Record<string, unknown>)[key];
+    return typeof element === "object" && element !== null && (element as { repeat?: unknown }).repeat !== undefined;
+  });
+}
+
+/**
  * The public copy of a widget holds only what its preview can show: every note a shown Button can set, starting from
  * none. An element no note shows stays out, one that only some notes show gets a rule naming those notes, and elements
  * are renamed by position, since a key is text no reader sees. A widget whose Button sets a note nothing ever shows is
@@ -80,9 +94,8 @@ function shownWhen(notes: string[]): PublicRule {
  */
 export function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
-  // A share keeps today's rules on top of the stored bounds: no repeat, since a share has no state to repeat over, and
-  // no view larger than a model may send, so a share never parses one (#300).
-  if (!result.success || admitSpec(result.data.spec, "new")) return null;
+  if (!result.success || shareLeavesOut(result.data.spec)) return null;
+  // A share reads a stored reply as the chat does.
   const parsed = parseRenderSpec(result.data.spec, "stored");
   if (!parsed.ok) return null;
   const { spec } = parsed;

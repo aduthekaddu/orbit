@@ -25,6 +25,8 @@ export type FigureDef = {
 
 /** Data cells, totals and annotation values: finite and at most 1e12 either side, so sums and scales stay exact. */
 export const MAX_CELL = 1e12;
+/** The smallest value a log axis draws, so its ends stay above 0 and its decades few (a double cannot halve 5e-324). */
+export const MIN_LOG = 1e-12;
 
 export const id = () => z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/);
 export const label = (max = 80) => z.string().min(1).max(max);

@@ -51,8 +51,9 @@ const ceil125 = (v: number) => {
   return [1, 2, 5, 10].map((m) => m * e).find((c) => c >= v) ?? 10 * e;
 };
 
-/** The 1, 2, 5 steps a log axis marks between its ends. */
+/** The 1, 2, 5 steps a log axis marks between its ends. Ends that are not positive, finite and in order mark none. */
 export function logTicks([low, high]: [number, number]): number[] {
+  if (!(low > 0) || !(high >= low) || !Number.isFinite(high)) return [];
   const out: number[] = [];
   for (let e = Math.floor(Math.log10(low)); e <= Math.ceil(Math.log10(high)); e++) {
     for (const m of [1, 2, 5]) {

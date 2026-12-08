@@ -257,10 +257,10 @@ test("a stored view of 2,001 elements still passes when each element has at most
   assert.equal(parseRenderSpec({ root: "m0", elements }, "stored").ok, true);
 });
 
-test("a stored card of more than 200 children is refused, so a view never draws past its bounds", () => {
+test("a stored card that draws more than 2,000 elements is refused, so a view never draws past its bounds", () => {
   const outcome = parseRenderSpec(siblingMetrics(2000), "stored");
   assert.equal(outcome.ok, false);
-  if (!outcome.ok) assert.match(outcome.error, /2,000 children, more than the 200/);
+  if (!outcome.ok) assert.match(outcome.error, /more than the 2,000 a view can draw/);
 });
 
 test("a repeat's children are not in the drawn view, since the view holds no rows to repeat them over", () => {
@@ -283,11 +283,14 @@ function cardChain(length: number) {
   };
 }
 
-test("a long chain of cards is refused by its depth without stalling", () => {
+test("a stored chain of cards longer than a view can draw is refused without stalling", () => {
+  // The gate reads each element once, so 20,000 of them cost tens of milliseconds; a walk per path would never end.
+  const chain = cardChain(20_000);
   const started = performance.now();
-  const outcome = parseRenderSpec(cardChain(2000), "stored");
+  const outcome = parseRenderSpec(chain, "stored");
   assert.equal(outcome.ok, false);
-  if (!outcome.ok) assert.match(outcome.error, /deeper than 8/);
-  assert.ok(performance.now() - started < 200, `took ${Math.round(performance.now() - started)} ms`);
-  assert.equal(parseRenderSpec(cardChain(8), "stored").ok, true);
+  if (!outcome.ok) assert.match(outcome.error, /more than the 2,000 a view can draw/);
+  assert.ok(performance.now() - started < 2_000, `took ${Math.round(performance.now() - started)} ms`);
+  assert.equal(parseRenderSpec(cardChain(9), "stored").ok, true);
+  assert.equal(parseRenderSpec(cardChain(9), "new").ok, false);
 });

@@ -74,11 +74,12 @@ export async function requestJson<T>(input: string, init: RequestInit, { parse, 
 }
 
 // The bytes of a same-origin file, such as the face a copied figure embeds, on the same terms as requestJson: it never
-// rejects, exactly one handler runs, and an onOk that throws hands over to onFailed.
+// rejects, exactly one handler runs, and an onOk that throws hands over to onFailed. Same-origin mode makes the browser
+// refuse a redirect to another origin, so only Orbit's own bytes are read.
 export async function requestBytes(input: string, { onOk, onFailed }: { onOk: (bytes: ArrayBuffer) => void; onFailed: (failure: RequestFailure) => void }): Promise<void> {
   let outcome: { ok: true; bytes: ArrayBuffer } | { ok: false; failure: RequestFailure };
   try {
-    const response = await fetch(input);
+    const response = await fetch(input, { mode: "same-origin" });
     outcome = response.ok ? { ok: true, bytes: await response.arrayBuffer() } : { ok: false, failure: { kind: "http", status: response.status, error: null } };
   } catch {
     outcome = { ok: false, failure: { kind: "network" } };

@@ -1,6 +1,6 @@
 import type { Spec } from "@json-render/core";
 import { toolCallRunEnd } from "../tools/run-status";
-import { admitPartial } from "./admission";
+import { MAX_SPEC_CHARS } from "./admission";
 import { isFigureType, type FigureType } from "./component-names";
 import { readHead, type Head } from "./partial";
 import { parseRenderSpec, rootHead, type RenderOutcome } from "./spec";
@@ -8,8 +8,9 @@ import { parseRenderSpec, rootHead, type RenderOutcome } from "./spec";
 /**
  * What a `render_ui` part shows, from its streamed arguments and its result: frame first, draw on completion. A figure
  * shows its frame once its head (type, a chart's kind, its title) has arrived, and draws nothing from data until the
- * spec is complete and admitted. A chunk can only move a part forward; once the head is read, the arguments are not
- * read again until the run ends, so each later chunk costs nothing.
+ * spec is complete and admitted. Only the tool's result refuses a call: the text a part streams is the browser's
+ * decoding of it, so a judgment of that text could disagree with the tool's. Once the head is read, a later chunk only
+ * checks that the text before the head's end is unchanged, which a model that sends a key twice can change.
  */
 export type FigureState =
   | { kind: "waiting" }
@@ -30,15 +31,18 @@ export type FigurePart = {
 /** What the state function keeps between chunks of one part: the head once read, and the parse of the result. */
 export type FigureMemo = {
   head: Head | null;
+  /** The text the closed head was read from, up to its end. */
+  headText: string | null;
   closed: boolean;
-  refused: string | null;
+  /** The text is over the cap, too deep or not JSON: nothing more is read, and the result decides. */
+  stopped: boolean;
   /** How many times the arguments were read. */
   reads: number;
   outcome: { result: unknown; outcome: RenderOutcome | null } | null;
 };
 
 export function newFigureMemo(): FigureMemo {
-  return { head: null, closed: false, refused: null, reads: 0, outcome: null };
+  return { head: null, headText: null, closed: false, stopped: false, reads: 0, outcome: null };
 }
 
 function frameOf(head: Head | null): FigureState {
@@ -48,21 +52,22 @@ function frameOf(head: Head | null): FigureState {
   return { kind: "frame", type: head.type, chart, title: head.title ?? null };
 }
 
-/** Reads the head of the arguments so far, unless it has been read in full or refused. */
+/** Reads the head of the arguments so far, unless it is read in full and its text is unchanged, or the read stopped. */
 export function readStream(argsText: string, memo: FigureMemo) {
-  if (memo.closed || memo.refused) return;
-  const over = admitPartial(argsText);
-  if (over) {
-    memo.refused = over;
-    return;
-  }
+  if (memo.stopped) return;
+  if (memo.closed && memo.headText !== null && argsText.startsWith(memo.headText)) return;
+  // Text over the cap is read once, as far as the cap, for its head; then the reading stops.
+  const over = argsText.length > MAX_SPEC_CHARS;
+  const text = over ? argsText.slice(0, MAX_SPEC_CHARS) : argsText;
   memo.reads += 1;
   try {
-    const { head, closed } = readHead(argsText);
+    const { head, closed, end } = readHead(text);
     memo.head = head;
     memo.closed = closed;
-  } catch (error) {
-    memo.refused = error instanceof Error ? error.message : "The view could not be read";
+    memo.headText = closed ? text.slice(0, end) : null;
+    memo.stopped = over;
+  } catch {
+    memo.stopped = true;
   }
 }
 
@@ -96,7 +101,6 @@ export function figureState(part: FigurePart, memo: FigureMemo, read = true): Fi
   const end = toolCallRunEnd({ status: part.status as never, result: part.result, isError: part.isError, toolName: part.toolName });
   if (end.status === "running") {
     if (read) readStream(part.argsText, memo);
-    if (memo.refused) return { kind: "refused", error: memo.refused, raw: part.argsText, ...headOf(memo, null) };
     return frameOf(memo.head);
   }
   if (end.status === "cancelled") {
@@ -109,10 +113,7 @@ export function figureState(part: FigurePart, memo: FigureMemo, read = true): Fi
   const outcome = outcomeOf(part.result, memo);
   if (outcome?.ok) return { kind: "ready", spec: outcome.spec };
   if (outcome && !outcome.ok) return { kind: "refused", error: outcome.error, raw: outcome.raw ?? part.argsText ?? part.args, ...headOf(memo, outcome.raw) };
-  if (part.status.type === "complete" && part.args) {
-    const checked = parseRenderSpec(part.args, "stored");
-    if (checked.ok) return { kind: "ready", spec: checked.spec };
-    return { kind: "refused", error: checked.error, raw: checked.raw, ...rootHead(part.args) };
-  }
+  // Only what the tool admitted draws: a result that is not its outcome leaves the arguments undrawn. The tool has
+  // returned an outcome since it was first written (slice 2), so no stored reply needs its arguments drawn.
   return { kind: "refused", error: "No tool result", raw: part.argsText || part.args, ...headOf(memo, part.args) };
 }

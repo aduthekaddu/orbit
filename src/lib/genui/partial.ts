@@ -208,14 +208,15 @@ export function parsePartial(text: string): Read {
 
 /** The root element's type, and for a figure its kind and title, as far as they have arrived. */
 export type Head = { root?: string; type?: string; kind?: string; title?: string };
-export type HeadRead = { head: Head; closed: boolean };
+/** `end` is where the read stopped: the text before it holds the whole head once `closed`. */
+export type HeadRead = { head: Head; closed: boolean; end: number };
 
 const HEAD_PROPS = new Set(["kind", "title", "v"]);
 
 /**
  * Reads the head of a call from its arguments so far, and stops reading at the first field past it: a data field of
- * the root element's props, or the end of its props. Key order is a hint: a head that arrives late is read at
- * completion by the strict parse, never here.
+ * the root element's props, the end of its props, or, for a root that is not a figure, its type. Key order is a hint:
+ * a head that arrives late is read at completion by the strict parse, never here.
  */
 export function readHead(text: string): HeadRead {
   let root: string | undefined;
@@ -226,14 +227,20 @@ export function readHead(text: string): HeadRead {
   const reader = new Reader(text, {
     read(path, value) {
       if (path.length === 1 && path[0] === "root" && typeof value === "string") root = value;
-      if (path[0] !== "elements" || path.length < 3) return;
-      const element = of(path[1]);
-      if (path.length === 3 && path[2] === "type" && typeof value === "string") element.type = value;
-      if (path.length === 3 && path[2] === "props") element.done = true;
-      if (path.length === 4 && path[2] === "props" && typeof value === "string") {
-        if (path[3] === "kind") element.kind = value;
-        if (path[3] === "title") element.title = value;
+      if (path[0] === "elements" && path.length >= 3) {
+        const element = of(path[1]);
+        if (path.length === 3 && path[2] === "type" && typeof value === "string") element.type = value;
+        if (path.length === 3 && path[2] === "props") element.done = true;
+        if (path.length === 4 && path[2] === "props" && typeof value === "string") {
+          if (path[3] === "kind") element.kind = value;
+          if (path[3] === "title") element.title = value;
+        }
       }
+      // A root that is not a figure has no head past its type.
+      const type = root === undefined ? undefined : seen.get(root)?.type;
+      if (type === undefined || isFigureType(type)) return;
+      stopped = true;
+      throw new Stop();
     },
     stopBefore(path) {
       if (root === undefined || path.length !== 4 || path[0] !== "elements" || path[1] !== root || path[2] !== "props" || HEAD_PROPS.has(path[3])) return false;
@@ -247,15 +254,16 @@ export function readHead(text: string): HeadRead {
     if (!(error instanceof Stop) && error !== CUT) throw error;
   }
   const head: Head = {};
-  if (root === undefined) return { head, closed: false };
+  const end = reader.i;
+  if (root === undefined) return { head, closed: false, end };
   head.root = root;
   // A root that cannot name an element will be refused whole; it never gets a frame, and nothing more is read.
-  if (FORBIDDEN_KEYS.has(root)) return { head, closed: true };
+  if (FORBIDDEN_KEYS.has(root)) return { head, closed: true, end };
   const element = seen.get(root);
-  if (element?.type === undefined) return { head, closed: false };
+  if (element?.type === undefined) return { head, closed: false, end };
   head.type = element.type;
   if (element.kind !== undefined) head.kind = element.kind;
   if (element.title !== undefined) head.title = element.title;
   // A root that is not a figure has no frame to wait for, and a figure's head ends at its first data field or its props.
-  return { head, closed: stopped || element.done === true || !isFigureType(element.type) };
+  return { head, closed: stopped || element.done === true || !isFigureType(element.type), end };
 }

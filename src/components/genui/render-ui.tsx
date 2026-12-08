@@ -48,10 +48,10 @@ function Refused({ type, title, error, raw, shared }: { type: string | null; tit
 }
 
 /** A drawn spec: a figure root draws in its own frame; any other root is a view of the original components. */
-function Drawn({ spec, toolCallId }: { spec: Spec; toolCallId?: string }) {
+function Drawn({ spec, toolCallId, shared = false }: { spec: Spec; toolCallId?: string; shared?: boolean }) {
   const root = spec.elements[spec.root];
   const figure = isFigureType(root?.type);
-  const fallback = (error: string) => <Refused type={root?.type ?? null} title={typeof root?.props?.title === "string" ? root.props.title : null} error={error} raw={spec} shared={false} />;
+  const fallback = (error: string) => <Refused type={root?.type ?? null} title={typeof root?.props?.title === "string" ? root.props.title : null} error={error} raw={spec} shared={shared} />;
   return (
     <RenderBoundary key={toolCallId} fallback={fallback}>
       {figure ? <SpecView spec={spec} /> : <div data-genui data-genui-state="ready" className="min-w-0"><SpecView spec={spec} /></div>}
@@ -66,7 +66,7 @@ export function ReadOnlyWidget({ spec }: { spec: Spec }) {
     const head = rootHead(spec);
     return <Refused type={head.type} title={head.title} error={parsed.error} raw={null} shared />;
   }
-  return <Drawn spec={parsed.spec} />;
+  return <Drawn spec={parsed.spec} shared />;
 }
 
 function PartView({ state, toolCallId }: { state: FigureState; toolCallId: string }) {

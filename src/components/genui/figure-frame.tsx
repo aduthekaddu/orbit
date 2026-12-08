@@ -9,6 +9,7 @@ import type { Cell } from "@/lib/genui/format";
 import { copyFigureImage } from "./copy-image";
 import { DataTable, type DataColumn } from "./figures/data-table";
 import { LAZY_DRAWINGS, type DrawingMap } from "./figures/index";
+import { RefusedLine } from "./refused-line";
 import { StatusLine } from "./status-line";
 import { useFigureWidths } from "./use-figure-bleed";
 import { stepOf } from "./use-figure-size";
@@ -153,8 +154,12 @@ export function FigureActions({ actions, title, table, expanded, figureRef }: {
 type LoadError = Error & { retry: () => void };
 const isLoadError = (error: unknown): error is LoadError => error instanceof Error && typeof (error as { retry?: unknown }).retry === "function";
 
-/** A drawing whose code did not load: the frame keeps its title, says so, and Retry asks for the code again. */
-class LoadBoundary extends Component<{ type: FigureType; title: string | null; children: ReactNode }, { error: unknown; attempt: number }> {
+/**
+ * A drawing that failed: its code did not load, and Retry asks for it again; or it broke while drawing, and the frame
+ * shows the refused line, which a shared copy shows without the error. It must be this boundary: json-render's own
+ * boundary around each element would draw nothing.
+ */
+class DrawingBoundary extends Component<{ type: FigureType; title: string | null; props: Record<string, unknown>; shared: boolean; children: ReactNode }, { error: unknown; attempt: number }> {
   state = { error: null as unknown, attempt: 0 };
 
   static getDerivedStateFromError(error: unknown) {
@@ -164,8 +169,14 @@ class LoadBoundary extends Component<{ type: FigureType; title: string | null; c
   render() {
     const { error, attempt } = this.state;
     if (error === null) return <Fragment key={attempt}>{this.props.children}</Fragment>;
-    // Anything but a failed download is a drawing that broke: the view's own boundary shows it.
-    if (!isLoadError(error)) throw error;
+    if (!isLoadError(error)) {
+      const message = error instanceof Error ? error.message : "The figure could not be drawn";
+      return (
+        <FigureFrame type={this.props.type} state="refused" title={this.props.title}>
+          <RefusedLine noun={nounFor(this.props.type)} error={message} raw={this.props.props} shared={this.props.shared} />
+        </FigureFrame>
+      );
+    }
     return (
       <FigureFrame type={this.props.type} state="load-failed" title={this.props.title}>
         <div data-genui-fallback className="fig-refused">
@@ -196,10 +207,10 @@ export function Figure({ type, props }: { type: string; props: Record<string, un
   const chart = type === "Chart" && (props.kind === "line" || props.kind === "bar") ? props.kind : null;
   const title = typeof props.title === "string" ? props.title : null;
   return (
-    <LoadBoundary type={type} title={title}>
+    <DrawingBoundary type={type} title={title} props={props} shared={shared}>
       <Suspense fallback={<FigureFrame type={type} chart={chart} state="frame" title={title} caption={typeof props.caption === "string" ? props.caption : null}><FrameOutline type={type} chart={chart} /></FigureFrame>}>
         <Drawing props={props} shared={shared} />
       </Suspense>
-    </LoadBoundary>
+    </DrawingBoundary>
   );
 }

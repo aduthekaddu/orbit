@@ -9,7 +9,8 @@ const THROTTLE_MS = 50;
 
 /**
  * The state of one render_ui part, held in the part's own component: nothing above the thread changes while it
- * streams. The arguments are read at most once per 50 ms until the head is known, then not at all until the run ends.
+ * streams. The arguments are read at most once per 50 ms until the head is known; after that each chunk only checks
+ * that the head's text is unchanged.
  */
 export function useFigureState(props: Pick<ToolCallMessagePartProps, "argsText" | "args" | "status" | "result" | "isError" | "toolName">): FigureState {
   const memo = useRef<FigureMemo | null>(null);
@@ -17,7 +18,7 @@ export function useFigureState(props: Pick<ToolCallMessagePartProps, "argsText" 
   const lastRead = useRef(0);
   const [, wake] = useState(0);
   const running = props.status.type === "running" && props.result === undefined;
-  const open = running && !memo.current.closed && !memo.current.refused;
+  const open = running && !memo.current.closed && !memo.current.stopped;
   const now = typeof performance === "undefined" ? 0 : performance.now();
   const due = !open || lastRead.current === 0 || now - lastRead.current >= THROTTLE_MS;
   if (open && due) lastRead.current = now;

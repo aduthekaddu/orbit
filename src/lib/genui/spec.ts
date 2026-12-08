@@ -5,6 +5,7 @@ import { admitSpec, FORBIDDEN_KEYS, type AdmissionProfile } from "./admission";
 import { catalog } from "./catalog";
 import { isFigureType } from "./component-names";
 import { FIGURE_VERSION, readFigure } from "./figures";
+import { storedTableProps } from "./figures/table";
 import { NOTE_PATH } from "./note";
 
 export type RenderOutcome = { ok: true; spec: Spec } | { ok: false; error: string; raw: unknown };
@@ -85,7 +86,9 @@ function tightenProps(spec: Spec, profile: AdmissionProfile): { ok: true; spec: 
       lines.push(read.error);
       continue;
     }
-    const parsed = component.props.safeParse(read.props);
+    // A stored table keeps the props the code before figures stored it with.
+    const schema = profile === "stored" && element.type === "Table" ? storedTableProps : component.props;
+    const parsed = schema.safeParse(read.props);
     if (!parsed.success) {
       lines.push(...issueText(parsed.error, ["elements", key, "props"]));
       continue;
