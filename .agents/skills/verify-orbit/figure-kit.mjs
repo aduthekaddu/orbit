@@ -171,6 +171,8 @@ export async function drawAll(page) {
     }
     window.scrollTo(0, 0);
   });
+  // A mounted drawing then loads its code: on a busy machine some still show their frame when the pass ends.
+  await eventually(() => page.locator('[data-figure][data-genui-state="frame"]').count(), (framed) => framed === 0, { timeoutMs: 30_000, what: "every figure drawn" }).catch(() => {});
   await settled(page);
 }
 

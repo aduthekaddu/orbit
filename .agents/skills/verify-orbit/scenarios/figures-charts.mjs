@@ -1,5 +1,5 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { ask, FIGURE, instrument, openNewChat, PART, send, settled } from "../figure-kit.mjs";
+import { ask, drawAll, FIGURE, instrument, openNewChat, PART, send, settled } from "../figure-kit.mjs";
 
 // Every hover, focus, tap and key path the prototype's line chart, bar chart and parts figure have.
 export default async function figuresCharts({ page, origin, step, shot }) {
@@ -201,14 +201,8 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   // on screen with long series names.
   await page.setViewportSize({ width: 320, height: 800 });
   await ask(page, origin, "[qa:fig-stress] Every stress figure.");
-  // Each figure mounts its drawing near the viewport: bring each one into view, a frame apart.
-  await page.evaluate(async (selector) => {
-    for (const node of document.querySelectorAll(selector)) {
-      node.scrollIntoView({ block: "center" });
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    }
-  }, `${PART} ${FIGURE}`);
-  await settled(page);
+  // Each figure mounts its drawing near the viewport: bring each one into view, then wait until all have drawn.
+  await drawAll(page);
   const bars = await page.evaluate((selector) => {
     const figure = [...document.querySelectorAll(selector)].find((node) => node.querySelectorAll("[data-bar]").length === 24);
     if (!figure) return null;
