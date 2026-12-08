@@ -248,7 +248,8 @@ async function phoneSteps({ page, origin, step }) {
       toasts: document.querySelectorAll("[data-undo-toast]").length,
     }), b);
     step("phone overlapping deletes: B's row stays until B's own frame, even after A's request is answered", held.rowB, JSON.stringify(held));
-    await toast(target).getByRole("button", { name: "Undo" }).tap();
+    // The open menu sheet hides the drawer from the accessibility tree, so the toast is found by its attribute.
+    await target.locator("[data-undo-toast] button").tap();
     await target.evaluate(() => window.__frames.release());
     const left = await eventually(() => row(drawer, b).count(), (count) => count === 0, { timeoutMs: 5_000, what: "B's row to leave in its own frame" }).then(() => true, () => false);
     step("phone overlapping deletes: the Undo of A's toast, pressed in B's cue frame, does not bring B back", left && (await toast(target).isVisible()), `row B left ${left}, toast ${await toast(target).isVisible()}`);
@@ -339,6 +340,6 @@ async function desktopSteps({ page, origin, step }) {
 export default async function cueBeforeTeardown(context) {
   await context.useProvider();
   // A phone step that cannot finish is a failed step, and the desktop steps still run.
-  await phoneSteps(context).catch((error) => context.step("phone steps ran to the end", false, String(error).split("\n")[0]));
+  await phoneSteps(context).catch((error) => context.step("phone steps ran to the end", false, String(error).split("\n").slice(0, 8).join(" | ").slice(0, 900)));
   await desktopSteps(context);
 }
