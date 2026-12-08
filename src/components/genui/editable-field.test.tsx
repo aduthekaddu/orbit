@@ -37,10 +37,12 @@ after(async () => {
 });
 
 /** A page with the field mounted; `unknownValue` makes the browser ignore contenteditable="plaintext-only". */
-async function open(content: string, { unknownValue = false, format = "plain" } = {}) {
+async function open(content: string, { unknownValue = false, throws = false, format = "plain" } = {}) {
   const context = await browser.newContext();
   await context.addInitScript("globalThis.__name = (fn) => fn;");
   const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   if (unknownValue) {
     await page.addInitScript(() => {
       const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "contentEditable")!;
@@ -56,12 +58,31 @@ async function open(content: string, { unknownValue = false, format = "plain" } 
       };
     });
   }
+  if (throws) {
+    // The HTML spec: the setter throws a SyntaxError for a value it does not know.
+    await page.addInitScript(() => {
+      const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "contentEditable")!;
+      Object.defineProperty(HTMLElement.prototype, "contentEditable", {
+        configurable: true,
+        get() { return own.get!.call(this); },
+        set(value: string) {
+          if (value === "plaintext-only") throw new DOMException("invalid value", "SyntaxError");
+          own.set!.call(this, value);
+        },
+      });
+      const attr = Element.prototype.setAttribute;
+      Element.prototype.setAttribute = function (name: string, value: string) {
+        if (name.toLowerCase() === "contenteditable" && value === "plaintext-only") return;
+        return attr.call(this, name, value);
+      };
+    });
+  }
   await page.goto("about:blank");
   await page.setContent('<div id="root"></div>');
   await page.addScriptTag({ content: bundle });
   await page.evaluate(([c, f]) => (window as never as { mount(c: string, f: string): void }).mount(c, f), [content, format] as const);
   await page.getByRole("textbox", { name: "Field" }).waitFor();
-  return { context, page };
+  return { context, page, errors };
 }
 
 const field = (page: Page) => page.getByRole("textbox", { name: "Field" });
@@ -143,5 +164,18 @@ test("without plaintext-only, typing raises no error and a formatting command ch
     assert.deepEqual(formatted, { prevented: true, text: "start abc", elements: 0 });
   } finally {
     await context.close();
+  }
+});
+
+test("where the contentEditable setter throws for plaintext-only the field mounts as the fallback and takes typing", async () => {
+  const { context: ctx, page, errors } = await open("start", { throws: true });
+  try {
+    assert.deepEqual(errors, []);
+    await field(page).focus();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" abc");
+    assert.deepEqual(await field(page).evaluate((el) => [el.getAttribute("contenteditable"), el.textContent]), ["true", "start abc"]);
+  } finally {
+    await ctx.close();
   }
 });
