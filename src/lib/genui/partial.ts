@@ -17,8 +17,6 @@ export type HeadRead = { head: Head; closed: boolean; end: number; unreadable: b
 
 /** The longest head string kept: a title is at most 80 characters, a type 40, an element key 80. */
 const MAX_HEAD_STRING = 120;
-/** How much of the text before the scan's place must be unchanged for a later chunk to go on from it. */
-const CHECK = 64;
 const HEAD_PROPS = new Set(["kind", "title", "v"]);
 
 type Frame = { array: boolean; key: string; expect: "key" | "colon" | "value" | "comma"; empty: boolean };
@@ -92,7 +90,8 @@ export function scanHead(scan: HeadScan, text: string): HeadRead {
   const token = scan.token;
   // A literal cut at the end is read again from its start: the decoded call can write it differently once whole.
   const from = token?.kind === "literal" ? token.start : scan.pos;
-  if (text.length < scan.pos || text.slice(Math.max(0, from - CHECK), scan.pos) !== scan.text.slice(Math.max(0, from - CHECK), scan.pos)) {
+  // The text before that place must be as it was, all of it: a key the model sent twice rewrites text far behind it.
+  if (text.length < from || !text.startsWith(scan.text.slice(0, from))) {
     Object.assign(scan, { ...newHeadScan(), scanned: scan.scanned });
   }
   if (scan.ended) return headOf(scan);
@@ -117,7 +116,16 @@ export function scanHead(scan: HeadScan, text: string): HeadRead {
       else if (c === '"') {
         scan.token = null;
         const raw = text.slice(current.start, i + 1);
-        const value = current.keep && raw.length <= MAX_HEAD_STRING + 2 ? (JSON.parse(raw) as string) : null;
+        let value: string | null = null;
+        if (current.keep && raw.length <= MAX_HEAD_STRING + 2) {
+          try {
+            value = JSON.parse(raw) as string;
+          } catch {
+            // The scan accepts any character after a backslash and any character in a string, so a bad escape or a raw control character is found here.
+            stop("unreadable", i);
+            continue;
+          }
+        }
         if (current.isKey) {
           top!.key = value ?? raw.slice(1, -1);
           top!.expect = "colon";
@@ -136,7 +144,7 @@ export function scanHead(scan: HeadScan, text: string): HeadRead {
     }
     if (c === " " || c === "\n" || c === "\r" || c === "\t") continue;
     if (!top) {
-      if (c === "{" && i === 0) scan.stack.push({ array: false, key: "", expect: "key", empty: true });
+      if (c === "{") scan.stack.push({ array: false, key: "", expect: "key", empty: true });
       else stop("unreadable", i);
       continue;
     }

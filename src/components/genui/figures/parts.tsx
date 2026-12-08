@@ -367,7 +367,10 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
                 if (event.pointerType === "mouse") setAt({ index, keys: false });
               }}
               onPointerLeave={(event) => {
-                if (event.pointerType === "mouse") setAt(null);
+                if (event.pointerType === "mouse") {
+                  setAt(null);
+                  setPicked(null);
+                }
               }}
             >
               <span data-snap="swatch" className="fig-parts-key" style={{ background: colors?.[index]?.fill }} />

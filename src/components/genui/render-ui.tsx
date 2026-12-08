@@ -3,13 +3,13 @@
 import { JSONUIProvider, Renderer, createStateStore, type ComponentRegistry } from "@json-render/react";
 import type { Spec } from "@json-render/core";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
-import { Component, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Component, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { CalloutShowsNote, registry } from "@/components/genui/registry";
 import { isFigureType, nounFor } from "@/lib/genui/component-names";
 import type { FigureState } from "@/lib/genui/figure-state";
 import { calloutShowsNote, parseRenderSpec, rootHead } from "@/lib/genui/spec";
 import { toolCallRunEnd } from "@/lib/tools/run-status";
-import { FigureFrame, FrameOutline } from "./figure-frame";
+import { FigureFrame, FigureHost, FrameOutline } from "./figure-frame";
 import { preloadFigure } from "./figures/index";
 import { RefusedLine } from "./refused-line";
 import { useFigureBleed } from "./use-figure-bleed";
@@ -62,11 +62,14 @@ function Drawn({ spec, toolCallId, shared = false }: { spec: Spec; toolCallId?: 
 /** A shared copy parses before it draws, so a snapshot edited in the database cannot skip the gate. */
 export function ReadOnlyWidget({ spec }: { spec: Spec }) {
   const parsed = useMemo(() => parseRenderSpec(spec, "stored"), [spec]);
+  // Whatever host it sits in, a shared figure shows no Expand or Copy image, and no error text if its drawing breaks.
+  const host = useContext(FigureHost);
+  const shared = useMemo(() => ({ ...host, shared: true }), [host]);
   if (!parsed.ok) {
     const head = rootHead(spec);
     return <Refused type={head.type} title={head.title} error={parsed.error} raw={null} shared />;
   }
-  return <Drawn spec={parsed.spec} shared />;
+  return <FigureHost.Provider value={shared}><Drawn spec={parsed.spec} shared /></FigureHost.Provider>;
 }
 
 function PartView({ state, toolCallId }: { state: FigureState; toolCallId: string }) {
