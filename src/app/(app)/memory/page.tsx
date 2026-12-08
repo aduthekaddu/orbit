@@ -26,8 +26,6 @@ export default async function MemoryPage() {
   // The defaults alone decide whether a dream can run, as they do for a draft chat.
   const providerReady = resolveChoice(user, NOTHING_PINNED).ok;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-      <MemoryList initial={memories} unreadable={unreadable} tool={tool} dreamStatus={dreamStatus(latestRun(user.id), lastDoneRun(user.id), providerReady)} />
-    </div>
+    <MemoryList initial={memories} unreadable={unreadable} tool={tool} dreamStatus={dreamStatus(latestRun(user.id), lastDoneRun(user.id), providerReady)} />
   );
 }

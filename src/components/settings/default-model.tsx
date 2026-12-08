@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useReducer, useState } from "react";
-import { CheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { EffortGrid } from "@/components/effort-grid";
+import { Alert } from "@/components/page/failure";
+import { ActionsRow, Row } from "@/components/page/row";
+import { Section } from "@/components/page/section";
+import { Status } from "@/components/page/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -13,8 +16,6 @@ import { DEFAULT_EFFORT, sentEffort, type Effort } from "@/lib/effort";
 import { CUSTOM_OPTION, NO_OPTION, modelDefaultsBody, modelLevels, selectedOptionIndex, showsModelInput, switchModel } from "@/lib/model-picker";
 import { requestJson, useLatestRequest } from "@/lib/request-json";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
-import { cn } from "@/lib/utils";
-import { Row } from "./row";
 
 type Draft = { connectionId: string | null; model: string; custom: boolean };
 
@@ -95,115 +96,83 @@ export function DefaultModelSettings({
   }
 
   return (
-    <form onSubmit={submit} aria-labelledby="default-model-heading" className="rounded-xl border bg-card">
-      <div className="border-b px-5 py-3.5">
-        <h2 id="default-model-heading" className="text-sm font-medium">
-          Default model
-        </h2>
-      </div>
-      <div className="divide-y">
-        <Row id="default-connection" label="Connection">
-          <Select
-            value={connection.id}
-            onValueChange={(id) => {
-              edit();
-              setDraft({ connectionId: id, model: "", custom: false });
-            }}
-          >
-            <SelectTrigger id="default-connection" className="w-full min-w-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {connections.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Row>
-        <Row id="default-model" label="Model" labelledControl={false}>
-          <div className="flex min-w-0 flex-col gap-2">
-            {list.status === "failed" ? (
-              <p role="alert" className="flex items-center gap-2 text-meta text-destructive">
-                <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-                <span className="min-w-0 flex-1">{(list.failure.kind === "http" && list.failure.error) || "Could not load models."}</span>
-                <Button type="button" variant="outline" size="xs" onClick={() => onRetry(connection.id)}>
-                  Retry
-                </Button>
-              </p>
-            ) : null}
-            {!loaded && list.status !== "failed" ? (
-              <Skeleton role="status" aria-label="Loading models" className="h-9 w-full" />
-            ) : null}
-            {options.length > 0 ? (
-              <Select
-                value={selectedIndex === NO_OPTION ? "" : String(selectedIndex)}
-                onValueChange={(value) => {
-                  const option = options[Number(value)];
-                  if (!option) {
-                    edit();
-                    write({ model: selectedIndex === CUSTOM_OPTION ? model : "", custom: true });
-                    return;
-                  }
-                  chooseModel(option.id);
-                }}
-              >
-                <SelectTrigger aria-labelledby="default-model-label" className="w-full min-w-0">
-                  <SelectValue placeholder="Choose a model" />
-                </SelectTrigger>
-                <SelectContent>
-                  {options.map((item, index) => (
-                    <SelectItem key={item.id} value={String(index)}>
-                      {item.id}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value={String(CUSTOM_OPTION)}>Custom</SelectItem>
-                </SelectContent>
-              </Select>
-            ) : null}
-            {(loaded || list.status === "failed") && showsModelInput(options, model, customMode) ? (
-              <Input
-                aria-label={options.length === 0 ? undefined : "Custom model"}
-                aria-labelledby={options.length === 0 ? "default-model-label" : undefined}
-                value={model}
-                maxLength={200}
-                autoComplete="off"
-                required
-                onChange={(event) => {
-                  edit();
-                  write({ model: event.target.value, custom: true });
-                }}
-              />
-            ) : null}
-          </div>
-        </Row>
-        <Row id="default-effort" label="Effort" labelledControl={false}>
-          <EffortGrid aria-labelledby="default-effort-label" value={selectedEffort} levels={levels} onChange={(next) => { edit(); setEffort(next); }} />
-        </Row>
-      </div>
-      <div className="flex items-center justify-end gap-3 border-t px-5 py-3">
-        {save.status === "failed" ? (
-          <p role="alert" className="mr-auto flex min-w-0 items-center gap-2 text-meta text-destructive">
-            <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-            <span className="truncate">{save.error}</span>
-          </p>
-        ) : null}
-        <span
-          aria-live="polite"
-          className={cn("flex items-center gap-1.5 text-meta text-muted-foreground transition-opacity duration-200 ease-out", save.status === "succeeded" ? "opacity-100" : "opacity-0")}
+    <Section as="form" id="default-model" onSubmit={submit} heading="Default model" headingId="default-model-heading">
+      <Row id="default-connection" label="Connection">
+        <Select
+          value={connection.id}
+          onValueChange={(id) => {
+            edit();
+            setDraft({ connectionId: id, model: "", custom: false });
+          }}
         >
-          {save.status === "succeeded" ? (
-            <>
-              <CheckIcon weight="regular" className="size-3.5 text-success" />
-              Saved
-            </>
+          <SelectTrigger id="default-connection" className="w-52 max-w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {connections.map((item) => (
+              <SelectItem key={item.id} value={item.id}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Row>
+      <Row id="default-model" label="Model" labelledControl={false}>
+        <div className="flex min-w-0 flex-col gap-2">
+          {list.status === "failed" ? <Alert text={(list.failure.kind === "http" && list.failure.error) || "Could not load models."} onRetry={() => onRetry(connection.id)} className="mt-0" /> : null}
+          {!loaded && list.status !== "failed" ? <Skeleton role="status" aria-label="Loading models" className="h-8 w-52" /> : null}
+          {options.length > 0 ? (
+            <Select
+              value={selectedIndex === NO_OPTION ? "" : String(selectedIndex)}
+              onValueChange={(value) => {
+                const option = options[Number(value)];
+                if (!option) {
+                  edit();
+                  write({ model: selectedIndex === CUSTOM_OPTION ? model : "", custom: true });
+                  return;
+                }
+                chooseModel(option.id);
+              }}
+            >
+              <SelectTrigger aria-labelledby="default-model-label" className="w-52 max-w-full">
+                <SelectValue placeholder="Choose a model" />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((item, index) => (
+                  <SelectItem key={item.id} value={String(index)}>
+                    {item.id}
+                  </SelectItem>
+                ))}
+                <SelectItem value={String(CUSTOM_OPTION)}>Custom</SelectItem>
+              </SelectContent>
+            </Select>
           ) : null}
-        </span>
-        <Button type="submit" size="sm" disabled={pending || !typed}>
+          {(loaded || list.status === "failed") && showsModelInput(options, model, customMode) ? (
+            <Input
+              aria-label={options.length === 0 ? undefined : "Custom model"}
+              aria-labelledby={options.length === 0 ? "default-model-label" : undefined}
+              value={model}
+              maxLength={200}
+              autoComplete="off"
+              required
+              onChange={(event) => {
+                edit();
+                write({ model: event.target.value, custom: true });
+              }}
+            />
+          ) : null}
+        </div>
+      </Row>
+      <Row id="default-effort" label="Effort" labelledControl={false} layout="segmented">
+        <EffortGrid aria-labelledby="default-effort-label" value={selectedEffort} levels={levels} onChange={(next) => { edit(); setEffort(next); }} />
+      </Row>
+      <ActionsRow>
+        {save.status === "failed" ? <Alert text={save.error} className="mr-auto mt-0" /> : null}
+        <span aria-live="polite">{save.status === "succeeded" ? <Status tone="working">Saved</Status> : null}</span>
+        <Button type="submit" disabled={pending || !typed}>
           Save
         </Button>
-      </div>
-    </form>
+      </ActionsRow>
+    </Section>
   );
 }

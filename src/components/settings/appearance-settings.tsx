@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { WarningCircleIcon } from "@phosphor-icons/react";
+import { Alert } from "@/components/page/failure";
+import { Row } from "@/components/page/row";
+import { Section } from "@/components/page/section";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   appearanceSchema,
@@ -17,7 +19,6 @@ import {
 } from "@/lib/appearance";
 import { requestJson } from "@/lib/request-json";
 import { cn } from "@/lib/utils";
-import { Row } from "./row";
 
 type Option<K extends keyof Appearance> = { value: Appearance[K]; label: string; content?: React.ReactNode };
 
@@ -45,12 +46,17 @@ const CHAT_WIDTH_OPTIONS: Option<"chatWidth">[] = [
   { value: "wide", label: "Wide" },
 ];
 
-const swatch = (color: string) => <span aria-hidden className={cn("size-4 rounded-full shadow-[inset_0_0_0_1px_var(--line)]", color)} />;
+const swatch = (color: string, name: string) => (
+  <>
+    <span aria-hidden className={cn("size-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_var(--line)]", color)} />
+    {name}
+  </>
+);
 
 const ACCENT_OPTIONS: Option<"accent">[] = [
-  { value: "pear", label: "Pear", content: swatch("bg-(--accent-preset-pear)") },
-  { value: "cobalt", label: "Cobalt", content: swatch("bg-(--accent-preset-cobalt)") },
-  { value: "ink", label: "Ink", content: swatch("bg-(--accent-preset-ink)") },
+  { value: "pear", label: "Pear", content: swatch("bg-(--accent-preset-pear)", "Pear") },
+  { value: "cobalt", label: "Cobalt", content: swatch("bg-(--accent-preset-cobalt)", "Cobalt") },
+  { value: "ink", label: "Ink", content: swatch("bg-(--accent-preset-ink)", "Ink") },
 ];
 
 export function AppearanceSettings({ initial }: { initial: Appearance }) {
@@ -112,33 +118,28 @@ export function AppearanceSettings({ initial }: { initial: Appearance }) {
   const shown = shownAppearance(queue);
 
   return (
-    <section aria-labelledby="appearance-heading" className="rounded-xl border bg-card">
-      <div className="border-b px-5 py-3.5">
-        <h2 id="appearance-heading" className="text-sm font-medium">
-          Appearance
-        </h2>
-      </div>
-      <div className="divide-y">
-        <Choice id="theme" label="Theme" value={shown.theme} options={THEME_OPTIONS} onChange={(value) => select("theme", value)} />
-        <Choice id="textSize" label="Text size" value={shown.textSize} options={TEXT_SIZE_OPTIONS} onChange={(value) => select("textSize", value)} />
-        <Choice id="replyFont" label="Reply font" value={shown.replyFont} options={REPLY_FONT_OPTIONS} onChange={(value) => select("replyFont", value)} />
-        <Choice
-          id="chatWidth"
-          label="Chat width"
-          value={shown.chatWidth}
-          options={CHAT_WIDTH_OPTIONS}
-          onChange={(value) => select("chatWidth", value)}
-          className="hidden md:flex"
-        />
-        <Choice id="accent" label="Accent" value={shown.accent} options={ACCENT_OPTIONS} onChange={(value) => select("accent", value)} />
-      </div>
-      {queue.error ? (
-        <p role="alert" className="flex items-center gap-2 border-t px-5 py-3 text-meta text-destructive">
-          <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-          {queue.error}
-        </p>
-      ) : null}
-    </section>
+    <Section id="appearance" heading="Appearance" headingId="appearance-heading">
+      <Choice id="theme" label="Theme" value={shown.theme} options={THEME_OPTIONS} onChange={(value) => select("theme", value)} />
+      <Choice id="accent" label="Accent" value={shown.accent} options={ACCENT_OPTIONS} onChange={(value) => select("accent", value)} />
+      <Choice id="textSize" label="Text size" value={shown.textSize} options={TEXT_SIZE_OPTIONS} onChange={(value) => select("textSize", value)} />
+      <Choice
+        id="replyFont"
+        label="Reply font"
+        value={shown.replyFont}
+        options={REPLY_FONT_OPTIONS}
+        onChange={(value) => select("replyFont", value)}
+        note={<span aria-hidden className="font-reply text-prose text-muted-foreground">At 7%, 10,000 dollars grows to 76,123 in 30 years.</span>}
+      />
+      <Choice
+        id="chatWidth"
+        label="Chat width"
+        value={shown.chatWidth}
+        options={CHAT_WIDTH_OPTIONS}
+        onChange={(value) => select("chatWidth", value)}
+        className="max-md:hidden"
+      />
+      {queue.error ? <Alert text={queue.error} /> : null}
+    </Section>
   );
 }
 
@@ -149,6 +150,7 @@ function Choice<K extends keyof Appearance>({
   options,
   onChange,
   className,
+  note,
 }: {
   id: string;
   label: string;
@@ -156,15 +158,16 @@ function Choice<K extends keyof Appearance>({
   options: Option<K>[];
   onChange: (value: string) => void;
   className?: string;
+  note?: React.ReactNode;
 }) {
   return (
-    <Row id={id} label={label} labelledControl={false} className={className}>
+    <Row id={id} label={label} note={note} labelledControl={false} layout="segmented" className={className}>
       <ToggleGroup
         type="single"
         value={value}
         onValueChange={onChange}
         aria-labelledby={`${id}-label`}
-        className="w-full sm:w-fit sm:auto-cols-[minmax(4.25rem,1fr)]"
+        className="auto-cols-[minmax(4.25rem,1fr)]"
       >
         {options.map((option) => (
           <ToggleGroupItem key={option.value} value={option.value} aria-label={option.label}>

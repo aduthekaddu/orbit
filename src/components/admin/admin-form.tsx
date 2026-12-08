@@ -2,7 +2,10 @@
 
 import { useRef, useState } from "react";
 import { z } from "zod";
-import { Row } from "@/components/settings/row";
+import { Alert } from "@/components/page/failure";
+import { ActionsRow, Row } from "@/components/page/row";
+import { Section } from "@/components/page/section";
+import { Status } from "@/components/page/status";
 import { SaveNotice } from "@/components/settings/save-notice";
 import { useSettingsSave } from "@/components/settings/use-settings-save";
 import { Button } from "@/components/ui/button";
@@ -70,33 +73,23 @@ function SearchSettings({ initial }: { initial: Pick<PublicInstanceSettings, "se
   }
 
   return (
-    <form id="search" aria-labelledby="search-heading" onSubmit={onSubmit} className="min-w-0 scroll-mt-6 rounded-xl border bg-card">
-      <div className="border-b px-5 py-3.5">
-        <h2 id="search-heading" className="text-sm font-medium">Search</h2>
-      </div>
-      <div className="divide-y">
-        <Row id="searxngUrl" label="SearXNG URL">
-          <Input id="searxngUrl" value={form.url} autoComplete="off" onChange={(event) => edit({ url: event.target.value })} />
-        </Row>
-        <Row id="tavilyApiKey" label="Tavily key">
-          <div className="min-w-0 space-y-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <Input id="tavilyApiKey" type="password" value={form.secret ?? ""} placeholder={keySet && !unreadable ? "Key set" : ""} autoComplete="off" onChange={(event) => edit({ secret: event.target.value })} />
-              {keySet ? (
-                <Button type="button" variant="ghost" size="sm" className="max-sm:min-h-touch" aria-label="Remove Tavily key" disabled={submit.pending} onClick={() => edit({ secret: null })}>
-                  Remove
-                </Button>
-              ) : null}
-            </div>
-            {unreadable ? <p className="text-meta text-destructive">Key unreadable</p> : null}
-          </div>
-        </Row>
-      </div>
-      <div className="flex items-center justify-end gap-3 border-t px-5 py-3">
+    <Section as="form" id="search" heading="Search" headingId="search-heading" onSubmit={onSubmit}>
+      <Row id="searxngUrl" label="SearXNG URL" layout="wide">
+        <Input id="searxngUrl" value={form.url} autoComplete="off" onChange={(event) => edit({ url: event.target.value })} />
+      </Row>
+      <Row id="tavilyApiKey" label="Tavily key" layout="wide" note={unreadable ? <Alert text="Key unreadable" className="mt-0" /> : undefined}>
+        <Input id="tavilyApiKey" type="password" value={form.secret ?? ""} placeholder={keySet && !unreadable ? "Key set" : ""} autoComplete="off" onChange={(event) => edit({ secret: event.target.value })} />
+        {keySet ? (
+          <Button type="button" variant="ghost" size="xs" className="max-sm:min-h-touch" aria-label="Remove Tavily key" disabled={submit.pending} onClick={() => edit({ secret: null })}>
+            Remove
+          </Button>
+        ) : null}
+      </Row>
+      <ActionsRow>
         <SaveNotice state={submit.state} />
-        <Button type="submit" size="sm" className="max-sm:min-h-touch" disabled={submit.pending}>Save</Button>
-      </div>
-    </form>
+        <Button type="submit" disabled={submit.pending}>Save</Button>
+      </ActionsRow>
+    </Section>
   );
 }
 
@@ -105,22 +98,19 @@ function SandboxSettings({ available, initial }: { available: boolean; initial: 
   const submit = useSettingsSave(url, "PUT", sandboxBody);
 
   return (
-    <section id="sandbox" aria-labelledby="sandbox-heading" className="scroll-mt-6 rounded-xl border bg-card px-5 py-3.5">
-      <div className="flex min-h-9 items-center justify-between gap-4">
-        <h2 id="sandbox-heading" className="text-sm font-medium">Code sandbox</h2>
-        <div data-sandbox-status={enabled ? "on" : "off"} className="flex items-center gap-3 text-meta text-muted-foreground">
-          <span>{enabled ? "On" : "Off"}</span>
-          {available ? <Switch
-            aria-labelledby="sandbox-heading"
-            checked={enabled}
-            disabled={submit.pending}
-            className="relative before:absolute before:-inset-3"
-            onCheckedChange={(checked) => submit.save({ sandbox: checked ? "on" : "off" }, (body) => setEnabled(body.sandbox))}
-          /> : null}
-        </div>
-      </div>
-      <SaveNotice state={submit.state} />
-    </section>
+    <Section id="sandbox" heading="Code sandbox" headingId="sandbox-heading">
+      <Row id="sandbox-switch" label="Code sandbox" labelledControl={false}>
+        <SaveNotice state={submit.state} />
+        <Status data-sandbox-status={enabled ? "on" : "off"} tone={enabled ? "working" : "idle"}>{enabled ? "On" : "Off"}</Status>
+        {available ? <Switch
+          aria-labelledby="sandbox-switch-label"
+          checked={enabled}
+          disabled={submit.pending}
+          className="relative before:absolute before:-inset-3"
+          onCheckedChange={(checked) => submit.save({ sandbox: checked ? "on" : "off" }, (body) => setEnabled(body.sandbox))}
+        /> : null}
+      </Row>
+    </Section>
   );
 }
 
@@ -129,17 +119,16 @@ function DreamSettings({ initial }: { initial: number }) {
   const submit = useSettingsSave(url, "PUT", dreamBody);
 
   return (
-    <section aria-labelledby="dream-heading" className="rounded-xl border bg-card px-5 py-3.5">
-      <div className="flex min-h-9 items-center justify-between gap-4">
-        <h2 id="dream-heading" className="text-sm font-medium">Dreaming</h2>
+    <Section heading="Dreaming" headingId="dream-heading">
+      <Row id="dream-hour" label="Hour" labelledControl={false}>
+        <SaveNotice state={submit.state} />
         <Select value={String(hour)} disabled={submit.pending} onValueChange={(value) => submit.save({ dreamHour: Number(value) }, (body) => setHour(body.dreamHour))}>
-          <SelectTrigger aria-label="Hour" className="font-mono max-sm:min-h-touch"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-labelledby="dream-hour-label" className="w-52 max-w-full tabular-nums"><SelectValue /></SelectTrigger>
           <SelectContent align="end">
-            {hours.map((label, index) => <SelectItem key={label} value={String(index)} className="font-mono max-sm:min-h-touch">{label}</SelectItem>)}
+            {hours.map((label, index) => <SelectItem key={label} value={String(index)} className="tabular-nums max-sm:min-h-touch">{label}</SelectItem>)}
           </SelectContent>
         </Select>
-      </div>
-      <SaveNotice state={submit.state} />
-    </section>
+      </Row>
+    </Section>
   );
 }

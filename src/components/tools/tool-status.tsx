@@ -4,8 +4,7 @@ import { useEffect, useState, useTransition, type Ref } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
-import { WarningCircleIcon } from "@phosphor-icons/react";
-import { OrbitMark } from "@/components/orbit-mark";
+import { Status, type StatusTone } from "@/components/page/status";
 import { Button } from "@/components/ui/button";
 import { requestJson } from "@/lib/request-json";
 import type { ToolId } from "@/lib/tools/metadata";
@@ -51,38 +50,23 @@ export const checkSchema: z.ZodType<ToolCheckResponse> = z.discriminatedUnion("o
 /** A tool that is set up and has a check. */
 export const canTest = (status: ToolStatus) => status.state !== "off" && status.state !== "ready";
 
-const STATUS: Record<Exclude<ToolStatus["state"], "limited">, { word: string; dot: string }> = {
-  working: { word: "Working", dot: "bg-success" },
-  ready: { word: "On", dot: "bg-success" },
-  failing: { word: "Failing", dot: "bg-destructive" },
-  untested: { word: "Not tested", dot: "bg-muted-foreground/60" },
-  off: { word: "Off", dot: "bg-muted-foreground/60" },
+const STATUS: Record<Exclude<ToolStatus["state"], "limited">, { word: string; tone: StatusTone }> = {
+  working: { word: "Working", tone: "working" },
+  ready: { word: "On", tone: "working" },
+  failing: { word: "Failing", tone: "unreachable" },
+  untested: { word: "Not tested", tone: "idle" },
+  off: { word: "Off", tone: "idle" },
 };
 
 // A limited tool still works, so its word says what is left.
 const LIMITED: Record<Extract<ToolStatus, { state: "limited" }>["reason"], string> = { "no-embeddings": "Text search only" };
 
 export function StatusWord({ status, className }: { status: ToolStatus; className?: string }) {
-  const { word, dot } = status.state === "limited" ? { word: LIMITED[status.reason], dot: "bg-warning" } : STATUS[status.state];
+  const { word, tone } = status.state === "limited" ? { word: LIMITED[status.reason], tone: "limited" as const } : STATUS[status.state];
   return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground", className)}>
-      <span aria-hidden className={cn("size-1.5 rounded-full", dot)} />
+    <Status tone={tone} className={cn("shrink-0", className)}>
       {word}
-    </span>
-  );
-}
-
-export function Alert({ text, onRetry }: { text: string; onRetry?: () => void }) {
-  return (
-    <div role="alert" className={cn("flex min-w-0 gap-1.5 text-meta text-destructive", onRetry ? "items-center" : "items-start")}>
-      <WarningCircleIcon weight="regular" className={cn("size-3.5 shrink-0", !onRetry && "mt-0.75")} />
-      <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
-      {onRetry ? (
-        <Button variant="outline" size="xs" className="max-sm:min-h-touch" onClick={onRetry}>
-          Retry
-        </Button>
-      ) : null}
-    </div>
+    </Status>
   );
 }
 
@@ -113,32 +97,33 @@ export function useToolTest(id: ToolId, onTested?: (tool: ToolView) => void) {
 
 const touch = "max-sm:min-h-touch pointer-coarse:min-h-touch";
 
-// A busy Test keeps focus: it is marked aria-disabled, not disabled, and ignores presses while it runs.
+// A busy Test keeps focus: it is marked aria-disabled, not disabled, and ignores presses while it runs. Test and Testing
+// share one grid cell, so the button never changes width (proto/core/css/settings.css .set-test).
 export function TestButton({ testing, onClick, ref }: { testing: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
   return (
     <Button
       ref={ref}
       variant="outline"
-      size="xs"
+      data-test-button=""
       aria-disabled={testing || undefined}
       aria-busy={testing || undefined}
       onClick={onClick}
-      className={cn("aria-disabled:cursor-default aria-disabled:opacity-50", touch)}
+      className={cn("inline-grid place-items-center", touch)}
     >
-      {testing ? <OrbitMark busy tone="mono" className="size-3.5" /> : null}
-      {testing ? "Testing" : "Test"}
+      <span data-t-idle="">Test</span>
+      <span data-t-busy="">Testing</span>
     </Button>
   );
 }
 
 /** The next step beside a problem: the README steps that lift a limit, or the settings of a failing tool. */
 export function FixLink({ tool, className: placement }: { tool: ToolView; className?: string }) {
-  const className = cn("text-muted-foreground hover:text-foreground", touch, placement);
+  const className = cn(touch, placement);
   if (tool.status.state === "limited" && tool.status.docsHref) {
     return (
-      <Button asChild variant="ghost" size="xs" className={className}>
-        <a href={tool.status.docsHref} target="_blank" rel="noreferrer">Setup instructions</a>
-      </Button>
+      <a href={tool.status.docsHref} target="_blank" rel="noreferrer" className={cn("set-link", placement)}>
+        Setup instructions
+      </a>
     );
   }
   if (tool.status.state !== "failing" || !tool.configureHref) return null;

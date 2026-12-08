@@ -858,6 +858,242 @@
   }
 }
 
+/*
+ * The page frame, sections, rows and status words (proto/core/css/settings.css). Settings, Memory, Tools, Files and
+ * Admin are built from these and nothing else: a column under the header, a section with a heading, a row with its
+ * label on the left and its control on the right, and a status word with a dot. No cards.
+ */
+@layer components {
+  [data-page-frame] {
+    min-height: 0;
+    flex: 1 1 0%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
+    scroll-timeline: --thread y;
+    scroll-padding-block: 1rem;
+  }
+  /* One column, as wide as the chat's: --col-w is 46rem, or 52.5rem when the chat width is wide. */
+  [data-page-column] {
+    container: page / inline-size;
+    width: min(var(--col-w), 100% - var(--offset, 0px) - 2 * var(--gutter));
+    margin-inline: auto;
+    translate: calc(var(--offset, 0px) / 2) 0;
+    padding-block: 1.75rem 6rem;
+  }
+  [data-set-section] {
+    margin-top: 3.5rem;
+    scroll-margin-top: 1rem;
+  }
+  [data-page-title] + [data-set-section] {
+    margin-top: 1.75rem;
+  }
+  [data-set-head] {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  /* The one control in a heading sits on the heading's line without making it taller. */
+  [data-set-head] > [data-set-action] {
+    margin-block: -0.375rem;
+  }
+
+  /* A control that cannot fit beside its label drops under it. A label with a note shrinks and wraps first, and a
+     one-word label never shrinks. */
+  [data-set-row] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    min-height: 3.25rem;
+    padding-block: 0.5rem;
+    /* The hairline is a shadow, so it takes no room and the pitch stays 52. */
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+  [data-set-row][data-note] {
+    padding-block: 0.625rem;
+  }
+  [data-set-row] > :is([data-set-text], [data-set-label]) {
+    flex: 1 1 0;
+  }
+  [data-set-row] > [data-set-label] {
+    min-width: max-content;
+  }
+  [data-set-text] {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+  [data-set-note] {
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    color: var(--ink-2);
+  }
+  [data-set-ctl] {
+    display: flex;
+    flex: none;
+    max-width: 100%;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  /* A text field takes up to 20rem beside its label and the full width under it. */
+  [data-set-row][data-wide] > [data-set-ctl] {
+    flex: 0 1 20rem;
+    min-width: 0;
+  }
+  [data-set-row][data-wide] > [data-set-ctl] > :is([data-slot="input"], textarea) {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+  [data-set-row][data-fill] > [data-set-ctl] {
+    flex: 1 1 100%;
+  }
+  [data-set-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem 0.75rem;
+  }
+
+  /* A row of a list: a hover fill on a fine pointer. */
+  @media (hover: hover) and (pointer: fine) {
+    [data-set-row][data-hover] {
+      transition: background-color var(--dur-1) var(--ease-out);
+    }
+    [data-set-row][data-hover]:hover {
+      background-color: var(--fill-hover);
+    }
+  }
+
+  /* A status: a word with a 6px dot, never a pill. While a test runs the dot goes neutral and breathes. */
+  [data-status] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  [data-status-dot] {
+    flex: none;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background-color: var(--status-dot, var(--ink-3));
+    transition: background-color var(--dur-4) var(--ease-out);
+  }
+  [data-status="working"] {
+    --status-dot: var(--status-success);
+  }
+  [data-status="limited"] {
+    --status-dot: var(--status-warning);
+  }
+  [data-status="unreachable"] {
+    --status-dot: var(--status-error);
+  }
+  [data-status][data-busy],
+  [data-set-row][aria-busy="true"] [data-status] {
+    --status-dot: var(--ink-3);
+  }
+  [data-status][data-busy] > [data-status-dot],
+  [data-set-row][aria-busy="true"] [data-status-dot] {
+    animation: status-breathe var(--dur-6) var(--ease-move) infinite alternate;
+  }
+  @keyframes status-breathe {
+    to {
+      opacity: 0.25;
+    }
+  }
+  /* Every loop stops under reduced motion. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-status-dot] {
+      animation: none !important;
+    }
+  }
+
+  /* Test and Testing share one grid cell, so the button never changes width. */
+  [data-test-button] {
+    display: inline-grid;
+    place-items: center;
+  }
+  [data-test-button] > span {
+    grid-area: 1 / 1;
+  }
+  [data-test-button][aria-busy="true"] > [data-t-idle],
+  [data-test-button]:not([aria-busy="true"]) > [data-t-busy] {
+    visibility: hidden;
+  }
+
+  /* Phone: the header holds the title, sections sit 44 apart, rows are 56 high. */
+  @media (width <= 720px) {
+    [data-page-column] {
+      padding-block: 0.25rem 4rem;
+    }
+    [data-page-title] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    [data-page-title] + [data-set-section] {
+      margin-top: 1rem;
+    }
+    [data-set-section] {
+      margin-top: 2.75rem;
+    }
+  }
+  @media (width <= 720px), (pointer: coarse) {
+    [data-set-row] {
+      min-height: 3.5rem;
+    }
+    [data-set-head] > [data-set-action] {
+      margin-block: -0.625rem;
+    }
+  }
+  /* On a desktop page the title lives in the column, so the shell's header does not repeat it. */
+  @media (width > 720px) {
+    header:has(+ main [data-page-frame]) h1 {
+      visibility: hidden;
+    }
+  }
+  /* A narrow column (its own width): a text field takes the full width under its label, and below 340px a segmented
+     control does too. */
+  @container page (width < 35rem) {
+    [data-set-row][data-wide] > [data-set-ctl] {
+      flex: 1 1 100%;
+    }
+  }
+  @container page (width < 21.25rem) {
+    [data-set-row][data-seg] > [data-set-ctl] {
+      flex: 1 0 100%;
+    }
+    [data-set-row][data-seg] > [data-set-ctl] > [data-slot="toggle-group"] {
+      width: 100%;
+    }
+  }
+}
+
+/* A link: the accent with a soft 1px underline, solid on hover. It wraps as one piece. */
+@utility set-link {
+  color: var(--accent);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--accent-soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: 3px;
+  transition: text-decoration-color var(--dur-1) var(--ease-out);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      text-decoration-color: var(--accent);
+    }
+  }
+}
+
 /* A control's own motion (proto/core/css/base.css .btn): its colors change over --dur-1, a press scales over --dur-2. */
 @utility transition-press {
   transition-property: color, background-color, opacity, scale;
