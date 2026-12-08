@@ -629,7 +629,7 @@ test("a key that the held-text cap meets between two parts is masked even when t
   }
 });
 
-test("many text parts open at once are replayed in work that grows with the chunks, not with parts times chunks", async () => {
+test("many text parts open at once are replayed with chunk reads that grow with the chunks, not with parts times chunks", { timeout: 60_000 }, async () => {
   const redactor = new Redactor({ apiKey: PROVIDER_KEY });
   const run = async (size: number) => {
     // Every access to a chunk is one operation. A replay that visits each waiting chunk once reads each one a fixed
@@ -649,12 +649,10 @@ test("many text parts open at once are replayed in work that grows with the chun
     for (let i = 0; i < size; i++) chunks.push({ type: "text-end", id: `t${i}` });
     chunks.push({ type: "finish" });
     const stream = await openStream(redactor, { maxHeldChars: Infinity });
-    const started = performance.now();
     await stream.push(chunks.map(counted));
     await stream.close();
-    const elapsed = performance.now() - started;
     assert.equal(textOf(stream.seen, `t${size - 1}`), "word ".repeat(size));
-    return { operations, elapsed };
+    return operations;
   };
   // Sizes stay under about 12,000 queued chunks: past roughly 16,000, Node 22's own stream queue takes time that grows
   // with the square of its length, whatever the redactor does.

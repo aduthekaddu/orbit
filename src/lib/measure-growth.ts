@@ -27,18 +27,20 @@ export async function assertLinearGrowth(what: string, size: number, run: (size:
   );
 }
 
-// `run` does the work once and returns how many operations it took, a count that is the same on every machine, and the
-// milliseconds it took. Twice the input takes twice the operations when the work is linear and four times as many when
-// it is quadratic. The time only guards against a hang: wall-clock time on a shared runner varies by more than the
-// factor between linear and quadratic.
-export async function assertLinearWork(what: string, size: number, run: (size: number) => { operations: number; elapsed: number } | Promise<{ operations: number; elapsed: number }>): Promise<void> {
+// A count of operations is the same on every machine and on every run, so its limit sits just above linear: twice the
+// input takes twice the operations when the work is linear, about 2.2 times at n log n, 2.8 at n^1.5 and 4 when it is
+// quadratic.
+const MAX_WORK_GROWTH = 2.1;
+
+// `run` does the work once and returns how many operations it took. A run that never ends is the test's own timeout to
+// catch: wall-clock time on a shared runner varies by more than the factor between linear and quadratic.
+export async function assertLinearWork(what: string, size: number, run: (size: number) => number | Promise<number>): Promise<void> {
   const small = await run(size);
   const large = await run(size * 2);
-  assert.ok(large.elapsed < HANG_GUARD_MS, `${what}: ${size * 2} took ${large.elapsed.toFixed(0)} ms`);
-  const growth = large.operations / small.operations;
+  const growth = large / small;
   assert.ok(
-    growth < MAX_GROWTH,
-    `${what}: ${small.operations} operations at ${size} and ${large.operations} at ${size * 2}, ${growth.toFixed(2)} times as many for twice the input (linear is 2, quadratic is 4)`,
+    growth < MAX_WORK_GROWTH,
+    `${what}: ${small} operations at ${size} and ${large} at ${size * 2}, ${growth.toFixed(2)} times as many for twice the input (linear is 2, quadratic is 4)`,
   );
 }
 
