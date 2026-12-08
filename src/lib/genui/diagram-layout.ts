@@ -923,14 +923,17 @@ function routeFlow(input: FlowInput, nodes: Record<string, Box & { row: number }
     const ty = down ? b.y - 1 : b.y + b.h + 1;
     if (Math.abs(sx - tx) < 18 && sx >= b.x + 10 && sx <= b.x + b.w - 10) tx = sx;
     else if (Math.abs(sx - tx) < 18 && tx >= a.x + 10 && tx <= a.x + a.w - 10) sx = tx;
-    const adjacent = Math.abs(a.row - b.row) === 1;
     if (Math.abs(sx - tx) < 1) {
       const straight: Point[] = [[sx, sy], [tx, ty]];
-      if (adjacent || clear(straight, edge.from, edge.to)) return { points: straight };
+      if (clear(straight, edge.from, edge.to)) return { points: straight };
     }
-    const midY = down ? (a.y + a.h + b.y) / 2 : (b.y + b.h + a.y) / 2;
+    // Between neighbouring rows, across the middle of the gap between their tallest nodes, which a short node beside a
+    // tall one does not reach; between rows further apart, halfway between the two ends. Either way only when it
+    // passes no node.
+    const upper = Math.min(a.row, b.row);
+    const midY = Math.abs(a.row - b.row) === 1 ? (rowY[upper].y + rowY[upper].h + rowY[upper + 1].y) / 2 : down ? (a.y + a.h + b.y) / 2 : (b.y + b.h + a.y) / 2;
     const plain: Point[] = [[sx, sy], [sx, midY], [tx, midY], [tx, ty]];
-    if (adjacent || clear(plain, edge.from, edge.to)) return { points: plain };
+    if (clear(plain, edge.from, edge.to)) return { points: plain };
     // Across rows with nodes between: into the gap next to the source's row, along it to a line between two slots,
     // along that line past the rows between, then along the gap next to the target's row and into it. The first line
     // that passes no node is taken, nearest the middle of the two ends first.
