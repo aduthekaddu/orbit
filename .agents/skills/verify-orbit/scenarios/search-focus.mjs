@@ -33,7 +33,10 @@ export default async function searchFocus({ page, origin, step, shot }) {
     const viewport = el.closest(".overflow-y-auto");
     const rect = el.getBoundingClientRect();
     const bounds = viewport.getBoundingClientRect();
-    return rect.top >= bounds.top && rect.bottom <= bounds.bottom && getComputedStyle(el).boxShadow !== "none";
+    // The hit is marked for a moment: an outline on its bubble (stage 27), or a ring on the message.
+    const bubble = el.querySelector(".bubble") ?? el;
+    const marked = getComputedStyle(bubble).outlineStyle !== "none" || getComputedStyle(el).boxShadow !== "none";
+    return rect.top >= bounds.top && rect.bottom <= bounds.bottom && marked;
   }, targetId, { timeout: 3_000 }).then(() => true, () => false);
   await shot("user-hit");
   step("user search hit scrolls into view and is highlighted", focused, "target is outside the viewport or has no ring");
