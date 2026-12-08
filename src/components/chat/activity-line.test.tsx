@@ -21,6 +21,6 @@ test("the label's copy carries the label's own text, so a new summary shows no s
 });
 
 test("only a running label's copy shimmers", () => {
-  assert.match(renderToStaticMarkup(<ActivityLabel text="Searching" running />), /after:shimmer-text/);
-  assert.doesNotMatch(renderToStaticMarkup(<ActivityLabel text="Searched" running={false} />), /shimmer-text/);
+  assert.match(renderToStaticMarkup(<ActivityLabel text="Searching" running />), /act-label-running/);
+  assert.doesNotMatch(renderToStaticMarkup(<ActivityLabel text="Searched" running={false} />), /act-label-running/);
 });
