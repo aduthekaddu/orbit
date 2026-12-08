@@ -20,8 +20,9 @@ const PROMPTS = {
   repeat: "[qa:repeat] Render a repeat.",
 };
 const STATUS_WORDS = /Generated UI|\b(Running|Succeeded|Failed|Cancelled)\b/;
-const CALLOUT_TOKENS = { info: "--info", warning: "--warning", success: "--positive" };
-const TONE_TOKENS = { positive: "--positive", negative: "--negative" };
+// Status colors color marks; a positive change is neutral ink with its arrow, since success green is under 4.5:1 as text in Light.
+const CALLOUT_TOKENS = { info: "--ink-2", warning: "--status-warning", success: "--status-success" };
+const TONE_TOKENS = { positive: "--ink", negative: "--status-error" };
 const ROW_CAP = 12;
 const HUGE_ROWS = 220;
 const ROOT = '[data-tool-name="render_ui"]';
@@ -226,7 +227,7 @@ function readTones(root, helpers) {
   const callouts = Object.fromEntries(["info", "warning", "success"].map((tone) => {
     const found = [...root.querySelectorAll(`[data-callout][data-tone="${tone}"]`)];
     const el = found[0];
-    const tokenName = { info: "--info", warning: "--warning", success: "--positive" }[tone];
+    const tokenName = { info: "--ink-2", warning: "--status-warning", success: "--status-success" }[tone];
     const expected = h.token(root, tokenName, "backgroundColor");
     const rule = el ? getComputedStyle(el, "::before") : null;
     return [tone, {
@@ -241,8 +242,8 @@ function readTones(root, helpers) {
     tone: el.getAttribute("data-tone"),
     arrows: [...el.querySelectorAll("svg[data-arrow]")].map((svg) => svg.getAttribute("data-arrow")),
     color: getComputedStyle(el).color,
-    positive: h.sameColor(getComputedStyle(el).color, h.token(el, "--positive")),
-    negative: h.sameColor(getComputedStyle(el).color, h.token(el, "--negative")),
+    positive: h.sameColor(getComputedStyle(el).color, h.token(el, "--ink")),
+    negative: h.sameColor(getComputedStyle(el).color, h.token(el, "--status-error")),
   }));
   const values = [...root.querySelectorAll("[data-metric-value]")].map((el) => ({ text: clean(el.textContent), numeric: getComputedStyle(el).fontVariantNumeric }));
   const pairs = [...root.querySelectorAll("dt")].map((dt) => {
@@ -428,6 +429,7 @@ export default async function widgets({ page, origin, step, shot }) {
         { timeoutMs: 2_000, what: "the focused editable text to draw a solid border" },
       ).catch((error) => error.message.slice(-60));
       step(`${label}: the editable text border turns solid on focus`, Array.isArray(focused), `border ${focused}`);
+      if (!view.touch) await checkFocusOwnColor(view, label, textbox, null, "editable text");
       if (!view.touch) {
         await view.page.keyboard.press("Tab");
         const ring = await eventually(
@@ -436,14 +438,25 @@ export default async function widgets({ page, origin, step, shot }) {
             const style = getComputedStyle(el);
             return { tag: el.tagName.toLowerCase(), text: el.textContent.trim(), visibleFocus: el.matches(":focus-visible"), shadow: style.boxShadow, outline: `${style.outlineStyle} ${style.outlineWidth}` };
           }),
-          (state) => state.tag === "button" && state.text === "Save note" && state.visibleFocus && state.shadow !== "none",
+          (state) => state.tag === "button" && state.text === "Save note" && state.visibleFocus && state.outline === "solid 2px",
           { timeoutMs: 2_000, what: "Save note to show a focus ring" },
         ).catch((error) => error.message.replace(/^.*Last value read: /s, ""));
-        step(`${label}: Save note is a button with a focus ring after Tab`, typeof ring === "object", `focus ${ring}`);
+        step(`${label}: Save note is a button with the focus outline after Tab`, typeof ring === "object", `focus ${ring}`);
       }
       await view.page.evaluate(() => document.activeElement?.blur());
     } else {
       step(`${label}: the editable text border turns solid on focus`, false, "no [role=textbox]");
+    }
+    if (!view.touch) {
+      // A secondary button's hover fill differs from its resting fill, so the pointer sees it respond.
+      const save = root.getByRole("button", { name: "Save note", exact: true });
+      const fillOf = () => save.evaluate((el) => getComputedStyle(el).backgroundColor);
+      await view.page.mouse.move(2, 2);
+      const resting = await eventually(fillOf, (fill) => fill !== "", { timeoutMs: 2_000, what: "the resting fill" });
+      await save.hover();
+      const hover = await eventually(fillOf, (fill) => fill !== resting, { timeoutMs: 2_000, what: "the hover fill to differ" }).catch(() => resting);
+      step(`${label}: a secondary button's hover fill differs from its resting fill`, hover !== resting, `resting ${resting}, hover ${hover}`);
+      await view.page.mouse.move(2, 2);
     }
     if (view.touch) {
       // The surface clips overflow, so the button's own box must be 44px, not just its ::after hit area.
@@ -483,12 +496,17 @@ export default async function widgets({ page, origin, step, shot }) {
     measure(`(a) huge render_ui height ${view.name}: ${Math.round(read.height)}px (${read.bodyRows} body rows)`);
     step(`${label}: huge shows ${ROW_CAP} body rows`, read.wrapper && read.bodyRows === ROW_CAP, `${read.wrapper ? "" : "no [data-genui-table]; "}${read.bodyRows} body rows`);
     if (view.width === 390) step(`${label}: huge is under 900px tall`, read.height < 900, `${Math.round(read.height)}px`);
-    const fade = await eventually(
-      () => root.evaluate(readHuge, helperSource),
-      (now) => now.scroller !== null && now.scroller.scrollWidth > now.scroller.clientWidth && now.endFade?.opacity === "1",
-      { timeoutMs: 2_000, what: "the table to scroll sideways under a right fade" },
-    ).then(() => "", (error) => error.message.replace(/^.*Last value read: /s, "").slice(0, 300));
-    step(`${label}: the table scrolls sideways under a right fade`, fade === "", `scroller ${JSON.stringify(read.scroller)}, end fade ${JSON.stringify(read.endFade)}`);
+    // The 736px column fits the table at 1440; a narrower view scrolls it sideways under a right fade.
+    if (read.scroller && read.scroller.scrollWidth <= read.scroller.clientWidth) {
+      step(`${label}: the table fits the column and shows no right fade`, read.endFade?.opacity !== "1", `scroller ${JSON.stringify(read.scroller)}, end fade ${JSON.stringify(read.endFade)}`);
+    } else {
+      const fade = await eventually(
+        () => root.evaluate(readHuge, helperSource),
+        (now) => now.scroller !== null && now.scroller.scrollWidth > now.scroller.clientWidth && now.endFade?.opacity === "1",
+        { timeoutMs: 2_000, what: "the table to scroll sideways under a right fade" },
+      ).then(() => "", (error) => error.message.replace(/^.*Last value read: /s, "").slice(0, 300));
+      step(`${label}: the table scrolls sideways under a right fade`, fade === "", `scroller ${JSON.stringify(read.scroller)}, end fade ${JSON.stringify(read.endFade)}`);
+    }
     step(`${label}: the header row has a fill apart from the surface`, read.headerRaised, `header ${read.headerBackground}, surface ${read.surfaceBackground}`);
     const right = (values) => values.length > 0 && values.every((value) => value === "right");
     step(`${label}: Score and Budget cells are right-aligned and Team cells are not`, right(read.align.Score) && right(read.align.Budget) && read.align.Team.length > 0 && !read.align.Team.includes("right"), JSON.stringify(read.align));
@@ -563,10 +581,32 @@ export default async function widgets({ page, origin, step, shot }) {
     step(`${label}: opening Details names the element with the repeat`, opened !== null, `text ${JSON.stringify((opened ?? read).text.slice(0, 160))}`);
   }
 
+  // Focus must show a color that hover alone does not. Hover the field, read the border color of `frame`, focus the field
+  // with the pointer still on it, read again: the colors must differ, or a keyboard user over the pointer sees no cue.
+  async function checkFocusOwnColor(view, label, textbox, frame, what) {
+    const colorOf = async () => {
+      await textbox.evaluate((el, selector) => {
+        const box = selector ? el.closest(selector) : el;
+        return Promise.all(box.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      }, frame);
+      return textbox.evaluate((el, selector) => getComputedStyle(selector ? el.closest(selector) : el).borderTopColor, frame);
+    };
+    await view.page.evaluate(() => document.activeElement?.blur());
+    await textbox.hover();
+    const hover = await colorOf();
+    await textbox.focus();
+    const focus = await colorOf();
+    step(`${label}: the ${what} border takes its own color on focus, apart from hover`, hover !== focus, `hover ${hover}, focus ${focus}`);
+    await view.page.evaluate(() => document.activeElement?.blur());
+    await view.page.mouse.move(0, 0);
+  }
+
   async function checkLong(view, label) {
     await rootOf(view).waitFor({ timeout: 20_000 });
     const page = await view.page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, bodyWidth: document.body.scrollWidth, width: document.documentElement.clientWidth }));
     step(`${label}: long does not scroll the page sideways`, page.scrollWidth <= page.width && page.bodyWidth <= page.width, JSON.stringify(page));
+    const code = rootOf(view).locator('[role="textbox"]').first();
+    if (!view.touch && (await code.count())) await checkFocusOwnColor(view, label, code, '[class*="has-focus:border"]', "editable code");
   }
 
   async function measureSmall(view) {

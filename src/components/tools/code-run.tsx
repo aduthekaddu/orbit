@@ -10,9 +10,9 @@ const codeLabels = { source: "Source code", stdout: "Standard output", stderr: "
 const copyLabels = { source: "Copy source", stdout: "Copy standard output", stderr: "Copy standard error" };
 const copiedLabels = { source: "Source copied", stdout: "Standard output copied", stderr: "Standard error copied" };
 const surfaces = {
-  source: { well: "bg-surface-sunken", fade: "var(--surface-sunken)" },
-  stdout: { well: "bg-canvas", fade: "var(--canvas)" },
-  stderr: { well: "bg-canvas", fade: "var(--canvas)" },
+  source: { well: "bg-sunken", fade: "var(--bg-sunken)" },
+  stdout: { well: "bg-background", fade: "var(--bg-page)" },
+  stderr: { well: "bg-background", fade: "var(--bg-page)" },
 };
 
 function CopyCode({ text, kind }: { text: string; kind: keyof typeof codeLabels }) {
@@ -24,7 +24,7 @@ function CopyCode({ text, kind }: { text: string; kind: keyof typeof codeLabels 
         type="button"
         onClick={() => copy(text)}
         aria-label={copyLabels[kind]}
-        className={`absolute top-1.5 right-1.5 z-10 flex size-6 items-center justify-center rounded-md ${surfaces[kind].well} text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50`}
+        className={`absolute top-1.5 right-1.5 z-10 flex size-6 items-center justify-center rounded-md ${surfaces[kind].well} text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground`}
       >
         {copied ? <CheckIcon weight="regular" className="size-3.5" /> : failed ? <WarningCircleIcon weight="regular" className="size-3.5 text-destructive" /> : <CopyIcon weight="regular" className="size-3.5" />}
       </button>
@@ -78,7 +78,7 @@ export function CodeRun({ input, output }: { input: unknown; output: unknown }) 
     <div className="min-w-0 space-y-3">
       {parsedInput.success && <CodeText text={parsedInput.data.code} kind="source" />}
       {error.success ? (
-        <ScrollFade axis="y" fade="var(--card)" className="min-w-0" scrollerClassName="max-h-tool-content" scrollerLabel="Code error">
+        <ScrollFade axis="y" fade="var(--bg-raised)" className="min-w-0" scrollerClassName="max-h-tool-content" scrollerLabel="Code error">
           <p className="whitespace-pre-wrap break-words text-sm text-destructive">{typeof error.data === "string" ? error.data : error.data.error}</p>
         </ScrollFade>
       ) : parsedOutput.success && run ? (
@@ -95,7 +95,7 @@ export function CodeRun({ input, output }: { input: unknown; output: unknown }) 
               <CodeText text={stderr} kind="stderr" />
             </div>
           )}
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-meta text-muted-foreground num">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-meta text-muted-foreground tabular-nums">
             <span className={run.failed ? "text-destructive" : undefined}>{run.primary}</span>
             <span>{run.duration}</span>
             {parsedOutput.data.truncated && <span>Output truncated</span>}

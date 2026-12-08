@@ -41,11 +41,11 @@ function Line({ line }: { line: DiffLine }) {
   return (
     <div
       data-diff-line={line.kind}
-      className={cn("flex", line.kind === "added" && "bg-positive/12", line.kind === "removed" && "bg-destructive/12")}
+      className={cn("flex", line.kind === "added" && "bg-success/12", line.kind === "removed" && "bg-destructive/12")}
     >
-      <span aria-hidden className="num min-w-9 shrink-0 pr-2 text-right text-muted-foreground select-none">{line.beforeLine ?? ""}</span>
-      <span aria-hidden className="num min-w-9 shrink-0 pr-2 text-right text-muted-foreground select-none">{line.afterLine ?? ""}</span>
-      <span className={cn("w-5 shrink-0 text-center select-none", line.kind === "added" && "text-positive", line.kind === "removed" && "text-destructive")}>{SIGN[line.kind]}</span>
+      <span aria-hidden className="tabular-nums min-w-9 shrink-0 pr-2 text-right text-muted-foreground select-none">{line.beforeLine ?? ""}</span>
+      <span aria-hidden className="tabular-nums min-w-9 shrink-0 pr-2 text-right text-muted-foreground select-none">{line.afterLine ?? ""}</span>
+      <span className={cn("w-5 shrink-0 text-center select-none", line.kind === "added" && "text-success", line.kind === "removed" && "text-destructive")}>{SIGN[line.kind]}</span>
       <span className="pr-4 whitespace-pre">{line.text}</span>
     </div>
   );
@@ -60,14 +60,14 @@ function DiffHunks({ hunks }: { hunks: DiffHunk[] }) {
     if (lastOpened !== null) openedLines.current?.focus();
   }, [lastOpened]);
   return (
-    <ScrollFade axis="x" fade="var(--surface-sunken)" className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken scrollbar-thin">
+    <ScrollFade axis="x" fade="var(--bg-sunken)" className="min-h-0 flex-1 overflow-y-auto bg-sunken scrollbar-thin">
       <div className="w-max min-w-full py-2 font-mono text-code">
         {hunks.map((hunk, index) => {
           const lines = hunk.lines.map((line) => <Line key={`${line.beforeLine}:${line.afterLine}`} line={line} />);
           if (hunk.kind === "changes") return lines;
           if (opened.has(index)) {
             return (
-              <div key={`open:${index}`} ref={index === lastOpened ? openedLines : undefined} tabIndex={-1} className="outline-none focus-visible:ring-focus focus-visible:ring-ring/50 focus-visible:ring-inset">
+              <div key={`open:${index}`} ref={index === lastOpened ? openedLines : undefined} tabIndex={-1} className="focus-visible:outline-offset-[-2px]">
                 {lines}
               </div>
             );
@@ -82,10 +82,10 @@ function DiffHunks({ hunks }: { hunks: DiffHunk[] }) {
                 setOpened((current) => new Set(current).add(index));
                 setLastOpened(index);
               }}
-              className="my-1 flex h-7 w-full cursor-pointer items-center gap-2 border-y bg-card px-3 font-sans text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 focus-visible:ring-inset pointer-coarse:h-11"
+              className="my-1 flex h-7 w-full cursor-pointer items-center gap-2 border-y bg-card px-3 font-sans text-meta text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground focus-visible:outline-offset-[-2px] pointer-coarse:h-11"
             >
               <CaretUpDownIcon weight="regular" className="size-3.5" />
-              <span><span className="num">{count}</span> unchanged {count === 1 ? "line" : "lines"}</span>
+              <span><span className="tabular-nums">{count}</span> unchanged {count === 1 ? "line" : "lines"}</span>
             </button>
           );
         })}
@@ -135,17 +135,17 @@ export function ArtifactDiff({ current, versions }: { current: { id: string; cod
 
   const picker = (
     <Select value={base.id} onValueChange={setChosenId}>
-      <SelectTrigger size="sm" aria-label="Compare with" className="num pointer-coarse:min-h-touch">
+      <SelectTrigger size="sm" aria-label="Compare with" className="tabular-nums pointer-coarse:min-h-touch">
         <SelectValue>{`v${base.number}`}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {versions.filter((version) => version.id !== current.id).map((version) => (
-          <SelectItem key={version.id} value={version.id} className="num pointer-coarse:min-h-touch">{`v${version.number}`}</SelectItem>
+          <SelectItem key={version.id} value={version.id} className="tabular-nums pointer-coarse:min-h-touch">{`v${version.number}`}</SelectItem>
         ))}
       </SelectContent>
     </Select>
   );
-  const open = <span className="num px-1 text-sm text-foreground">{currentVersion ? `v${currentVersion.number}` : null}</span>;
+  const open = <span className="tabular-nums px-1 text-sm text-foreground">{currentVersion ? `v${currentVersion.number}` : null}</span>;
 
   let body;
   if (failed) {
@@ -180,8 +180,8 @@ export function ArtifactDiff({ current, versions }: { current: { id: string; cod
         {baseIsOlder ? open : picker}
         {diff?.status === "ready" ? (
           <span className="ml-auto flex shrink-0 gap-2 pr-1 text-meta">
-            <span className="num text-positive">{`+${diff.added}`}</span>
-            <span className="num text-destructive">{`-${diff.removed}`}</span>
+            <span className="tabular-nums text-foreground">{`+${diff.added}`}</span>
+            <span className="tabular-nums text-destructive">{`-${diff.removed}`}</span>
           </span>
         ) : null}
       </div>

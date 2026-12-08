@@ -219,3 +219,8 @@ test("the proxy clears an expired session cookie while keeping redirect, 401, an
   assert.equal(publicLogin.headers.get("x-middleware-next"), "1");
   assert.deepEqual(publicLogin.headers.getSetCookie(), []);
 });
+
+test("the proxy skips the self-hosted font files, so they load for a page that has not signed in", () => {
+  const url = new URL("/fonts/newsreader-latin-400-normal.woff2", LOCAL_AUTH_URL);
+  assert.equal(unstable_doesMiddlewareMatch({ config, url: url.href }), false);
+});

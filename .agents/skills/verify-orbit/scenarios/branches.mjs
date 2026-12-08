@@ -44,7 +44,7 @@ export default async function branches({ page, origin, useProvider, step, shot }
   const tree = async (id) => (await page.request.get(`${origin}/api/chats/${id}`)).json();
   const replies = async (id) => (await tree(id)).messages.map((entry) => entry.message).filter((message) => message.role === "assistant").map((message) => message.id);
   const view = () => page.evaluate(() => ({
-    pickers: [...document.querySelectorAll("[data-branch-picker]")].map((picker) => picker.querySelector(".num")?.textContent.replace(/\s+/g, " ").trim()),
+    pickers: [...document.querySelectorAll("[data-branch-picker]")].map((picker) => picker.textContent.replace(/\s+/g, " ").trim()),
     prompts: [...document.querySelectorAll("[data-turn-id]")].map((turn) => turn.innerText.trim()),
     replyIds: [...document.querySelectorAll('[data-message-role="assistant"]')].map((reply) => reply.getAttribute("data-message-id")),
   }));

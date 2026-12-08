@@ -10,7 +10,7 @@ function overlays(html: string) {
 test("each edge fade takes the container's corner radius, so a rounded well keeps its corners while a fade shows", () => {
   for (const axis of ["x", "y"] as const) {
     const html = renderToStaticMarkup(
-      <ScrollFade axis={axis} fade="var(--surface-sunken)" className="rounded-md bg-surface-sunken">
+      <ScrollFade axis={axis} fade="var(--bg-sunken)" className="rounded-md bg-sunken">
         <p>content</p>
       </ScrollFade>,
     );

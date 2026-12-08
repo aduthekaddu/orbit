@@ -56,7 +56,7 @@ export function ScrollFade({
   }, [axis]);
 
   // An edge fade is a square box in a corner of its container. Taking the container's radius keeps a rounded well's corners round while the fade shows.
-  const edge = "pointer-events-none absolute z-10 rounded-[inherit] transition-opacity duration-200 ease-orbit";
+  const edge = "pointer-events-none absolute z-10 rounded-[inherit] transition-opacity duration-200 ease-out";
   const side =
     axis === "x"
       ? ["inset-y-0 left-0 w-10 bg-gradient-to-r", "inset-y-0 right-0 w-10 bg-gradient-to-l"]
@@ -70,7 +70,9 @@ export function ScrollFade({
         role={scrollerLabel ? "region" : undefined}
         aria-label={scrollerLabel}
         tabIndex={scrollerLabel ? 0 : undefined}
-        className={cn(axis === "x" ? "overflow-x-auto" : "overflow-y-auto", "scrollbar-thin", scrollerLabel && "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", scrollerClassName)}
+        // A scroller sits inside clipped ancestors, and Chrome lets Tab reach one even with no label, so its focus
+        // outline is drawn inside it.
+        className={cn(axis === "x" ? "overflow-x-auto" : "overflow-y-auto", "scrollbar-thin focus-visible:outline-offset-[-2px]", scrollerClassName)}
       >
         {children}
       </div>

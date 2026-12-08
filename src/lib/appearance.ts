@@ -5,15 +5,15 @@ export const THEMES = ["dark", "dim", "light", "system"] as const;
 export const TEXT_SIZES = ["sm", "md", "lg", "xl"] as const;
 export const REPLY_FONTS = ["sans", "serif"] as const;
 export const CHAT_WIDTHS = ["normal", "wide"] as const;
-export const ACCENTS = ["sun", "sky", "rose", "sand"] as const;
+export const ACCENTS = ["pear", "cobalt", "ink"] as const;
 
 export type Theme = (typeof THEMES)[number];
-type Accent = (typeof ACCENTS)[number];
+export type Accent = (typeof ACCENTS)[number];
 
-// Names slice 24 introduces, each shown as its nearest old accent until the new look ships. A row stores either form.
-const NEW_ACCENTS = { pear: "sun", cobalt: "sky", ink: "sand" } as const satisfies Record<string, Accent>;
-type NewAccent = keyof typeof NEW_ACCENTS;
-export const ACCEPTED_ACCENTS = [...ACCENTS, ...(Object.keys(NEW_ACCENTS) as NewAccent[])] as const;
+// Accent names stored before slice 24a, each read as the nearest new accent. A later save writes the new name.
+export const LEGACY_ACCENTS = { sun: "pear", sky: "cobalt", rose: "pear", sand: "ink" } as const satisfies Record<string, Accent>;
+type LegacyAccent = keyof typeof LEGACY_ACCENTS;
+export const ACCEPTED_ACCENTS = [...ACCENTS, ...(Object.keys(LEGACY_ACCENTS) as LegacyAccent[])] as const;
 export type AcceptedAccent = (typeof ACCEPTED_ACCENTS)[number];
 
 export type Appearance = {
@@ -31,7 +31,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   textSize: "md",
   replyFont: "sans",
   chatWidth: "normal",
-  accent: "sun",
+  accent: "pear",
 };
 
 const FIELDS = {
@@ -57,17 +57,19 @@ export const appearanceSchema = z.object({
   textSize: z.enum(TEXT_SIZES),
   replyFont: z.enum(REPLY_FONTS),
   chatWidth: z.enum(CHAT_WIDTHS),
-  accent: z.preprocess(readAccent, z.enum(ACCENTS)),
+  accent: z.enum(ACCENTS),
 });
 
-function readAccent(value: unknown): unknown {
-  return typeof value === "string" && Object.hasOwn(NEW_ACCENTS, value) ? NEW_ACCENTS[value as NewAccent] : value;
+/** A stored or sent accent in the new set: a legacy name maps to the nearest new one, anything else to the default. */
+export function normalizeAccent(value: unknown): Accent {
+  if (typeof value === "string" && Object.hasOwn(LEGACY_ACCENTS, value)) return LEGACY_ACCENTS[value as LegacyAccent];
+  return (ACCENTS as readonly unknown[]).includes(value) ? (value as Accent) : DEFAULT_APPEARANCE.accent;
 }
 
 export function parseAppearance(row: unknown): Appearance {
   const source = typeof row === "object" && row !== null ? (row as Record<string, unknown>) : {};
   const pick = <K extends keyof Appearance>(key: K): Appearance[K] => {
-    const value = key === "accent" ? readAccent(source[key]) : source[key];
+    const value = source[key];
     return (FIELDS[key] as readonly unknown[]).includes(value) ? (value as Appearance[K]) : DEFAULT_APPEARANCE[key];
   };
   return {
@@ -75,7 +77,7 @@ export function parseAppearance(row: unknown): Appearance {
     textSize: pick("textSize"),
     replyFont: pick("replyFont"),
     chatWidth: pick("chatWidth"),
-    accent: pick("accent"),
+    accent: normalizeAccent(source.accent),
   };
 }
 
@@ -83,13 +85,26 @@ export function appearanceAttributes(appearance: Appearance): Record<`data-${str
   return Object.fromEntries(KEYS.map((key) => [ATTRIBUTES[key], appearance[key]]));
 }
 
+// The newest change on each root. A frame callback from an older change leaves the class for the newer change to remove.
+const latestSwitch = new WeakMap<HTMLElement, number>();
+
 export function applyAppearance(appearance: Appearance, root: HTMLElement = document.documentElement) {
+  // A theme or accent change repaints every surface at once; color transitions would smear it, so globals.css turns
+  // them off while <html> has theme-switching, until the frame after the newest change.
+  if (root.getAttribute("data-theme") !== appearance.theme || root.getAttribute("data-accent") !== appearance.accent) {
+    const mark = (latestSwitch.get(root) ?? 0) + 1;
+    latestSwitch.set(root, mark);
+    root.classList?.add("theme-switching");
+    globalThis.requestAnimationFrame?.(() => requestAnimationFrame(() => {
+      if (latestSwitch.get(root) === mark) root.classList.remove("theme-switching");
+    }));
+  }
   for (const [name, value] of Object.entries(appearanceAttributes(appearance))) {
     if (root.getAttribute(name) !== value) root.setAttribute(name, value);
   }
 }
 
-export const PAGE_COLORS = { dark: "#0b0c0f", dim: "#1c1d22", light: "#f7f6f2" } as const;
+export const PAGE_COLORS = { dark: "#1c1b19", dim: "#262523", light: "#f7f6f2" } as const;
 
 export function themeColorFor(theme: Theme): NonNullable<Viewport["themeColor"]> {
   if (theme === "system") {

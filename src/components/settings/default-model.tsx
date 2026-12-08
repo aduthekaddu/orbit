@@ -95,7 +95,7 @@ export function DefaultModelSettings({
   }
 
   return (
-    <form onSubmit={submit} aria-labelledby="default-model-heading" className="rounded-xl border bg-card shadow-card">
+    <form onSubmit={submit} aria-labelledby="default-model-heading" className="rounded-xl border bg-card">
       <div className="border-b px-5 py-3.5">
         <h2 id="default-model-heading" className="text-sm font-medium">
           Default model
@@ -191,11 +191,11 @@ export function DefaultModelSettings({
         ) : null}
         <span
           aria-live="polite"
-          className={cn("flex items-center gap-1.5 text-meta text-muted-foreground transition-opacity duration-200 ease-orbit", save.status === "succeeded" ? "opacity-100" : "opacity-0")}
+          className={cn("flex items-center gap-1.5 text-meta text-muted-foreground transition-opacity duration-200 ease-out", save.status === "succeeded" ? "opacity-100" : "opacity-0")}
         >
           {save.status === "succeeded" ? (
             <>
-              <CheckIcon weight="regular" className="size-3.5 text-positive" />
+              <CheckIcon weight="regular" className="size-3.5 text-success" />
               Saved
             </>
           ) : null}

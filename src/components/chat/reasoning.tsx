@@ -38,11 +38,11 @@ export const Reasoning: ReasoningMessagePartComponent = ({ status, providerMetad
         )}
         <span>
           {running ? "Thinking" : duration ? "Thought for" : "Thought"}
-          {duration && <> <span className="num">{duration}</span></>}
+          {duration && <> <span className="tabular-nums">{duration}</span></>}
         </span>
         <CaretRightIcon
           weight="regular"
-          className="size-3 transition-transform duration-200 ease-orbit group-data-[state=open]/reasoning:rotate-90"
+          className="size-3 transition-transform duration-200 ease-out group-data-[state=open]/reasoning:rotate-90"
         />
       </Collapsible.Trigger>
       <Collapsible.Content className={cn(disclosureBody, "mt-3 text-muted-foreground")}>

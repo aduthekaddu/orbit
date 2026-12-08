@@ -35,12 +35,12 @@ function Fallback({ error, raw }: { error: string; raw: unknown }) {
         <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
         <span className="truncate">Could not show this view</span>
         <span className="text-muted-foreground">Details</span>
-        <CaretRightIcon weight="regular" className="size-3 shrink-0 text-muted-foreground transition-transform duration-200 ease-orbit group-open/line:rotate-90" />
+        <CaretRightIcon weight="regular" className="size-3 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-open/line:rotate-90" />
       </summary>
       <div className={disclosureBody}>
         <p className="text-meta whitespace-pre-wrap break-words text-destructive">{error}</p>
         {text ? (
-          <ScrollFade axis="y" fade="var(--surface-sunken)" className="mt-2 rounded-md bg-surface-sunken" scrollerClassName="max-h-tool-content" scrollerLabel="Spec">
+          <ScrollFade axis="y" fade="var(--bg-sunken)" className="mt-2 rounded-md bg-sunken" scrollerClassName="max-h-tool-content" scrollerLabel="Spec">
             <pre className="p-3 font-mono text-code whitespace-pre-wrap break-words text-foreground">{text}</pre>
           </ScrollFade>
         ) : null}
@@ -49,7 +49,7 @@ function Fallback({ error, raw }: { error: string; raw: unknown }) {
   );
 }
 
-const surface = "rounded-xl border bg-card p-4 text-card-foreground shadow-card [overflow-wrap:anywhere] max-sm:p-3";
+const surface = "rounded-xl border bg-card p-4 text-card-foreground [overflow-wrap:anywhere] max-sm:p-3";
 
 function Building() {
   return (

@@ -178,7 +178,7 @@ function SubmitButton({ pending, children }: { pending: boolean; children: React
       type="submit"
       disabled={pending || !ready}
       aria-busy={pending}
-      className="mt-1 w-full [&_svg]:[--primary:var(--primary-foreground)]"
+      className="mt-1 w-full"
     >
       {pending ? <OrbitMark busy className="size-4" /> : null}
       {children}
@@ -190,7 +190,7 @@ export function QuietLink({ href, children }: { href: string; children: React.Re
   return (
     <Link
       href={href}
-      className="self-center text-sm text-muted-foreground underline-offset-4 transition-colors duration-150 ease-orbit hover:text-foreground hover:underline"
+      className="self-center text-sm text-muted-foreground underline-offset-4 transition-colors duration-150 ease-out hover:text-foreground hover:underline"
     >
       {children}
     </Link>

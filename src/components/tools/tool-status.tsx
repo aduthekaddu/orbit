@@ -52,8 +52,8 @@ export const checkSchema: z.ZodType<ToolCheckResponse> = z.discriminatedUnion("o
 export const canTest = (status: ToolStatus) => status.state !== "off" && status.state !== "ready";
 
 const STATUS: Record<Exclude<ToolStatus["state"], "limited">, { word: string; dot: string }> = {
-  working: { word: "Working", dot: "bg-positive" },
-  ready: { word: "On", dot: "bg-positive" },
+  working: { word: "Working", dot: "bg-success" },
+  ready: { word: "On", dot: "bg-success" },
   failing: { word: "Failing", dot: "bg-destructive" },
   untested: { word: "Not tested", dot: "bg-muted-foreground/60" },
   off: { word: "Off", dot: "bg-muted-foreground/60" },

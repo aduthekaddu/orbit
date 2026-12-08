@@ -48,7 +48,7 @@ export function ConnectionSettings({
   const [open, setOpen] = useState<Open>({ kind: "closed" });
   const close = () => setOpen({ kind: "closed" });
   return (
-    <section id="connections" aria-labelledby="connections-heading" className="scroll-mt-6 rounded-xl border bg-card shadow-card">
+    <section id="connections" aria-labelledby="connections-heading" className="scroll-mt-6 rounded-xl border bg-card">
       <div className="flex items-center justify-between gap-3 border-b px-5 py-2.5">
         <h2 id="connections-heading" className="text-sm font-medium">
           Connections
@@ -216,7 +216,7 @@ export function ConnectionForm({
                 setKind(option);
                 setChoosingKind(false);
               }}
-              className="cursor-pointer rounded-lg border bg-surface-sunken px-4 py-3 text-left text-sm transition-colors duration-150 ease-orbit outline-none hover:border-border-strong hover:bg-accent focus-visible:ring-focus focus-visible:ring-ring/50"
+              className="cursor-pointer rounded-lg border bg-sunken px-4 py-3 text-left text-sm transition-colors duration-150 ease-out hover:border-border-strong hover:bg-fill-hover"
             >
               {KIND_LABELS[option]}
             </button>

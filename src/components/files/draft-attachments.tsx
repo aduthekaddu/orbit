@@ -126,7 +126,7 @@ export function useComposerFiles() {
 export type ComposerFiles = ReturnType<typeof useComposerFiles>;
 
 const roundButton =
-  "relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
+  "relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition-colors duration-150 ease-out hover:border-border-strong hover:text-foreground disabled:pointer-events-none disabled:opacity-50";
 
 /** The native file picker. Paste and drop reach the same adapter. */
 export function AttachButton({ files, disabled = false, className }: { files: ComposerFiles; disabled?: boolean; className?: string }) {
@@ -158,7 +158,7 @@ export function AttachButton({ files, disabled = false, className }: { files: Co
 export function DropTarget({ files }: { files: ComposerFiles }) {
   if (!files.dragging) return null;
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-ring bg-popover/90 text-sm text-foreground">
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-border-strong bg-popover/90 text-sm text-foreground">
       Drop files
     </div>
   );
@@ -189,10 +189,10 @@ export function DraftAttachments({ files }: { files: ComposerFiles }) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className={cn("flex min-h-touch items-center gap-1.5 self-start rounded-md px-2 text-meta outline-none focus-visible:ring-focus focus-visible:ring-ring/50", failed > 0 ? "text-destructive" : "text-muted-foreground")}
+          className={cn("flex min-h-touch items-center gap-1.5 self-start rounded-md px-2 text-meta", failed > 0 ? "text-destructive" : "text-muted-foreground")}
         >
           <span aria-live="polite" className="tabular-nums">{chips.length} files{failed > 0 ? `, ${failed} failed` : ""}</span>
-          <CaretDownIcon weight="regular" className={cn("size-3.5 transition-transform duration-150 ease-orbit", expanded && "rotate-180")} />
+          <CaretDownIcon weight="regular" className={cn("size-3.5 transition-transform duration-150 ease-out", expanded && "rotate-180")} />
         </button>
       ) : null}
       {shown && chips.length > 0 ? (
@@ -211,7 +211,7 @@ export function DraftAttachments({ files }: { files: ComposerFiles }) {
 }
 
 const iconButton =
-  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:size-11 [&_svg]:size-3.5";
+  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground pointer-coarse:size-11 [&_svg]:size-3.5";
 
 function ChipMeta({ chip, block, allowance }: { chip: DraftChip; block: ChipBlock | null; allowance: { included: number; total: number } | null }) {
   const openPicker = useOpenModelPicker();
@@ -226,7 +226,7 @@ function ChipMeta({ chip, block, allowance }: { chip: DraftChip; block: ChipBloc
         {openPicker ? (
           <>
             {" · "}
-            <button type="button" onClick={openPicker} className="cursor-pointer rounded-sm text-foreground underline decoration-sun underline-offset-2 outline-none focus-visible:ring-focus focus-visible:ring-ring/50">
+            <button type="button" onClick={openPicker} className="cursor-pointer rounded-sm text-foreground underline decoration-brand underline-offset-2">
               Choose model
             </button>
           </>
@@ -249,7 +249,7 @@ function DraftChipRow({ chip, block, allowance, file }: { chip: DraftChip; block
   const local = useObjectUrl(chip.source === "upload" && chip.kind === "image" ? file : null);
   const preview = chip.source === "kept" && chip.kind === "image" && chip.known?.state === "sent" ? `${fileUrl(chip.fileId)}?preview=1` : local;
   return (
-    <li className="relative flex w-64 max-w-full min-w-0 items-center gap-2.5 rounded-xl border bg-surface-sunken py-1.5 pr-1 pl-1.5">
+    <li className="relative flex w-64 max-w-full min-w-0 items-center gap-2.5 rounded-xl border bg-sunken py-1.5 pr-1 pl-1.5">
       <FileTile kind={chip.kind} src={preview} muted={block !== null && block.type !== "busy" && block.type !== "capability"} />
       <div className="flex min-w-0 flex-1 flex-col text-meta">
         <span className="line-clamp-2 break-all text-foreground">{chip.name}</span>

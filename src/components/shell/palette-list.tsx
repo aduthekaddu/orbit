@@ -13,8 +13,11 @@ import type { Role } from "@/lib/session";
 import { enterReady, paletteSearchNotice } from "./palette-search";
 import { SearchRow, searchField } from "./command-palette";
 
+// cmdk keeps DOM focus on the search field and marks the highlighted row, so :focus-visible never reaches a row. A row the
+// keyboard highlights (data-input on <html>, from InputModality) draws the accent outline inside itself.
+const keyboardMark = "in-data-[input=keyboard]:data-[selected=true]:outline-2 in-data-[input=keyboard]:data-[selected=true]:-outline-offset-2 in-data-[input=keyboard]:data-[selected=true]:outline-brand";
 const itemClass =
-  "flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground select-none data-[selected=true]:bg-accent data-[selected=true]:text-foreground";
+  "flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground select-none data-[selected=true]:bg-fill-selected data-[selected=true]:text-foreground " + keyboardMark;
 const groupClass = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground";
 
 // Chat items use the id as their cmdk value so duplicate titles stay distinct; match on the title alone.
@@ -117,7 +120,7 @@ export function PaletteList({ open, search, onSearch, enterQueued, onEnterHandle
       <SearchRow>
         <Command.Input ref={input} data-autofocus value={search} onValueChange={onSearch} placeholder="Search" className={searchField} />
       </SearchRow>
-      <ScrollFade axis="y" fade="var(--popover)" scrollerClassName="max-h-[min(24rem,60vh)]">
+      <ScrollFade axis="y" fade="var(--bg-raised)" scrollerClassName="max-h-[min(24rem,60vh)]">
         <Command.List className="p-1.5">
           {(notice === "empty") && (
             <Command.Empty className="py-8 text-center text-sm text-muted-foreground">No results</Command.Empty>
@@ -170,7 +173,7 @@ export function PaletteList({ open, search, onSearch, enterQueued, onEnterHandle
                   value={hit.messageId}
                   keywords={[chatLabel(hit.chatTitle), snippetText(hit.snippet), search]}
                   onSelect={() => run(`/c/${hit.chatId}?m=${encodeURIComponent(hit.messageId)}`)}
-                  className="flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground select-none data-[selected=true]:bg-accent data-[selected=true]:text-foreground"
+                  className={"flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground select-none data-[selected=true]:bg-fill-selected data-[selected=true]:text-foreground " + keyboardMark}
                 >
                   <ChatCircleIcon weight="light" className="mt-0.5 size-4 shrink-0" />
                   <span className="min-w-0 flex-1">

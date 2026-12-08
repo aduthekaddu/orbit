@@ -83,7 +83,7 @@ function CopyAction() {
 
 // The bar always renders so Tab reaches it. With a mouse it shows on hover, and at once on focus.
 const hoverActionsClass =
-  "transition-opacity duration-150 ease-orbit pointer-fine:opacity-0 pointer-fine:group-hover/message:opacity-100 focus-within:opacity-100 focus-within:transition-none";
+  "transition-opacity duration-150 ease-out pointer-fine:opacity-0 pointer-fine:group-hover/message:opacity-100 focus-within:opacity-100 focus-within:transition-none";
 
 function EditAction({ onClick, label = "Edit reply", ref }: { onClick: () => void; label?: string; ref?: Ref<HTMLButtonElement> }) {
   return (
@@ -206,7 +206,7 @@ function UserMessage() {
         </ActionBarPrimitive.Root>
         {hasText ? (
           <div className="flex min-w-0 max-w-[min(85%,calc(100%-4rem))] justify-end pointer-coarse:max-w-none pointer-coarse:basis-full">
-            <div className="min-w-0 rounded-2xl border bg-surface-raised px-3.5 py-2 text-prose break-words whitespace-pre-wrap pointer-coarse:max-w-[85%]">
+            <div className="min-w-0 rounded-2xl border bg-card px-3.5 py-2 text-prose break-words whitespace-pre-wrap pointer-coarse:max-w-[85%]">
               <UserText key={id} />
             </div>
           </div>
@@ -269,7 +269,7 @@ function UserText() {
         <div ref={text} id={textId} data-folded={folded ? "true" : undefined} className={cn(folded && "max-h-[12lh] overflow-hidden")}>
           <MessagePrimitive.Parts components={userParts} />
         </div>
-        {folded && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[1lh] bg-gradient-to-t from-surface-raised" />}
+        {folded && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[1lh] bg-gradient-to-t from-card" />}
       </div>
       {fold !== "fits" && (
         <button
@@ -283,7 +283,7 @@ function UserText() {
             flushSync(() => setFold(toggledFold(fold)));
             toggle.current?.scrollIntoView({ block: "nearest" });
           }}
-          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50"
+          className="mt-1 rounded-sm text-meta font-medium text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
         >
           {folded ? "Show more" : "Show less"}
         </button>
@@ -311,7 +311,7 @@ function UserEditComposer({ busy }: { busy: boolean }) {
       <ComposerPrimitive.Root
         {...files.dropHandlers}
         onSubmit={submit}
-        className="relative flex max-w-[85%] min-w-64 flex-col overflow-hidden rounded-2xl border border-primary/40 bg-surface-raised"
+        className="relative flex max-w-[85%] min-w-64 flex-col overflow-hidden rounded-2xl border border-primary/40 bg-card"
       >
         <DraftAttachments files={files} />
         <ComposerPrimitive.Input

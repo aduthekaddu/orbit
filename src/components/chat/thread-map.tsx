@@ -185,7 +185,7 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
             if (!fromRail && event.currentTarget.matches(":focus-visible")) setOpen(true);
           }}
           onClick={(event) => setOpen(event.detail === 0 || !open)}
-          className="absolute -top-4 right-0 h-4 w-5 rounded-md outline-none focus-visible:ring-focus focus-visible:ring-ring/50"
+          className="absolute -top-4 right-0 h-4 w-5 rounded-md"
         />
         <ol
           ref={rail}
@@ -196,9 +196,9 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
             <li key={turn.id} className="flex h-0.5 items-center">
               <span
                 className={cn(
-                  "block h-0.5 rounded-full transition-[width,background-color] duration-200 ease-orbit",
+                  "block h-0.5 rounded-full transition-[width,background-color] duration-200 ease-out",
                   index === position.current
-                    ? "w-5 bg-sun"
+                    ? "w-5 bg-brand"
                     : position.visible[index]
                       ? "w-4 bg-foreground/70"
                       : "w-3 bg-muted-foreground/35",
@@ -210,7 +210,7 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
         <div
           id={panelId}
           className={cn(
-            "absolute top-1/2 right-full w-72 -translate-y-1/2 pr-2 transition-[opacity,translate,visibility] duration-150 ease-orbit",
+            "absolute top-1/2 right-full w-72 -translate-y-1/2 pr-2 transition-[opacity,translate,visibility] duration-150 ease-out",
             open
               ? "visible translate-x-0 opacity-100"
               : cn(
@@ -301,12 +301,12 @@ function PromptList({
             onClick={() => onPick(index)}
             aria-current={index === current ? "location" : undefined}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none transition-colors duration-150 ease-orbit hover:bg-accent focus-visible:bg-accent",
+              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-fill-hover focus-visible:bg-fill-selected focus-visible:outline-offset-[-2px]",
               index === current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
               rowClassName,
             )}
           >
-            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", index === current ? "bg-sun" : "bg-transparent")} />
+            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", index === current ? "bg-brand" : "bg-transparent")} />
             <span className="truncate">{turn.text || "Untitled"}</span>
           </button>
         </li>

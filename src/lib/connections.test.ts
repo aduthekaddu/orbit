@@ -495,7 +495,7 @@ test("deleting a connection clears the chats and defaults that use it, and old r
   });
   const appearance = getPreferences(admin.id);
   assert.equal(appearance.theme, "light");
-  assert.equal(appearance.accent, "rose");
+  assert.equal(appearance.accent, "pear");
 });
 
 test("no response in this file carried a key", () => {

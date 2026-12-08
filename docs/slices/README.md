@@ -27,7 +27,7 @@ Orbit grows in slices. A slice is one pull request that ships one user-visible c
 | 21 | [Artifacts page](21.md) | `feat/artifacts-page` | Shipped in #287 |
 | 22 | [Share links](22.md) | `feat/share-links` | Shipped in #302 |
 | 23 | [Remote MCP servers](23.md) | `feat/mcp-servers` | Shipped in #293 |
-| 24 | [Design system](24.md) | `chore/read-new-accents`, then `feat/design-tokens`, then `feat/ui-primitives` | 24p shipped in #458, 24a and 24b planned |
+| 24 | [Design system](24.md) | `chore/read-new-accents`, then `feat/design-tokens`, then `feat/ui-primitives` | 24p shipped in #458; 24a in progress in #463; 24b planned |
 | 25 | [Generated figures](25.md) | `feat/figure-frame`, then `feat/figure-diagrams`, then `feat/figure-lessons` | Planned |
 | 34 | [Skills](34.md) | `feat/skills`, then `feat/skills-zip-and-slash` | Planned |
 | 35 | [Personalization](35.md) | `feat/personalization` | Planned |

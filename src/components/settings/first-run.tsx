@@ -31,7 +31,7 @@ export function FirstRun({ reason, initialConnections, defaults, canManageConnec
   }
   if (connections.length === 0) {
     return (
-      <section aria-labelledby="first-connection-heading" className="rounded-xl border bg-card p-5 shadow-card">
+      <section aria-labelledby="first-connection-heading" className="rounded-xl border bg-card p-5">
         <h2 id="first-connection-heading" className="mb-4 text-sm font-medium">
           Add connection
         </h2>

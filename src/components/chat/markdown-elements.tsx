@@ -29,7 +29,7 @@ const elementClasses = {
   blockquote: "my-4 border-l-2 border-border-strong pl-4 text-muted-foreground",
   hr: "my-8 border-t",
   strong: "font-semibold text-foreground",
-  code: "rounded-sm border bg-surface-sunken px-1 py-px font-mono text-[length:max(0.85em,13px)]",
+  code: "rounded-sm border bg-sunken px-1 py-px font-mono text-[length:max(0.85em,13px)]",
   thead: "border-b border-border-strong",
   tr: "border-b last:border-b-0",
   th: "px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground",
@@ -51,7 +51,7 @@ function Link({ node: _node, className, href, ...props }: ComponentProps<"a"> & 
         href={href}
         target="_blank"
         rel="noreferrer noopener"
-        className={cn("text-foreground underline decoration-sun/50 underline-offset-2 hover:decoration-sun", className)}
+        className={cn("text-foreground underline decoration-brand/50 underline-offset-2 hover:decoration-brand", className)}
         {...props}
       />
     </InLink.Provider>
@@ -69,7 +69,7 @@ function ImageLink({ src, alt, title }: ComponentProps<"img">) {
 function Table({ node: _node, className, ...props }: ComponentProps<"table"> & { node?: unknown }) {
   return (
     <div className="my-4 overflow-hidden rounded-lg border">
-      <ScrollFade axis="x" fade="var(--background)">
+      <ScrollFade axis="x" fade="var(--bg-page)">
         <table className={cn("w-full border-collapse text-sm", className)} {...props} />
       </ScrollFade>
     </div>

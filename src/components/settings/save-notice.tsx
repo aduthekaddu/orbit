@@ -13,7 +13,7 @@ export function SaveNotice({ state }: { state: SubmitState }) {
 
   return (
     <span role="status" className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
-      {state.status === "succeeded" ? <><CheckIcon className="size-3.5 text-positive" /> Saved</> : null}
+      {state.status === "succeeded" ? <><CheckIcon className="size-3.5 text-success" /> Saved</> : null}
     </span>
   );
 }

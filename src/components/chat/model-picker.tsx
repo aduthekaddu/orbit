@@ -94,7 +94,7 @@ export function choiceLevels({ choice, connections, lists, known }: Picker): Eff
 }
 
 const chipClass =
-  "min-w-0 cursor-pointer rounded-full border px-2 py-0.5 font-mono text-meta text-muted-foreground transition-colors duration-150 ease-orbit outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 data-[state=open]:border-border-strong data-[state=open]:text-foreground";
+  "min-w-0 cursor-pointer rounded-full border px-2 py-0.5 font-mono text-meta text-muted-foreground transition-colors duration-150 ease-out hover:border-border-strong hover:text-foreground data-[state=open]:border-border-strong data-[state=open]:text-foreground";
 
 export function ModelChip() {
   const picker = useContext(PickerContext);

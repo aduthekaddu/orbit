@@ -11,10 +11,16 @@ const ROWS = {
   "Text size": ["Small", "Medium", "Large", "Extra large"],
   "Reply font": ["Sans", "Serif"],
   "Chat width": ["Normal", "Wide"],
-  Accent: ["Sun", "Sky", "Rose", "Sand"],
+  Accent: ["Pear", "Cobalt", "Ink"],
 };
 const ROOT_SIZES = { Small: 15, Medium: 16, Large: 18, "Extra large": 20 };
-const DEFAULTS = { theme: "dark", textSize: "md", replyFont: "sans", chatWidth: "normal", accent: "sun" };
+const DEFAULTS = { theme: "dark", textSize: "md", replyFont: "sans", chatWidth: "normal", accent: "pear" };
+// Each stored legacy accent and the new one it reads as. The dark preset colors come from proto/core/tokens.css.
+const LEGACY = { sun: "pear", sky: "cobalt", rose: "pear", sand: "ink" };
+const DARK_ACCENT = { pear: "#c8dc6c", cobalt: "#8ab4ff", ink: "#eeece6" };
+const DARK_PAGE = "#1c1b19";
+const FIELD_PAGES = ["/settings", "/tools", "/memory", "/files", "/artifacts", "/admin"];
+const FIELDS = 'input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]), textarea, select, [contenteditable="true"]';
 const PREFERENCES = "**/api/preferences";
 const LAST_WORDS = "only a guess about the future";
 const isDark = (paint) => paint.luminance < 0.1;
@@ -276,15 +282,17 @@ export default async function appearance({ page, origin, step, shot }) {
       await pick("Serif");
       await page.goto(chatUrl);
       await page.locator('[data-message-role="assistant"]').getByText(LAST_WORDS).waitFor({ timeout: 15_000 });
-      const families = await page.evaluate(() => {
-        const reply = document.querySelector('[data-message-role="assistant"] .font-reply');
-        const turn = document.querySelector("[data-turn-id]");
-        const user = turn && [...turn.querySelectorAll("*")].find((el) => [...el.childNodes].some((child) => child.nodeType === 3 && child.textContent.includes("[qa:markdown]")));
-        return { reply: reply ? getComputedStyle(reply).fontFamily : null, user: user ? getComputedStyle(user).fontFamily : null };
-      });
+      const families = await page.evaluate((lastWords) => {
+        const face = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).split(",")[0].trim().replace(/^["']|["']$/g, "");
+        // The innermost element that holds the words: the reply paragraph, and the text of the person's message.
+        const holder = (roots, text) => roots.map((root) => [...root.querySelectorAll("*")].filter((el) => el.textContent.includes(text)).at(-1)).find(Boolean);
+        const reply = holder([...document.querySelectorAll('[data-message-role="assistant"]')], lastWords);
+        const user = holder([...document.querySelectorAll("[data-turn-id]")], "[qa:markdown]");
+        return { reply: reply ? getComputedStyle(reply).fontFamily : null, user: user ? getComputedStyle(user).fontFamily : null, serif: face("--font-newsreader"), sans: face("--font-schibsted") };
+      }, LAST_WORDS);
       const replyFirst = firstFamily(families.reply);
       const userFirst = firstFamily(families.user);
-      step("Serif sets the reply in a serif and keeps the user message sans", /serif/i.test(replyFirst) && !/sans/i.test(replyFirst) && !(/serif/i.test(userFirst) && !/sans/i.test(userFirst)), `reply ${families.reply ?? "no .font-reply"}; user ${families.user}`);
+      step("Serif sets the reply in a serif and keeps the user message sans", Boolean(families.serif) && replyFirst === families.serif && userFirst === families.sans, `reply ${families.reply ?? "no reply paragraph"}; user ${families.user}; serif face ${families.serif}, sans face ${families.sans}`);
       await page.goto(settingsUrl);
       await pick("Sans");
 
@@ -293,20 +301,20 @@ export default async function appearance({ page, origin, step, shot }) {
         await page.locator('[data-message-role="assistant"]').getByText(LAST_WORDS).waitFor({ timeout: 15_000 });
         return page.evaluate(() => {
           const reply = document.querySelector('[data-message-role="assistant"]');
-          return { width: reply.getBoundingClientRect().width, root: parseFloat(getComputedStyle(document.documentElement).fontSize), chat: Boolean(reply.closest(".max-w-chat") ?? reply.querySelector(".max-w-chat") ?? reply.matches(".max-w-chat")) };
+          return { width: reply.getBoundingClientRect().width, root: parseFloat(getComputedStyle(document.documentElement).fontSize) };
         });
       };
       const normal = await column();
       await page.goto(settingsUrl);
       await pick("Wide");
       const wide = await column();
-      step("Wide widens the chat column to 48rem at 1440", wide.width > normal.width && Math.abs(wide.width - 48 * wide.root) <= 2, `normal ${normal.width}px, wide ${wide.width}px, max-w-chat ${wide.chat}`);
+      step("the chat column is 736px, and Wide makes it 840px, at 1440", normal.root === 16 && Math.abs(normal.width - 736) <= 0.5 && Math.abs(wide.width - 840) <= 0.5, `assistant box: normal ${normal.width}px, wide ${wide.width}px at root ${wide.root}px`);
       await page.goto(settingsUrl);
       await pick("Normal");
 
       const markers = [];
-      // Sun is the default, so it goes last: picking the selected option again would send nothing.
-      for (const name of ["Sky", "Rose", "Sand", "Sun"]) {
+      // Pear is the default, so it goes last: picking the selected option again would send nothing.
+      for (const name of ["Cobalt", "Ink", "Pear"]) {
         await page.goto(settingsUrl);
         await pick(name);
         await page.goto(chatUrl);
@@ -315,9 +323,9 @@ export default async function appearance({ page, origin, step, shot }) {
         await activeRow.waitFor({ timeout: 10_000 });
         markers.push(`${name} ${await activeRow.evaluate((row) => getComputedStyle(row, "::before").backgroundColor)}`);
       }
-      step("each accent gives the active chat marker its own color", new Set(markers.map((marker) => marker.split(" ").slice(1).join(" "))).size === 4, markers.join(", "));
+      step("each accent gives the active chat marker its own color", new Set(markers.map((marker) => marker.split(" ").slice(1).join(" "))).size === 3, markers.join(", "));
     } else {
-      for (const name of ["Dim is dark and differs from Dark", ...Object.entries(ROOT_SIZES).map(([name, px]) => `${name} sets the root font size to ${px}px`), "Serif sets the reply in a serif and keeps the user message sans", "Wide widens the chat column to 48rem at 1440", "each accent gives the active chat marker its own color"]) {
+      for (const name of ["Dim is dark and differs from Dark", ...Object.entries(ROOT_SIZES).map(([name, px]) => `${name} sets the root font size to ${px}px`), "Serif sets the reply in a serif and keeps the user message sans", "the chat column is 736px, and Wide makes it 840px, at 1440", "each accent gives the active chat marker its own color"]) {
         step(name, false, "no Appearance section");
       }
     }
@@ -345,11 +353,11 @@ export default async function appearance({ page, origin, step, shot }) {
         await route.fallback();
       };
       await page.route(PREFERENCES, holdFirstSave);
-      for (const name of ["Dim", "Large", "Serif", "Sky"]) await radio(page, name).click();
+      for (const name of ["Dim", "Large", "Serif", "Cobalt"]) await radio(page, name).click();
       await eventually(() => flight.held, Boolean, { timeoutMs: 5_000, what: "the first save to be held" }).catch(() => {});
       release.resolve();
       await eventually(() => flight.started > 0 && flight.ended === flight.started, Boolean, { timeoutMs: 10_000, what: "every save to answer" }).catch(() => {});
-      const expected = { theme: "dim", textSize: "lg", replyFont: "serif", accent: "sky" };
+      const expected = { theme: "dim", textSize: "lg", replyFont: "serif", accent: "cobalt" };
       const shown = await eventually(paint, (value) => Object.entries(expected).every(([key, want]) => value[key] === want), { timeoutMs: 5_000, what: "the four choices on <html>" }).catch(() => paint());
       step("after the held save answers, <html> keeps all four rapid choices", Object.entries(expected).every(([key, want]) => shown[key] === want), JSON.stringify(shown));
       const stored = await eventually(
@@ -364,8 +372,8 @@ export default async function appearance({ page, origin, step, shot }) {
       await page.reload();
       await section(page).waitFor({ timeout: 10_000 });
       const checked = [];
-      for (const name of ["Dim", "Large", "Serif", "Sky"]) if ((await radio(page, name).getAttribute("aria-checked")) === "true") checked.push(name);
-      step("after a reload Dim, Large, Serif, and Sky are selected", checked.length === 4, `checked: ${checked.join(", ") || "none"}`);
+      for (const name of ["Dim", "Large", "Serif", "Cobalt"]) if ((await radio(page, name).getAttribute("aria-checked")) === "true") checked.push(name);
+      step("after a reload Dim, Large, Serif, and Cobalt are selected", checked.length === 4, `checked: ${checked.join(", ") || "none"}`);
 
       // A failed save puts the old theme back and says so.
       const failSaves = (route) => (route.request().method() === "PATCH" ? route.abort() : route.fallback());
@@ -376,7 +384,7 @@ export default async function appearance({ page, origin, step, shot }) {
       const rolled = await eventually(paint, (value) => value.theme === "dim", { timeoutMs: 5_000, what: "data-theme to return to dim" }).catch(() => paint());
       await shot("save-failed");
       step("a failed save puts data-theme back to dim", rolled.theme === "dim" && (await radio(page, "Dim").getAttribute("aria-checked")) === "true", `data-theme ${rolled.theme}`);
-      step("a failed save keeps Large, Serif, and Sky", rolled.textSize === "lg" && rolled.replyFont === "serif" && rolled.accent === "sky", JSON.stringify(rolled));
+      step("a failed save keeps Large, Serif, and Cobalt", rolled.textSize === "lg" && rolled.replyFont === "serif" && rolled.accent === "cobalt", JSON.stringify(rolled));
       await page.unroute(PREFERENCES, failSaves);
 
       // A click made while a save is out still saves when that save fails.
@@ -391,19 +399,19 @@ export default async function appearance({ page, origin, step, shot }) {
       await page.route(PREFERENCES, failFirstSave);
       await radio(page, "Light").click();
       await eventually(async () => held, Boolean, { timeoutMs: 5_000, what: "the Light save to be held" });
-      await radio(page, "Sand").click();
+      await radio(page, "Ink").click();
       releaseFailure.resolve();
       const readStored = async () => (await page.request.get(`${origin}/api/preferences`)).json();
-      const storedAfterFailure = await eventually(readStored, (value) => value.accent === "sand", { timeoutMs: 10_000, what: "Sand to reach the server" }).catch(readStored);
-      step("a click made during a failed save still saves", storedAfterFailure.accent === "sand" && storedAfterFailure.theme === "dim", JSON.stringify(storedAfterFailure));
+      const storedAfterFailure = await eventually(readStored, (value) => value.accent === "ink", { timeoutMs: 10_000, what: "Ink to reach the server" }).catch(readStored);
+      step("a click made during a failed save still saves", storedAfterFailure.accent === "ink" && storedAfterFailure.theme === "dim", JSON.stringify(storedAfterFailure));
       await page.unroute(PREFERENCES, failFirstSave);
       await page.reload();
       await section(page).waitFor({ timeout: 10_000 });
-      const sandChecked = await radio(page, "Sand").getAttribute("aria-checked");
+      const sandChecked = await radio(page, "Ink").getAttribute("aria-checked");
       const dimChecked = await radio(page, "Dim").getAttribute("aria-checked");
-      step("after a reload Sand is selected and Dim stays", sandChecked === "true" && dimChecked === "true", `Sand ${sandChecked}, Dim ${dimChecked}`);
+      step("after a reload Ink is selected and Dim stays", sandChecked === "true" && dimChecked === "true", `Ink ${sandChecked}, Dim ${dimChecked}`);
     } else {
-      for (const name of ["after the held save answers, <html> keeps all four rapid choices", "the server stores all four rapid choices", "after a reload Dim, Large, Serif, and Sky are selected", "a failed save shows Could not save", "a failed save puts data-theme back to dim", "a failed save keeps Large, Serif, and Sky", "a click made during a failed save still saves", "after a reload Sand is selected and Dim stays"]) {
+      for (const name of ["after the held save answers, <html> keeps all four rapid choices", "the server stores all four rapid choices", "after a reload Dim, Large, Serif, and Cobalt are selected", "a failed save shows Could not save", "a failed save puts data-theme back to dim", "a failed save keeps Large, Serif, and Cobalt", "a click made during a failed save still saves", "after a reload Ink is selected and Dim stays"]) {
         step(name, false, "no Appearance section");
       }
     }
@@ -412,35 +420,78 @@ export default async function appearance({ page, origin, step, shot }) {
     const read = await page.request.get(`${origin}/api/preferences`);
     const readBody = await read.json().catch(() => null);
     step("GET /api/preferences answers 200 with the five fields", read.status() === 200 && readBody && Object.keys(DEFAULTS).every((key) => typeof readBody[key] === "string"), `status ${read.status()} ${JSON.stringify(readBody)}`);
-    const saved = await page.request.patch(`${origin}/api/preferences`, { data: { accent: "sun" } });
+    const saved = await page.request.patch(`${origin}/api/preferences`, { data: { accent: "pear" } });
     const savedBody = await saved.json().catch(() => null);
     step("PATCH with one field answers 200 with the full appearance", saved.status() === 200 && savedBody && Object.keys(DEFAULTS).every((key) => typeof savedBody[key] === "string"), `status ${saved.status()} ${JSON.stringify(savedBody)}`);
     for (const [label, data] of [["{}", {}], ['{"theme":"neon"}', { theme: "neon" }], ['{"colour":"red"}', { colour: "red" }], ["invalid JSON", "{not json"]]) {
       const response = await page.request.patch(`${origin}/api/preferences`, { data, headers: { "content-type": "application/json" } });
       step(`PATCH ${label} answers 400`, response.status() === 400, `status ${response.status()}`);
     }
-    // A row stored with a new accent name shows the nearest old accent: in the server HTML, in the route, and in the section.
-    for (const [stored, shown, option] of [["pear", "sun", "Sun"], ["cobalt", "sky", "Sky"], ["ink", "sand", "Sand"], ["rose", "rose", "Rose"]]) {
-      const answer = await page.request.patch(`${origin}/api/preferences`, { data: { accent: stored } });
-      const answerBody = await answer.json().catch(() => null);
-      const accentHead = await rawHead(page.request, chatUrl);
-      const attribute = /\sdata-accent="([^"]*)"/.exec(accentHead.tag)?.[1];
-      const readBack = await (await page.request.get(`${origin}/api/preferences`)).json().catch(() => null);
-      step(
-        `a row stored as ${stored} shows ${shown} in the server HTML and the route`,
-        answer.status() === 200 && answerBody?.accent === shown && readBack?.accent === shown && attribute === shown,
-        `PATCH ${answer.status()} answered ${JSON.stringify(answerBody)}, GET ${JSON.stringify(readBack)}, raw <html> data-accent ${attribute}`,
-      );
-      if (hasSection) {
-        await page.goto(settingsUrl);
-        await section(page).waitFor({ timeout: 10_000 });
-        const checkedOption = await radio(page, option).getAttribute("aria-checked");
-        step(`a row stored as ${stored} checks ${option} in the Accent row`, checkedOption === "true", `${option} aria-checked ${checkedOption}`);
+    // A row stored with a legacy accent: the server HTML, the first paint with JavaScript off and the hydrated page all
+    // show the nearest new accent, and the next save writes that new name into the row.
+    const userId = (await (await page.request.get(`${origin}/api/auth/get-session`)).json())?.user?.id;
+    const sandbox = (readonly) => new Database(".verify/sandbox/data/orbit.db", { readonly, fileMustExist: true, timeout: 5_000 });
+    const storedAccent = () => {
+      const db = sandbox(true);
+      try {
+        return db.prepare("SELECT accent FROM user_preferences WHERE user_id = ?").get(userId)?.accent;
+      } finally {
+        db.close();
       }
+    };
+    const seed = (accent) => {
+      const db = sandbox(false);
+      try {
+        db.prepare("UPDATE user_preferences SET accent = ?, theme = 'dark' WHERE user_id = ?").run(accent, userId);
+      } finally {
+        db.close();
+      }
+    };
+    const accentPaint = () => {
+      const probe = document.createElement("span");
+      probe.style.cssText = "position:absolute;visibility:hidden;color:rgb(255 0 255)";
+      const inner = document.createElement("span");
+      inner.style.color = "var(--accent)";
+      probe.append(inner);
+      document.body.append(probe);
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const hexOf = (color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        return `#${[...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+      };
+      const result = { accent: hexOf(getComputedStyle(inner).color), page: hexOf(getComputedStyle(document.body).backgroundColor), attribute: document.documentElement.getAttribute("data-accent") };
+      probe.remove();
+      return result;
+    };
+    await page.request.patch(`${origin}/api/preferences`, { data: { theme: "dark" } });
+    for (const [legacy, mapped] of Object.entries(LEGACY)) {
+      seed(legacy);
+      const head = await rawHead(page.request, chatUrl);
+      const attribute = /\sdata-accent="([^"]*)"/.exec(head.tag)?.[1];
+      const theme = /\sdata-theme="([^"]*)"/.exec(head.tag)?.[1];
+      const off = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 }, storageState: await page.context().storageState() });
+      const still = await off.newPage();
+      await still.goto(chatUrl);
+      const first = await still.evaluate(accentPaint);
+      await off.close();
+      await page.goto(chatUrl);
+      await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the chat to hydrate" });
+      const hydrated = await page.evaluate(accentPaint);
+      const answer = await (await page.request.get(`${origin}/api/preferences`)).json();
+      step(
+        `a stored ${legacy} accent paints as ${mapped}: server HTML, first paint with JavaScript off, hydrated page and GET agree`,
+        attribute === mapped && theme === "dark" && first.accent === DARK_ACCENT[mapped] && first.page === DARK_PAGE && JSON.stringify(hydrated) === JSON.stringify({ ...first, attribute: mapped }) && answer.accent === mapped,
+        `raw data-accent ${attribute} data-theme ${theme}; no-JS ${JSON.stringify(first)}; hydrated ${JSON.stringify(hydrated)}; GET ${answer.accent}`,
+      );
     }
-    // Saving another choice from the section sends only that choice, and the stored new name stays as it was.
+    // A tab loaded before the deploy still sends a legacy name: the save lands in the new form.
+    const stale = await page.request.patch(`${origin}/api/preferences`, { data: { accent: "sky" } });
+    step("a PATCH with a legacy accent from an old tab answers 200 and stores the new name", stale.status() === 200 && (await stale.json()).accent === "cobalt" && storedAccent() === "cobalt", `status ${stale.status()}, stored ${storedAccent()}`);
+    // Saving another choice from the section sends only that choice, and the save rewrites a legacy stored accent.
     if (hasSection) {
-      await page.request.patch(`${origin}/api/preferences`, { data: { accent: "ink" } });
+      seed("sand");
       await page.goto(settingsUrl);
       await section(page).waitFor({ timeout: 10_000 });
       const sent = [];
@@ -450,21 +501,74 @@ export default async function appearance({ page, origin, step, shot }) {
       page.on("request", record);
       const themeStatus = await pick("Light");
       page.off("request", record);
-      const userId = (await (await page.request.get(`${origin}/api/auth/get-session`)).json())?.user?.id;
-      const db = new Database(".verify/sandbox/data/orbit.db", { readonly: true, fileMustExist: true, timeout: 5_000 });
-      let rawAccent;
-      try {
-        rawAccent = db.prepare("SELECT accent FROM user_preferences WHERE user_id = ?").get(userId)?.accent;
-      } finally {
-        db.close();
-      }
-      const sandChecked = await radio(page, "Sand").getAttribute("aria-checked");
+      const rawAccent = storedAccent();
+      const inkChecked = await radio(page, "Ink").getAttribute("aria-checked");
       step(
-        "choosing Light with ink stored sends only the theme and keeps ink in the row",
-        themeStatus === 200 && sent.length === 1 && sent[0] === JSON.stringify({ theme: "light" }) && rawAccent === "ink" && sandChecked === "true",
-        `PATCH ${themeStatus}, bodies ${JSON.stringify(sent)}, stored accent ${rawAccent}, Sand aria-checked ${sandChecked}`,
+        "choosing Light with sand stored sends only the theme and the row ends as ink",
+        themeStatus === 200 && sent.length === 1 && sent[0] === JSON.stringify({ theme: "light" }) && rawAccent === "ink" && inkChecked === "true",
+        `PATCH ${themeStatus}, bodies ${JSON.stringify(sent)}, stored accent ${rawAccent}, Ink aria-checked ${inkChecked}`,
       );
     }
+
+    // 9. Fields on a touch screen are at least 16px at every text size, so iOS Safari does not zoom on focus; with a
+    // mouse the composer is the prototype's 15.5px; at Extra large nothing scrolls sideways on a 375px phone.
+    const touch = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
+    const phonePage = await touch.newPage();
+    const signedOut = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    const loginPage = await signedOut.newPage();
+    const fieldSizes = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.getClientRects().length > 0 && !el.closest('[aria-hidden="true"]')).map((el) => ({ name: el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.name || el.tagName.toLowerCase(), size: parseFloat(getComputedStyle(el).fontSize) }));
+    for (const [size, textSize] of [["Small", "sm"], ["Medium", "md"], ["Large", "lg"], ["Extra large", "xl"]]) {
+      await page.request.patch(`${origin}/api/preferences`, { data: { textSize } });
+      const small = [];
+      let checked = 0;
+      const read = async (target, where) => {
+        const sizes = await target.evaluate(fieldSizes, FIELDS);
+        checked += sizes.length;
+        for (const field of sizes) if (field.size < 16) small.push(`${where} ${field.name} ${field.size}px`);
+      };
+      for (const path of FIELD_PAGES) {
+        await phonePage.goto(`${origin}${path}`);
+        await phonePage.waitForLoadState("networkidle").catch(() => {});
+        await read(phonePage, path);
+      }
+      await phonePage.goto(chatUrl);
+      await phonePage.getByPlaceholder("Ask anything").waitFor({ timeout: 15_000 });
+      await read(phonePage, "composer");
+      await phonePage.getByRole("button", { name: "Share", exact: true }).first().tap();
+      await phonePage.getByRole("dialog").waitFor({ timeout: 10_000 });
+      await read(phonePage, "Share dialog");
+      await phonePage.keyboard.press("Escape");
+      await phonePage.getByRole("dialog").waitFor({ state: "hidden", timeout: 10_000 });
+      await phonePage.getByPlaceholder("Ask anything").focus();
+      await phonePage.keyboard.press("Control+K");
+      await phonePage.getByRole("dialog", { name: "Command palette" }).waitFor({ timeout: 10_000 });
+      await read(phonePage, "palette");
+      await phonePage.keyboard.press("Escape");
+      await loginPage.goto(`${origin}/login`);
+      await read(loginPage, "/login");
+      step(`touch at ${size}: every field on the pages, the composer, the palette and the Share dialog is at least 16px`, small.length === 0 && checked >= 8, `${checked} fields; under 16px: ${small.join(", ") || "none"}`);
+      if (textSize === "xl") {
+        const wide = [];
+        for (const path of [...FIELD_PAGES, "/new"]) {
+          await phonePage.goto(`${origin}${path}`);
+          await phonePage.waitForLoadState("networkidle").catch(() => {});
+          const box = await phonePage.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: innerWidth }));
+          if (box.scroll > box.width) wide.push(`${path} ${box.scroll}px`);
+        }
+        await phonePage.goto(chatUrl);
+        await phonePage.getByPlaceholder("Ask anything").waitFor({ timeout: 15_000 });
+        const out = await phonePage.evaluate(() => [...document.querySelectorAll("header button, form button, [data-composer] button")].filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > innerWidth + 0.5).map((el) => `${el.getAttribute("aria-label") || el.textContent.trim()} right ${Math.round(el.getBoundingClientRect().right)}`));
+        step("Extra large at 375: no page scrolls sideways and no header or composer button passes the right edge", wide.length === 0 && out.length === 0, `wide: ${wide.join(", ") || "none"}; past the edge: ${out.join(", ") || "none"}`);
+      }
+    }
+    await touch.close();
+    await signedOut.close();
+    await page.request.patch(`${origin}/api/preferences`, { data: { textSize: "md" } });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(chatUrl);
+    const composerSize = await page.getByPlaceholder("Ask anything").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    step("with a mouse at Medium the composer text is 15.5px", composerSize === 15.5, `${composerSize}px`);
+
     const stranger = await browser.newContext();
     const anonymousPatch = await stranger.request.patch(`${origin}/api/preferences`, { data: { theme: "light" } });
     step("PATCH with no session answers 401", anonymousPatch.status() === 401, `status ${anonymousPatch.status()}`);

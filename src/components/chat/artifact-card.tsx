@@ -28,16 +28,16 @@ export function ArtifactCard({ kind, title, version, streaming, onOpen, onPreloa
     <div
       data-artifact-card=""
       data-streaming={streaming ? "true" : undefined}
-      className="my-4 flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 font-sans shadow-card"
+      className="my-4 flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 font-sans"
     >
-      <div aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-surface-sunken text-muted-foreground">
+      <div aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-sunken text-muted-foreground">
         {streaming ? <OrbitMark busy tone="accent" className="size-5" /> : <KindIcon weight="light" className="size-5" />}
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-foreground">{title}</p>
         <p className="text-meta text-muted-foreground">
           {ARTIFACT_KIND_LABEL[kind]}
-          {version === undefined ? null : <> · <span className="num">{`v${version}`}</span></>}
+          {version === undefined ? null : <> · <span className="tabular-nums">{`v${version}`}</span></>}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1">

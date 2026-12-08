@@ -1,0 +1,6093 @@
+{
+  "source": {
+    "script": "scripts/parity/extract-prototype.mjs",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "rootFontSize": 16,
+    "files": [
+      {
+        "path": "assets/favicons/bogleheads.org.png",
+        "sha256": "473a4b6366ff41a59ccfa45d8a94c30bcd6bf1d85fa1eb35c65c7f827e852725"
+      },
+      {
+        "path": "assets/favicons/investor.gov.png",
+        "sha256": "afea4b6a1bd82f92f64fa223a07b0aa4987160d6204f4aea6b3212562e9ffe72"
+      },
+      {
+        "path": "assets/favicons/wikipedia.org.png",
+        "sha256": "22b3066d098a7e7b1e49eb8bc5e4b5b1072b33b2b00830fb54d98be0cff15b54"
+      },
+      {
+        "path": "chat.html",
+        "sha256": "5290b6d3f86c350648f407b0535d3695bbe1c1348a857500698344c8ff11ff04"
+      },
+      {
+        "path": "css/activity.css",
+        "sha256": "bab6ea07d71053f10faa9c9a6c38ccd357e81e7b71244cd084b137db3de35a18"
+      },
+      {
+        "path": "css/base.css",
+        "sha256": "d32dc5806b1cc7a80dd0dfb25eb65e21e427bebd90b290cce0fb40fc8e50f999"
+      },
+      {
+        "path": "css/composer.css",
+        "sha256": "94e2ed273dbba6c4b7b6ef47eed06aac434a404d0a0da5e9c6876d3c2c9ee60b"
+      },
+      {
+        "path": "css/figure.css",
+        "sha256": "5fe798c5a799d3cad9e12e7c06cd19a9dc7b9bbbe1cf6ad1e1f4246f08b5b17b"
+      },
+      {
+        "path": "css/header.css",
+        "sha256": "72d3f4df70a7334795b48e5ec7800e8a08d57ffb7ff2016e52fb73aebdce5a5c"
+      },
+      {
+        "path": "css/message.css",
+        "sha256": "bf61cd5a3dce08ac050e763a3080c57399f6f73be0e1cc98f9ce4fcbafbf6eac"
+      },
+      {
+        "path": "css/overlays.css",
+        "sha256": "0f16f0b298775b365b3701a3e1c64c9b22f3916f1a9892c39760afd20ff6c8c3"
+      },
+      {
+        "path": "css/reply.css",
+        "sha256": "59b52a678acd9a1b8b4483d92e6116b1668258a2dc0366f94d73617f3f2409ea"
+      },
+      {
+        "path": "css/settings.css",
+        "sha256": "9a9d95d24c82fbe2f5913d5b33d95f72ef8391edf954cd15d534b917c435d439"
+      },
+      {
+        "path": "css/sidebar.css",
+        "sha256": "e5f17fb7260405ab1f3d3c3610aebe516ac72c2c19b72a34e85ee667f4b12ee4"
+      },
+      {
+        "path": "css/table.css",
+        "sha256": "e08c75e4e30daa03fae3864a74818df92dc7f4a28a90e78ee5e8c74b15de6cba"
+      },
+      {
+        "path": "css/thread.css",
+        "sha256": "3125441d1f0d05bfa15c3753d894cc01ec049ab5cc1748888f89f3dbf887f623"
+      },
+      {
+        "path": "fonts/commit-mono-latin-400-normal.woff2",
+        "sha256": "86132abb57fc615f2ab900cde4cd9d5796e9791daf1f85d79fc933aa50b3b15c"
+      },
+      {
+        "path": "fonts/schibsted-grotesk-latin-wght-normal.woff2",
+        "sha256": "4c8b93f431d462c696e12b9d6a033feb3394d36e66e781357c496b95d8a75e05"
+      },
+      {
+        "path": "js/activity.js",
+        "sha256": "96179da4838f9adbf3defcadbae801eb0e6151b0d829af57eba91a8124cbefdc"
+      },
+      {
+        "path": "js/boot.js",
+        "sha256": "ecbac475c499870e5755d008b7ec350d10e6b4c81880109f119f142baa5143d5"
+      },
+      {
+        "path": "js/bubble.js",
+        "sha256": "1653b7daca669a7c6f7186cf7aed57a6b442b2f0336a3437cd303a6daeb41b28"
+      },
+      {
+        "path": "js/chart.js",
+        "sha256": "46a0a354ac1481518b22f23559d2bcb15a77bcb9d2cb9b5142e1a9b164a96c7d"
+      },
+      {
+        "path": "js/chats.js",
+        "sha256": "f18e03b4d61030afd9c3420323ee80c316de55945d415bc851ee0385a8322cc8"
+      },
+      {
+        "path": "js/citation.js",
+        "sha256": "e438eb6ccf927e7ccfbe17f2ade93010287d5609b737e89c3d7da4117fdc3360"
+      },
+      {
+        "path": "js/composer.js",
+        "sha256": "080d8e3d2ad623f94fa0232c5b8517990c50e3b35bd67a45718032213478acea"
+      },
+      {
+        "path": "js/confirm.js",
+        "sha256": "cbb23bf65bf304c02eac4fca74c065ac5432f321c880362b8e65530509b47254"
+      },
+      {
+        "path": "js/copy.js",
+        "sha256": "d6fd5e73b0b9b481121e6d9f7cd9429777963b0e4b39694b3d707015bb158b71"
+      },
+      {
+        "path": "js/dialog.js",
+        "sha256": "9d0f3503419451aea784c4dd7144b8558f11df88b6862d48161ca40270631b77"
+      },
+      {
+        "path": "js/main.js",
+        "sha256": "d13870fe181d5df9360671e25d81ab83aa60d2a89c5192cdb73ab23f3aeac9b1"
+      },
+      {
+        "path": "js/menus.js",
+        "sha256": "911cf439756c6fbdb509756c4454b427e6cde7162edbdd0e5243d0eb09457066"
+      },
+      {
+        "path": "js/palette.js",
+        "sha256": "68d1c348a3ce10bfc8bd174a9c91ebc6a0084ae91cd15b1c539166c5387bccce"
+      },
+      {
+        "path": "js/prefs.js",
+        "sha256": "ceb8e544ba43af3a39043651279b38b4cd22a29eae88d6b24003e6f4e167095c"
+      },
+      {
+        "path": "js/settings.js",
+        "sha256": "abafcccc6871a307dec2bc08f09df1a169f0b35c78c8c8c58932ca36d1d756be"
+      },
+      {
+        "path": "js/shell.js",
+        "sha256": "5c69cc7094c398bbc54b4000ed4068939216b9dde0a8ccf948141f6bcbaf4670"
+      },
+      {
+        "path": "js/sidebar.js",
+        "sha256": "c2a15fbf7339e8f7496a75431f8b4c01a5679513d0bd46af180ddc59a9541611"
+      },
+      {
+        "path": "js/stream.js",
+        "sha256": "3f6f7fea6aca1e5279da64da758905fd091e6eb6be6368e43aecbbf038d2f2e0"
+      },
+      {
+        "path": "js/table.js",
+        "sha256": "16d370ff453e49acb7e339a584dfeef2e94eecd4e1cb8ec6cc900b65d84b8131"
+      },
+      {
+        "path": "js/toast.js",
+        "sha256": "226d3d1c4e022738879cdfd151b9ff9837886827ac1f1e2dcc92cb88d245d75e"
+      },
+      {
+        "path": "js/tooltip.js",
+        "sha256": "17d52eec4ff09ff9a80b5007191a5d697055880e62a4d669a858ef66d4a410d4"
+      },
+      {
+        "path": "settings.html",
+        "sha256": "ba3c6f3456a0734765508d29aeb85e98f32f0eaaf2cf66fb2734cc225bf35fa9"
+      },
+      {
+        "path": "tokens.css",
+        "sha256": "2a3356955d062780dab951cd5cca1992bbc5bfbdafa2fd87cfd598eb94bb4fa4"
+      },
+      {
+        "path": "vendor/d3.min.js",
+        "sha256": "57f892d3fd3c718db9babae1899a8fa27681cb947d8e0138dd6faf3d2658e772"
+      }
+    ]
+  },
+  "tokens": {
+    "dark": {
+      "pear": {
+        "--bg-page": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--bg-sidebar": [
+          23,
+          22,
+          20,
+          1
+        ],
+        "--bg-raised": [
+          38,
+          36,
+          34,
+          1
+        ],
+        "--bg-sunken": [
+          21,
+          20,
+          18,
+          1
+        ],
+        "--scrim": [
+          10,
+          10,
+          9,
+          0.56
+        ],
+        "--ink": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--ink-2": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "--ink-3": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "--ink-on-accent": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--ink-on-ink": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--line": [
+          238,
+          236,
+          230,
+          0.09
+        ],
+        "--line-strong": [
+          238,
+          236,
+          230,
+          0.14
+        ],
+        "--line-focus": [
+          238,
+          236,
+          230,
+          0.22
+        ],
+        "--fill-hover": [
+          238,
+          236,
+          230,
+          0.05
+        ],
+        "--fill-selected": [
+          238,
+          236,
+          230,
+          0.075
+        ],
+        "--fill-press": [
+          238,
+          236,
+          230,
+          0.1
+        ],
+        "--fill-disabled": [
+          238,
+          236,
+          230,
+          0.12
+        ],
+        "--accent": [
+          200,
+          220,
+          108,
+          1
+        ],
+        "--accent-hover": [
+          205.1,
+          222.58,
+          127.97,
+          1
+        ],
+        "--accent-press": [
+          173.08,
+          189.7,
+          96.36,
+          1
+        ],
+        "--accent-soft": [
+          200,
+          220,
+          108,
+          0.45
+        ],
+        "--status-error": [
+          240,
+          118,
+          106,
+          1
+        ],
+        "--status-warning": [
+          230,
+          180,
+          80,
+          1
+        ],
+        "--status-success": [
+          108,
+          194,
+          138,
+          1
+        ],
+        "--data-1": [
+          57,
+          135,
+          229,
+          1
+        ],
+        "--data-2": [
+          217,
+          89,
+          38,
+          1
+        ],
+        "--data-3": [
+          25,
+          158,
+          112,
+          1
+        ],
+        "--syn-keyword": [
+          129.52,
+          175.16,
+          232.53,
+          1
+        ],
+        "--syn-string": [
+          125.09,
+          188.09,
+          155.4,
+          1
+        ],
+        "--syn-number": [
+          230.59,
+          148.28,
+          117.22,
+          1
+        ],
+        "--syn-function": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--syn-comment": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "--switch-off": [
+          238,
+          236,
+          230,
+          0.18
+        ],
+        "--switch-knob-off": [
+          182,
+          180,
+          175.12,
+          1
+        ],
+        "--seg-track": [
+          238,
+          236,
+          230,
+          0.06
+        ],
+        "--seg-thumb": [
+          55.3,
+          54.17,
+          51.65,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              0,
+              0,
+              0,
+              0.3
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 4,
+            "blur": 10,
+            "spread": -2,
+            "color": [
+              0,
+              0,
+              0,
+              0.32
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 18,
+            "blur": 36,
+            "spread": -10,
+            "color": [
+              0,
+              0,
+              0,
+              0.5
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -1,
+            "color": [
+              0,
+              0,
+              0,
+              0.36
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 18,
+            "spread": -6,
+            "color": [
+              0,
+              0,
+              0,
+              0.42
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      },
+      "cobalt": {
+        "--bg-page": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--bg-sidebar": [
+          23,
+          22,
+          20,
+          1
+        ],
+        "--bg-raised": [
+          38,
+          36,
+          34,
+          1
+        ],
+        "--bg-sunken": [
+          21,
+          20,
+          18,
+          1
+        ],
+        "--scrim": [
+          10,
+          10,
+          9,
+          0.56
+        ],
+        "--ink": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--ink-2": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "--ink-3": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "--ink-on-accent": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--ink-on-ink": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--line": [
+          238,
+          236,
+          230,
+          0.09
+        ],
+        "--line-strong": [
+          238,
+          236,
+          230,
+          0.14
+        ],
+        "--line-focus": [
+          238,
+          236,
+          230,
+          0.22
+        ],
+        "--fill-hover": [
+          238,
+          236,
+          230,
+          0.05
+        ],
+        "--fill-selected": [
+          238,
+          236,
+          230,
+          0.075
+        ],
+        "--fill-press": [
+          238,
+          236,
+          230,
+          0.1
+        ],
+        "--fill-disabled": [
+          238,
+          236,
+          230,
+          0.12
+        ],
+        "--accent": [
+          138,
+          180,
+          255,
+          1
+        ],
+        "--accent-hover": [
+          151.95,
+          188.3,
+          252.33,
+          1
+        ],
+        "--accent-press": [
+          121.29,
+          156.33,
+          218.74,
+          1
+        ],
+        "--accent-soft": [
+          138,
+          180,
+          255,
+          0.45
+        ],
+        "--status-error": [
+          240,
+          118,
+          106,
+          1
+        ],
+        "--status-warning": [
+          230,
+          180,
+          80,
+          1
+        ],
+        "--status-success": [
+          108,
+          194,
+          138,
+          1
+        ],
+        "--data-1": [
+          57,
+          135,
+          229,
+          1
+        ],
+        "--data-2": [
+          217,
+          89,
+          38,
+          1
+        ],
+        "--data-3": [
+          25,
+          158,
+          112,
+          1
+        ],
+        "--syn-keyword": [
+          129.52,
+          175.16,
+          232.53,
+          1
+        ],
+        "--syn-string": [
+          125.09,
+          188.09,
+          155.4,
+          1
+        ],
+        "--syn-number": [
+          230.59,
+          148.28,
+          117.22,
+          1
+        ],
+        "--syn-function": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--syn-comment": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "--switch-off": [
+          238,
+          236,
+          230,
+          0.18
+        ],
+        "--switch-knob-off": [
+          182,
+          180,
+          175.12,
+          1
+        ],
+        "--seg-track": [
+          238,
+          236,
+          230,
+          0.06
+        ],
+        "--seg-thumb": [
+          55.3,
+          54.17,
+          51.65,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              0,
+              0,
+              0,
+              0.3
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 4,
+            "blur": 10,
+            "spread": -2,
+            "color": [
+              0,
+              0,
+              0,
+              0.32
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 18,
+            "blur": 36,
+            "spread": -10,
+            "color": [
+              0,
+              0,
+              0,
+              0.5
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -1,
+            "color": [
+              0,
+              0,
+              0,
+              0.36
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 18,
+            "spread": -6,
+            "color": [
+              0,
+              0,
+              0,
+              0.42
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      },
+      "ink": {
+        "--bg-page": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--bg-sidebar": [
+          23,
+          22,
+          20,
+          1
+        ],
+        "--bg-raised": [
+          38,
+          36,
+          34,
+          1
+        ],
+        "--bg-sunken": [
+          21,
+          20,
+          18,
+          1
+        ],
+        "--scrim": [
+          10,
+          10,
+          9,
+          0.56
+        ],
+        "--ink": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--ink-2": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "--ink-3": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "--ink-on-accent": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--ink-on-ink": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--line": [
+          238,
+          236,
+          230,
+          0.09
+        ],
+        "--line-strong": [
+          238,
+          236,
+          230,
+          0.14
+        ],
+        "--line-focus": [
+          238,
+          236,
+          230,
+          0.22
+        ],
+        "--fill-hover": [
+          238,
+          236,
+          230,
+          0.05
+        ],
+        "--fill-selected": [
+          238,
+          236,
+          230,
+          0.075
+        ],
+        "--fill-press": [
+          238,
+          236,
+          230,
+          0.1
+        ],
+        "--fill-disabled": [
+          238,
+          236,
+          230,
+          0.12
+        ],
+        "--accent": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--accent-hover": [
+          238.03,
+          235.99,
+          229.98,
+          1
+        ],
+        "--accent-press": [
+          204.91,
+          203,
+          197.59,
+          1
+        ],
+        "--accent-soft": [
+          238,
+          236,
+          230,
+          0.45
+        ],
+        "--status-error": [
+          240,
+          118,
+          106,
+          1
+        ],
+        "--status-warning": [
+          230,
+          180,
+          80,
+          1
+        ],
+        "--status-success": [
+          108,
+          194,
+          138,
+          1
+        ],
+        "--data-1": [
+          57,
+          135,
+          229,
+          1
+        ],
+        "--data-2": [
+          217,
+          89,
+          38,
+          1
+        ],
+        "--data-3": [
+          25,
+          158,
+          112,
+          1
+        ],
+        "--syn-keyword": [
+          129.52,
+          175.16,
+          232.53,
+          1
+        ],
+        "--syn-string": [
+          125.09,
+          188.09,
+          155.4,
+          1
+        ],
+        "--syn-number": [
+          230.59,
+          148.28,
+          117.22,
+          1
+        ],
+        "--syn-function": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--syn-comment": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "--switch-off": [
+          238,
+          236,
+          230,
+          0.18
+        ],
+        "--switch-knob-off": [
+          182,
+          180,
+          175.12,
+          1
+        ],
+        "--seg-track": [
+          238,
+          236,
+          230,
+          0.06
+        ],
+        "--seg-thumb": [
+          55.3,
+          54.17,
+          51.65,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              0,
+              0,
+              0,
+              0.3
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 4,
+            "blur": 10,
+            "spread": -2,
+            "color": [
+              0,
+              0,
+              0,
+              0.32
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 18,
+            "blur": 36,
+            "spread": -10,
+            "color": [
+              0,
+              0,
+              0,
+              0.5
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -1,
+            "color": [
+              0,
+              0,
+              0,
+              0.36
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 18,
+            "spread": -6,
+            "color": [
+              0,
+              0,
+              0,
+              0.42
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      }
+    },
+    "dim": {
+      "pear": {
+        "--bg-page": [
+          38,
+          37,
+          35,
+          1
+        ],
+        "--bg-sidebar": [
+          33,
+          31,
+          30,
+          1
+        ],
+        "--bg-raised": [
+          48,
+          46,
+          44,
+          1
+        ],
+        "--bg-sunken": [
+          31,
+          30,
+          28,
+          1
+        ],
+        "--scrim": [
+          14,
+          13,
+          12,
+          0.5
+        ],
+        "--ink": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--ink-2": [
+          171,
+          167,
+          158,
+          1
+        ],
+        "--ink-3": [
+          151,
+          149,
+          140,
+          1
+        ],
+        "--ink-on-accent": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--ink-on-ink": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--line": [
+          238,
+          236,
+          230,
+          0.09
+        ],
+        "--line-strong": [
+          238,
+          236,
+          230,
+          0.14
+        ],
+        "--line-focus": [
+          238,
+          236,
+          230,
+          0.22
+        ],
+        "--fill-hover": [
+          238,
+          236,
+          230,
+          0.05
+        ],
+        "--fill-selected": [
+          238,
+          236,
+          230,
+          0.075
+        ],
+        "--fill-press": [
+          238,
+          236,
+          230,
+          0.1
+        ],
+        "--fill-disabled": [
+          238,
+          236,
+          230,
+          0.12
+        ],
+        "--accent": [
+          200,
+          220,
+          108,
+          1
+        ],
+        "--accent-hover": [
+          205.1,
+          222.58,
+          127.97,
+          1
+        ],
+        "--accent-press": [
+          174.92,
+          191.61,
+          98.27,
+          1
+        ],
+        "--accent-soft": [
+          200,
+          220,
+          108,
+          0.45
+        ],
+        "--status-error": [
+          240,
+          118,
+          106,
+          1
+        ],
+        "--status-warning": [
+          230,
+          180,
+          80,
+          1
+        ],
+        "--status-success": [
+          108,
+          194,
+          138,
+          1
+        ],
+        "--data-1": [
+          57,
+          135,
+          229,
+          1
+        ],
+        "--data-2": [
+          217,
+          89,
+          38,
+          1
+        ],
+        "--data-3": [
+          25,
+          158,
+          112,
+          1
+        ],
+        "--syn-keyword": [
+          129.52,
+          175.16,
+          232.53,
+          1
+        ],
+        "--syn-string": [
+          125.09,
+          188.09,
+          155.4,
+          1
+        ],
+        "--syn-number": [
+          230.59,
+          148.28,
+          117.22,
+          1
+        ],
+        "--syn-function": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--syn-comment": [
+          151,
+          149,
+          140,
+          1
+        ],
+        "--switch-off": [
+          238,
+          236,
+          230,
+          0.18
+        ],
+        "--switch-knob-off": [
+          184.8,
+          182.8,
+          177.92,
+          1
+        ],
+        "--seg-track": [
+          238,
+          236,
+          230,
+          0.06
+        ],
+        "--seg-thumb": [
+          64,
+          62.87,
+          60.35,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              0,
+              0,
+              0,
+              0.3
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 4,
+            "blur": 10,
+            "spread": -2,
+            "color": [
+              0,
+              0,
+              0,
+              0.32
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 18,
+            "blur": 36,
+            "spread": -10,
+            "color": [
+              0,
+              0,
+              0,
+              0.5
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -1,
+            "color": [
+              0,
+              0,
+              0,
+              0.36
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 18,
+            "spread": -6,
+            "color": [
+              0,
+              0,
+              0,
+              0.42
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      },
+      "cobalt": {
+        "--bg-page": [
+          38,
+          37,
+          35,
+          1
+        ],
+        "--bg-sidebar": [
+          33,
+          31,
+          30,
+          1
+        ],
+        "--bg-raised": [
+          48,
+          46,
+          44,
+          1
+        ],
+        "--bg-sunken": [
+          31,
+          30,
+          28,
+          1
+        ],
+        "--scrim": [
+          14,
+          13,
+          12,
+          0.5
+        ],
+        "--ink": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--ink-2": [
+          171,
+          167,
+          158,
+          1
+        ],
+        "--ink-3": [
+          151,
+          149,
+          140,
+          1
+        ],
+        "--ink-on-accent": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--ink-on-ink": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--line": [
+          238,
+          236,
+          230,
+          0.09
+        ],
+        "--line-strong": [
+          238,
+          236,
+          230,
+          0.14
+        ],
+        "--line-focus": [
+          238,
+          236,
+          230,
+          0.22
+        ],
+        "--fill-hover": [
+          238,
+          236,
+          230,
+          0.05
+        ],
+        "--fill-selected": [
+          238,
+          236,
+          230,
+          0.075
+        ],
+        "--fill-press": [
+          238,
+          236,
+          230,
+          0.1
+        ],
+        "--fill-disabled": [
+          238,
+          236,
+          230,
+          0.12
+        ],
+        "--accent": [
+          138,
+          180,
+          255,
+          1
+        ],
+        "--accent-hover": [
+          151.95,
+          188.3,
+          252.33,
+          1
+        ],
+        "--accent-press": [
+          123.05,
+          158.18,
+          220.72,
+          1
+        ],
+        "--accent-soft": [
+          138,
+          180,
+          255,
+          0.45
+        ],
+        "--status-error": [
+          240,
+          118,
+          106,
+          1
+        ],
+        "--status-warning": [
+          230,
+          180,
+          80,
+          1
+        ],
+        "--status-success": [
+          108,
+          194,
+          138,
+          1
+        ],
+        "--data-1": [
+          57,
+          135,
+          229,
+          1
+        ],
+        "--data-2": [
+          217,
+          89,
+          38,
+          1
+        ],
+        "--data-3": [
+          25,
+          158,
+          112,
+          1
+        ],
+        "--syn-keyword": [
+          129.52,
+          175.16,
+          232.53,
+          1
+        ],
+        "--syn-string": [
+          125.09,
+          188.09,
+          155.4,
+          1
+        ],
+        "--syn-number": [
+          230.59,
+          148.28,
+          117.22,
+          1
+        ],
+        "--syn-function": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--syn-comment": [
+          151,
+          149,
+          140,
+          1
+        ],
+        "--switch-off": [
+          238,
+          236,
+          230,
+          0.18
+        ],
+        "--switch-knob-off": [
+          184.8,
+          182.8,
+          177.92,
+          1
+        ],
+        "--seg-track": [
+          238,
+          236,
+          230,
+          0.06
+        ],
+        "--seg-thumb": [
+          64,
+          62.87,
+          60.35,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              0,
+              0,
+              0,
+              0.3
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 4,
+            "blur": 10,
+            "spread": -2,
+            "color": [
+              0,
+              0,
+              0,
+              0.32
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 18,
+            "blur": 36,
+            "spread": -10,
+            "color": [
+              0,
+              0,
+              0,
+              0.5
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -1,
+            "color": [
+              0,
+              0,
+              0,
+              0.36
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 18,
+            "spread": -6,
+            "color": [
+              0,
+              0,
+              0,
+              0.42
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      },
+      "ink": {
+        "--bg-page": [
+          38,
+          37,
+          35,
+          1
+        ],
+        "--bg-sidebar": [
+          33,
+          31,
+          30,
+          1
+        ],
+        "--bg-raised": [
+          48,
+          46,
+          44,
+          1
+        ],
+        "--bg-sunken": [
+          31,
+          30,
+          28,
+          1
+        ],
+        "--scrim": [
+          14,
+          13,
+          12,
+          0.5
+        ],
+        "--ink": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--ink-2": [
+          171,
+          167,
+          158,
+          1
+        ],
+        "--ink-3": [
+          151,
+          149,
+          140,
+          1
+        ],
+        "--ink-on-accent": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--ink-on-ink": [
+          28,
+          27,
+          25,
+          1
+        ],
+        "--line": [
+          238,
+          236,
+          230,
+          0.09
+        ],
+        "--line-strong": [
+          238,
+          236,
+          230,
+          0.14
+        ],
+        "--line-focus": [
+          238,
+          236,
+          230,
+          0.22
+        ],
+        "--fill-hover": [
+          238,
+          236,
+          230,
+          0.05
+        ],
+        "--fill-selected": [
+          238,
+          236,
+          230,
+          0.075
+        ],
+        "--fill-press": [
+          238,
+          236,
+          230,
+          0.1
+        ],
+        "--fill-disabled": [
+          238,
+          236,
+          230,
+          0.12
+        ],
+        "--accent": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--accent-hover": [
+          238.03,
+          235.99,
+          229.98,
+          1
+        ],
+        "--accent-press": [
+          206.81,
+          204.91,
+          199.51,
+          1
+        ],
+        "--accent-soft": [
+          238,
+          236,
+          230,
+          0.45
+        ],
+        "--status-error": [
+          240,
+          118,
+          106,
+          1
+        ],
+        "--status-warning": [
+          230,
+          180,
+          80,
+          1
+        ],
+        "--status-success": [
+          108,
+          194,
+          138,
+          1
+        ],
+        "--data-1": [
+          57,
+          135,
+          229,
+          1
+        ],
+        "--data-2": [
+          217,
+          89,
+          38,
+          1
+        ],
+        "--data-3": [
+          25,
+          158,
+          112,
+          1
+        ],
+        "--syn-keyword": [
+          129.52,
+          175.16,
+          232.53,
+          1
+        ],
+        "--syn-string": [
+          125.09,
+          188.09,
+          155.4,
+          1
+        ],
+        "--syn-number": [
+          230.59,
+          148.28,
+          117.22,
+          1
+        ],
+        "--syn-function": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "--syn-comment": [
+          151,
+          149,
+          140,
+          1
+        ],
+        "--switch-off": [
+          238,
+          236,
+          230,
+          0.18
+        ],
+        "--switch-knob-off": [
+          184.8,
+          182.8,
+          177.92,
+          1
+        ],
+        "--seg-track": [
+          238,
+          236,
+          230,
+          0.06
+        ],
+        "--seg-thumb": [
+          64,
+          62.87,
+          60.35,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              0,
+              0,
+              0,
+              0.3
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              255,
+              255,
+              255,
+              0.06
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 4,
+            "blur": 10,
+            "spread": -2,
+            "color": [
+              0,
+              0,
+              0,
+              0.32
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 18,
+            "blur": 36,
+            "spread": -10,
+            "color": [
+              0,
+              0,
+              0,
+              0.5
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": true,
+            "x": 0,
+            "y": 0.5,
+            "blur": 0,
+            "spread": 0,
+            "color": [
+              255,
+              255,
+              255,
+              0.07
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              0,
+              0,
+              0,
+              0.72
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -1,
+            "color": [
+              0,
+              0,
+              0,
+              0.36
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 18,
+            "spread": -6,
+            "color": [
+              0,
+              0,
+              0,
+              0.42
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      }
+    },
+    "light": {
+      "pear": {
+        "--bg-page": [
+          247,
+          246,
+          242,
+          1
+        ],
+        "--bg-sidebar": [
+          239,
+          237,
+          231,
+          1
+        ],
+        "--bg-raised": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--bg-sunken": [
+          240,
+          238,
+          232,
+          1
+        ],
+        "--scrim": [
+          32,
+          31,
+          28,
+          0.32
+        ],
+        "--ink": [
+          32,
+          31,
+          28,
+          1
+        ],
+        "--ink-2": [
+          87,
+          84,
+          77,
+          1
+        ],
+        "--ink-3": [
+          110,
+          107,
+          100,
+          1
+        ],
+        "--ink-on-accent": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--ink-on-ink": [
+          247,
+          246,
+          242,
+          1
+        ],
+        "--line": [
+          32,
+          31,
+          28,
+          0.11
+        ],
+        "--line-strong": [
+          32,
+          31,
+          28,
+          0.17
+        ],
+        "--line-focus": [
+          32,
+          31,
+          28,
+          0.26
+        ],
+        "--fill-hover": [
+          32,
+          31,
+          28,
+          0.05
+        ],
+        "--fill-selected": [
+          32,
+          31,
+          28,
+          0.075
+        ],
+        "--fill-press": [
+          32,
+          31,
+          28,
+          0.1
+        ],
+        "--fill-disabled": [
+          32,
+          31,
+          28,
+          0.12
+        ],
+        "--accent": [
+          86,
+          111,
+          18,
+          1
+        ],
+        "--accent-hover": [
+          78.03,
+          99.04,
+          24.49,
+          1
+        ],
+        "--accent-press": [
+          106.59,
+          129.24,
+          57.37,
+          1
+        ],
+        "--accent-soft": [
+          86,
+          111,
+          18,
+          0.4
+        ],
+        "--status-error": [
+          181,
+          49,
+          42,
+          1
+        ],
+        "--status-warning": [
+          168,
+          106,
+          0,
+          1
+        ],
+        "--status-success": [
+          47,
+          138,
+          79,
+          1
+        ],
+        "--data-1": [
+          42,
+          120,
+          214,
+          1
+        ],
+        "--data-2": [
+          235,
+          104,
+          52,
+          1
+        ],
+        "--data-3": [
+          27,
+          175,
+          122,
+          1
+        ],
+        "--syn-keyword": [
+          43.9,
+          92.62,
+          153.51,
+          1
+        ],
+        "--syn-string": [
+          46.36,
+          105.9,
+          77.22,
+          1
+        ],
+        "--syn-number": [
+          152.3,
+          76.82,
+          47.04,
+          1
+        ],
+        "--syn-function": [
+          32,
+          31,
+          28,
+          1
+        ],
+        "--syn-comment": [
+          110,
+          107,
+          100,
+          1
+        ],
+        "--switch-off": [
+          32,
+          31,
+          28,
+          0.16
+        ],
+        "--switch-knob-off": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--seg-track": [
+          32,
+          31,
+          28,
+          0.06
+        ],
+        "--seg-thumb": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.14
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              32,
+              31,
+              28,
+              0.12
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.16
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -2,
+            "color": [
+              32,
+              31,
+              28,
+              0.1
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 16,
+            "blur": 32,
+            "spread": -10,
+            "color": [
+              32,
+              31,
+              28,
+              0.18
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.16
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 5,
+            "spread": -1,
+            "color": [
+              32,
+              31,
+              28,
+              0.1
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 16,
+            "spread": -6,
+            "color": [
+              32,
+              31,
+              28,
+              0.14
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      },
+      "cobalt": {
+        "--bg-page": [
+          247,
+          246,
+          242,
+          1
+        ],
+        "--bg-sidebar": [
+          239,
+          237,
+          231,
+          1
+        ],
+        "--bg-raised": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--bg-sunken": [
+          240,
+          238,
+          232,
+          1
+        ],
+        "--scrim": [
+          32,
+          31,
+          28,
+          0.32
+        ],
+        "--ink": [
+          32,
+          31,
+          28,
+          1
+        ],
+        "--ink-2": [
+          87,
+          84,
+          77,
+          1
+        ],
+        "--ink-3": [
+          110,
+          107,
+          100,
+          1
+        ],
+        "--ink-on-accent": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--ink-on-ink": [
+          247,
+          246,
+          242,
+          1
+        ],
+        "--line": [
+          32,
+          31,
+          28,
+          0.11
+        ],
+        "--line-strong": [
+          32,
+          31,
+          28,
+          0.17
+        ],
+        "--line-focus": [
+          32,
+          31,
+          28,
+          0.26
+        ],
+        "--fill-hover": [
+          32,
+          31,
+          28,
+          0.05
+        ],
+        "--fill-selected": [
+          32,
+          31,
+          28,
+          0.075
+        ],
+        "--fill-press": [
+          32,
+          31,
+          28,
+          0.1
+        ],
+        "--fill-disabled": [
+          32,
+          31,
+          28,
+          0.12
+        ],
+        "--accent": [
+          36,
+          86,
+          211,
+          1
+        ],
+        "--accent-hover": [
+          36.41,
+          79.36,
+          183.04,
+          1
+        ],
+        "--accent-press": [
+          64.24,
+          111.18,
+          217.74,
+          1
+        ],
+        "--accent-soft": [
+          36,
+          86,
+          211,
+          0.4
+        ],
+        "--status-error": [
+          181,
+          49,
+          42,
+          1
+        ],
+        "--status-warning": [
+          168,
+          106,
+          0,
+          1
+        ],
+        "--status-success": [
+          47,
+          138,
+          79,
+          1
+        ],
+        "--data-1": [
+          42,
+          120,
+          214,
+          1
+        ],
+        "--data-2": [
+          235,
+          104,
+          52,
+          1
+        ],
+        "--data-3": [
+          27,
+          175,
+          122,
+          1
+        ],
+        "--syn-keyword": [
+          43.9,
+          92.62,
+          153.51,
+          1
+        ],
+        "--syn-string": [
+          46.36,
+          105.9,
+          77.22,
+          1
+        ],
+        "--syn-number": [
+          152.3,
+          76.82,
+          47.04,
+          1
+        ],
+        "--syn-function": [
+          32,
+          31,
+          28,
+          1
+        ],
+        "--syn-comment": [
+          110,
+          107,
+          100,
+          1
+        ],
+        "--switch-off": [
+          32,
+          31,
+          28,
+          0.16
+        ],
+        "--switch-knob-off": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--seg-track": [
+          32,
+          31,
+          28,
+          0.06
+        ],
+        "--seg-thumb": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.14
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              32,
+              31,
+              28,
+              0.12
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.16
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -2,
+            "color": [
+              32,
+              31,
+              28,
+              0.1
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 16,
+            "blur": 32,
+            "spread": -10,
+            "color": [
+              32,
+              31,
+              28,
+              0.18
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.16
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 5,
+            "spread": -1,
+            "color": [
+              32,
+              31,
+              28,
+              0.1
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 16,
+            "spread": -6,
+            "color": [
+              32,
+              31,
+              28,
+              0.14
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      },
+      "ink": {
+        "--bg-page": [
+          247,
+          246,
+          242,
+          1
+        ],
+        "--bg-sidebar": [
+          239,
+          237,
+          231,
+          1
+        ],
+        "--bg-raised": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--bg-sunken": [
+          240,
+          238,
+          232,
+          1
+        ],
+        "--scrim": [
+          32,
+          31,
+          28,
+          0.32
+        ],
+        "--ink": [
+          32,
+          31,
+          28,
+          1
+        ],
+        "--ink-2": [
+          87,
+          84,
+          77,
+          1
+        ],
+        "--ink-3": [
+          110,
+          107,
+          100,
+          1
+        ],
+        "--ink-on-accent": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--ink-on-ink": [
+          247,
+          246,
+          242,
+          1
+        ],
+        "--line": [
+          32,
+          31,
+          28,
+          0.11
+        ],
+        "--line-strong": [
+          32,
+          31,
+          28,
+          0.17
+        ],
+        "--line-focus": [
+          32,
+          31,
+          28,
+          0.26
+        ],
+        "--fill-hover": [
+          32,
+          31,
+          28,
+          0.05
+        ],
+        "--fill-selected": [
+          32,
+          31,
+          28,
+          0.075
+        ],
+        "--fill-press": [
+          32,
+          31,
+          28,
+          0.1
+        ],
+        "--fill-disabled": [
+          32,
+          31,
+          28,
+          0.12
+        ],
+        "--accent": [
+          32,
+          31,
+          28,
+          1
+        ],
+        "--accent-hover": [
+          32.01,
+          31,
+          28,
+          1
+        ],
+        "--accent-press": [
+          57.4,
+          56.34,
+          53.1,
+          1
+        ],
+        "--accent-soft": [
+          32,
+          31,
+          28,
+          0.4
+        ],
+        "--status-error": [
+          181,
+          49,
+          42,
+          1
+        ],
+        "--status-warning": [
+          168,
+          106,
+          0,
+          1
+        ],
+        "--status-success": [
+          47,
+          138,
+          79,
+          1
+        ],
+        "--data-1": [
+          42,
+          120,
+          214,
+          1
+        ],
+        "--data-2": [
+          235,
+          104,
+          52,
+          1
+        ],
+        "--data-3": [
+          27,
+          175,
+          122,
+          1
+        ],
+        "--syn-keyword": [
+          43.9,
+          92.62,
+          153.51,
+          1
+        ],
+        "--syn-string": [
+          46.36,
+          105.9,
+          77.22,
+          1
+        ],
+        "--syn-number": [
+          152.3,
+          76.82,
+          47.04,
+          1
+        ],
+        "--syn-function": [
+          32,
+          31,
+          28,
+          1
+        ],
+        "--syn-comment": [
+          110,
+          107,
+          100,
+          1
+        ],
+        "--switch-off": [
+          32,
+          31,
+          28,
+          0.16
+        ],
+        "--switch-knob-off": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--seg-track": [
+          32,
+          31,
+          28,
+          0.06
+        ],
+        "--seg-thumb": [
+          255,
+          255,
+          255,
+          1
+        ],
+        "--seg-thumb-shadow": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.14
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": [
+              32,
+              31,
+              28,
+              0.12
+            ]
+          }
+        ],
+        "--shadow-float": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.16
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 6,
+            "spread": -2,
+            "color": [
+              32,
+              31,
+              28,
+              0.1
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 16,
+            "blur": 32,
+            "spread": -10,
+            "color": [
+              32,
+              31,
+              28,
+              0.18
+            ]
+          }
+        ],
+        "--shadow-tooltip": [
+          {
+            "inset": false,
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 0.5,
+            "color": [
+              32,
+              31,
+              28,
+              0.16
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 2,
+            "blur": 5,
+            "spread": -1,
+            "color": [
+              32,
+              31,
+              28,
+              0.1
+            ]
+          },
+          {
+            "inset": false,
+            "x": 0,
+            "y": 8,
+            "blur": 16,
+            "spread": -6,
+            "color": [
+              32,
+              31,
+              28,
+              0.14
+            ]
+          }
+        ],
+        "--w-ui": 450,
+        "--w-ui-strong": 550,
+        "--w-label": 500,
+        "--w-read": 400,
+        "--w-read-bold": 620,
+        "--w-heading": 650,
+        "--w-title": 600,
+        "--t-ui": 14,
+        "--lh-ui": 20,
+        "--t-small": 12.5,
+        "--lh-small": 16,
+        "--t-label": 12,
+        "--lh-label": 16,
+        "--t-read": 16,
+        "--lh-read": 26,
+        "--t-h1": 22,
+        "--lh-h1": 28,
+        "--t-h2": 19,
+        "--lh-h2": 26,
+        "--t-h3": 16.5,
+        "--lh-h3": 24,
+        "--t-person": 15.5,
+        "--lh-person": 24,
+        "--t-activity": 14,
+        "--lh-activity": 22,
+        "--t-cell": 14.5,
+        "--lh-cell": 22,
+        "--t-pill": 11.5,
+        "--t-code": 13.5,
+        "--lh-code": 21,
+        "--t-title": 14.5,
+        "--t-wordmark": 16,
+        "--track-heading": -0.012,
+        "--gap-para": 14,
+        "--gap-li": 6,
+        "--s-1": 4,
+        "--s-2": 8,
+        "--s-3": 12,
+        "--s-4": 16,
+        "--s-5": 20,
+        "--s-6": 24,
+        "--s-8": 32,
+        "--s-10": 40,
+        "--s-12": 48,
+        "--sidebar-w": 264,
+        "--rail-w": 56,
+        "--sidebar-pad": 8,
+        "--row-h": 36,
+        "--row-pad": 10,
+        "--header-h": 52,
+        "--col-w": 736,
+        "--figure-w": 880,
+        "--composer-gap": 20,
+        "--hit": 40,
+        "--gutter": 32,
+        "--r-6": 6,
+        "--r-8": 8,
+        "--r-12": 12,
+        "--r-16": 16,
+        "--r-tail": 6,
+        "--dur-1": 80,
+        "--dur-2": 120,
+        "--dur-3": 160,
+        "--dur-3-out": 110,
+        "--dur-4": 220,
+        "--dur-5": 320,
+        "--dur-6": 520,
+        "--dur-snap": 290,
+        "--dur-word": 140,
+        "--dur-settle": 300,
+        "--dur-shimmer": 1600,
+        "--delay-tooltip": 400,
+        "--warm-tooltip": 300,
+        "--delay-card": 150,
+        "--hold-copied": 1500,
+        "--delay-edge-fade": 400,
+        "--stagger": 30,
+        "--stagger-trace": 60,
+        "--ease-out": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        },
+        "--ease-out-strong": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        },
+        "--ease-move": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "--ease-standard": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0,
+            0,
+            1
+          ]
+        },
+        "--ease-pop": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.34,
+            1.3,
+            0.64,
+            1
+          ]
+        },
+        "--spring-snap": {
+          "kind": "linear",
+          "points": [
+            0,
+            0.0573,
+            0.1798,
+            0.32,
+            0.4542,
+            0.5719,
+            0.6701,
+            0.7492,
+            0.8114,
+            0.8594,
+            0.896,
+            0.9235,
+            0.9441,
+            0.9593,
+            0.9705,
+            0.9787,
+            0.9847,
+            0.989,
+            0.9921,
+            0.9944,
+            0.996,
+            0.9971,
+            0.998,
+            0.9986,
+            1
+          ]
+        },
+        "--press-scale": 0.98
+      }
+    }
+  },
+  "body": {
+    "dark": {
+      "family": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "size": 14,
+      "lineHeight": 20,
+      "weight": 450,
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        28,
+        27,
+        25,
+        1
+      ]
+    },
+    "dim": {
+      "family": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "size": 14,
+      "lineHeight": 20,
+      "weight": 450,
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        38,
+        37,
+        35,
+        1
+      ]
+    },
+    "light": {
+      "family": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "size": 14,
+      "lineHeight": 20,
+      "weight": 450,
+      "color": [
+        32,
+        31,
+        28,
+        1
+      ],
+      "background": [
+        247,
+        246,
+        242,
+        1
+      ]
+    }
+  },
+  "code": {
+    "family": "\"Commit Mono\", ui-monospace, SFMono-Regular, Menlo, monospace",
+    "size": 13.5,
+    "lineHeight": 21
+  },
+  "reading": {
+    "family": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+    "size": 16,
+    "lineHeight": 26,
+    "weight": 400
+  },
+  "column": {
+    "normal": 736,
+    "wide": 840
+  },
+  "focusRing": {
+    "dark": {
+      "pear": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          200,
+          220,
+          108,
+          1
+        ]
+      },
+      "cobalt": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          138,
+          180,
+          255,
+          1
+        ]
+      },
+      "ink": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ]
+      }
+    },
+    "dim": {
+      "pear": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          200,
+          220,
+          108,
+          1
+        ]
+      },
+      "cobalt": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          138,
+          180,
+          255,
+          1
+        ]
+      },
+      "ink": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ]
+      }
+    },
+    "light": {
+      "pear": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          86,
+          111,
+          18,
+          1
+        ]
+      },
+      "cobalt": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          36,
+          86,
+          211,
+          1
+        ]
+      },
+      "ink": {
+        "on": "btn set-test",
+        "style": "solid",
+        "width": 2,
+        "offset": 2,
+        "color": [
+          32,
+          31,
+          28,
+          1
+        ]
+      }
+    }
+  },
+  "controls": {
+    "button": {
+      "width": 82,
+      "height": 32,
+      "radius": 8,
+      "padding": [
+        0,
+        12,
+        0,
+        12
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 500,
+      "minWidth": 0,
+      "shadow": true,
+      "transitions": {
+        "background-color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "scale": {
+          "duration": 120,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "iconButton": {
+      "width": 32,
+      "height": 32,
+      "radius": 8,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "minWidth": 0,
+      "shadow": false,
+      "transitions": {
+        "translate": {
+          "duration": 320,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.4,
+              0,
+              0.2,
+              1
+            ]
+          }
+        },
+        "background-color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "scale": {
+          "duration": 120,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "textButton": {
+      "width": 44,
+      "height": 26,
+      "radius": 8,
+      "padding": [
+        0,
+        8,
+        0,
+        8
+      ],
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 500,
+      "minWidth": 0,
+      "shadow": false,
+      "transitions": {
+        "background-color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "scale": {
+          "duration": 120,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "segmented": {
+      "width": 276,
+      "height": 28,
+      "radius": 8,
+      "padding": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "minWidth": 0,
+      "shadow": false,
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "segmentedItem": {
+      "width": 68,
+      "height": 24,
+      "radius": 6,
+      "padding": [
+        0,
+        10,
+        0,
+        10
+      ],
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 500,
+      "minWidth": 0,
+      "shadow": false,
+      "transitions": {
+        "color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "segmentedThumb": {
+      "width": 68,
+      "height": 24,
+      "radius": 6,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "minWidth": 0,
+      "shadow": true,
+      "transitions": {
+        "translate": {
+          "duration": 290,
+          "easing": {
+            "kind": "linear",
+            "points": [
+              0,
+              0.0573,
+              0.1798,
+              0.32,
+              0.4542,
+              0.5719,
+              0.6701,
+              0.7492,
+              0.8114,
+              0.8594,
+              0.896,
+              0.9235,
+              0.9441,
+              0.9593,
+              0.9705,
+              0.9787,
+              0.9847,
+              0.989,
+              0.9921,
+              0.9944,
+              0.996,
+              0.9971,
+              0.998,
+              0.9986,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "switch": {
+      "width": 30,
+      "height": 18,
+      "radius": 9,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "minWidth": 0,
+      "shadow": false,
+      "transitions": {
+        "background-color": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "switchKnob": {
+      "width": 14,
+      "height": 14,
+      "radius": 50,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "minWidth": 0,
+      "shadow": true,
+      "transitions": {
+        "translate": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        },
+        "background-color": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "select": {
+      "width": 208,
+      "height": 32,
+      "radius": 8,
+      "padding": [
+        0,
+        8,
+        0,
+        12
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "minWidth": 0,
+      "shadow": true,
+      "transitions": {
+        "background-color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "tooltip": {
+      "width": 156,
+      "height": 26,
+      "radius": 8,
+      "padding": [
+        5,
+        8,
+        5,
+        8
+      ],
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 500,
+      "minWidth": 0,
+      "shadow": true,
+      "transitions": {
+        "opacity": {
+          "duration": 120,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    }
+  },
+  "menu": {
+    "width": 232,
+    "height": 145,
+    "radius": 12,
+    "padding": [
+      4,
+      4,
+      4,
+      4
+    ],
+    "fontSize": 14,
+    "lineHeight": 20,
+    "fontWeight": 450,
+    "minWidth": 232,
+    "shadow": true,
+    "transitions": {
+      "opacity": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "display": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "overlay": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      }
+    },
+    "enter": {
+      "opacity": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      }
+    },
+    "exit": {
+      "opacity": {
+        "duration": 110,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 110,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        }
+      }
+    },
+    "item": {
+      "width": 0,
+      "height": 0,
+      "radius": 8,
+      "padding": [
+        6,
+        10,
+        6,
+        10
+      ],
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "minWidth": 0,
+      "shadow": false,
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    }
+  },
+  "calmDialog": {
+    "width": 400,
+    "height": 136,
+    "radius": 16,
+    "padding": [
+      20,
+      20,
+      16,
+      20
+    ],
+    "fontSize": 14,
+    "lineHeight": 20,
+    "fontWeight": 450,
+    "minWidth": 0,
+    "shadow": true,
+    "transitions": {
+      "opacity": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "display": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "overlay": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      }
+    },
+    "enter": {
+      "opacity": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.25,
+            0.1,
+            0.25,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 160,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      }
+    },
+    "exit": {
+      "opacity": {
+        "duration": 110,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.25,
+            0.1,
+            0.25,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 110,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        }
+      }
+    }
+  },
+  "largeDialog": {
+    "width": 960,
+    "height": 624,
+    "radius": 16,
+    "padding": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "fontSize": 14,
+    "lineHeight": 20,
+    "fontWeight": 450,
+    "minWidth": 0,
+    "shadow": true,
+    "transitions": {
+      "opacity": {
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "display": {
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      },
+      "overlay": {
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      }
+    },
+    "enter": {
+      "opacity": {
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.25,
+            0.1,
+            0.25,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 320,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.16,
+            1,
+            0.3,
+            1
+          ]
+        }
+      }
+    },
+    "exit": {
+      "opacity": {
+        "duration": 220,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.25,
+            0.1,
+            0.25,
+            1
+          ]
+        }
+      },
+      "scale": {
+        "duration": 220,
+        "easing": {
+          "kind": "cubic-bezier",
+          "points": [
+            0.2,
+            0.8,
+            0.2,
+            1
+          ]
+        }
+      }
+    }
+  },
+  "reducedMotion": {
+    "menu": {
+      "enter": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.16,
+              1,
+              0.3,
+              1
+            ]
+          }
+        }
+      },
+      "exit": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "calmDialog": {
+      "enter": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      },
+      "exit": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "largeDialog": {
+      "enter": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      },
+      "exit": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "controls": {
+      "segmentedThumb": {
+        "width": 68,
+        "height": 24,
+        "radius": 6,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "minWidth": 0,
+        "shadow": true,
+        "transitions": {
+          "opacity": {
+            "duration": 0,
+            "easing": {
+              "kind": "linear",
+              "points": [
+                0,
+                0.0573,
+                0.1798,
+                0.32,
+                0.4542,
+                0.5719,
+                0.6701,
+                0.7492,
+                0.8114,
+                0.8594,
+                0.896,
+                0.9235,
+                0.9441,
+                0.9593,
+                0.9705,
+                0.9787,
+                0.9847,
+                0.989,
+                0.9921,
+                0.9944,
+                0.996,
+                0.9971,
+                0.998,
+                0.9986,
+                1
+              ]
+            }
+          },
+          "color": {
+            "duration": 0,
+            "easing": {
+              "kind": "linear",
+              "points": [
+                0,
+                0.0573,
+                0.1798,
+                0.32,
+                0.4542,
+                0.5719,
+                0.6701,
+                0.7492,
+                0.8114,
+                0.8594,
+                0.896,
+                0.9235,
+                0.9441,
+                0.9593,
+                0.9705,
+                0.9787,
+                0.9847,
+                0.989,
+                0.9921,
+                0.9944,
+                0.996,
+                0.9971,
+                0.998,
+                0.9986,
+                1
+              ]
+            }
+          },
+          "background-color": {
+            "duration": 0,
+            "easing": {
+              "kind": "linear",
+              "points": [
+                0,
+                0.0573,
+                0.1798,
+                0.32,
+                0.4542,
+                0.5719,
+                0.6701,
+                0.7492,
+                0.8114,
+                0.8594,
+                0.896,
+                0.9235,
+                0.9441,
+                0.9593,
+                0.9705,
+                0.9787,
+                0.9847,
+                0.989,
+                0.9921,
+                0.9944,
+                0.996,
+                0.9971,
+                0.998,
+                0.9986,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "switchKnob": {
+        "width": 14,
+        "height": 14,
+        "radius": 50,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "minWidth": 0,
+        "shadow": true,
+        "transitions": {
+          "opacity": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.2,
+                0.8,
+                0.2,
+                1
+              ]
+            }
+          },
+          "color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          },
+          "background-color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.2,
+                0.8,
+                0.2,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "button": {
+        "width": 82,
+        "height": 32,
+        "radius": 8,
+        "padding": [
+          0,
+          12,
+          0,
+          12
+        ],
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 500,
+        "minWidth": 0,
+        "shadow": true,
+        "transitions": {
+          "background-color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          },
+          "color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          },
+          "scale": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.2,
+                0.8,
+                0.2,
+                1
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

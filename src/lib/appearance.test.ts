@@ -4,6 +4,7 @@ import {
   DEFAULT_APPEARANCE,
   appearanceAttributes,
   appearanceSchema,
+  applyAppearance,
   colorSchemeFor,
   nextPatch,
   parseAppearance,
@@ -22,8 +23,9 @@ test("appearanceAttributes turns each choice into one data attribute", () => {
     "data-text-size": "md",
     "data-reply-font": "sans",
     "data-chat-width": "normal",
-    "data-accent": "sun",
+    "data-accent": "pear",
   });
+  assert.equal(DEFAULT_APPEARANCE.accent, "pear");
 });
 
 test("parseAppearance keeps known values and falls back per field", () => {
@@ -33,27 +35,37 @@ test("parseAppearance keeps known values and falls back per field", () => {
     textSize: "md",
     replyFont: "serif",
     chatWidth: "wide",
-    accent: "rose",
+    accent: "pear",
   });
   assert.deepEqual(parseAppearance(undefined), DEFAULT_APPEARANCE);
   assert.deepEqual(parseAppearance("dark"), DEFAULT_APPEARANCE);
 });
 
-test("parseAppearance reads a new accent name as the nearest old accent and keeps the old names", () => {
-  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"], ["sun", "sun"], ["sky", "sky"], ["rose", "rose"], ["sand", "sand"], ["violet", "sun"], ["toString", "sun"]]) {
-    assert.equal(parseAppearance({ accent: stored }).accent, shown, stored);
-  }
+const NEW_ACCENTS = ["pear", "cobalt", "ink"];
+const READS = [["sun", "pear"], ["sky", "cobalt"], ["rose", "pear"], ["sand", "ink"], ["pear", "pear"], ["cobalt", "cobalt"], ["ink", "ink"], ["violet", "pear"], ["toString", "pear"], [3, "pear"]] as const;
+
+test("parseAppearance maps each legacy accent to its nearest new one and anything else to Pear", () => {
+  for (const [stored, shown] of READS) assert.equal(parseAppearance({ accent: stored }).accent, shown, String(stored));
 });
 
-test("appearanceSchema reads a new accent name as the nearest old accent and still rejects other names", () => {
-  for (const [stored, shown] of [["pear", "sun"], ["cobalt", "sky"], ["ink", "sand"], ["rose", "rose"]]) {
-    assert.equal(appearanceSchema.parse({ ...DEFAULT_APPEARANCE, accent: stored }).accent, shown, stored);
+test("appearanceSchema takes only the new accent names", () => {
+  for (const accent of NEW_ACCENTS) assert.equal(appearanceSchema.parse({ ...DEFAULT_APPEARANCE, accent }).accent, accent);
+  for (const accent of ["sun", "sky", "rose", "sand", "violet"]) assert.equal(appearanceSchema.safeParse({ ...DEFAULT_APPEARANCE, accent }).success, false, accent);
+});
+
+test("applyAppearance never writes an accent outside the new set, whatever was stored", () => {
+  for (const [stored] of READS) {
+    const attributes = new Map<string, string>();
+    const root = { getAttribute: (name: string) => attributes.get(name) ?? null, setAttribute: (name: string, value: string) => void attributes.set(name, value) };
+    applyAppearance(parseAppearance({ accent: stored }), root as unknown as HTMLElement);
+    assert.ok(NEW_ACCENTS.includes(attributes.get("data-accent") ?? ""), `${String(stored)} wrote ${attributes.get("data-accent")}`);
   }
-  assert.equal(appearanceSchema.safeParse({ ...DEFAULT_APPEARANCE, accent: "violet" }).success, false);
 });
 
 test("themeColorFor gives one color per fixed theme and two media entries for system", () => {
-  assert.equal(themeColorFor("dark"), "#0b0c0f");
+  assert.equal(themeColorFor("dark"), "#1c1b19");
+  assert.equal(themeColorFor("dim"), "#262523");
+  assert.equal(themeColorFor("light"), "#f7f6f2");
   const system = themeColorFor("system");
   assert.ok(Array.isArray(system));
   assert.deepEqual(
@@ -117,12 +129,12 @@ test("clicks on other fields while a save is out go together in one follow-up sa
     select({ theme: "dim" }),
     select({ textSize: "lg" }),
     select({ replyFont: "serif" }),
-    select({ accent: "sky" }),
+    select({ accent: "cobalt" }),
     "server-ok",
     "server-ok",
   ]);
-  assert.deepEqual(sent, [{ theme: "dim" }, { textSize: "lg", replyFont: "serif", accent: "sky" }]);
-  assert.deepEqual(server, { theme: "dim", textSize: "lg", replyFont: "serif", chatWidth: "normal", accent: "sky" });
+  assert.deepEqual(sent, [{ theme: "dim" }, { textSize: "lg", replyFont: "serif", accent: "cobalt" }]);
+  assert.deepEqual(server, { theme: "dim", textSize: "lg", replyFont: "serif", chatWidth: "normal", accent: "cobalt" });
   assert.deepEqual(queue.committed, server);
 });
 
@@ -150,15 +162,15 @@ test("a failed save puts back only what it carried and keeps earlier saves", () 
 });
 
 test("the next click clears the error", () => {
-  const { queue } = run(DEFAULT_APPEARANCE, [select({ theme: "light" }), "server-fail", select({ accent: "rose" })]);
+  const { queue } = run(DEFAULT_APPEARANCE, [select({ theme: "light" }), "server-fail", select({ accent: "ink" })]);
   assert.equal(queue.error, null);
-  assert.deepEqual(queue.inFlight, { accent: "rose" });
+  assert.deepEqual(queue.inFlight, { accent: "ink" });
 });
 
 test("a save keeps another tab's change to a field this card did not touch", () => {
-  const server = { ...DEFAULT_APPEARANCE, accent: "sand" as const };
+  const server = { ...DEFAULT_APPEARANCE, accent: "ink" as const };
   const { queue } = run(DEFAULT_APPEARANCE, [select({ theme: "light" }), "server-ok"], server);
-  assert.deepEqual(shownAppearance(queue), { ...DEFAULT_APPEARANCE, theme: "light", accent: "sand" });
+  assert.deepEqual(shownAppearance(queue), { ...DEFAULT_APPEARANCE, theme: "light", accent: "ink" });
 });
 
 test("a click made while a save is out still goes out when that save fails", () => {
@@ -174,12 +186,43 @@ test("the server's appearance after a refresh replaces the saved state under any
   queue = reduceSaveQueue(queue, { type: "synced", appearance: { ...DEFAULT_APPEARANCE, theme: "light" } });
   assert.deepEqual(shownAppearance(queue), { ...DEFAULT_APPEARANCE, theme: "light" });
 
-  let busy = reduceSaveQueue(saveQueue(DEFAULT_APPEARANCE), { type: "select", patch: { accent: "rose" } });
+  let busy = reduceSaveQueue(saveQueue(DEFAULT_APPEARANCE), { type: "select", patch: { accent: "ink" } });
   busy = reduceSaveQueue(busy, { type: "send" });
   busy = reduceSaveQueue(busy, { type: "synced", appearance: { ...DEFAULT_APPEARANCE, theme: "dim" } });
-  assert.deepEqual(shownAppearance(busy), { ...DEFAULT_APPEARANCE, theme: "dim", accent: "rose" });
-  assert.deepEqual(busy.inFlight, { accent: "rose" });
+  assert.deepEqual(shownAppearance(busy), { ...DEFAULT_APPEARANCE, theme: "dim", accent: "ink" });
+  assert.deepEqual(busy.inFlight, { accent: "ink" });
 
   const same = saveQueue(DEFAULT_APPEARANCE);
   assert.equal(reduceSaveQueue(same, { type: "synced", appearance: { ...DEFAULT_APPEARANCE } }), same);
+});
+
+test("a second theme change before the first one's frames end keeps theme-switching through its own repaint", () => {
+  const attributes = new Map<string, string>();
+  const classes = new Set<string>();
+  const root = {
+    getAttribute: (name: string) => attributes.get(name) ?? null,
+    setAttribute: (name: string, value: string) => void attributes.set(name, value),
+    classList: { add: (name: string) => void classes.add(name), remove: (name: string) => void classes.delete(name) },
+  } as unknown as HTMLElement;
+  let queue: (() => void)[] = [];
+  const saved = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = ((callback: () => void) => queue.push(callback)) as typeof requestAnimationFrame;
+  // One frame runs the callbacks queued before it; a callback queued during a frame waits for the next one.
+  const frame = () => {
+    const running = queue;
+    queue = [];
+    for (const callback of running) callback();
+  };
+  try {
+    applyAppearance({ ...DEFAULT_APPEARANCE, theme: "light" }, root);
+    assert.ok(classes.has("theme-switching"));
+    frame();
+    applyAppearance({ ...DEFAULT_APPEARANCE, theme: "dim" }, root);
+    frame();
+    assert.ok(classes.has("theme-switching"), "the first change's callback removed the class before the second change painted");
+    frame();
+    assert.ok(!classes.has("theme-switching"), "the class stayed after both changes had painted");
+  } finally {
+    globalThis.requestAnimationFrame = saved;
+  }
 });

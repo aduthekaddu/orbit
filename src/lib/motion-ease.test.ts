@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-// tw-animate-css runs animate-in and animate-out with `var(--tw-ease, ease)`, so an element animates on the
-// Orbit curve only when its own classes set ease-orbit with no variant: `data-[state=open]:ease-orbit` leaves the
-// exit on `ease`. Transitions take ease-orbit from --default-transition-timing-function in globals.css, which
-// the motion browse scenario checks.
+// tw-animate-css runs animate-in and animate-out with `var(--tw-ease, ease)`, so an element animates on an Orbit curve
+// only when its own classes set one of the curve tokens with no variant: `data-[state=open]:ease-out-strong` leaves the
+// exit on `ease`. Transitions take ease-out from --default-transition-timing-function in globals.css, which the motion
+// browse scenario checks. The curves are the prototype's (proto/core/tokens.css).
 
 const SCANNED = ["src/**/*.tsx", "src/**/*.ts"];
 const STRING = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
-const FIX = "add ease-orbit to the same class string, per docs/design.md (Rules, Motion)";
+export const CURVES = ["ease-out", "ease-out-strong", "ease-move", "ease-standard", "ease-pop"];
+const FIX = `add one of ${CURVES.join(", ")} to the same class string, per docs/design.md (Rules, Motion)`;
 
 export type OffCurve = { line: number; classes: string };
 
@@ -19,40 +20,45 @@ export function findOffCurveAnimations(source: string): OffCurve[] {
     const classes = match[0].slice(1, -1);
     const tokens = classes.split(/\s+/).map((token) => token.replace(/^!|!$/g, ""));
     const animates = tokens.some((token) => /(^|:)animate-(in|out)$/.test(token));
-    if (animates && !tokens.includes("ease-orbit")) found.push({ line: source.slice(0, match.index).split("\n").length, classes });
+    if (animates && !tokens.some((token) => CURVES.includes(token))) found.push({ line: source.slice(0, match.index).split("\n").length, classes });
   }
   return found;
 }
 
-test("the scan reports an enter or exit animation with no ease-orbit", () => {
+test("the scan reports an enter or exit animation with no curve token", () => {
   const source = [
     "<DialogPrimitive.Overlay",
     '  className="fixed inset-0 data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=open]:fade-in-0"',
     "/>",
     'const tip = cn("animate-in fade-in-0 zoom-in-95", className);',
-    'const menu = "data-[state=open]:ease-orbit data-[state=closed]:animate-out";',
+    'const menu = "data-[state=open]:ease-out-strong data-[state=closed]:animate-out";',
     'const toast = "animate-in! fade-in-0";',
+    'const old = "animate-in fade-in-0 ease-orbit";',
   ].join("\n");
   assert.deepEqual(
     findOffCurveAnimations(source).map((hit) => hit.line),
-    [2, 4, 5, 6],
+    [2, 4, 5, 6, 7],
   );
 });
 
-test("the scan accepts ease-orbit beside the animation and ignores other motion classes", () => {
+test("the scan accepts each curve token beside the animation and ignores other motion classes", () => {
   const source = [
-    'className="duration-200 ease-orbit data-[state=closed]:animate-out data-[state=open]:animate-in"',
-    'const row = "transition-colors hover:bg-accent";',
+    ...CURVES.map((curve) => `className="duration-(--dur-3) ${curve} data-[state=closed]:animate-out data-[state=open]:animate-in"`),
+    'const row = "transition-colors hover:bg-fill-hover";',
     'const reply = "animate-rise";',
   ].join("\n");
   assert.deepEqual(findOffCurveAnimations(source), []);
 });
 
-test("every animate-in and animate-out in src runs on ease-orbit", () => {
+test("every animate-in and animate-out in src runs on a curve token, and nothing names ease-orbit", () => {
   const files = [...new Set(SCANNED.flatMap((pattern) => globSync(pattern)))].filter((file) => !/\.test\.tsx?$/.test(file)).sort();
   assert.ok(files.length > 100, `the scan found only ${files.length} files; check SCANNED`);
-  const problems = files.flatMap((file) =>
-    findOffCurveAnimations(readFileSync(file, "utf8")).map((hit) => `${file}:${hit.line} animates without ease-orbit; ${FIX}.`),
-  );
+  const problems = files.flatMap((file) => {
+    const source = readFileSync(file, "utf8");
+    return [
+      ...findOffCurveAnimations(source).map((hit) => `${file}:${hit.line} animates without a curve token; ${FIX}.`),
+      ...[...source.matchAll(/ease-orbit/g)].map((match) => `${file}:${source.slice(0, match.index).split("\n").length} names ease-orbit, which is gone; use ease-out.`),
+    ];
+  });
   assert.deepEqual(problems, []);
 });

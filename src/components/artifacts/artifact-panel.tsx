@@ -78,7 +78,7 @@ function ArtifactPreview({ artifact, onClose, onFix }: { artifact: Artifact; onC
       </div>
       {message ? (
         <div role="alert" className="shrink-0 border-t text-sm text-destructive">
-          <ScrollFade axis="y" fade="var(--card)" scrollerClassName="max-h-40 p-3">
+          <ScrollFade axis="y" fade="var(--bg-raised)" scrollerClassName="max-h-40 p-3">
             <pre className="whitespace-pre-wrap break-words">{message}</pre>
           </ScrollFade>
           {onFix ? (
@@ -236,7 +236,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
               }
             }}
             onBlur={() => endRename(true, false)}
-            className="h-8 min-w-0 flex-1 rounded-md border bg-surface-sunken px-2 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11"
+            className="h-8 min-w-0 flex-1 rounded-md border bg-sunken px-2 text-field text-foreground placeholder:text-muted-foreground pointer-coarse:h-11"
           />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
@@ -277,7 +277,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b p-2">
         <div role="tablist" aria-label="Artifact view" className="flex gap-1">
           {views.map((value) => (
-            <Button key={value} ref={(node) => { tabRefs.current[value] = node; }} role="tab" tabIndex={view === value ? 0 : -1} aria-selected={view === value} aria-controls={`artifact-${value}`} id={`artifact-tab-${value}`} variant="ghost" size="sm" onClick={() => setTab(value)} onKeyDown={(event) => tabKeyDown(event, value)} className={cn("pointer-coarse:h-11", view === value && "bg-surface-raised")}>
+            <Button key={value} ref={(node) => { tabRefs.current[value] = node; }} role="tab" tabIndex={view === value ? 0 : -1} aria-selected={view === value} aria-controls={`artifact-${value}`} id={`artifact-tab-${value}`} variant="ghost" size="sm" onClick={() => setTab(value)} onKeyDown={(event) => tabKeyDown(event, value)} className={cn("pointer-coarse:h-11", view === value && "bg-card")}>
               {VIEW_LABEL[value]}
             </Button>
           ))}
@@ -300,8 +300,8 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
       <div role="tabpanel" id="artifact-preview" aria-labelledby="artifact-tab-preview" hidden={view !== "preview"} className={cn("min-h-0 flex-1 flex-col", view === "preview" && "flex")}>
         <ArtifactPreview key={`${artifact.key}\n${revision}\n${artifact.code}`} artifact={artifact} onClose={onClose} onFix={onFix} />
       </div>
-      <div role="tabpanel" id="artifact-code" aria-labelledby="artifact-tab-code" hidden={view !== "code"} className="min-h-0 flex-1 overflow-hidden bg-surface-sunken">
-        <ScrollFade axis="x" fade="var(--surface-sunken)" className="h-full overflow-y-auto scrollbar-thin">
+      <div role="tabpanel" id="artifact-code" aria-labelledby="artifact-tab-code" hidden={view !== "code"} className="min-h-0 flex-1 overflow-hidden bg-sunken">
+        <ScrollFade axis="x" fade="var(--bg-sunken)" className="h-full overflow-y-auto scrollbar-thin">
           <ArtifactCode artifact={artifact} />
         </ScrollFade>
       </div>

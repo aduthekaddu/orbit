@@ -12,7 +12,7 @@ export function ModelBadges({ caps, id }: { caps: ModelCaps; id?: string }) {
       {caps.pdf ? <FilePdfIcon weight="regular" role="img" aria-label="PDFs" className={icon} /> : null}
       {caps.tools ? <WrenchIcon weight="regular" role="img" aria-label="Tools" className={icon} /> : null}
       {caps.reasoning ? <BrainIcon weight="regular" role="img" aria-label="Reasoning" className={icon} /> : null}
-      {caps.contextTokens ? <span className="num text-meta">{contextLabel(caps.contextTokens)}</span> : null}
+      {caps.contextTokens ? <span className="tabular-nums text-meta">{contextLabel(caps.contextTokens)}</span> : null}
     </span>
   );
 }

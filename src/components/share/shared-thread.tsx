@@ -81,13 +81,13 @@ function ReplyText({ text, messageId, textOrdinal, cards, onOpen }: {
     pre: ({ node }) => <CodeBlock node={node} cardFor={(index) => cards.get(artifactKey(messageId, textOrdinal, index))} onOpen={onOpen} />,
   }), [cards, messageId, textOrdinal, onOpen]);
   return (
-    <div className="font-reply text-prose break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+    <div className="font-reply font-read text-prose break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0">
       <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>{text}</Markdown>
     </div>
   );
 }
 
-const chip = "inline-flex h-7 w-fit max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-surface-sunken px-2.5 text-meta text-muted-foreground";
+const chip = "inline-flex h-7 w-fit max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-sunken px-2.5 text-meta text-muted-foreground";
 
 const TOOL_LINE = {
   succeeded: (label: string) => label,
@@ -103,7 +103,7 @@ function MessageView({ message, cards, onOpen }: { message: ShareMessage; cards:
       case "text": {
         const ordinal = textOrdinal++;
         return user ? (
-          <div key={index} className="max-w-[85%] min-w-0 rounded-2xl border bg-surface-raised px-3.5 py-2 text-prose break-words whitespace-pre-wrap">{part.text}</div>
+          <div key={index} className="max-w-[85%] min-w-0 rounded-2xl border bg-card px-3.5 py-2 text-prose break-words whitespace-pre-wrap">{part.text}</div>
         ) : (
           <ReplyText key={index} text={part.text} messageId={message.id} textOrdinal={ordinal} cards={cards} onOpen={onOpen} />
         );

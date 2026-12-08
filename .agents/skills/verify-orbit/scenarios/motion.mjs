@@ -1,7 +1,10 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
-const ORBIT_EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
-const LOADERS = new Set(["orbit-x", "orbit-y", "orbit-z", "shimmer"]);
+// The prototype's curves (proto/core/tokens.css): ease-out, ease-out-strong, ease-move, ease-standard and ease-pop,
+// plus the selection indicator's spring. Loops are loaders and run on their own linear timing.
+const CURVES = new Set(["cubic-bezier(0.2, 0.8, 0.2, 1)", "cubic-bezier(0.16, 1, 0.3, 1)", "cubic-bezier(0.4, 0, 0.2, 1)", "cubic-bezier(0.2, 0, 0, 1)", "cubic-bezier(0.34, 1.3, 0.64, 1)"]);
+const SNAP = /^linear\(/;
+const LOADERS = new Set(["orbit-x", "orbit-y", "orbit-z", "shimmer", "shimmer-text"]);
 
 function installProbe() {
   const list = (value) => value.split(/,\s*(?![^(]*\))/);
@@ -15,11 +18,23 @@ function installProbe() {
     return `${el.tagName.toLowerCase()}${slot ? `[${slot}]` : ""}${role ? `[role=${role}]` : ""}${name ? `[${name}]` : ""}`;
   };
   const state = { on: false, run: 0, frame: 0, lastActive: 0, startedAt: 0, seen: new WeakSet(), records: [], expect: [] };
+  // Whether a record moves or scales its target: a transform transition, or tw-animate's enter or exit with any travel,
+  // scale or turn left in its variables.
+  const moves = (record, target) => {
+    if (record.kind === "transition") return ["transform", "translate", "scale", "rotate"].includes(record.name);
+    // A keyframe animation of its own (rise) moves when any keyframe holds a transform other than the identity.
+    if (record.name !== "enter" && record.name !== "exit") return Boolean(record.keyframeMoves);
+    if (!target) return false;
+    const style = getComputedStyle(target);
+    const read = (part) => style.getPropertyValue(`--tw-${record.name}-${part}`).trim();
+    const is = (value, rest) => value === "" || parseFloat(value) === rest;
+    return !(is(read("translate-x"), 0) && is(read("translate-y"), 0) && is(read("scale"), 1) && is(read("rotate"), 0));
+  };
   const push = (record, target) => {
     const expected = state.expect.flatMap((e, i) =>
       (e.name === record.name || (e.name === "transition" && record.kind === "transition")) && target?.matches(e.selector) && (!e.labelled || labelledBy(target) === e.labelled) ? [i] : [],
     );
-    state.records.push({ ...record, on: label(target), expected });
+    state.records.push({ ...record, on: label(target), expected, moves: moves(record, target) });
   };
   const add = (animation) => {
     state.seen.add(animation);
@@ -28,7 +43,9 @@ function installProbe() {
     const transition = animation instanceof CSSTransition;
     const easings = transition ? [effect.getTiming().easing] : effect.getKeyframes().map((k) => k.easing);
     const name = transition ? animation.transitionProperty : (animation.animationName ?? (animation.id || "script"));
-    push({ kind: transition ? "transition" : "animation", name, duration: timing.duration, active: timing.activeDuration, easing: [...new Set(easings)].join(" | ") }, effect.target);
+    const identity = /^(none|matrix\(1, 0, 0, 1, 0, 0\)|(translate|scale)(3d|[XYZ])?\((0(px)?|1)(, ?(0(px)?|1))*\))$/;
+    const keyframeMoves = !transition && effect.getKeyframes().some((keyframe) => ["transform", "translate", "scale", "rotate"].some((property) => keyframe[property] && !identity.test(String(keyframe[property]))));
+    push({ kind: transition ? "transition" : "animation", name, duration: timing.duration, active: timing.activeDuration, easing: [...new Set(easings)].join(" | "), keyframeMoves }, effect.target);
   };
   const started = (event) => {
     if (!state.on) return;
@@ -137,11 +154,12 @@ export default async function motion({ page, origin, useProvider, step, shot }) 
       console.log(`${view.name} ${label}: ${describe(records) || "none"}`);
       const seen = `${expect.map((e) => e.what).join(" + ")} seen`;
       if (view.reduced) {
-        const long = records.filter((r) => r.active >= 20);
-        step(`${view.name} ${label}: ${seen}, nothing runs for 20 ms or more`, missing.length === 0 && long.length === 0, missing.length ? `missing ${missing.join(", ")}` : describe(long));
+        const loops = records.filter((r) => r.active === Infinity);
+        const moving = records.filter((r) => r.moves);
+        step(`${view.name} ${label}: ${seen}, nothing travels, scales or loops`, missing.length === 0 && loops.length === 0 && moving.length === 0, missing.length ? `missing ${missing.join(", ")}` : `loops: ${describe(loops) || "none"}; moving: ${describe(moving) || "none"}`);
       } else {
-        const off = records.filter((r) => !LOADERS.has(r.name) && r.easing !== ORBIT_EASE);
-        step(`${view.name} ${label}: ${seen}, all ${records.length} on ease-orbit`, missing.length === 0 && off.length === 0, missing.length ? `missing ${missing.join(", ")}` : `off curve: ${describe(off)}`);
+        const off = records.filter((r) => !LOADERS.has(r.name) && !CURVES.has(r.easing) && !SNAP.test(r.easing));
+        step(`${view.name} ${label}: ${seen}, all ${records.length} on the prototype's curves`, missing.length === 0 && off.length === 0, missing.length ? `missing ${missing.join(", ")}` : `off curve: ${describe(off)}`);
       }
     };
 
@@ -173,6 +191,41 @@ export default async function motion({ page, origin, useProvider, step, shot }) 
       await measure("Search button hover", [hovered("Search button")], () => hover(search));
       await measure("sidebar link hover", [hovered("Tools link")], () => hover(tab.getByRole("link", { name: "Tools", exact: true })));
       await measure("sidebar row hover", [hovered("inactive chat row")], () => hover(tab.locator(`[data-chat-row="${other}"]`)));
+    }
+
+    if (view.reduced) {
+      // A sent message rises on animate-rise, and a running label wears shimmer-text; reduced motion keeps the 80 ms fade of
+      // the first and the solid ink of the second.
+      await tab.goto(`${origin}/c/${other}`);
+      const composer = tab.getByRole("textbox");
+      await composer.waitFor({ timeout: 15_000 });
+      await measure(
+        "a sent message appears",
+        [{ what: "message rise", name: "rise-fade", selector: ".animate-rise" }],
+        async () => {
+          await composer.fill("[qa:plain] rise");
+          await composer.press("Enter");
+        },
+        () => tab.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 30_000 }).catch(() => {}),
+      );
+      const painted = await tab.evaluate(() => {
+        const label = document.createElement("span");
+        label.className = "shimmer-text";
+        label.textContent = "Thinking";
+        document.body.append(label);
+        const style = getComputedStyle(label);
+        const read = { color: style.color, fill: style.webkitTextFillColor, image: style.backgroundImage, clip: style.webkitBackgroundClip };
+        label.remove();
+        return read;
+      });
+      const alpha = (color) => {
+        const slash = /\/\s*([\d.]+)\s*\)$/.exec(color);
+        if (slash) return Number(slash[1]);
+        const four = /^rgba?\(([^)]*)\)$/.exec(color)?.[1].split(",");
+        return four && four.length === 4 ? Number(four[3]) : 1;
+      };
+      const solid = alpha(painted.color) >= 0.99 && alpha(painted.fill) >= 0.99 && !(painted.clip === "text" && painted.image !== "none");
+      step(`${view.name}: the running label's text is painted in solid ink`, solid, JSON.stringify(painted));
     }
     await context.close();
   }

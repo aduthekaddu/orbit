@@ -42,7 +42,7 @@ Orbit is a self-hosted chat app, shaped like ChatGPT or Claude, that runs on you
 | 21 | [Artifacts page](slices/21.md) | Find, rename, download, and compare versions of every artifact. | Shipped in #287 |
 | 22 | [Share links](slices/22.md) | Share a read-only snapshot of a chat, then update or revoke it. | Shipped in #302 |
 | 23 | [Remote MCP servers](slices/23.md) | Connect outside tool servers, and approve each tool before it runs. | Shipped in #293 |
-| 24 | [Design system](slices/24.md) | New colors, fonts, motion, and building blocks across the app, with every saved preference kept. | 24p shipped in #458, 24a and 24b planned |
+| 24 | [Design system](slices/24.md) | New colors, fonts, motion, and building blocks across the app, with every saved preference kept. | 24p shipped in #458; 24a in progress in #463; 24b planned |
 | 25 | [Generated figures](slices/25.md) | The model draws colored, interactive charts, diagrams, lessons, quizzes, and comparisons inside a reply. | Planned |
 | 34 | [Skills](slices/34.md) | Install your own skills from a GitHub repository or a ZIP file. The model loads a skill when a task matches, and `/` forces one. | Planned |
 | 35 | [Personalization](slices/35.md) | Custom instructions and response styles that apply to every new reply, with a switch to turn them off and a per-chat style. | Planned |

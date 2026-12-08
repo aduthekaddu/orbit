@@ -186,8 +186,9 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const html = await response.text();
       return { reader, response, html, requests, violations };
     }
+    // data-input records the last key or pointer press in this tab. It is input state, so two readers of one page can differ on it.
     const appearanceOf = (target) => target.evaluate(() =>
-      Object.fromEntries([...document.documentElement.attributes].filter((attribute) => attribute.name.startsWith("data-")).map((attribute) => [attribute.name, attribute.value])));
+      Object.fromEntries([...document.documentElement.attributes].filter((attribute) => attribute.name.startsWith("data-") && attribute.name !== "data-input").map((attribute) => [attribute.name, attribute.value])));
     const mainText = (target) => target.locator("main").innerText();
     const nonceOf = (headers) => /'nonce-([^']+)'/.exec(headers["content-security-policy"] ?? "")?.[1] ?? null;
     const frameRequest = (context, url, n = 0) => context.request.get(frameUrl(url, n), { headers: { "sec-fetch-dest": "iframe" } });
@@ -745,9 +746,15 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     await page.route("**/share/preview", (route) => route.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ error: "Share snapshot is too large." }) }));
     const tooLarge = await openShare(page);
     await tooLarge.dialog.getByText("This branch is too large to share. The limit is 5 MB.", { exact: true }).waitFor(WAIT);
+    // The error text can show before the live link's controls and status render beside it, so wait for them.
+    const failedPreview = async () => ({
+      copy: await tooLarge.dialog.getByRole("button", { name: "Copy link", exact: true }).isVisible(),
+      stop: await tooLarge.dialog.getByRole("button", { name: "Stop sharing", exact: true }).isVisible(),
+      status: (await tooLarge.dialog.locator("[data-link-status]").count()) ? await linkStatusOf(tooLarge.dialog) : null,
+    });
+    const failedPreviewSeen = await settle(failedPreview, (seen) => seen.copy && seen.stop && seen.status === "live", "the failed preview's Copy link, Stop sharing and live status").catch(() => failedPreview());
     step("a preview that fails still offers Copy link and Stop sharing for the live link",
-      await tooLarge.dialog.getByRole("button", { name: "Copy link", exact: true }).isVisible() && await tooLarge.dialog.getByRole("button", { name: "Stop sharing", exact: true }).isVisible()
-        && await linkStatusOf(tooLarge.dialog) === "live");
+      failedPreviewSeen.copy && failedPreviewSeen.stop && failedPreviewSeen.status === "live", JSON.stringify(failedPreviewSeen));
     await shot("preview-failed");
     await page.unroute("**/share/preview");
     await closeDialog(page);

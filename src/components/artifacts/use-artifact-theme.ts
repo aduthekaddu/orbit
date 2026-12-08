@@ -5,13 +5,13 @@ import type { ArtifactTheme } from "@/lib/artifacts/document";
 
 /** The Orbit token behind each theme value the artifact frame reads. */
 export const ARTIFACT_THEME_TOKENS = {
-  background: "--background",
-  surface: "--card",
-  foreground: "--foreground",
-  muted: "--muted-foreground",
-  border: "--border",
-  accent: "--sun",
-  ring: "--ring",
+  background: "--bg-page",
+  surface: "--bg-raised",
+  foreground: "--ink",
+  muted: "--ink-2",
+  border: "--line",
+  accent: "--accent",
+  ring: "--accent",
   radius: "--radius",
 } as const satisfies Record<Exclude<keyof ArtifactTheme, "scheme">, `--${string}`>;
 

@@ -307,7 +307,7 @@ async function frameStyle(page) {
   });
   const app = await page.evaluate(() => {
     const probe = document.createElement("div");
-    probe.style.cssText = "position:fixed;visibility:hidden;background-color:var(--background);border-radius:var(--radius)";
+    probe.style.cssText = "position:fixed;visibility:hidden;background-color:var(--bg-page);border-radius:var(--r-12)";
     document.body.append(probe);
     const resolved = { background: getComputedStyle(probe).backgroundColor, radius: getComputedStyle(probe).borderTopLeftRadius };
     probe.remove();

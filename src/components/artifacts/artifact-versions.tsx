@@ -24,7 +24,7 @@ export function ArtifactVersions({ versions, currentId, onSelect }: {
 }) {
   if (versions.length < 2) return null;
   return (
-    <ScrollFade axis="x" fade="var(--card)" className="shrink-0 border-b">
+    <ScrollFade axis="x" fade="var(--bg-raised)" className="shrink-0 border-b">
       <div role="group" aria-label="Versions" className="flex w-max items-center gap-1 px-2 py-1.5">
         {versions.map((version) => {
           const current = version.id === currentId;
@@ -35,8 +35,8 @@ export function ArtifactVersions({ versions, currentId, onSelect }: {
               aria-current={current ? "true" : undefined}
               onClick={() => { if (!current) onSelect?.(version); }}
               className={cn(
-                "num flex h-7 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-meta transition-colors duration-150 ease-orbit outline-none focus-visible:ring-focus focus-visible:ring-ring/50 pointer-coarse:h-11 pointer-coarse:min-w-11",
-                current ? "border-border-strong bg-surface-raised text-foreground" : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
+                "tabular-nums flex h-7 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-meta transition-colors duration-150 ease-out pointer-coarse:h-11 pointer-coarse:min-w-11",
+                current ? "border-border-strong bg-card text-foreground" : "border-transparent text-muted-foreground hover:bg-fill-hover hover:text-foreground",
               )}
             >
               {`v${version.number}`}

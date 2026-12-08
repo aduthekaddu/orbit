@@ -20,7 +20,7 @@ import { formatMs, noClock, readClock, relativeTime, subscribeClock } from "./to
 
 const STATE: Record<McpServerView["catalogState"], { word: string; dot: string }> = {
   new: { word: "New", dot: "bg-muted-foreground/60" },
-  ready: { word: "Ready", dot: "bg-positive" },
+  ready: { word: "Ready", dot: "bg-success" },
   changed: { word: "Changed", dot: "bg-warning" },
 };
 
@@ -65,7 +65,7 @@ export function McpServersView({ store, signInFailed = false }: { store: McpServ
       {loadError ? <Alert text={loadError} onRetry={() => void store.reload()} /> : null}
       {signInFailed ? <Alert text={SIGN_IN_FAILED} /> : null}
       {rows.length > 0 ? (
-        <ul className="divide-y rounded-xl border bg-card shadow-card">
+        <ul className="divide-y rounded-xl border bg-card">
           {rows.map((row) => (
             <ServerRowItem key={row.server.id} row={row} store={store} onDisconnect={() => setOpen({ kind: "disconnect", server: row.server })} />
           ))}
@@ -155,11 +155,11 @@ export function AddServer({ onSaved, onCancel }: { onSaved: (server: McpServerVi
         </div>
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-2 text-meta text-muted-foreground">Auth</legend>
-          <div className="flex gap-0.5 rounded-full border bg-surface-sunken p-0.5">
+          <div className="flex gap-0.5 rounded-full border bg-sunken p-0.5">
             {MCP_AUTH_KINDS.map((kind) => (
               <label
                 key={kind}
-                className="relative flex h-8 flex-auto cursor-pointer items-center justify-center rounded-full px-2.5 text-sm whitespace-nowrap font-medium text-muted-foreground transition-colors duration-150 ease-orbit hover:text-foreground has-checked:bg-surface-raised has-checked:text-foreground has-checked:shadow-card has-focus-visible:ring-focus has-focus-visible:ring-ring/50 pointer-coarse:h-11"
+                className="relative flex h-8 flex-auto cursor-pointer items-center justify-center rounded-full px-2.5 text-sm whitespace-nowrap font-medium text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground has-checked:bg-card has-checked:text-foreground pointer-coarse:h-11"
               >
                 <input
                   type="radio" name="authKind" value={kind} checked={authKind === kind} className="sr-only"
@@ -244,7 +244,7 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
   const signIn = server.authKind === "oauth" && !server.authSet;
   const error = result.kind === "failed" ? result.error : server.error;
   const time = server.lastOkAt && now !== null ? (
-    <time dateTime={server.lastOkAt} className="num text-meta text-muted-foreground">{relativeTime(server.lastOkAt, now)}</time>
+    <time dateTime={server.lastOkAt} className="tabular-nums text-meta text-muted-foreground">{relativeTime(server.lastOkAt, now)}</time>
   ) : null;
 
   return (
@@ -256,9 +256,9 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => store.toggle(server.id)}
-          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-focus focus-visible:ring-ring/50 max-sm:min-h-touch max-sm:w-full"
+          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left max-sm:min-h-touch max-sm:w-full"
         >
-          <CaretRightIcon weight="regular" className={cn("size-3.5 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 ease-orbit group-hover:text-foreground", open && "rotate-90")} />
+          <CaretRightIcon weight="regular" className={cn("size-3.5 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 ease-out group-hover:text-foreground", open && "rotate-90")} />
           <PlugsConnectedIcon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-sm font-medium text-foreground">{server.label}</span>
           <span data-mcp-state={server.catalogState} className="inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground max-sm:ml-auto">
@@ -281,7 +281,7 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
         <div className="-mt-1 flex flex-col gap-1 px-4 pb-3 sm:pr-5 sm:pb-3.5 sm:pl-17.5">
           {error ? <Alert text={error} /> : null}
           {result.kind === "passed" ? (
-            <p role="status" className="num text-meta text-muted-foreground">
+            <p role="status" className="tabular-nums text-meta text-muted-foreground">
               {result.tools === 1 ? "1 tool" : `${result.tools} tools`} · {formatMs(result.ms)}
             </p>
           ) : null}
@@ -329,7 +329,7 @@ function Hints({ words }: { words: string[] }) {
 function Description({ text }: { text: string | undefined }) {
   if (!text) return null;
   return (
-    <p tabIndex={0} className="max-h-32 overflow-y-auto rounded-md text-meta whitespace-pre-wrap text-muted-foreground wrap-anywhere scrollbar-thin outline-none focus-visible:ring-focus focus-visible:ring-ring/50">
+    <p tabIndex={0} className="max-h-32 overflow-y-auto rounded-md text-meta whitespace-pre-wrap text-muted-foreground wrap-anywhere scrollbar-thin">
       {text}
     </p>
   );
@@ -340,7 +340,7 @@ function ToolHead({ tool, tag }: { tool: McpToolDefinition; tag?: string }) {
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <span className="min-w-0 font-mono text-sm font-medium wrap-anywhere">{tool.name}</span>
       {tool.title ? <span className="min-w-0 text-meta text-muted-foreground wrap-anywhere">{tool.title}</span> : null}
-      {tag ? <span className="rounded-sm bg-surface-raised px-1.5 text-meta text-foreground">{tag}</span> : null}
+      {tag ? <span className="rounded-sm bg-card px-1.5 text-meta text-foreground">{tag}</span> : null}
       <Hints words={hintWords(tool.annotations)} />
     </div>
   );
@@ -349,8 +349,8 @@ function ToolHead({ tool, tag }: { tool: McpToolDefinition; tag?: string }) {
 function Schemas({ tool }: { tool: McpToolDefinition }) {
   return (
     <details className="group/schema min-w-0">
-      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring/50 max-sm:min-h-touch">
-        <CaretRightIcon weight="regular" className="size-3 transition-transform duration-200 ease-orbit group-open/schema:rotate-90" />
+      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground hover:text-foreground max-sm:min-h-touch">
+        <CaretRightIcon weight="regular" className="size-3 transition-transform duration-200 ease-out group-open/schema:rotate-90" />
         Schema
       </summary>
       <div className="mt-1.5 flex min-w-0 flex-col gap-1.5">
@@ -381,7 +381,7 @@ function Review({ row, store }: { row: ServerRow; store: McpServersStore }) {
   return (
     <div data-mcp-review className="flex min-w-0 flex-col gap-4">
       <Facts server={server} />
-      {counts.length > 0 ? <p className="num text-meta text-muted-foreground">{counts.join(" · ")}</p> : null}
+      {counts.length > 0 ? <p className="tabular-nums text-meta text-muted-foreground">{counts.join(" · ")}</p> : null}
       {candidate.tools.length === 0 ? <p className="text-meta text-muted-foreground">No tools</p> : null}
       {candidate.tools.map((tool) => (
         <div key={tool.name} data-mcp-tool={tool.name} className="flex min-w-0 flex-col gap-1.5">
@@ -395,7 +395,7 @@ function Review({ row, store }: { row: ServerRow; store: McpServersStore }) {
           {removed.map((name) => (
             <li key={name} className="flex min-w-0 items-center gap-2">
               <span className="min-w-0 font-mono text-sm text-muted-foreground line-through wrap-anywhere">{name}</span>
-              <span className="rounded-sm bg-surface-raised px-1.5 text-meta text-foreground">Removed</span>
+              <span className="rounded-sm bg-card px-1.5 text-meta text-foreground">Removed</span>
             </li>
           ))}
         </ul>
@@ -434,7 +434,7 @@ function Permissions({ row, store }: { row: ServerRow; store: McpServersStore })
                   aria-label={`${tool.name} permission`}
                   aria-describedby={sentenceId}
                   aria-busy={saving.has(tool.name) || undefined}
-                  className="w-full shrink-0 rounded-full border bg-surface-sunken p-0.5 sm:w-fit"
+                  className="w-full shrink-0 rounded-full border bg-sunken p-0.5 sm:w-fit"
                 >
                   {MCP_TOOL_MODES.map((option) => (
                     <ToggleGroupItem key={option} value={option} className="flex-1 px-3 sm:flex-initial pointer-coarse:h-11 pointer-coarse:min-w-11">

@@ -51,7 +51,7 @@ function Frame({ artifact, frames, onClose }: { artifact: SharedArtifact; frames
       </div>
       {error ? (
         <div role="alert" className="shrink-0 border-t text-sm text-destructive">
-          <ScrollFade axis="y" fade="var(--card)" scrollerClassName="max-h-40 p-3">
+          <ScrollFade axis="y" fade="var(--bg-raised)" scrollerClassName="max-h-40 p-3">
             <pre className="whitespace-pre-wrap break-words">{error}</pre>
           </ScrollFade>
         </div>

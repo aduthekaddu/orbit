@@ -1,7 +1,7 @@
 import { cache } from "react";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { headers } from "next/headers";
-import { DEFAULT_APPEARANCE, parseAppearance, type AcceptedAccent, type Appearance } from "./appearance";
+import { DEFAULT_APPEARANCE, LEGACY_ACCENTS, normalizeAccent, parseAppearance, type AcceptedAccent, type Appearance } from "./appearance";
 import { getDb } from "./db";
 import { userPreferences } from "./db/schema";
 import { getSession, type UserId } from "./session";
@@ -22,12 +22,24 @@ export function getPreferences(userId: UserId): UserPreferences {
 
 type PreferencesPatch = Partial<Omit<UserPreferences, "accent">> & { accent?: AcceptedAccent };
 
+// A save that sends no accent still rewrites a legacy stored accent in the new form, in the same statement.
+const newAccentOfStored = sql.join(
+  [
+    sql`CASE ${userPreferences.accent}`,
+    ...Object.entries(LEGACY_ACCENTS).map(([legacy, accent]) => sql`WHEN ${legacy} THEN ${accent}`),
+    sql`ELSE ${userPreferences.accent} END`,
+  ],
+  sql` `,
+);
+
 export function savePreferences(userId: UserId, patch: PreferencesPatch): UserPreferences {
   const updatedAt = new Date();
+  const accent = patch.accent === undefined ? undefined : normalizeAccent(patch.accent);
+  const changes = { ...patch, accent: accent ?? newAccentOfStored, updatedAt };
   const row = getDb()
     .insert(userPreferences)
-    .values({ userId, ...DEFAULT_APPEARANCE, ...patch, updatedAt })
-    .onConflictDoUpdate({ target: userPreferences.userId, set: { ...patch, updatedAt } })
+    .values({ userId, ...DEFAULT_APPEARANCE, ...patch, accent: accent ?? DEFAULT_APPEARANCE.accent, updatedAt })
+    .onConflictDoUpdate({ target: userPreferences.userId, set: changes })
     .returning()
     .get();
   return { ...parseAppearance(row), memory: parseMemory(row.memory) };

@@ -12,17 +12,18 @@ import { TABLE_ROW_CAP, changeDirection, changeToneOf, formatChange, formatValue
 import { cn } from "@/lib/utils";
 
 const changeText: Record<ChangeTone, string> = {
-  positive: "text-positive",
-  negative: "text-negative",
+  // Success green is under 4.5:1 as text in Light, so a rise is neutral ink with its arrow and sign.
+  positive: "text-foreground",
+  negative: "text-destructive",
   neutral: "text-muted-foreground",
 };
 
 type CalloutTone = "info" | "warning" | "success";
 
 const calloutTones: Record<CalloutTone, { icon: Icon; className: string }> = {
-  info: { icon: InfoIcon, className: "bg-info/10 before:bg-info [&>svg]:text-info" },
+  info: { icon: InfoIcon, className: "bg-foreground/10 before:bg-muted-foreground [&>svg]:text-muted-foreground" },
   warning: { icon: WarningIcon, className: "bg-warning/10 before:bg-warning [&>svg]:text-warning" },
-  success: { icon: CheckCircleIcon, className: "bg-positive/10 before:bg-positive [&>svg]:text-positive" },
+  success: { icon: CheckCircleIcon, className: "bg-success/10 before:bg-success [&>svg]:text-success" },
 };
 
 /** True when a callout in the view shows the button's note, so the button leaves it to the callout. */
@@ -116,7 +117,7 @@ function TableView({ columns, rows }: { columns: string[]; rows: Cell[][] }) {
   const shown = expanded || !capped ? rows : rows.slice(0, TABLE_ROW_CAP);
   return (
     <div data-genui-table>
-      <ScrollFade axis="x" fade="var(--card)" scrollerLabel={columns.join(", ").slice(0, 120) || "Table"}>
+      <ScrollFade axis="x" fade="var(--bg-raised)" scrollerLabel={columns.join(", ").slice(0, 120) || "Table"}>
         <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
@@ -125,7 +126,7 @@ function TableView({ columns, rows }: { columns: string[]; rows: Cell[][] }) {
                   scope="col"
                   key={`${column}-${index}`}
                   className={cn(
-                    "bg-[color-mix(in_oklab,var(--foreground)_6%,var(--card))] px-3 py-2 text-left text-meta font-medium whitespace-nowrap text-muted-foreground first:rounded-l-md last:rounded-r-md",
+                    "bg-[color-mix(in_oklab,var(--ink)_6%,var(--bg-raised))] px-3 py-2 text-left text-meta font-medium whitespace-nowrap text-muted-foreground first:rounded-l-md last:rounded-r-md",
                     numeric[index] && "text-right",
                   )}
                 >
@@ -198,7 +199,7 @@ function EditableText({
         "outline-none",
         code
           ? "w-max min-w-full p-3 pr-9 font-mono text-code whitespace-pre"
-          : "rounded-md border border-dashed border-border-strong px-2.5 py-1.5 pr-9 text-prose whitespace-pre-wrap break-words transition-colors duration-150 ease-orbit hover:border-solid focus:border-solid focus:border-ring",
+          : "rounded-md border border-dashed border-border-strong px-2.5 py-1.5 pr-9 text-prose whitespace-pre-wrap break-words transition-colors duration-150 ease-out hover:border-solid focus:border-solid focus:border-brand",
       )}
       contentEditable
       role="textbox"
@@ -219,8 +220,8 @@ function EditableText({
         {code ? (
           <ScrollFade
             axis="x"
-            fade="var(--surface-sunken)"
-            className="rounded-md border border-dashed border-border-strong bg-surface-sunken transition-colors duration-150 ease-orbit hover:border-solid has-focus:border-solid has-focus:border-ring"
+            fade="var(--bg-sunken)"
+            className="rounded-md border border-dashed border-border-strong bg-sunken transition-colors duration-150 ease-out hover:border-solid has-focus:border-solid has-focus:border-brand"
           >
             {editable}
           </ScrollFade>
@@ -242,7 +243,7 @@ type TextProps = Parameters<typeof EditableText>[0];
 function StaticText({ label, content, format }: TextProps) {
   const text = format === "code"
     ? (
-      <ScrollFade axis="x" fade="var(--surface-sunken)" className="rounded-md border bg-surface-sunken">
+      <ScrollFade axis="x" fade="var(--bg-sunken)" className="rounded-md border bg-sunken">
         <pre className="w-max min-w-full p-3 font-mono text-code">{content}</pre>
       </ScrollFade>
     )

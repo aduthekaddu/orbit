@@ -10,7 +10,7 @@
 }
 
 .auth-demo .ss-stage {
-  --ss-canvas: var(--background);
+  --ss-canvas: var(--bg-page);
   --ss-surface: #131418;
   --ss-chrome: #131418;
   --ss-raised: #1d1e24;
