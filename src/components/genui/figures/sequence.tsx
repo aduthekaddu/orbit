@@ -26,6 +26,8 @@ type SequenceProps = {
 };
 
 const px = (value: number) => Number(value.toFixed(2));
+/** The least room between two lifelines: a head or a chip keeps a box at least 64 px wide, so no actor's box collapses. */
+const MIN_LIFELINE_GAP = 72;
 
 export function SequenceDrawing({ props, shared }: DrawingProps) {
   const spec = props as unknown as SequenceProps;
@@ -57,11 +59,13 @@ export function SequenceDrawing({ props, shared }: DrawingProps) {
     if (!client || width <= 0) return null;
     const phone = stepOf(width) === "narrow";
     const side = phone ? 56 : 120;
-    const xs = actors.map((_, i) => side + (i * (width - 2 * side)) / (actors.length - 1));
+    // Narrower than its lifelines need, the drawing keeps this width and its box scrolls sideways.
+    const drawn = Math.max(width, 2 * side + (actors.length - 1) * MIN_LIFELINE_GAP);
+    const xs = actors.map((_, i) => side + (i * (drawn - 2 * side)) / (actors.length - 1));
     const headH = 32;
     const top = 2;
     // What sits on a lifeline (its head, a state) keeps to half way to the next one and inside the drawing.
-    const room = (i: number) => 2 * Math.min(i === 0 ? xs[0] : (xs[i] - xs[i - 1]) / 2, i === xs.length - 1 ? width - xs[i] : (xs[i + 1] - xs[i]) / 2) - 8;
+    const room = (i: number) => 2 * Math.min(i === 0 ? xs[0] : (xs[i] - xs[i - 1]) / 2, i === xs.length - 1 ? drawn - xs[i] : (xs[i + 1] - xs[i]) / 2) - 8;
     const heads = actors.map((actor, i) => {
       const w = Math.min(room(i), Math.max(96, diagramTextWidth(actor.label, labelSize, 600) + 28));
       return { w, name: fitLine(actor.label, w - 16, (line) => diagramTextWidth(line, tick, 600)) };
@@ -81,13 +85,13 @@ export function SequenceDrawing({ props, shared }: DrawingProps) {
       const dir = Math.sign(xs[to] - xs[from]);
       const x1 = xs[from] + dir * 6;
       const x2 = xs[to] - dir * 6;
-      const label = fitLine(message.label, width - 38, (line) => diagramTextWidth(line, labelSize, 650));
+      const label = fitLine(message.label, drawn - 38, (line) => diagramTextWidth(line, labelSize, 650));
       const bw = diagramTextWidth(label, labelSize, 650);
-      const values = message.values ? fitLine(message.values, width - 8, (line) => diagramTextWidth(line, tick, 450)) : null;
+      const values = message.values ? fitLine(message.values, drawn - 8, (line) => diagramTextWidth(line, tick, 450)) : null;
       const vw = values ? diagramTextWidth(values, tick, 450) : 0;
       const center = (x1 + x2) / 2;
-      const lx = Math.min(width - bw / 2 - 2, Math.max(bw / 2 + 27, center));
-      const vx = Math.min(width - vw / 2 - 2, Math.max(vw / 2 + 2, center));
+      const lx = Math.min(drawn - bw / 2 - 2, Math.max(bw / 2 + 27, center));
+      const vx = Math.min(drawn - vw / 2 - 2, Math.max(vw / 2 + 2, center));
       return { from, dir, x1, x2, label, bw, lx, values, vx };
     });
     // The prototype's rhythm, and more room above a label that a state chip over it would touch.
@@ -104,7 +108,7 @@ export function SequenceDrawing({ props, shared }: DrawingProps) {
       else ys.push(ys[j - 1] + gapY + (under(j) ? Math.max(0, 2 * (3 + 29 * scale + labelSize) - gapY) : 0));
     }
     const chipY = (j: number) => (j === 0 ? top + headH + 18 * scale : j < messages.length ? (ys[j - 1] + ys[j]) / 2 + 6 * scale : ys[j - 1] + 38 * scale);
-    return { phone, xs, headH, top, heads, chips, rows, ys, chipY, height: ys[messages.length - 1] + 58 * scale };
+    return { drawn, phone, xs, headH, top, heads, chips, rows, ys, chipY, height: ys[messages.length - 1] + 58 * scale };
   }, [client, width, actors, messages, states, index, tick, labelSize, scale]);
 
   const go = (to: number) => {
@@ -190,30 +194,43 @@ export function SequenceDrawing({ props, shared }: DrawingProps) {
 
   const name = (id: string) => actors[index.get(id) ?? 0]?.label ?? id;
   const title = spec.title ?? null;
-  const outline = () => (
-    <ol className="fig-outline-list">
-      {messages.map((message, i) => (
-        <li key={i}>
-          <strong>{`${name(message.from)} → ${name(message.to)}: ${message.label}`}</strong>
-          {message.values ? ` (${message.values})` : ""}
-          {message.say ? <div>{message.say}</div> : null}
-        </li>
-      ))}
-    </ol>
-  );
+  const outline = () => {
+    const first = actors.filter((actor) => actor.state);
+    return (
+      <>
+        {first.length ? <p>{`At the start: ${first.map((actor) => `${actor.label} is ${actor.state}`).join("; ")}.`}</p> : null}
+        <ol className="fig-outline-list">
+          {messages.map((message, i) => (
+            <li key={i}>
+              <strong>{`${name(message.from)} → ${name(message.to)}: ${message.label}`}</strong>
+              {message.values ? ` (${message.values})` : ""}
+              {message.say ? <div>{message.say}</div> : null}
+              {(message.states ?? []).map((entry, m) => <div key={m}>{`${name(entry.actor)} becomes ${entry.state}`}</div>)}
+            </li>
+          ))}
+        </ol>
+      </>
+    );
+  };
   const say = k === 0 ? spec.intro ?? "" : messages[k - 1].say ?? "";
   const pre = Boolean(geometry) && !shown && !prefersReducedMotion();
+  const scrolls = geometry !== null && geometry.drawn > width + 0.5;
   return (
     <FigureFrame type="Sequence" state="ready" title={title} caption={spec.caption ?? null} figureRef={figureRef} actions={<FigureActions actions={actionsOf("Sequence", null, shared)} title={title} outline={outline} figureRef={figureRef} />}>
       <div ref={bodyRef} onKeyDown={onKey}>
-        <div data-fig-copy style={{ height: geometry ? geometry.height : 160 }}>
+        <div
+          data-fig-copy
+          className={cn(scrolls && "fig-hscroll")}
+          style={{ height: scrolls ? undefined : geometry ? geometry.height : 160 }}
+          {...(scrolls ? { tabIndex: 0, role: "region", "aria-label": `Sequence of ${actors.length} actors. Scrolls sideways.` } : {})}
+        >
           {geometry ? (
             <svg
               ref={svgRef}
               data-fig-drawing
               className={cn("fig-svg sq-svg", pre && "pre")}
-              viewBox={`0 0 ${px(width)} ${px(geometry.height)}`}
-              style={{ height: geometry.height }}
+              viewBox={`0 0 ${px(geometry.drawn)} ${px(geometry.height)}`}
+              style={{ height: geometry.height, ...(scrolls ? { width: geometry.drawn, maxWidth: "none" } : {}) }}
               role="img"
               aria-label={`Sequence: ${messages.map((message, i) => `${i + 1}. ${name(message.from)} sends ${message.label}${message.values ? ` (${message.values})` : ""} to ${name(message.to)}`).join("; ")}.`}
             >
@@ -274,7 +291,9 @@ export function SequenceDrawing({ props, shared }: DrawingProps) {
           ) : null}
         </div>
         <div className="sq-sayw">
-          <p data-sequence-say aria-live="polite" className="sq-say">{say}</p>
+          <p data-sequence-say className="sq-say">{say}</p>
+          {/* One live region: the step number goes with the sentence, so a step with no sentence is still announced. */}
+          <p data-sequence-live aria-live="polite" aria-atomic="true" className="sr-only">{`Step ${k} of ${last}. ${say}`.trim()}</p>
           <div aria-hidden data-fig-skip className="st-sizer">{[spec.intro ?? "", ...messages.map((message) => message.say ?? "")].map((line, i) => <p key={i} className="sq-say">{line}</p>)}</div>
         </div>
         <div data-sequence-controls className="fig-controls sq-controls">
