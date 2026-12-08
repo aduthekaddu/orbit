@@ -36,11 +36,19 @@ const read = new Map();
 
 const server = http.createServer((req, res) => {
   const file = path.join(root, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+  if (!file.startsWith(root + path.sep)) {
     res.writeHead(404).end();
     return;
   }
-  const body = fs.readFileSync(file);
+  // Read, then answer: a check before the read could see a file that is gone or changed when it is read.
+  let body;
+  try {
+    body = fs.readFileSync(file);
+  } catch (error) {
+    if (error.code !== "ENOENT" && error.code !== "EISDIR" && error.code !== "ENOTDIR") throw error;
+    res.writeHead(404).end();
+    return;
+  }
   read.set(path.relative(root, file), createHash("sha256").update(body).digest("hex"));
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" }).end(body);
 });

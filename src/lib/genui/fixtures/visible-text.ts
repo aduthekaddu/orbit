@@ -8,7 +8,8 @@ export function visibleText(html: string) {
     .replace(/<button[^>]*>Copy<\/button>/g, "")
     .replace(/<span class="sr-only"[^>]*>[^<]*<\/span>/g, "")
     .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'")
+    // &amp; last, so "&amp;lt;" reads as the text "&lt;", not as "<".
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }
