@@ -1,0 +1,139 @@
+{
+  "root": "longline",
+  "elements": {
+    "longline": {
+      "type": "Chart",
+      "props": {
+        "kind": "line",
+        "title": "A title of eighty characters that a narrow figure has to wrap onto xxxxxxxxxxxxx",
+        "columns": [
+          {
+            "key": "x",
+            "label": "Year xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "key": "a",
+            "label": "First series with a long name xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "key": "b",
+            "label": "Second series with a long name xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "x": "x",
+        "y": [
+          "a",
+          "b"
+        ],
+        "format": {
+          "kind": "percent",
+          "digits": 1
+        },
+        "caption": "A caption of one hundred and sixty characters, the most a caption can hold, so the caption line has to wrap at narrow widths yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "rows": [
+          [
+            2000,
+            10,
+            30
+          ],
+          [
+            2001,
+            11.5,
+            29.25
+          ],
+          [
+            2002,
+            13,
+            28.5
+          ],
+          [
+            2003,
+            14.5,
+            27.75
+          ],
+          [
+            2004,
+            16,
+            27
+          ],
+          [
+            2005,
+            17.5,
+            26.25
+          ],
+          [
+            2006,
+            19,
+            25.5
+          ],
+          [
+            2007,
+            20.5,
+            24.75
+          ],
+          [
+            2008,
+            22,
+            24
+          ],
+          [
+            2009,
+            23.5,
+            23.25
+          ],
+          [
+            2010,
+            25,
+            22.5
+          ],
+          [
+            2011,
+            26.5,
+            21.75
+          ],
+          [
+            2012,
+            28,
+            21
+          ],
+          [
+            2013,
+            29.5,
+            20.25
+          ],
+          [
+            2014,
+            31,
+            19.5
+          ],
+          [
+            2015,
+            32.5,
+            18.75
+          ],
+          [
+            2016,
+            34,
+            18
+          ],
+          [
+            2017,
+            35.5,
+            17.25
+          ],
+          [
+            2018,
+            37,
+            16.5
+          ],
+          [
+            2019,
+            38.5,
+            15.75
+          ]
+        ]
+      },
+      "children": []
+    }
+  }
+}

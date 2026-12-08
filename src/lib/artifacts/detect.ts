@@ -26,4 +26,3 @@ export function artifactKind(language: string): ArtifactKind | undefined {
   return isArtifactLanguage(language) ? KIND_BY_LANGUAGE[language] : undefined;
 }
 
-export const ARTIFACT_INSTRUCTIONS = "For a page, chart, game, or interactive component, write one complete fenced code block tagged html, svg, or jsx. A jsx block imports only from react and default-exports one component.";

@@ -1,0 +1,65 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_metric-drop",
+    "state": "output-available",
+    "input": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Metric",
+          "props": {
+            "label": "Errors",
+            "value": "3,200",
+            "hint": null,
+            "change": -40,
+            "changeFormat": "number",
+            "changeTone": "positive"
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "only",
+        "elements": {
+          "only": {
+            "type": "Metric",
+            "props": {
+              "label": "Errors",
+              "value": "3,200",
+              "hint": null,
+              "change": -40,
+              "changeFormat": "number",
+              "changeTone": "positive"
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Metric",
+          "props": {
+            "label": "Errors",
+            "value": "3,200",
+            "hint": null,
+            "change": -40,
+            "changeFormat": "number",
+            "changeTone": "positive"
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Errors 3,200 -40"
+}

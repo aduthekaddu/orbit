@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Charts and part-of-whole figures draw inside a reply once the model has finished writing them: a line chart with a crosshair, a **Linear** and **Log** switch and end labels you can click to hide a line, a bar chart that names each bar's change from the one before, and one bar split into parts with an **Amount** and **Share** switch. Each figure shows its title and a frame while the model writes it, lays out by its own width, and offers **Data**, **Copy image** and, for a line chart, **Expand**. A spec that cannot be drawn shows one line with **Show data**. Cards, tables, metrics and callouts have a new look, and views saved before this release draw and share as they did. Text blocks are no longer editable.
 - A chat page downloads about 27 KB less script: a new chat 572 KB instead of 599 KB, a saved chat 646 KB instead of 673 KB. The AI Gateway client, which only the server uses, no longer ships to the browser.
 - New colors, fonts and type scale. Accent choices are Pear, Cobalt and Ink; earlier choices map to the nearest one. The reading column is wider.
 - Buttons, menus, dialogs, tooltips, switches, selects and inputs have a new look and motion. Confirm dialogs are smaller and calmer, and a segmented control such as **Theme** shows the choice with a sliding thumb, and a tooltip stays open while the pointer is on it.

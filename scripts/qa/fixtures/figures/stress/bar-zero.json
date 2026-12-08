@@ -1,0 +1,54 @@
+{
+  "root": "zero",
+  "elements": {
+    "zero": {
+      "type": "Chart",
+      "props": {
+        "kind": "bar",
+        "title": "Every bar at zero",
+        "columns": [
+          {
+            "key": "q",
+            "label": "Quarter"
+          },
+          {
+            "key": "v",
+            "label": "Sales"
+          }
+        ],
+        "x": "q",
+        "y": [
+          "v"
+        ],
+        "format": {
+          "kind": "currency",
+          "currency": "USD"
+        },
+        "annotations": [
+          {
+            "kind": "mean"
+          }
+        ],
+        "rows": [
+          [
+            "Q1",
+            0
+          ],
+          [
+            "Q2",
+            0
+          ],
+          [
+            "Q3",
+            0
+          ],
+          [
+            "Q4",
+            0
+          ]
+        ]
+      },
+      "children": []
+    }
+  }
+}

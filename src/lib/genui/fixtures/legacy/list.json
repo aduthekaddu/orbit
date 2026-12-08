@@ -1,0 +1,62 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_list",
+    "state": "output-available",
+    "input": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "List",
+          "props": {
+            "items": [
+              "Ship the renderer",
+              42,
+              "Update the docs"
+            ]
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "only",
+        "elements": {
+          "only": {
+            "type": "List",
+            "props": {
+              "items": [
+                "Ship the renderer",
+                42,
+                "Update the docs"
+              ]
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "List",
+          "props": {
+            "items": [
+              "Ship the renderer",
+              42,
+              "Update the docs"
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Ship the renderer 42 Update the docs"
+}

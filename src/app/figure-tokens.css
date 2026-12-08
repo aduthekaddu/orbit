@@ -1,0 +1,56 @@
+/*
+ * The figure tokens, from the figures prototype (proto/figures/css/figure-tokens.css). A color that differs by scheme
+ * is light-dark(light, dark), as in globals.css, so Dim takes the Dark values. The prototype's rhythm steps are written
+ * in rem, so the text size setting scales them with everything else; text inside a drawing never drops under 12px.
+ */
+:root {
+  --data-6: light-dark(#008300, #0ca30c);
+
+  /* A hue as a stroke, dot, edge or border: 3:1 on the page and on its own 14% tint. Light darkens the hues that are not. */
+  --data-1-edge: var(--data-1);
+  --data-2-edge: light-dark(#d35e2f, var(--data-2));
+  --data-3-edge: light-dark(#179568, var(--data-3));
+  /* The nearest darker step of the fourth hue at the same OKLCH hue, at the sRGB chroma limit (palette validator, PR). */
+  --data-4-edge: light-dark(#b17700, var(--data-4));
+
+  /* One hue, low to high. Dark keeps the low values near the surface. */
+  --seq-1: light-dark(#86b6ef, #184f95);
+  --seq-2: light-dark(#5598e7, #2a78d6);
+  --seq-3: light-dark(#2a78d6, #5598e7);
+  --seq-4: light-dark(#1c5cab, #86b6ef);
+  --seq-5: light-dark(#104281, #b7d3f6);
+
+  --fig-tint: 14%;
+  --fig-edge: 2px;
+  --fig-line: 2.25px;
+  --fig-stroke: 1.25px;
+  --fig-edge-ink: light-dark(color-mix(in srgb, var(--ink) 52%, transparent), color-mix(in srgb, var(--ink) 46%, transparent));
+  --fig-node-fill: light-dark(color-mix(in srgb, var(--ink) 2.5%, transparent), color-mix(in srgb, var(--ink) 3.5%, transparent));
+  --fig-node-line: light-dark(color-mix(in srgb, var(--ink) 20%, transparent), color-mix(in srgb, var(--ink) 16%, transparent));
+  --fig-dim: 0.4;
+  --fig-fade: 0.3;
+
+  --fig-gap-title: 1rem;
+  --fig-gap-caption: 1rem;
+  --fig-gap-after: 0.75rem;
+  --fig-gap-controls: 1rem;
+  --fig-gap-ctl: 0.75rem;
+  --fig-node-pad-y: 0.5rem;
+  --fig-node-pad-x: 0.75rem;
+  --fig-node-gap: 1.5rem;
+  --fig-label-gap: 0.75rem;
+  --fig-row-h: 2.5rem;
+
+  --fig-t-tick: max(12px, 0.75rem);
+  --fig-t-label: max(12px, 0.78125rem);
+  --fig-t-node: max(12px, 0.8125rem);
+
+  --dur-trace-request: 2400ms;
+  --dur-autoplay-step: 1500ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-trace-request: 80ms;
+  }
+}

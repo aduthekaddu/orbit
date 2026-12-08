@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { BELOW_SECOND, BELOW_TEXT, figureArgs, figurePacing } from "./figure-replies.mjs";
 import { SHARE_PRIVATE, shareMixReply, shareWidgetSpec } from "./share-fixture.mjs";
 
 const MODEL = process.env.MOCK_MODEL ?? "mock-genui";
@@ -249,7 +250,7 @@ function unknownTypeSpec() {
   return {
     root: "chart",
     elements: {
-      chart: { type: "Chart", props: { series: [1, 2, 3] }, children: [] },
+      chart: { type: "Gauge", props: { series: [1, 2, 3] }, children: [] },
     },
   };
 }
@@ -297,6 +298,7 @@ function specFor(scenario) {
   switch (scenario) {
     case "all":
     case "reload":
+    case "fig-old":
       return allSpec();
     case "huge":
       return hugeTableSpec();
@@ -787,6 +789,44 @@ function toolResponse(res, scenario, spec, toolName = "render_ui") {
   write();
 }
 
+// A render_ui call whose arguments stream at the pace a `[qa:fig-...]` tag asks for: a chunk of `step` characters
+// every `every` ms, a pause after each offset in `pauses`, and for `-cut` a dropped connection after `cutAt`.
+// `before` is text the reply writes ahead of the call.
+function figureResponse(res, scenario, args, { before = "", finish = true } = {}) {
+  const pacing = figurePacing(scenario, args);
+  const id = `call_${scenario}_${Date.now()}`;
+  start(res);
+  if (before) send(res, chunk([{ index: 0, delta: { content: before }, finish_reason: null }]));
+  send(res, chunk([{ index: 0, delta: { tool_calls: [{ index: 0, id, type: "function", function: { name: "render_ui", arguments: "" } }] }, finish_reason: null }]));
+  const end = pacing.cutAt ?? args.length;
+  const pauses = [...pacing.pauses];
+  let offset = 0;
+  const write = () => {
+    if (res.destroyed) return;
+    if (offset >= end) {
+      if (pacing.cutAt !== undefined) {
+        setTimeout(() => res.destroy(), 60);
+        return;
+      }
+      if (finish) send(res, chunk([{ index: 0, delta: {}, finish_reason: "tool_calls" }]));
+      res.write("data: [DONE]\n\n");
+      res.end();
+      return;
+    }
+    const pause = pauses[0];
+    const stop = pause && pause.at > offset ? Math.min(end, pause.at, offset + pacing.step) : Math.min(end, offset + pacing.step);
+    send(res, chunk([{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: args.slice(offset, stop) } }] }, finish_reason: null }]));
+    offset = stop;
+    if (pause && offset >= pause.at) {
+      pauses.shift();
+      setTimeout(write, pause.ms);
+      return;
+    }
+    setTimeout(write, pacing.every);
+  };
+  write();
+}
+
 const fixturePrompts = new Set(["mcp", "mcp-delete", "mcp-pair", "mcp-inject", "mcp-registry", "mcp-share"]);
 
 function mcpResponse(res, body, scenario) {
@@ -1270,6 +1310,15 @@ const server = http.createServer((req, res) => {
       shareMixResponse(res, body);
       return;
     }
+    if (scenario === "fig-below") {
+      const messages = Array.isArray(body.messages) ? body.messages : [];
+      const latestUser = messages.findLastIndex((message) => message.role === "user");
+      const results = messages.slice(latestUser + 1).filter((message) => message.role === "tool").length;
+      if (results === 0) figureResponse(res, scenario, figureArgs(scenario));
+      else if (results === 1) figureResponse(res, scenario, JSON.stringify(BELOW_SECOND), { before: BELOW_TEXT });
+      else textResponse(res, "Done.");
+      return;
+    }
     if (scenario !== "search" && scenario !== "search-loop" && body.messages?.at(-1)?.role === "tool") {
       textResponse(res, "Done.");
       return;
@@ -1410,6 +1459,11 @@ const server = http.createServer((req, res) => {
     }
     if (scenario === "plain" || scenario === "recover") {
       textResponse(res, scenario === "recover" ? "Recovered after the failed stream." : "pong");
+      return;
+    }
+    const figure = figureArgs(scenario);
+    if (figure) {
+      figureResponse(res, scenario, figure);
       return;
     }
     const spec = specFor(scenario);

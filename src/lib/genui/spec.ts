@@ -1,7 +1,11 @@
 import { formatSpecIssues, validateSpec, type Spec } from "@json-render/core";
 import type { z } from "zod";
 import { STOP_MARKERS } from "../tools/run-status";
+import { admitSpec, FORBIDDEN_KEYS, type AdmissionProfile } from "./admission";
 import { catalog } from "./catalog";
+import { isFigureType } from "./component-names";
+import { FIGURE_VERSION, readFigure } from "./figures";
+import { storedTableProps } from "./figures/table";
 import { NOTE_PATH } from "./note";
 
 export type RenderOutcome = { ok: true; spec: Spec } | { ok: false; error: string; raw: unknown };
@@ -34,28 +38,6 @@ function tableWidthIssues(key: string, props: { columns: string[]; rows: (string
   );
 }
 
-/** A view holds no more elements than any drawn one. */
-const MAX_SPEC_ELEMENTS = 2000;
-
-/**
- * Why a view a model sends is refused before anything checks it, or null. It reads only the shape of `elements`, so it
- * costs one pass over the keys. A view has no list to repeat over, and a view larger than any drawn one costs more to
- * check than it is worth (#300). An element that is not an object is refused here too, so a share spends nothing on a
- * malformed view. A view Orbit already stores is not held to the size and repeat rules: it is drawn as it was.
- */
-export function admissionIssue(input: unknown): string | null {
-  const elements = (input as { elements?: unknown } | null)?.elements;
-  if (typeof elements !== "object" || elements === null || Array.isArray(elements)) return null;
-  const keys = Object.keys(elements);
-  if (keys.length > MAX_SPEC_ELEMENTS) return `elements: ${keys.length} elements, more than the ${MAX_SPEC_ELEMENTS} a view can hold`;
-  for (const key of keys) {
-    const element = (elements as Record<string, unknown>)[key];
-    if (typeof element !== "object" || element === null || Array.isArray(element)) return `elements.${key}: not an element`;
-    if ((element as { repeat?: unknown }).repeat !== undefined) return `elements.${key}.repeat: a view has no list to repeat over`;
-  }
-  return null;
-}
-
 /**
  * Where every repeat reads its rows. The view's state holds only the note, so no repeat has rows to draw: one that named
  * a missing list drew no rows, and one that named the note failed while it was drawn. A repeat that reads a path that
@@ -79,16 +61,34 @@ function validateDrawn(spec: Spec) {
   return tree;
 }
 
-function tightenProps(spec: Spec): { ok: true; spec: Spec } | { ok: false; error: string } {
+/** A model's spec gets the version stamped; a stored one is read through `readFigure`, which refuses a newer version. */
+function figureProps(type: string, props: Record<string, unknown>, profile: AdmissionProfile) {
+  if (!isFigureType(type)) return { ok: true as const, props };
+  if (profile === "new") {
+    const { v: _written, ...rest } = props;
+    return { ok: true as const, props: rest };
+  }
+  return readFigure(type, props);
+}
+
+function tightenProps(spec: Spec, profile: AdmissionProfile): { ok: true; spec: Spec } | { ok: false; error: string } {
   const elements: Spec["elements"] = {};
   const lines: string[] = [];
+  const { components } = catalog.data;
   for (const [key, element] of Object.entries(spec.elements)) {
-    const component = catalog.data.components[element.type as keyof typeof catalog.data.components];
+    const component = Object.hasOwn(components, element.type) ? components[element.type as keyof typeof components] : undefined;
     if (!component) {
       lines.push(`${key}.type: unknown component ${element.type}`);
       continue;
     }
-    const parsed = component.props.safeParse(element.props);
+    const read = figureProps(element.type, element.props, profile);
+    if (!read.ok) {
+      lines.push(read.error);
+      continue;
+    }
+    // A stored table keeps the props the code before figures stored it with.
+    const schema = profile === "stored" && element.type === "Table" ? storedTableProps : component.props;
+    const parsed = schema.safeParse(read.props);
     if (!parsed.success) {
       lines.push(...issueText(parsed.error, ["elements", key, "props"]));
       continue;
@@ -96,57 +96,48 @@ function tightenProps(spec: Spec): { ok: true; spec: Spec } | { ok: false; error
     if (element.type === "Table") {
       lines.push(...tableWidthIssues(key, parsed.data as { columns: string[]; rows: (string | number)[][] }));
     }
-    elements[key] = { ...element, props: parsed.data, ...(element.repeat === undefined ? {} : { repeat: NO_ROWS }) };
+    const props = isFigureType(element.type) ? { ...(parsed.data as Record<string, unknown>), v: FIGURE_VERSION } : (parsed.data as Record<string, unknown>);
+    elements[key] = { ...element, props, ...(element.repeat === undefined ? {} : { repeat: NO_ROWS }) };
   }
   if (lines.length > 0) return { ok: false, error: lines.slice(0, 8).join("\n") };
   return { ok: true, spec: { ...spec, elements } };
 }
 
 /**
- * The first element whose children lead back to one of its own ancestors, as a line for the error, or null. A child
- * two parents share is not a loop, so the walk keeps the path from the root, not every key it has seen. Whatever
- * checks a spec after this one may walk its children without looking for a loop.
+ * Admits, parses and checks a spec. The gate runs first on every input, decoded or not, so no later step reads a spec
+ * that it refused. `new` is a model's call: a version it writes is overwritten. `stored` is a saved reply or a share.
  */
-function childrenLoop(spec: Spec): string | null {
-  const path: string[] = [];
-  const open = new Set<string>();
-  const done = new Set<string>();
-  const walk = (key: string): string | null => {
-    if (done.has(key)) return null;
-    if (open.has(key)) return `elements.${path[path.length - 1]}.children: ${key} is an ancestor of its own child (${[...path.slice(path.indexOf(key)), key].join(" > ")})`;
-    path.push(key);
-    open.add(key);
-    for (const child of spec.elements[key].children ?? []) {
-      const loop = walk(child);
-      if (loop) return loop;
-    }
-    path.pop();
-    open.delete(key);
-    done.add(key);
-    return null;
-  };
-  return walk(spec.root);
-}
-
-export function parseRenderSpec(input: unknown): RenderOutcome {
+export function parseRenderSpec(input: unknown, profile: AdmissionProfile): RenderOutcome {
+  const issue = admitSpec(input, profile);
+  if (issue) return { ok: false, error: issue, raw: input };
   try {
     const parsed = catalog.zodSchema().safeParse(input);
     if (!parsed.success) {
       return { ok: false, error: issueText(parsed.error, []).join("\n"), raw: input };
     }
-    const tightened = tightenProps(parsed.data);
+    const tightened = tightenProps(parsed.data, profile);
     if (!tightened.ok) return { ok: false, error: tightened.error, raw: input };
     const tree = validateDrawn(tightened.spec);
     if (!tree.valid) {
       return { ok: false, error: formatSpecIssues(tree.issues), raw: input };
     }
-    const loop = childrenLoop(tightened.spec);
-    if (loop) return { ok: false, error: loop, raw: input };
     return { ok: true, spec: tightened.spec };
   } catch (error) {
     const message = error instanceof Error ? error.message : "The spec could not be checked";
     return { ok: false, error: message, raw: input };
   }
+}
+
+/** The type and title of a spec's root element, read without trusting it, for a frame or a refused line. */
+export function rootHead(input: unknown): { type: string | null; title: string | null } {
+  if (!input || typeof input !== "object") return { type: null, title: null };
+  const { root, elements } = input as { root?: unknown; elements?: unknown };
+  if (typeof root !== "string" || !elements || typeof elements !== "object" || FORBIDDEN_KEYS.has(root) || !Object.hasOwn(elements, root)) return { type: null, title: null };
+  const element = (elements as Record<string, unknown>)[root] as { type?: unknown; props?: unknown } | null;
+  const type = typeof element?.type === "string" ? element.type.slice(0, 40) : null;
+  const props = element?.props && typeof element.props === "object" ? (element.props as Record<string, unknown>) : null;
+  const title = isFigureType(type) && typeof props?.title === "string" ? props.title.slice(0, 80) : null;
+  return { type, title };
 }
 
 export function assistantHasVisiblePart(parts: unknown) {

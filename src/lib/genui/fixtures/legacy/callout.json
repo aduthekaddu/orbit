@@ -1,0 +1,59 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_callout",
+    "state": "output-available",
+    "input": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Callout",
+          "props": {
+            "tone": "warning",
+            "title": "Heads up",
+            "text": "The budget is over by 3%.",
+            "statePath": null
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "only",
+        "elements": {
+          "only": {
+            "type": "Callout",
+            "props": {
+              "tone": "warning",
+              "title": "Heads up",
+              "text": "The budget is over by 3%.",
+              "statePath": null
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "Callout",
+          "props": {
+            "tone": "warning",
+            "title": "Heads up",
+            "text": "The budget is over by 3%.",
+            "statePath": null
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Heads up The budget is over by 3%."
+}

@@ -84,12 +84,14 @@ test("input that is not JSON is rejected without echoing its text", async () => 
   for (const text of [...saved, ...logged]) assert.match(text, /not valid JSON/);
 });
 
-test("a long layout key with line breaks is shortened in saved errors and logs", async () => {
-  const key = "k\nk".repeat(2_000);
-  const layout = { root: key, elements: { [key]: { type: "NotAComponent", props: {}, children: [] } } };
+test("a layout key with line breaks is kept to one short line in saved errors and logs", async () => {
+  // The admission gate refuses a key over 80 characters before the schema reads it, and returns that refusal as the
+  // tool's result; a key within the bound reaches the catalog schema, whose error names it in its path.
+  const key = "k\nk".repeat(26);
+  const layout = { root: key, elements: { [key]: { type: "Metric", props: { label: "Key", value: "1" } } } };
   const { saved, logged } = await rejectedCall(JSON.stringify(layout), "render_ui");
   assertConcise(saved, "k\nk\nk", "render_ui");
-  for (const text of saved) assert.match(text, /elements\..*\.type: Invalid option/);
+  for (const text of saved) assert.match(text, /elements\..*\.children/);
   assertConcise(logged, "k\nk\nk", "render_ui");
 });
 
