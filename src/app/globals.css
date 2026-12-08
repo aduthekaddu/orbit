@@ -331,20 +331,20 @@
 }
 
 /* A phone keeps 16px sides; a narrow window with a mouse keeps 28px for a scrollbar, a row's hang and its outline. */
-@media (width <= 720px) {
+@media (width < theme(--breakpoint-md)) {
   :root {
     --gutter: 1rem;
   }
 }
 
-@media (width <= 720px) and (pointer: fine) {
+@media (width < theme(--breakpoint-md)) and (pointer: fine) {
   :root {
     --gutter: 1.75rem;
   }
 }
 
 /* Touch, on a phone width or a coarse pointer: 40px rows. */
-@media (width <= 720px), (pointer: coarse) {
+@media (width < theme(--breakpoint-md)), (pointer: coarse) {
   :root {
     --row-h: 2.5rem;
   }
@@ -413,7 +413,8 @@
 
 @theme {
   --default-transition-timing-function: var(--ease-out);
-  /* The phone step ends at 720px (proto/core/css/sidebar.css), so md: starts at 721px. DESKTOP_QUERY matches it. */
+  /* The phone step ends at 720px (proto/core/css/sidebar.css), so md: starts at 721px. Every phone and desktop rule
+     reads this one value: md:, theme(--breakpoint-md) in a media query, and DESKTOP_QUERY in use-desktop.ts. */
   --breakpoint-md: 45.0625rem;
 
   --container-page: 42.5rem;
@@ -889,7 +890,7 @@
   [data-slot="app-shell"][data-pane="rail"] {
     --offset: var(--rail-w);
   }
-  @media (width <= 720px) {
+  @media (width < theme(--breakpoint-md)) {
     [data-slot="app-shell"],
     [data-slot="app-shell"][data-pane="rail"] {
       --offset: 0px;
@@ -943,9 +944,6 @@
   [data-slot="sidebar-row"]:active {
     color: var(--ink);
   }
-  [data-slot="sidebar-row"]:active::before {
-    background-color: var(--fill-press);
-  }
   @media (hover: hover) and (pointer: fine) {
     [data-slot="sidebar-row"]:hover,
     [data-chat-row]:hover > [data-slot="sidebar-row"] {
@@ -959,6 +957,11 @@
       opacity: 1;
       color: var(--ink-2);
     }
+  }
+  /* Pressed beats hovered: a held button keeps the pressed fill while the pointer is over it. */
+  [data-slot="sidebar-row"]:active::before,
+  [data-chat-row] > [data-slot="sidebar-row"]:active::before {
+    background-color: var(--fill-press);
   }
   [data-slot="sidebar-row"]:focus-visible [data-slot="kbd"] {
     opacity: 1;
@@ -977,6 +980,12 @@
   [data-chat-row] > [data-slot="sidebar-row"][aria-busy="true"] {
     color: var(--ink);
     transition: none;
+  }
+  /* The wordmark shimmers while a page is on its way. With no motion it dims instead, so the wait still shows. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-home-link][aria-busy="true"] [data-slot="sidebar-wordmark"] {
+      color: var(--ink-3);
+    }
   }
   [data-slot="sidebar-row"][aria-busy="true"]::before,
   [data-chat-row] > [data-slot="sidebar-row"][aria-busy="true"]::before {
@@ -1043,7 +1052,7 @@
     }
   }
   /* Touch: a 32px button (the base layer grows its target), and only the open chat shows it. */
-  @media (width <= 720px), (pointer: coarse) {
+  @media (width < theme(--breakpoint-md)), (pointer: coarse) {
     [data-row-menu] {
       top: calc((var(--row-h) - 2rem) / 2);
       right: 0.25rem;
@@ -1054,18 +1063,25 @@
       right: 2.75rem;
     }
   }
+  /* No hover: only the open chat's row has a button, and the others take no tap, so a tap at a row's end opens its chat.
+     Focus on the link a tap just gave the row must not bring the button back, or the tap would end on the button. */
   @media (hover: none) {
-    [data-row-menu] {
+    [data-row-menu],
+    [data-chat-row]:focus-within [data-row-menu],
+    [data-row-menu][data-returning] {
       opacity: 0;
+      pointer-events: none;
     }
     [data-chat-row][data-active] [data-row-menu] {
       opacity: 0.6;
+      pointer-events: auto;
     }
     [data-chat-row][data-active] [data-slot="row-label"] {
       mask-image: linear-gradient(to left, transparent 1.875rem, #000 2.75rem);
     }
-    [data-row-menu][aria-expanded="true"] {
+    [data-chat-row] [data-row-menu][aria-expanded="true"] {
       opacity: 1;
+      pointer-events: auto;
     }
   }
 

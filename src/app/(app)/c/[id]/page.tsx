@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ChatPanel } from "@/components/chat/chat-panel";
+import { LazyFigure } from "@/components/lazy-figure";
 import { FirstRun } from "@/components/settings/lazy-first-run";
 import { getModelDefaults } from "@/lib/connections";
 import { effortLevels } from "@/lib/effort";
@@ -60,10 +61,12 @@ export default async function ChatPage({
       title = resolved.reason === "no-model" && connections.length > 0 ? "Choose a model" : "Provider unavailable";
     }
     return (
-      // The page frame of proto/core/settings.html: the title in the column, then the form, no figure.
-      <div data-pane-move="half" className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin">
-        <div className="mx-auto w-full max-w-page px-6 pt-10 pb-16 max-md:px-4 max-md:pt-5">
-          <h1 className="mb-7 text-h1 text-foreground">{title}</h1>
+      <div data-pane-move="half" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto pt-[8vh] scrollbar-thin">
+        <div className="w-40 animate-rise">
+          <LazyFigure name="plug" />
+        </div>
+        <div className="mx-auto w-full max-w-page px-6 py-10">
+          <h1 className="mb-6 text-xl font-semibold tracking-tight">{title}</h1>
           <FirstRun reason={resolved.reason} initialConnections={connections} defaults={getModelDefaults(session.user.id)} canManageConnections={canManageConnections} />
         </div>
       </div>

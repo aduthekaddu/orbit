@@ -78,6 +78,9 @@ function withTitle(chat: ChatSummary, edit: TitleEdit | undefined): ChatSummary 
 
 type Pane = "full" | "rail";
 
+// The parts a collapse or an expansion moves, and the animations that move them.
+type PaneMove = { parts: HTMLElement[]; animations: Animation[] };
+
 // A length token as the browser holds it ("16.5rem"), in px at the current root size.
 function lengthPx(text: string) {
   const value = parseFloat(text);
@@ -118,7 +121,7 @@ export function AppShell({
   // The pane's geometry: it follows `collapsed` once the collapse motion has ended.
   const [pane, setPane] = useState<Pane>(initialCollapsed ? "rail" : "full");
   const shell = useRef<HTMLDivElement>(null);
-  const paneMove = useRef<Animation[] | null>(null);
+  const paneMove = useRef<PaneMove | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [leaving, setLeaving] = useState<string | null>(null);
   // Counts the navigations `leave` started, so their commit ends the wait even when the path stays the same.
@@ -183,13 +186,19 @@ export function AppShell({
 
   // The pane keeps its geometry while the panel slides: its parts move by transform (the title by the whole change, a
   // page by half, so a centered column stays centered), and the offset snaps once the motion ends. Nothing inside the
-  // thread lays out between frames (proto/core/js/sidebar.js movePane).
+  // thread lays out between frames (proto/core/js/sidebar.js movePane). A reversal starts from where each part is
+  // drawn. While the layout is the rail's, the title keeps the width the open sidebar will leave it, so it never
+  // passes under the page's buttons on its way.
   const toPane: Pane = collapsed ? "rail" : "full";
   useLayoutEffect(() => {
     const root = shell.current;
-    paneMove.current?.forEach((animation) => animation.cancel());
+    if (!root) return;
+    const running = paneMove.current;
+    const drawn = new Map((running?.parts ?? []).map((part) => [part, new DOMMatrixReadOnly(getComputedStyle(part).transform).m41]));
+    running?.animations.forEach((animation) => animation.cancel());
+    running?.parts.forEach((part) => part.style.removeProperty("margin-right"));
     paneMove.current = null;
-    if (!root || root.dataset.pane === toPane) return;
+    if (!running && root.dataset.pane === toPane) return;
     const style = getComputedStyle(root);
     const px = (name: string) => lengthPx(style.getPropertyValue(name));
     const dx = toPane === "rail" ? px("--rail-w") - px("--sidebar-w") : px("--sidebar-w") - px("--rail-w");
@@ -200,13 +209,25 @@ export function AppShell({
     }
     const timing = { duration: durationMs(style.getPropertyValue("--dur-5")), easing: style.getPropertyValue("--ease-move").trim() };
     const parts = [...root.querySelectorAll<HTMLElement>("[data-pane-move], #content > :not([data-pane-frame])")];
-    const animations = parts.map((part) => part.animate({ transform: ["translateX(0px)", `translateX(${part.dataset.paneMove === "full" ? dx : dx / 2}px)`] }, timing));
-    paneMove.current = animations;
+    const stays = root.dataset.pane === toPane;
+    const animations: Animation[] = [];
+    for (const part of parts) {
+      const whole = part.dataset.paneMove === "full" ? dx : dx / 2;
+      const from = drawn.get(part) ?? 0;
+      const to = stays ? 0 : whole;
+      if (root.dataset.pane === "rail" && part.dataset.paneMove === "full") part.style.marginRight = "var(--sidebar-w)";
+      if (Math.abs(to - from) < 0.5) continue;
+      const share = Math.min(1, Math.abs(to - from) / Math.abs(whole));
+      animations.push(part.animate({ transform: [`translateX(${from}px)`, `translateX(${to}px)`] }, { ...timing, duration: timing.duration * share }));
+    }
+    const move: PaneMove = { parts, animations };
+    paneMove.current = move;
     Promise.all(animations.map((animation) => animation.finished)).then(
       () => {
-        if (paneMove.current !== animations) return;
+        if (paneMove.current !== move) return;
         paneMove.current = null;
-        flushSync(() => setPane(toPane));
+        if (!stays) flushSync(() => setPane(toPane));
+        parts.forEach((part) => part.style.removeProperty("margin-right"));
         animations.forEach((animation) => animation.cancel());
       },
       () => {},
@@ -449,14 +470,14 @@ export function AppShell({
   const notices =
     deletes.pending || deletes.failed || renameFailure ? (
       <Notices>
-        {deletes.pending ? <UndoToast key={deletes.pending.chat.id} onUndo={undoDelete} onPausedChange={setUndoPaused} /> : null}
+        {deletes.pending ? <UndoToast key={deletes.pending.chat.id} id={`undo:${deletes.pending.chat.id}`} onUndo={undoDelete} onPausedChange={setUndoPaused} /> : null}
         {deletes.failed ? (
-          <TimedAlert key={`delete:${deletes.failed.id}`} onDone={() => dispatchDelete({ type: "dismiss" })}>
+          <TimedAlert key={`delete:${deletes.failed.id}`} id={`delete:${deletes.failed.id}`} onDone={() => dispatchDelete({ type: "dismiss" })}>
             Could not delete
           </TimedAlert>
         ) : null}
         {renameFailure ? (
-          <TimedAlert key={`rename:${renameFailure}`} onDone={() => setRenameFailure(0)}>
+          <TimedAlert key={`rename:${renameFailure}`} id={`rename:${renameFailure}`} onDone={() => setRenameFailure(0)}>
             Could not rename
           </TimedAlert>
         ) : null}
@@ -478,18 +499,26 @@ export function AppShell({
     onNavigate: followLink,
   };
 
-  // The header's hairline follows the first 12px a scroller in the page moves (proto/core/css/header.css). A scroll
+  // The header's hairline follows the first 12px the page's own scroller moves (proto/core/css/header.css). A scroll
   // timeline would do this in CSS, but its animation never finishes, and every check that waits for animations to end
-  // would wait for ever.
+  // would wait for ever. The scroller is the first target in the page that scrolls up and down: a code block or a table
+  // scrolls sideways and says nothing about the page. The 12px is resolved once, not on every scroll event.
   const header = useRef<HTMLElement>(null);
   useEffect(() => {
     const line = header.current;
-    if (!line) return;
+    const content = document.getElementById("content");
+    if (!line || !content) return;
+    const reach = lengthPx("0.75rem");
+    let scroller: HTMLElement | null = null;
     line.style.setProperty("--header-line", "0");
     const onScroll = (event: Event) => {
       const target = event.target;
-      if (!(target instanceof HTMLElement) || !target.closest("#content")) return;
-      line.style.setProperty("--header-line", String(Math.min(1, target.scrollTop / lengthPx("0.75rem"))));
+      if (!(target instanceof HTMLElement) || !content.contains(target)) return;
+      if (target !== scroller) {
+        if (target.scrollWidth > target.clientWidth || target.closest("[data-message-role]")) return;
+        scroller = target;
+      }
+      line.style.setProperty("--header-line", String(Math.min(1, scroller.scrollTop / reach)));
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => document.removeEventListener("scroll", onScroll, { capture: true });
