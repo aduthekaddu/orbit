@@ -46,6 +46,24 @@ const moves = (frame) =>
     // The individual `translate` property moves a part too, and a keyframe that sets it has no `transform`.
     (frame.translate && frame.translate !== "none" && frame.translate.split(/\s+/).some((value) => parseFloat(value) !== 0)));
 
+// The x and y offset a keyframe moves a part by, in the unit it names, from `translate` or the `transform` list.
+const offsetOf = (frame) => {
+  const numbers = (text) => text.split(/[\s,]+/).map((value) => parseFloat(value) || 0);
+  if (!frame) return [0, 0];
+  if (frame.translate && frame.translate !== "none") {
+    const [x = 0, y = 0] = numbers(frame.translate);
+    return [x, y];
+  }
+  const transform = frame.transform ?? "";
+  const matrix = /matrix\(([^)]*)\)/.exec(transform);
+  if (matrix) return numbers(matrix[1]).slice(4, 6);
+  const translate = /translate(?:3d)?\(([^)]*)\)/.exec(transform);
+  if (translate) return numbers(translate[1]).slice(0, 2);
+  const y = /translateY\(([^)]*)\)/.exec(transform);
+  return y ? [0, numbers(y[1])[0]] : [0, 0];
+};
+const opacityOf = (frame) => Number(frame?.opacity ?? 1);
+
 // A list of problems for one step: each compare adds a line when the app is off.
 function checker() {
   const problems = [];
@@ -237,6 +255,13 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
   const browser = page.context().browser();
   const prefs = (data) => page.request.patch(`${origin}/api/preferences`, { data });
   const saved = await (await page.request.get(`${origin}/api/preferences`)).json();
+  const storedMemory = async () => (await (await page.request.get(`${origin}/api/preferences`)).json()).memory;
+  // Puts the Memory switch back to `want` through the page, then reads the saved value, because a click that the server
+  // refused leaves the page and the stored setting apart.
+  const restoreMemory = async (toggle, want) => {
+    if ((await toggle.getAttribute("aria-checked")) !== String(want === "on")) await toggle.click();
+    await eventually(storedMemory, (value) => value === want, { timeoutMs: 10_000, what: `the saved Memory setting to be ${want}` });
+  };
   const contexts = [];
   // Everything the run writes is undone in `finally`, so the cleanup covers a failure in the first write too.
   let id = null;
@@ -469,6 +494,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
     await part("switch", async () => {
       await goto(page, "/settings");
       const toggle = page.getByRole("switch", { name: "Memory" });
+      const startMemory = await storedMemory();
       const state = async () => {
         await page.mouse.move(720, 450);
         await settled(page);
@@ -499,8 +525,8 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
           if (next !== first.checked) compare(await state());
         }
       } finally {
-        // A failure after the first click must not leave Memory flipped.
-        if ((await toggle.getAttribute("aria-checked")) !== String(first.checked)) await toggle.click();
+        // A failure after the first click must not leave Memory flipped, in the page or in the saved setting.
+        await restoreMemory(toggle, startMemory);
       }
       step("switch: Memory is the prototype's switch on and off (30 by 18, a 14px knob that travels 12, 160ms)", c.problems.length === 0, c.text());
     });
@@ -637,7 +663,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         .equal("border", box.borderWidth, 0)
         .ok(`first open after ${round(delay)}ms, prototype ${TOKENS["--delay-tooltip"]}ms`, delay >= TOKENS["--delay-tooltip"] - 5 && delay <= TOKENS["--delay-tooltip"] + 300);
       const fade = records.find((record) => record.name === "enter");
-      c.ok(`first open fades over ${fade ? `${fade.duration}ms on ${fade.easing} from scale ${scaleOf(fade.first?.transform)}` : "nothing"}, prototype ${want.transitions.opacity.duration}ms with no scale`, fade && Math.abs(fade.duration - want.transitions.opacity.duration) <= 5 && isCurve(parseEasing(fade.easing)) && !moves(fade.first?.transform) && scaleOf(fade.first?.transform) === 1);
+      c.ok(`first open fades over ${fade ? `${fade.duration}ms on ${fade.easing} from scale ${scaleOf(fade.first?.transform)}` : "nothing"}, prototype ${want.transitions.opacity.duration}ms with no scale`, fade && Math.abs(fade.duration - want.transitions.opacity.duration) <= 5 && isCurve(parseEasing(fade.easing)) && !moves(fade.first) && scaleOf(fade.first?.transform) === 1);
       // A person's pointer sends many moves. Radix lets the pointer cross to a tooltip it may enter, so a single jump from
       // one trigger to the next, which no pointer makes, is not read as arriving.
       const warm = await motion(
@@ -816,26 +842,32 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
     });
 
     await part("effort grid taps", async () => {
-      const touch = await open({ viewport: NARROW, hasTouch: true, isMobile: true });
-      await goto(touch, "/settings");
-      await touch.evaluate(() => [...document.querySelectorAll('[data-slot="toggle-group"]')].find((group) => group.querySelectorAll('[role="radio"]').length === 6)?.scrollIntoView({ block: "center" }));
-      const problems = await touch.evaluate(() => {
-        const group = [...document.querySelectorAll('[data-slot="toggle-group"]')].find((node) => node.querySelectorAll('[role="radio"]').length === 6);
-        if (!group) return ["no effort grid on /settings"];
-        const items = [...group.querySelectorAll('[data-slot="toggle-group-item"]')];
-        return items.flatMap((item) => {
-          const box = item.getBoundingClientRect();
-          const found = [];
-          if (box.width < 43.5 || box.height < 43.5) found.push(`${item.textContent.trim()} is ${Math.round(box.width)}x${Math.round(box.height)}, a tap target needs 44x44`);
-          // A tap near the edge shared with the next row must reach this item, so the point is inside its own box.
-          for (const dy of [2, box.height / 2, box.height - 2]) {
-            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + dy)?.closest('[data-slot="toggle-group-item"]');
-            if (hit !== item) found.push(`a tap ${Math.round(dy)}px into ${item.textContent.trim()} reaches ${hit?.textContent.trim() ?? "nothing"}`);
-          }
-          return found;
+      const problems = [];
+      // Small shrinks rem, so 2.75rem is 41.25px; XL grows it. The narrowest window is where the rows are tightest.
+      for (const [textSize, size] of [["md", NARROW], ["sm", { width: 320, height: 640 }], ["xl", { width: 320, height: 640 }]]) {
+        await prefs({ ...BASE, textSize });
+        const touch = await open({ viewport: size, hasTouch: true, isMobile: true });
+        await goto(touch, "/settings");
+        await touch.evaluate(() => [...document.querySelectorAll('[data-slot="toggle-group"]')].find((group) => group.querySelectorAll('[role="radio"]').length === 6)?.scrollIntoView({ block: "center" }));
+        const found = await touch.evaluate(() => {
+          const group = [...document.querySelectorAll('[data-slot="toggle-group"]')].find((node) => node.querySelectorAll('[role="radio"]').length === 6);
+          if (!group) return ["no effort grid on /settings"];
+          const items = [...group.querySelectorAll('[data-slot="toggle-group-item"]')];
+          return items.flatMap((item) => {
+            const box = item.getBoundingClientRect();
+            const issues = [];
+            if (box.width < 43.5 || box.height < 43.5) issues.push(`${item.textContent.trim()} is ${Math.round(box.width * 10) / 10}x${Math.round(box.height * 10) / 10}, a tap target needs 44x44`);
+            // A tap near the edge shared with the next row must reach this item, so the point is inside its own box.
+            for (const dy of [2, box.height / 2, box.height - 2]) {
+              const hit = document.elementFromPoint(box.left + box.width / 2, box.top + dy)?.closest('[data-slot="toggle-group-item"]');
+              if (hit !== item) issues.push(`a tap ${Math.round(dy)}px into ${item.textContent.trim()} reaches ${hit?.textContent.trim() ?? "nothing"}`);
+            }
+            return issues;
+          });
         });
-      });
-      step("effort grid: on touch every item is 44 by 44 and a tap anywhere in it, also next to the row below or above, reaches that item", problems.length === 0, problems.slice(0, 4).join("; "));
+        problems.push(...found.slice(0, 3).map((line) => `${textSize} at ${size.width}: ${line}`));
+      }
+      step("effort grid: on touch at Small and XL, in a 320px window, every item is 44 by 44 and a tap anywhere in it, also next to the row below or above, reaches that item", problems.length === 0, problems.slice(0, 4).join("; "));
     });
 
     await part("forced colors", async () => {
@@ -853,23 +885,29 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         }
       }
       const toggle = forced.getByRole("switch", { name: "Memory" });
-      const first = (await toggle.getAttribute("aria-checked")) === "true";
+      const startMemory = await storedMemory();
+      const first = startMemory === "on";
       try {
         for (const next of [first, !first]) {
           if ((await toggle.getAttribute("aria-checked")) !== String(next)) {
             await toggle.click();
             await eventually(() => toggle.getAttribute("aria-checked"), (value) => value === String(next), { timeoutMs: 10_000, what: "the Memory switch to flip" });
           }
-          await settled(forced);
-          const colors = await toggle.evaluate((node) => ({ track: getComputedStyle(node).backgroundColor, knob: getComputedStyle(node.firstElementChild).backgroundColor, border: parseFloat(getComputedStyle(node).borderTopWidth) }));
           const label = next ? "on" : "off";
-          if (!(colors.border > 0)) problems.push(`the ${label} switch has no border in forced colors`);
-          if (colors.track === colors.knob) problems.push(`the ${label} switch's knob and track are both ${colors.track}`);
+          // A hover rule is more specific than the forced-colors rule, so the pointer over the switch is read as well as away.
+          for (const pointer of ["over", "away from"]) {
+            if (pointer === "over") await toggle.hover();
+            else await forced.mouse.move(0, 0);
+            await settled(forced);
+            const colors = await toggle.evaluate((node) => ({ track: getComputedStyle(node).backgroundColor, knob: getComputedStyle(node.firstElementChild).backgroundColor, border: parseFloat(getComputedStyle(node).borderTopWidth) }));
+            if (!(colors.border > 0)) problems.push(`the ${label} switch has no border in forced colors with the pointer ${pointer} it`);
+            if (colors.track === colors.knob) problems.push(`the ${label} switch's knob and track are both ${colors.track} with the pointer ${pointer} it`);
+          }
         }
       } finally {
-        if ((await toggle.getAttribute("aria-checked")) !== String(first)) await toggle.click();
+        await restoreMemory(toggle, startMemory);
       }
-      step("forced colors: the select, the input and the switch keep a visible boundary and the knob differs from its track", problems.length === 0, problems.join("; "));
+      step("forced colors: the select, the input and the switch keep a visible boundary and the knob differs from its track, on and off, with the pointer over the switch", problems.length === 0, problems.join("; "));
     });
 
     await part("tooltip hover", async () => {
@@ -893,6 +931,68 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       await page.mouse.move(720, 450);
     });
 
+    // A tooltip that is closing fades out for --dur-1, and its box stays in the page until then. It must not take a hit,
+    // so a click on a control it was covering reaches the control.
+    await part("tooltip closing", async () => {
+      await goto(page, "/settings");
+      const trigger = page.locator('[data-slot="tooltip-trigger"]').filter({ visible: true }).first();
+      await trigger.hover();
+      const tip = page.locator('[data-slot="tooltip-content"]').first();
+      await tip.waitFor();
+      await settled(page);
+      await page.evaluate(() => {
+        window.__closing = [];
+        const sample = () => {
+          for (const node of document.querySelectorAll('[data-slot="tooltip-content"][data-state="closed"]')) {
+            const box = node.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            window.__closing.push({ pointerEvents: getComputedStyle(node).pointerEvents, hit: Boolean(hit && node.contains(hit)) });
+          }
+          window.__sampling = requestAnimationFrame(sample);
+        };
+        sample();
+      });
+      await page.mouse.move(720, 450, { steps: 12 });
+      await tip.waitFor({ state: "detached" });
+      const samples = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return window.__closing; });
+      const swallowing = samples.filter((sample) => sample.pointerEvents !== "none" || sample.hit);
+      step("tooltip: while it fades out it takes no pointer hit (pointer-events none), so a click on a control under it reaches the control", samples.length > 0 && swallowing.length === 0, `${samples.length} frames sampled while closing, ${swallowing.length} with pointer events or a hit on the tooltip`);
+    });
+
+    // The list is at least as wide as its trigger but never wider than the room Radix leaves it. A trigger pinned near the
+    // left edge leaves less than the list's 8rem minimum, and one wider than the room leaves the viewport's minimum wider
+    // than the list, which clips the options.
+    await part("select in little room", async () => {
+      const narrow = await open({ viewport: { width: 320, height: 640 } });
+      await goto(narrow, "/settings");
+      const problems = [];
+      for (const [name, style] of [
+        ["a trigger near the left edge", "position:fixed;top:120px;left:8px;width:90px;margin:0"],
+        ["a trigger as wide as the window", "position:fixed;top:120px;left:2px;width:316px;margin:0"],
+      ]) {
+        const trigger = narrow.locator("#default-connection");
+        await trigger.evaluate((node, css) => node.setAttribute("style", css), style);
+        await trigger.click();
+        const list = narrow.locator('[data-slot="select-content"]');
+        await list.waitFor();
+        await settled(narrow);
+        const found = await narrow.evaluate(() => {
+          const content = document.querySelector('[data-slot="select-content"]').getBoundingClientRect();
+          return {
+            left: content.left,
+            right: content.right,
+            clipped: [...document.querySelectorAll('[data-slot="select-item"]')].filter((item) => item.getBoundingClientRect().right > content.right + 0.5).length,
+          };
+        });
+        if (found.left < -0.5 || found.right > 320.5) problems.push(`${name}: the list runs from ${Math.round(found.left)} to ${Math.round(found.right)} in a 320px window`);
+        if (found.clipped > 0) problems.push(`${name}: ${found.clipped} options run past the list's right edge`);
+        await narrow.keyboard.press("Escape");
+        await list.waitFor({ state: "detached" });
+        await trigger.evaluate((node) => node.removeAttribute("style"));
+      }
+      step("select: with less room than its 8rem minimum or its trigger's width, the list stays in the window and its options stay inside it", problems.length === 0, problems.join("; "));
+    });
+
     // 13. The sheet: the phone model picker slides on the sheet timing.
     await part("sheet", async () => {
       const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -910,8 +1010,10 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       const slideOut = out.find((record) => record.on === '[data-slot="sheet-content"]' && record.name === "exit");
       c.ok(`out: ${slideOut ? `${slideOut.duration}ms on ${slideOut.easing}` : "no animation"}, expected ${TOKENS["--dur-4"]}ms on --ease-move`, slideOut && Math.abs(slideOut.duration - TOKENS["--dur-4"]) <= 5 && sameEasing(parseEasing(slideOut.easing), TOKENS["--ease-move"]));
       // It slides: in from below the window, out to below it, never a fade alone.
-      c.ok(`in starts at ${JSON.stringify(slideIn?.first)} and ends at ${JSON.stringify(slideIn?.last)}, expected a slide from off screen to rest`, moves(slideIn?.first) && !moves(slideIn?.last));
-      c.ok(`out starts at ${JSON.stringify(slideOut?.first)} and ends at ${JSON.stringify(slideOut?.last)}, expected a slide from rest to off screen`, !moves(slideOut?.first) && moves(slideOut?.last));
+      // Vertically, with no sideways travel: a sheet rises from below the window and sinks back to it.
+      const [inFrom, inTo, outFrom, outTo] = [offsetOf(slideIn?.first), offsetOf(slideIn?.last), offsetOf(slideOut?.first), offsetOf(slideOut?.last)];
+      c.ok(`in starts at ${JSON.stringify(slideIn?.first)} and ends at ${JSON.stringify(slideIn?.last)}, expected a vertical slide from below to rest`, Math.abs(inFrom[1]) > 0 && inFrom[0] === 0 && inTo[0] === 0 && inTo[1] === 0);
+      c.ok(`out starts at ${JSON.stringify(slideOut?.first)} and ends at ${JSON.stringify(slideOut?.last)}, expected a vertical slide from rest to below`, outFrom[0] === 0 && outFrom[1] === 0 && outTo[0] === 0 && Math.abs(outTo[1]) > 0);
       step("sheet: a phone sheet has the dialog's surface, slides in over 320ms and out over 220ms on the move curve", c.problems.length === 0, c.text());
 
       // Under reduced motion it only fades.
@@ -920,7 +1022,10 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       const calm = await motion(still, ['[data-slot="sheet-content"]'], () => still.locator('button[aria-haspopup="dialog"]').filter({ hasText: /mock/i }).first().tap());
       const fade = calm.find((record) => record.on === '[data-slot="sheet-content"]' && record.name === "enter");
       const r = checker().ok(`the sheet has an enter animation under reduced motion: ${fade ? "yes" : "none ran"}`, Boolean(fade));
-      if (fade) r.ok(`the sheet travels under reduced motion: ${JSON.stringify(fade.first)}`, !moves(fade.first) && !moves(fade.last));
+      if (fade) {
+        r.ok(`the sheet travels under reduced motion: ${JSON.stringify(fade.first)} to ${JSON.stringify(fade.last)}`, !moves(fade.first) && !moves(fade.last));
+        r.ok(`the sheet does not fade under reduced motion: opacity ${opacityOf(fade.first)} to ${opacityOf(fade.last)}`, opacityOf(fade.first) !== opacityOf(fade.last));
+      }
       step("reduced motion: the phone sheet fades and does not slide", r.problems.length === 0, r.text());
     });
 
@@ -1096,10 +1201,25 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       }
     });
   } finally {
-    for (const context of contexts) await context.close().catch(() => null);
-    await page.request.patch(`${origin}/api/preferences`, { data: { theme: saved.theme, textSize: saved.textSize, replyFont: saved.replyFont, chatWidth: saved.chatWidth, accent: ["pear", "cobalt", "ink"].includes(saved.accent) ? saved.accent : "pear" } });
-    if (longConnection) await page.request.delete(`${origin}/api/connections/${longConnection}`, { headers: { origin } });
-    if (id) await page.request.delete(`${origin}/api/chats/${id}`);
+    // Every step runs, whatever an earlier one did, and a refused request counts as a failed step.
+    const outcome = [];
+    const attempt = async (what, run) => {
+      try {
+        const result = await run();
+        if (result && typeof result.ok === "function" && !result.ok()) outcome.push(`${what}: ${result.status()}`);
+      } catch (error) {
+        outcome.push(`${what}: ${String(error.message).split("\n")[0]}`);
+      }
+    };
+    for (const context of contexts) await attempt("close a window", () => context.close());
+    await attempt("restore the preferences", () => page.request.patch(`${origin}/api/preferences`, { data: { theme: saved.theme, textSize: saved.textSize, replyFont: saved.replyFont, chatWidth: saved.chatWidth, accent: ["pear", "cobalt", "ink"].includes(saved.accent) ? saved.accent : "pear", memory: saved.memory } }));
+    await attempt("check the saved Memory setting", async () => {
+      const now = await storedMemory();
+      if (now !== saved.memory) throw new Error(`Memory is ${now}, was ${saved.memory}`);
+    });
+    if (longConnection) await attempt("delete the long connection", () => page.request.delete(`${origin}/api/connections/${longConnection}`, { headers: { origin } }));
+    if (id) await attempt("delete the chat", () => page.request.delete(`${origin}/api/chats/${id}`));
+    if (outcome.length > 0) step("cleanup: every change the run made is undone", false, outcome.join("; "));
   }
 }
 
