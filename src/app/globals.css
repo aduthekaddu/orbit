@@ -640,17 +640,21 @@
  * utilities win.
  */
 @layer components {
-  /* The selected segment's mark is a 2px ink bar, 3px above the bottom of its cell and 10px in from each side. The thumb
+  /* The selected segment's mark is a 2px ink bar, flush with the bottom of its cell and 10px in from each side. The thumb
      is that cell, placed by --col and --row from the checked index, and draws nothing; its ::after is the bar. The ink
      reads at 3:1 on the track and the surface in every theme, and the accent stays for send, focus, links and live state. */
+  /* A grid sets --seg-row-gap, so a bar in the top row sits clearly under its own label. */
+  [data-slot="toggle-group"] {
+    row-gap: var(--seg-row-gap, 0px);
+  }
   [data-slot="toggle-group-thumb"] {
     position: absolute;
     top: 0.125rem;
     left: 0.125rem;
     z-index: -10;
     width: calc((100% - 0.25rem) / var(--cols, 1));
-    height: calc((100% - 0.25rem) / var(--rows, 1));
-    translate: calc(var(--col, 0) * 100%) calc(var(--row, 0) * 100%);
+    height: calc((100% - 0.25rem - (var(--rows, 1) - 1) * var(--seg-row-gap, 0px)) / var(--rows, 1));
+    translate: calc(var(--col, 0) * 100%) calc(var(--row, 0) * (100% + var(--seg-row-gap, 0px)));
     transition: translate var(--dur-snap) var(--ease-snap);
     pointer-events: none;
   }
@@ -658,7 +662,7 @@
     content: "";
     position: absolute;
     inset-inline: 10px;
-    bottom: 3px;
+    bottom: 0;
     height: 2px;
     border-radius: 9999px;
     background-color: var(--ink);
