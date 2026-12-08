@@ -96,6 +96,13 @@ test("every example the tool shows the model is accepted", () => {
   }
 });
 
+test("every list the model reads says what it holds", async () => {
+  // A tuple's item types live in prefixItems, which the lean schema does not keep: it would advertise `items: false`.
+  const text = JSON.stringify(await advertised());
+  const empty = [...text.matchAll(/"(\w+)":\{[^{}]*"items":false/g)].map((match) => match[1]);
+  assert.deepEqual(empty, [], `lists advertised with no items: ${empty.join(", ")}`);
+});
+
 test("the contract the model reads is at most 12,500 characters", async () => {
   const size = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised()), JSON.stringify(renderUiTool.inputExamples ?? [])].join("").length;
   console.log(`render_ui contract: ${size} characters`);
