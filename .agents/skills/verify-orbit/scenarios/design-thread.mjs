@@ -243,8 +243,17 @@ function auditThread({ touch }) {
   let scroller = null;
   for (let node = message?.parentElement; node; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) { scroller = node; break; }
   if (!scroller) return ["no thread scroller"];
-  if (scroller.scrollWidth > scroller.clientWidth + 1) problems.push(`the thread scrolls sideways (${scroller.scrollWidth} in ${scroller.clientWidth})`);
   const port = scroller.getBoundingClientRect();
+  if (scroller.scrollWidth > scroller.clientWidth + 1) {
+    // Name the element that runs furthest past the edge and is not inside a scroller of its own.
+    const inScroller = (el) => {
+      for (let node = el.parentElement; node && node !== scroller; node = node.parentElement) if (getComputedStyle(node).overflowX !== "visible") return true;
+      return false;
+    };
+    const widest = [...scroller.querySelectorAll("*")].filter((el) => !inScroller(el)).map((el) => ({ el, right: el.getBoundingClientRect().right })).sort((a, b) => b.right - a.right)[0];
+    const what = widest ? `${widest.el.tagName.toLowerCase()} "${(widest.el.textContent ?? "").trim().slice(0, 30)}" to ${Math.round(widest.right)}` : "nothing found";
+    problems.push(`the thread scrolls sideways (${scroller.scrollWidth} in ${scroller.clientWidth}: ${what})`);
+  }
   const replies = [...document.querySelectorAll('[data-message-role="assistant"]')];
   const column = replies[0]?.getBoundingClientRect();
   for (const reply of replies) {
@@ -320,7 +329,8 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
   const chats = [];
   let storageState = null;
   const open = async (options = {}) => {
-    const context = await browser.newContext({ storageState, viewport: { width: 1440, height: 900 }, ...options });
+    // Copy writes to the clipboard, which a headless window allows only with the permission.
+    const context = await browser.newContext({ storageState, viewport: { width: 1440, height: 900 }, permissions: ["clipboard-read", "clipboard-write"], ...options });
     contexts.push(context);
     return context.newPage();
   };
@@ -389,6 +399,8 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
     await send(page, "[qa:think-now] A short answer after some thought.");
     await send(page, "[qa:accents] A short answer with a bold word.");
     await send(page, LONG_PROMPT);
+    // A third chat, so the empty chat has three recent chats to list.
+    await newChat();
     const chatPath = `/c/${id}`;
     const tab = await open();
     await goto(tab, chatPath);
@@ -542,6 +554,7 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
       c.equal("Copy after a click reads", done.text, "Copied").equal("Copy after a click is named", done.label, "Copied");
       c.ok(`the check does not scale in over ${TOKENS["--dur-2"]}ms (${JSON.stringify(done.check)})`, done.check.some((a) => Math.abs(a.duration - TOKENS["--dur-2"]) <= 5));
       await probe(tab, "code-wrap").click();
+      await settle(tab);
       const wrap = await r("code-wrap");
       c.color("pressed Wrap fill", wrap.background, TOKENS["--fill-selected"]);
       await probe(tab, "code-wrap").click();
@@ -582,7 +595,7 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
         .equal("header alignment", th.textAlign === "start" ? "left" : th.textAlign, "left")
         .equal("scroller takes focus", scroll.tabIndex, 0)
         .len("gap above the table", block.top - (await r("before-table")).bottom, P.gaps.table.above)
-        .len("gap under the table", (await r("after-table")).top - block.bottom, P.gaps.table.below);
+        .len("gap under the table", (await r("after-table")).top - block.bottom, (await probe(tab, "after-table").evaluate((el) => /^H[1-6]$/.test(el.tagName))) ? P.gaps.heading.above : P.gaps.table.below);
       await tab.keyboard.press("Tab");
       await probe(tab, "table-scroll").focus();
       await tab.keyboard.press("Shift+Tab");
@@ -620,10 +633,10 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
         .len("branch count width", branchCount.width, P.branchCount.minWidth, 2)
         .ok("the branch picker is not on the footer's line", Math.abs((await r("branch")).top + (await r("branch")).height / 2 - (foot.top + foot.height / 2)) <= 1);
       c.ok("the reply label is in Commit Mono", label && !label.mono).len("reply label size", label?.fontSize ?? 0, P.modelAtRest.fontSize).color("reply label ink", label?.color ?? null, P.modelAtRest.color).len("reply label at rest", label?.opacity ?? 1, P.modelAtRest.opacity, 0.01);
-      // The fade is on whichever box between the button and the reply carries it.
+      // The fade is on the box between the button and the reply that waits at no strength.
       const fader = await probe(tab, "regenerate").evaluate((el) => {
         for (let node = el; node && !node.matches('[data-message-role="assistant"]'); node = node.parentElement) {
-          if (/(^|,\s*)(opacity|all)(,|$)/.test(getComputedStyle(node).transitionProperty)) {
+          if (Number(getComputedStyle(node).opacity) < 1) {
             node.setAttribute("data-design-fader", "");
             return true;
           }
@@ -695,7 +708,7 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
       await body.waitFor();
       await settle(tab);
       c.transition("body opens", opened ? { duration: opened.duration, easing: parseEasing(opened.easing) } : null, P.actBody.transitions["grid-template-rows"]);
-      const inner = await read(body.locator(".font-reply").first());
+      const inner = await read(body.locator(".reply-prose, .font-reply").first());
       c.len("reasoning size", inner?.fontSize ?? 0, P.actReason.fontSize).len("reasoning line height", inner?.lineHeight ?? 0, P.actReason.lineHeight).color("reasoning ink", inner?.color ?? null, P.actReason.color);
       const ruleBox = await body.evaluate((el) => {
         for (const node of [el, ...el.querySelectorAll("*")]) {
@@ -730,7 +743,7 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
             const target = animation.effect?.target;
             if (!target?.closest?.("[data-message-id], [data-message-role]") || window.__landings.some((seen) => seen.animation === animation)) continue;
             const [from] = animation.effect.getKeyframes();
-            window.__landings.push({ animation, name: animation.animationName ?? animation.transitionProperty, user: Boolean(target.closest("[data-turn-id]")), duration: animation.effect.getComputedTiming().duration, easing: animation.animationName ? getComputedStyle(target).animationTimingFunction : animation.effect.getTiming().easing, opacity: from?.opacity, transform: from?.transform, origin: getComputedStyle(target).transformOrigin, size: [target.getBoundingClientRect().width, target.getBoundingClientRect().height] });
+            window.__landings.push({ animation, name: animation.animationName ?? animation.transitionProperty, user: Boolean(target.closest("[data-turn-id]")), duration: animation.effect.getComputedTiming().duration, easing: animation.animationName ? getComputedStyle(target).animationTimingFunction : animation.effect.getTiming().easing, opacity: from?.opacity, transform: from?.transform, origin: getComputedStyle(target).transformOrigin, size: [target.offsetWidth, target.offsetHeight] });
           }
         }).observe(document.body, { subtree: true, childList: true, attributes: true });
       });
@@ -794,7 +807,7 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
       await quiet(blank);
       const found = await blank.evaluate(() => {
         const main = document.querySelector("#content");
-        const form = document.querySelector("[data-chat-composer]") ?? document.querySelector('textarea[placeholder="Ask anything"]')?.closest("form");
+        const form = document.querySelector('textarea[placeholder="Ask anything"]')?.closest("form");
         const rows = [...main.querySelectorAll('a[href^="/c/"]')];
         return {
           composer: Boolean(form),
@@ -806,7 +819,9 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
           self: rows.some((row) => row.getAttribute("href") === location.pathname),
         };
       });
-      const c = checker().ok("no composer", found.composer).equal("figures on the empty chat", found.figures, 0).equal("starter chips", found.chips, 0).equal("recent chats", found.rows, P.empty.rows).ok("the draft lists itself", !found.self);
+      // Three rows when the account has three other chats, fewer when it has fewer.
+      const others = (await (await page.request.get(`${origin}/api/chats`)).json()).chats.filter((chat) => chat.id !== empty).length;
+      const c = checker().ok("no composer", found.composer).equal("figures on the empty chat", found.figures, 0).equal("starter chips", found.chips, 0).equal("recent chats", found.rows, Math.min(P.empty.rows, others)).ok("the draft lists itself", !found.self);
       if (found.rows > 0) {
         const row = await read(blank.locator('#content a[href^="/c/"]').first());
         const time = await read(blank.locator('#content a[href^="/c/"]').first().locator("> *").last());
@@ -817,7 +832,28 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
       step("empty chat: the composer and three recent chats in the sidebar's row look, no figure, no chips", c.problems.length === 0, c.text());
     });
 
-    // 13. A phone: the touch sizes.
+    // 13. The serif reply face runs 1px larger; headings, code and tables stay in the sans (reply.css 223-225).
+    await part("serif", async () => {
+      await prefs({ ...BASE, replyFont: "serif" });
+      const serif = await open();
+      await goto(serif, chatPath);
+      await serif.evaluate(replyParts, 0);
+      const p = await read(probe(serif, "p"));
+      const sans = async (name) => (await read(probe(serif, name)))?.fontFamily ?? "";
+      const c = checker()
+        .ok(`the reply is in ${p.fontFamily}, not Newsreader`, /Newsreader/.test(p.fontFamily))
+        .len("serif reply size", p.fontSize, P.reply.fontSize + 1)
+        .len("serif reply line height", p.lineHeight, P.reply.lineHeight);
+      for (const name of ["h2", "code-head", "th", "td", "label"]) {
+        const family = await sans(name);
+        c.ok(`${name} is in ${family}, not the sans`, /Schibsted/.test(family));
+      }
+      await shot("serif-1440-dark", serif);
+      await serif.close();
+      step("serif: the reply in Newsreader 1px larger on the same line height, headings, code, tables and the model label in the sans", c.problems.length === 0, c.text());
+    });
+
+    // 14. A phone: the touch sizes.
     await part("phone", async () => {
       const phone = await open({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
       await goto(phone, chatPath);
@@ -839,7 +875,7 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
       step("phone: a 48px code head, a 40px footer with 40px buttons, a 40px activity line, 20px above the first message", c.problems.length === 0, c.text());
     });
 
-    // 14. Every size, at Medium and the largest text.
+    // 15. Every size, at Medium and the largest text.
     await part("sizes", async () => {
       const sizes = [...WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ width, height, textSize: "md" }))), ...WIDTHS.map((width) => ({ width, height: 812, textSize: "xl" }))];
       const failures = [];
@@ -868,7 +904,7 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
       step(`sizes: nothing clips, overlaps or scrolls sideways, tables scroll in their own box, 40px targets on touch and four lines above the composer at ${sizes.length} sizes from 320 to 2560 wide, 375 and 812 tall, Medium and XL`, failures.length === 0, failures.slice(0, 6).join(" | "));
     });
 
-    // 15. Screenshots for the side-by-side with the prototype's shots.
+    // 16. Screenshots for the side-by-side with the prototype's shots.
     await part("screenshots", async () => {
       for (const theme of ["dark", "light"]) {
         await prefs({ ...BASE, theme });
