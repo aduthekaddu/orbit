@@ -262,7 +262,15 @@ export const ChatRow = memo(function ChatRow({
           <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
           <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus} {...noteInput}>
             {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon }) => (
-              <DropdownMenuItem key={action} onSelect={() => choose(action)} variant={action === "delete" ? "destructive" : "default"}>
+              <DropdownMenuItem
+                key={action}
+                onSelect={(event) => {
+                  // Radix closes the menu when an item is selected. Deleting the open chat shows its wait first, and `choose` closes the menu after that frame.
+                  if (action === "delete" && active) event.preventDefault();
+                  choose(action);
+                }}
+                variant={action === "delete" ? "destructive" : "default"}
+              >
                 <Icon weight="bold" className="size-4" />
                 {actionLabel}
               </DropdownMenuItem>
