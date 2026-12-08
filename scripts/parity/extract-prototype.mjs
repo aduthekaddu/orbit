@@ -258,7 +258,7 @@ async function overlays(browser, reduced) {
   await page.locator(".sb-search").click();
   await page.waitForSelector(".palette[open]");
   await page.evaluate(settled);
-  const palette = { kbd: await partOf(page, ".pal-input kbd"), placeholder: await partOf(page, ".pal-input input", "::placeholder") };
+  const palette = { kbd: await partOf(page, ".pal-input kbd"), field: await partOf(page, ".pal-input input"), placeholder: await partOf(page, ".pal-input input", "::placeholder") };
   await page.keyboard.press("Escape");
   await page.evaluate(settled);
   await page.evaluate(() => import("./js/confirm.js").then((module) => { window.__confirm = module.confirmDialog; }));

@@ -556,7 +556,9 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         .len("height", box.height, want.height)
         .len("radius", box.radius, want.radius)
         .len("left padding", box.padding[3], want.padding[3])
-        .len("size", box.fontSize, want.fontSize)
+        // Typed text is the person size, as in the palette's field (.pal-input input), not the select's 14/20 label.
+        .len("size", box.fontSize, PARTS.palette.field.fontSize)
+        .len("line", box.lineHeight, PARTS.palette.field.lineHeight)
         .color("fill", box.background, TOKENS["--fill-hover"])
         .shadow("ring", box.boxShadow, PARTS.calmDialog.button.boxShadow)
         .equal("border", box.borderWidth, 0)

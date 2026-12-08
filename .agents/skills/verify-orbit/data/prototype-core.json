@@ -6131,6 +6131,46 @@
           }
         ]
       },
+      "field": {
+        "width": 534,
+        "height": 56,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 0,
+        "padding": [
+          1,
+          2,
+          1,
+          2
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 15.5,
+        "lineHeight": 24,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": []
+      },
       "placeholder": {
         "width": 530,
         "height": 19,
