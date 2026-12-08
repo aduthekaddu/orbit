@@ -79,10 +79,11 @@ function HomeLink({ href, rail, onNavigate }: { href: string; rail: boolean; onN
   );
 }
 
-function NewChatRow({ onClick }: { onClick: () => void }) {
+// RailTip's trigger passes its props and ref to the row, so the row spreads them.
+function NewChatRow(props: React.ComponentProps<"button">) {
   const leaving = useLeaving("/new");
   return (
-    <button type="button" data-slot="sidebar-row" data-rail-item="" onClick={onClick} aria-label="New chat" aria-busy={leaving || undefined}>
+    <button {...props} type="button" data-slot="sidebar-row" data-rail-item="" aria-label="New chat" aria-busy={leaving || undefined}>
       <NotePencilIcon weight="bold" className="size-4 shrink-0" />
       <span data-slot="row-label" className="min-w-0 flex-1 truncate text-left">New chat</span>
       <ShortcutKbd name="newChat" className={rowKbd} />
@@ -90,11 +91,11 @@ function NewChatRow({ onClick }: { onClick: () => void }) {
   );
 }
 
-function DestinationLink({ href, label, Icon, onNavigate }: { href: string; label: string; Icon: typeof BrainIcon; onNavigate: (href: string, event: NavigateEvent) => void }) {
+function DestinationLink({ href, label, Icon, onNavigate, ...props }: Omit<React.ComponentProps<"a">, "href"> & { href: string; label: string; Icon: typeof BrainIcon; onNavigate: (href: string, event: NavigateEvent) => void }) {
   const pathname = usePathname();
   const leaving = useLeaving(href);
   return (
-    <Link href={href} data-slot="sidebar-row" data-rail-item="" onNavigate={(event) => onNavigate(href, event)} aria-current={pathname === href ? "page" : undefined} aria-busy={leaving || undefined}>
+    <Link {...props} href={href} data-slot="sidebar-row" data-rail-item="" onNavigate={(event) => onNavigate(href, event)} aria-current={pathname === href ? "page" : undefined} aria-busy={leaving || undefined}>
       <Icon weight="bold" className="size-4 shrink-0" />
       <span data-slot="row-label" className="min-w-0 flex-1 truncate">
         {label}
