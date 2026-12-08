@@ -184,8 +184,8 @@
   --switch-knob-off: light-dark(#ffffff, color-mix(in srgb, var(--ink) 72%, var(--bg-raised)));
   --seg-track: color-mix(in srgb, var(--ink) 6%, transparent);
   --seg-thumb: light-dark(#ffffff, color-mix(in srgb, var(--ink) 13%, var(--bg-page)));
-  /* The quietest ink-hue line that reads 3.05 to 3.3:1 on the page and the raised surface (WCAG 1.4.11 for the checked state). */
-  --seg-thumb-edge: light-dark(#8e8d89, #74726e);
+  /* The quietest ink-hue line that reads at least 3.1:1 on the page, the raised surface and the track over each (WCAG 1.4.11 for the checked state). */
+  --seg-thumb-edge: light-dark(#84837f, #7e7c77);
 
   /* Accent: Pear by default. A preset keeps its name so a swatch shows it whatever the chosen accent is. */
   --accent-preset-pear: light-dark(#566f12, #c8dc6c);
@@ -282,7 +282,7 @@
   --scrim: rgb(14 13 12 / 0.5);
   --ink-2: #aba79e;
   --ink-3: #97958c;
-  --seg-thumb-edge: #7a7875;
+  --seg-thumb-edge: #888682;
 }
 
 :root[data-theme="light"] {
