@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { toCents } from "../parts-math";
+import { slackCents, toCents } from "../parts-math";
 import { caption, type FigureDef, format, id, label, listed, MAX_CELL, optional, pick, publicFormat } from "./common";
 
 // Parts: one total split into 2 to 12 parts, drawn as one bar, largest first. The shape, limits and messages are the
@@ -34,7 +34,9 @@ function check(props: PartsProps, ctx: z.RefinementCtx) {
     if (sum === 0) fail("The parts add up to 0; the total must be a number above 0.", ["items"]);
     return;
   }
-  if (sum > toCents(props.total) + 50) fail(`The parts add up to ${sum / 100}, more than the total of ${props.total}.`, ["total"]);
+  const total = toCents(props.total);
+  if (total < 1) fail("The total must be at least 0.01.", ["total"]);
+  else if (sum > total + slackCents(total)) fail(`The parts add up to ${sum / 100}, more than the total of ${props.total}.`, ["total"]);
 }
 
 function publicProps(props: Record<string, unknown>) {

@@ -135,7 +135,7 @@
   }
 }
 @media (width <= 720px), (pointer: coarse) {
-  .fig-actions > button {
+  .fig-actions > :is(button, [data-fig-action-space]) {
     height: 2.5rem;
     padding-inline: 0.625rem;
   }
@@ -301,6 +301,8 @@
   top: 0;
   z-index: 2;
   min-width: 9.25rem;
+  /* Bounded, so a long series name wraps and the tooltip fits the drawing's box on either side of the point. */
+  max-width: min(16rem, 100%);
   padding: 0.5rem 0.625rem 0.5625rem;
   border-radius: var(--r-8);
   background: var(--bg-raised);
@@ -320,7 +322,7 @@
 }
 .fig-tip-row {
   display: grid;
-  grid-template-columns: 0.75rem 1fr auto;
+  grid-template-columns: 0.75rem auto minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem;
 }
@@ -334,6 +336,8 @@
   font-variant-numeric: tabular-nums;
 }
 .fig-tip-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--ink-3);
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -684,4 +688,13 @@
   .fig-series {
     transition: stroke var(--dur-1) ease, opacity var(--dur-1) ease;
   }
+}
+
+/* A table's first column is held still while the rest scroll; its cell wraps inside a bounded width so it never covers
+   them. */
+.fig-cell-first {
+  display: inline-block;
+  max-width: min(18rem, 50vw);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

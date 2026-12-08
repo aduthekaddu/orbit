@@ -2,9 +2,11 @@
 
 import { CheckIcon } from "@phosphor-icons/react";
 import { Component, createContext, Fragment, Suspense, useContext, useId, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { isFigureType, nounFor, type FigureType } from "@/lib/genui/component-names";
+import type { FigureAction } from "@/lib/genui/figures/common";
 import type { Cell } from "@/lib/genui/format";
 import { copyFigureImage } from "./copy-image";
 import { DataTable, type DataColumn } from "./figures/data-table";
@@ -23,6 +25,25 @@ const FIGURE_NAMES: Record<FigureType, string> = { Chart: "chart", Parts: "parts
 export const FigureHost = createContext<{ drawings: DrawingMap; shared: boolean }>({ drawings: LAZY_DRAWINGS, shared: false });
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The quiet actions a drawn figure shows: a line chart can also Expand, and a share copies no image. */
+export function actionsOf(type: FigureType, chart: "line" | "bar" | null, shared: boolean): FigureAction[] {
+  const all: FigureAction[] = type === "Chart" && chart === "line" ? ["expand", "data", "copy-image"] : ["data", "copy-image"];
+  return shared ? all.filter((action) => action === "data") : all;
+}
+
+const ACTION_LABELS: Record<FigureAction, string> = { expand: "Expand", data: "Data", "copy-image": "Copy image" };
+
+/**
+ * A frame holds the room of the actions its drawing will show, as unseen text the size of each button, so the caption
+ * line has the height the drawing gives it: on a phone the actions take a row of their own. No control is rendered.
+ */
+function ActionSpace({ type, chart }: { type: FigureType; chart: "line" | "bar" | null }) {
+  const { shared } = useContext(FigureHost);
+  return actionsOf(type, chart, shared).map((action) => (
+    <span key={action} data-fig-action-space aria-hidden className={cn(buttonVariants({ variant: "ghost", size: "xs" }), "invisible")}>{ACTION_LABELS[action]}</span>
+  ));
+}
 
 /**
  * The frame every figure sits in (proto/figures/js/figure.js frame()): a title, the drawing, and one caption line with
@@ -62,7 +83,7 @@ export function FigureFrame({ type, chart = null, state, title, caption = null, 
         {/* A frame holds the caption line's height before its caption arrives, since the actions live on that line. */}
         <span data-fig-caption className="fig-caption">{caption ?? (state === "frame" ? "\u00a0" : "")}</span>
         <StatusLine current={status?.current ?? null} every={status?.every ?? []} />
-        <span data-fig-actions className="fig-actions">{actions}</span>
+        <span data-fig-actions className="fig-actions">{state === "frame" && type ? <ActionSpace type={type} chart={chart} /> : actions}</span>
       </figcaption>
     </figure>
   );
@@ -76,7 +97,8 @@ export function reservedHeight(type: FigureType, chart: "line" | "bar" | null, f
   const roomy = (boxWidth - figureWidth) / 2 >= 64;
   if (type === "Chart" && chart === "bar") return (roomy ? 260 : stepOf(figureWidth) === "narrow" ? 200 : 220) + 42;
   if (type === "Chart") return (roomy ? 300 : 220) + 40;
-  return (stepOf(figureWidth) === "narrow" ? 70 : 76) + partsDrawingHeight(figureWidth);
+  // The readout over the bar: its 4 px top margin folds into the head's margin once drawn, so the frame holds 66 or 72.
+  return (stepOf(figureWidth) === "narrow" ? 66 : 72) + partsDrawingHeight(figureWidth);
 }
 
 /** The bar row of Parts and, when there is room for leaders, one leader row under it. */
@@ -103,7 +125,7 @@ export type FigureTable = { columns: DataColumn[]; rows: Cell[][] };
 
 /** The quiet actions on a figure's caption line, with the dialogs they open. Each dialog gives focus back on close. */
 export function FigureActions({ actions, title, table, expanded, figureRef }: {
-  actions: readonly ("expand" | "data" | "copy-image")[];
+  actions: readonly FigureAction[];
   title: string | null;
   table?: () => FigureTable;
   expanded?: () => ReactNode;
@@ -130,13 +152,13 @@ export function FigureActions({ actions, title, table, expanded, figureRef }: {
               }}
               onBlur={() => setCopied("idle")}
             >
-              {copied === "done" ? <><CheckIcon weight="bold" aria-hidden className="size-3.5" />Copied</> : copied === "failed" ? "Not copied" : "Copy image"}
+              {copied === "done" ? <><CheckIcon weight="bold" aria-hidden className="size-3.5" />Copied</> : copied === "failed" ? "Not copied" : ACTION_LABELS[action]}
             </Button>
           );
         }
         return (
           <Button key={action} type="button" variant="ghost" size="xs" onClick={() => setOpen(action)}>
-            {action === "expand" ? "Expand" : "Data"}
+            {ACTION_LABELS[action]}
           </Button>
         );
       })}

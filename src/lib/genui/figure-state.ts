@@ -2,7 +2,7 @@ import type { Spec } from "@json-render/core";
 import { toolCallRunEnd } from "../tools/run-status";
 import { MAX_SPEC_CHARS } from "./admission";
 import { isFigureType, type FigureType } from "./component-names";
-import { readHead, type Head } from "./partial";
+import { newHeadScan, scanHead, type Head, type HeadScan } from "./partial";
 import { parseRenderSpec, rootHead, type RenderOutcome } from "./spec";
 
 /**
@@ -38,11 +38,13 @@ export type FigureMemo = {
   stopped: boolean;
   /** How many times the arguments were read. */
   reads: number;
+  /** Where the head scan stands, so each chunk reads only what arrived since the last. */
+  scan: HeadScan;
   outcome: { result: unknown; outcome: RenderOutcome | null } | null;
 };
 
 export function newFigureMemo(): FigureMemo {
-  return { head: null, headText: null, closed: false, stopped: false, reads: 0, outcome: null };
+  return { head: null, headText: null, closed: false, stopped: false, reads: 0, scan: newHeadScan(), outcome: null };
 }
 
 function frameOf(head: Head | null): FigureState {
@@ -55,20 +57,20 @@ function frameOf(head: Head | null): FigureState {
 /** Reads the head of the arguments so far, unless it is read in full and its text is unchanged, or the read stopped. */
 export function readStream(argsText: string, memo: FigureMemo) {
   if (memo.stopped) return;
-  if (memo.closed && memo.headText !== null && argsText.startsWith(memo.headText)) return;
+  if (memo.closed) {
+    if (memo.headText !== null && argsText.startsWith(memo.headText)) return;
+    // The head's text changed under it, as a key the model sent twice does: read it again from the start.
+    memo.scan = newHeadScan();
+  }
   // Text over the cap is read once, as far as the cap, for its head; then the reading stops.
   const over = argsText.length > MAX_SPEC_CHARS;
   const text = over ? argsText.slice(0, MAX_SPEC_CHARS) : argsText;
   memo.reads += 1;
-  try {
-    const { head, closed, end } = readHead(text);
-    memo.head = head;
-    memo.closed = closed;
-    memo.headText = closed ? text.slice(0, end) : null;
-    memo.stopped = over;
-  } catch {
-    memo.stopped = true;
-  }
+  const { head, closed, end, unreadable } = scanHead(memo.scan, text);
+  memo.head = head;
+  memo.closed = closed;
+  memo.headText = closed ? text.slice(0, end) : null;
+  memo.stopped = over || unreadable;
 }
 
 function readOutcome(result: unknown): RenderOutcome | null {

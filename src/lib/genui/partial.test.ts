@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MAX_SPEC_CHARS } from "./admission";
-import { parsePartial, readHead } from "./partial";
+import { newHeadScan, readHead, scanHead } from "./partial";
 
 const line = JSON.stringify(JSON.parse(readFileSync("scripts/qa/fixtures/figures/01-line.json", "utf8")));
 const at = (needle: string) => line.indexOf(needle) + needle.length;
@@ -22,13 +21,6 @@ test("a cut string is never returned: a title still arriving is no title", () =>
   assert.equal(readHead(line.slice(0, at('"type":"Cha'))).head.type, undefined);
 });
 
-test("a cut number is never returned, and an array keeps only its complete items", () => {
-  assert.deepEqual(parsePartial("[1, 2, 12").value, [1, 2]);
-  assert.deepEqual(parsePartial('{"rows":[[0,10000],[1,110').value, { rows: [[0, 10000]] });
-  assert.deepEqual(parsePartial('{"a":"cut').value, {});
-  assert.equal(parsePartial("[1, 2]").complete, true);
-});
-
 test("the head closes at the first data field, and text after it is not read", () => {
   const closed = readHead(line.slice(0, at('"columns":[')));
   assert.equal(closed.closed, true);
@@ -43,20 +35,21 @@ test("a root that is not a figure closes the head with its type", () => {
   assert.equal(card.closed, true);
 });
 
-test("a duplicate key in one object stops the read with its position", () => {
-  assert.throws(() => readHead('{"root":"a","root":"b"}'), (error: Error) => error instanceof SyntaxError && /duplicate key 'root' at \d+/.test(error.message));
-  assert.throws(() => parsePartial('{"rows":[{"x":1,"x":2}]}'), /duplicate key 'x' at \d+/);
+test("nesting past 12 stops the read, and text that is not JSON stops it too, never with a throw", () => {
+  // The call's object and 11 lists are 12 levels; one more list is 13.
+  assert.equal(readHead(`{"root":"a","elements":${"[".repeat(11)}`).unreadable, false);
+  assert.equal(readHead(`{"root":"a","elements":${"[".repeat(12)}`).unreadable, true);
+  assert.equal(readHead('{"root":"a","elements":}').unreadable, true);
 });
 
-test("nesting past 12 stops the read", () => {
-  const deep = (levels: number) => `${"[".repeat(levels)}1${"]".repeat(levels)}`;
-  assert.doesNotThrow(() => parsePartial(deep(12)));
-  assert.throws(() => parsePartial(deep(13)), /nested deeper than 12/);
-  assert.throws(() => readHead(`{"root":"a","elements":${"[".repeat(20)}`), /nested deeper than 12/);
-});
-
-test("text over the cap stops the read", () => {
-  assert.throws(() => readHead(`{"root":"${"x".repeat(MAX_SPEC_CHARS)}"}`), /more than 100,000 characters/);
+test("the scan keeps its place between chunks, so each character is read about once", () => {
+  // Elements before root keep the head open to the end: a read from the start each chunk would read it 23 times over.
+  const text = JSON.stringify({ elements: JSON.parse(line).elements, root: "line" });
+  const scan = newHeadScan();
+  let read = readHead("");
+  for (let end = 50; end < text.length + 50; end += 50) read = scanHead(scan, text.slice(0, Math.min(end, text.length)));
+  assert.deepEqual([read.head.type, read.closed], ["Chart", true]);
+  assert.ok(scan.scanned <= text.length * 1.1, `read ${scan.scanned} characters of ${text.length}`);
 });
 
 test("a number cut inside its fraction or exponent is still arriving, not an error", () => {

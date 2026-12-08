@@ -5,8 +5,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatValue, type NumberFormat } from "@/lib/genui/chart-math";
 import { partsModel } from "@/lib/genui/parts-math";
 import { cn } from "@/lib/utils";
-import { FigureActions, FigureFrame, partsDrawingHeight, type FigureTable } from "../figure-frame";
-import { prefersReducedMotion, useClient, useFigureEnter } from "../use-figure-enter";
+import { actionsOf, FigureActions, FigureFrame, partsDrawingHeight, type FigureTable } from "../figure-frame";
+import { prefersReducedMotion, useClient, useFigureEnter, useMotionStop } from "../use-figure-enter";
 import { stepOf, useElementWidth } from "../use-figure-size";
 import type { DrawingProps } from "./index";
 import { fitText, textWidth } from "./measure";
@@ -95,6 +95,9 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
   const money = (value: number) => formatValue(spec.format ?? null, value);
   const [mode, setMode] = useState<"amount" | "share">("amount");
   const [at, setAt] = useState<{ index: number; keys: boolean } | null>(null);
+  // The row a tap or a click chose, apart from the one focus or a hover shows: a touch browser focuses a row before its
+  // click, so the click must not read focus's choice as its own.
+  const [picked, setPicked] = useState<number | null>(null);
   const [colors, setColors] = useState<{ fill: string; ink: string }[] | null>(null);
   const [shown, setShown] = useState(false);
   const narrow = stepOf(width) === "narrow";
@@ -174,6 +177,7 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
 
   // The draw-in: the bar wipes in from the left, then the names, then the leader lines. Once.
   const svgRef = useRef<SVGSVGElement>(null);
+  useMotionStop(figureRef);
   useEffect(() => {
     const figure = figureRef.current;
     if (!layout || !colors || shown || !entered || !figure) return;
@@ -243,12 +247,12 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
           <ToggleGroupItem value="share">Share</ToggleGroupItem>
         </ToggleGroup>
       )}
-      actions={<FigureActions actions={shared ? ["data"] : ["data", "copy-image"]} title={title} table={table} figureRef={figureRef} />}
+      actions={<FigureActions actions={actionsOf("Parts", null, shared)} title={title} table={table} figureRef={figureRef} />}
     >
       <span ref={probeRef} aria-hidden data-fig-skip className="hidden" />
       <div ref={bodyRef} data-fig-copy className={cn(layout && colors && !shown && !prefersReducedMotion() && "parts-pre-body")}>
         <div data-parts-readout aria-live="polite" className="fig-parts-readout">
-          <div data-big className="fig-parts-big"><Num text={active ? active.shareText : money(model.total)} /></div>
+          <div data-big data-snap className="fig-parts-big"><Num text={active ? active.shareText : money(model.total)} /></div>
           <div className="fig-parts-sub">
             {active ? (
               <span className="fig-parts-line"><strong>{active.label}</strong><Num text={`  ·  ${money(active.value)} of ${money(model.total)}`} /></span>
@@ -349,9 +353,16 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
               data-parts-row
               data-on={at?.index === index ? "" : undefined}
               className="fig-parts-row"
-              onClick={() => setAt((current) => (current?.index === index ? null : { index, keys: false }))}
+              onClick={() => {
+                const next = picked === index ? null : index;
+                setPicked(next);
+                setAt(next === null ? null : { index, keys: false });
+              }}
               onFocus={() => setAt({ index, keys: true })}
-              onBlur={() => setAt(null)}
+              onBlur={() => {
+                setAt(null);
+                setPicked(null);
+              }}
               onPointerEnter={(event) => {
                 if (event.pointerType === "mouse") setAt({ index, keys: false });
               }}
@@ -360,8 +371,8 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
               }}
             >
               <span data-snap="swatch" className="fig-parts-key" style={{ background: colors?.[index]?.fill }} />
-              <span className="fig-parts-row-name">{part.label}</span>
-              <span data-part-value className="fig-parts-row-value"><Num text={valueText(index)} /></span>
+              <span data-snap className="fig-parts-row-name">{part.label}</span>
+              <span data-part-value data-snap className="fig-parts-row-value"><Num text={valueText(index)} /></span>
             </button>
           ))}
         </div>

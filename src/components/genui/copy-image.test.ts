@@ -10,11 +10,11 @@ function figure(title: string): SvgNode {
     tag: "svg",
     attrs: { width: "320", height: "120", viewBox: "0 0 320 120" },
     children: [
-      { tag: "text", attrs: { x: "0", y: "20", style: "font-size:14px;fill:rgb(238, 236, 230)" }, text: title, children: [] },
+      { tag: "text", attrs: { x: "0", y: "20", style: "font-size:14px;fill:rgb(238, 236, 230)" }, children: [title] },
       { tag: "path", attrs: { d: "M0,100L320,40", onload: "alert(1)", href: "javascript:alert(1)" }, children: [] },
-      { tag: "script", attrs: {}, text: "alert(1)", children: [] },
-      { tag: "foreignObject", attrs: {}, children: [{ tag: "div", attrs: {}, text: "x", children: [] }] },
-      { tag: "a", attrs: { href: "https://example.com" }, children: [{ tag: "text", attrs: {}, text: "link", children: [] }] },
+      { tag: "script", attrs: {}, children: ["alert(1)"] },
+      { tag: "foreignObject", attrs: {}, children: [{ tag: "div", attrs: {}, children: ["x"] }] },
+      { tag: "a", attrs: { href: "https://example.com" }, children: [{ tag: "text", attrs: {}, children: ["link"] }] },
     ],
   };
 }
@@ -43,7 +43,7 @@ test("attribute values are escaped, so a value cannot close its quote", () => {
 });
 
 test("text and the elements inside it keep their order: 1<tspan>,</tspan>234 reads 1,234", () => {
-  const number = { tag: "text", attrs: {}, children: ["1", { tag: "tspan", attrs: {}, children: [","] }, "234"] } as unknown as SvgNode;
+  const number: SvgNode = { tag: "text", attrs: {}, children: ["1", { tag: "tspan", attrs: {}, children: [","] }, "234"] };
   const markup = svgMarkup({ tag: "svg", attrs: {}, children: [number] });
   assert.match(markup, /<text>1<tspan>,<\/tspan>234<\/text>/);
 });

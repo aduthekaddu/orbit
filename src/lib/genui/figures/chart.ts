@@ -7,6 +7,9 @@ import { amount, caption, cell, type FigureDef, format, id, label, listed, MIN_L
 
 const columns = () => z.array(z.object({ key: id(), label: label() }), { error: "A chart needs 2 to 8 columns." }).min(2, { error: "A chart needs 2 to 8 columns." }).max(8, { error: "A chart needs 2 to 8 columns." });
 
+const lineRows = <T extends z.ZodType>(item: T) => z.array(z.array(item).max(8)).min(2, { error: "A line chart needs 2 to 500 rows." }).max(500, { error: "A line chart needs 2 to 500 rows." });
+
+/** A line chart as the model reads it: every cell is a number. */
 export const lineProps = z.object({
   kind: z.literal("line"),
   title: optional(label()),
@@ -16,8 +19,11 @@ export const lineProps = z.object({
   format: format(),
   scales: optional(z.array(z.enum(["linear", "log"])).min(1).max(2)),
   caption: caption(),
-  rows: z.array(z.array(cell()).max(8)).min(2, { error: "A line chart needs 2 to 500 rows." }).max(500, { error: "A line chart needs 2 to 500 rows." }),
+  rows: lineRows(amount()),
 });
+
+/** The strict parse takes any cell, so a cell that is not a number gets the prototype's message, naming its row and column. */
+const lineCells = lineProps.extend({ rows: lineRows(cell()) });
 
 const annotation = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("mean"), label: optional(label()) }),
@@ -37,7 +43,7 @@ export const barProps = z.object({
   rows: z.array(z.array(cell()).max(8)).min(1, { error: "A bar chart needs 1 to 24 rows." }).max(24, { error: "A bar chart needs 1 to 24 rows." }),
 });
 
-type LineProps = z.infer<typeof lineProps>;
+type LineProps = z.infer<typeof lineCells>;
 type BarProps = z.infer<typeof barProps>;
 export type ChartProps = LineProps | BarProps;
 
@@ -63,7 +69,7 @@ function check(props: ChartProps, ctx: z.RefinementCtx) {
   }
   if (props.kind === "line") {
     for (const [n, row] of props.rows.entries()) {
-      for (const i of [xi, ...yi]) if (typeof row[i] !== "number") return fail(`Row ${n + 1}: '${keys[i]}' must be a number.`, ["rows", n, i]);
+      for (const [i, value] of row.entries()) if (typeof value !== "number") return fail(`Row ${n + 1}: '${keys[i]}' must be a number.`, ["rows", n, i]);
       if (n > 0 && (row[xi] as number) <= (props.rows[n - 1][xi] as number)) return fail(`Row ${n + 1}: '${props.x}' must be larger than in the row before.`, ["rows", n, xi]);
     }
     const scales = props.scales ?? ["linear"];
@@ -89,7 +95,7 @@ function check(props: ChartProps, ctx: z.RefinementCtx) {
   }
 }
 
-const schema = z.discriminatedUnion("kind", [lineProps, barProps]).superRefine(check);
+const schema = z.discriminatedUnion("kind", [lineCells, barProps]).superRefine(check);
 
 /** The public copy: each listed field, each nested item rebuilt from its own fields. */
 function publicProps(props: Record<string, unknown>) {
@@ -111,7 +117,7 @@ export const chart: FigureDef = {
   schema: schema as z.ZodType<Record<string, unknown>>,
   noun: "chart",
   artifactNouns: ["chart"],
-  decision: "Use Chart for numbers that change along an ordered x, as kind line with up to four series, or for a few categories side by side, as kind bar with one series.",
+  decision: "Use Chart kind line for up to four series of numbers along an x that is a number and rises from row to row, such as a year; every cell of a line chart is a number. Use kind bar for a few categories side by side, with one series.",
   examples: [
     { root: "growth", elements: { growth: { type: "Chart", props: {
       kind: "line", title: "Savings at 5%", columns: [{ key: "year", label: "Year" }, { key: "balance", label: "Balance" }], x: "year", y: ["balance"],

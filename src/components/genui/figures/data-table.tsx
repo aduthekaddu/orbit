@@ -97,7 +97,8 @@ export function DataTable({ columns, rows, caption, cap = null, dense = false }:
                         cellIndex === 0 ? "text-muted-foreground" : "text-foreground",
                       )}
                     >
-                      {text}
+                      {/* A first cell wraps inside a bounded width, so the column held still never covers the rest. */}
+                      {cellIndex === 0 ? <span className="fig-cell-first">{text}</span> : text}
                     </Tag>
                   );
                 })}

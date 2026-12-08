@@ -7,8 +7,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { barDomain, changeReadout, distinctTicks, formatShort, formatValue, lineDomain, logTicks, spreadLabels, type NumberFormat } from "@/lib/genui/chart-math";
 import type { Cell } from "@/lib/genui/format";
 import { cn } from "@/lib/utils";
-import { FigureActions, FigureFrame, reservedHeight, type FigureTable } from "../figure-frame";
-import { prefersReducedMotion, useClient, useFigureEnter } from "../use-figure-enter";
+import { actionsOf, FigureActions, FigureFrame, reservedHeight, type FigureTable } from "../figure-frame";
+import { prefersReducedMotion, useClient, useFigureEnter, useMotionStop } from "../use-figure-enter";
 import { useFigureWidths } from "../use-figure-bleed";
 import { stepOf } from "../use-figure-size";
 import type { DrawingProps } from "./index";
@@ -75,10 +75,11 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
     const column = keys.indexOf(key);
     return { key, label: chart.columns[column].label, color: SLOTS[index], values: chart.rows.map((row) => row[column] as number) };
   }), [chart.y, chart.rows, chart.columns]); // eslint-disable-line react-hooks/exhaustive-deps
-  const scales = chart.scales ?? ["linear"];
+  const scales = useMemo((): ("linear" | "log")[] => chart.scales ?? ["linear"], [chart.scales]);
   const [scale, setScale] = useState<"linear" | "log">(scales[0]);
   const [muted, setMuted] = useState<ReadonlySet<number>>(new Set());
   const [at, setAt] = useState<number | null>(null);
+  const [spoken, setSpoken] = useState("");
   const [traced, setTraced] = useState(false);
   const last = xs.length - 1;
   const full = (value: number) => formatValue(chart.format, value);
@@ -118,10 +119,16 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
   }, [ready, near, boxWidth, figureWidth, expanded, series, scales, xs, last, chart.format]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The draw-in: lines trace in once, left to right, the first time the figure enters the viewport; the end labels
-  // follow. Reduced motion draws them at once.
+  // follow. Reduced motion draws them at once. It starts once per mount, and its end does not wait on later layouts,
+  // which a hover or a resize brings.
   const paths = useRef<(SVGPathElement | null)[]>([]);
+  const tracing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (tracing.current) clearTimeout(tracing.current);
+  }, []);
+  useMotionStop(figureRef, () => setTraced(true));
   useEffect(() => {
-    if (!layout || traced || (!entered && !expanded)) return;
+    if (!layout || traced || tracing.current || (!entered && !expanded)) return;
     if (prefersReducedMotion() || expanded) {
       setTraced(true);
       return;
@@ -139,8 +146,7 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
         path.style.animationDelay = "";
       }, { once: true });
     }
-    const timer = setTimeout(() => setTraced(true), trace + Math.max(0, series.length - 2) * stagger);
-    return () => clearTimeout(timer);
+    tracing.current = setTimeout(() => setTraced(true), trace + Math.max(0, series.length - 2) * stagger);
   }, [layout, entered, traced, expanded, series.length]);
 
   // Before its draw-in a line is hidden by its dash; with motion reduced there is no draw-in to wait for.
@@ -169,19 +175,28 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
     if (touch.current) clearTimeout(touch.current);
     setAt(indexAt(event.clientX));
   };
+  // What a key moves to is said aloud: the tooltip that shows it is hidden from assistive technology.
+  const speak = (index: number) => `${xLabel} ${xs[index]}: ${series.map((one) => `${one.label} ${full(one.values[index])}`).join(", ")}`;
+  const keyTo = (index: number) => {
+    setAt(index);
+    setSpoken(speak(index));
+  };
   const onKey = (event: KeyboardEvent<SVGSVGElement>) => {
     const current = at ?? last;
     const step = ({ ArrowLeft: -1, ArrowRight: 1, PageDown: -5, PageUp: 5 } as Record<string, number>)[event.key];
     if (step) {
       event.preventDefault();
-      setAt(Math.max(0, Math.min(last, current + step)));
+      keyTo(Math.max(0, Math.min(last, current + step)));
     } else if (event.key === "Home") {
       event.preventDefault();
-      setAt(0);
+      keyTo(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      setAt(last);
-    } else if (event.key === "Escape") setAt(null);
+      keyTo(last);
+    } else if (event.key === "Escape") {
+      setAt(null);
+      setSpoken("");
+    }
   };
 
   // The tooltip moves in the frame the hand does, with no easing, to whichever side of the crosshair has room.
@@ -191,7 +206,9 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
     const xAt = layout.x(xs[at]);
     const width = tip.offsetWidth;
     const right = xAt + 14 + width <= layout.g.x1;
-    tip.style.translate = `${Math.round(right ? xAt + 14 : xAt - 14 - width)}px ${layout.g.top}px`;
+    // Inside the drawing's box on both sides: where neither side of the point has room, the tooltip sits over it.
+    const left = Math.max(0, Math.min(right ? xAt + 14 : xAt - 14 - width, layout.g.width - width));
+    tip.style.translate = `${Math.round(left)}px ${layout.g.top}px`;
   });
 
   // End labels are the legend: each sits at its line's last value, nudged apart so two never overlap.
@@ -224,7 +241,7 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
       caption={expanded ? null : chart.caption ?? null}
       tools={tools}
       figureRef={figureRef}
-      actions={expanded ? null : <FigureActions actions={shared ? ["data"] : ["expand", "data", "copy-image"]} title={title} table={table} figureRef={figureRef} expanded={() => <ChartDrawing props={chart as unknown as Record<string, unknown>} shared={shared} expanded />} />}
+      actions={expanded ? null : <FigureActions actions={actionsOf("Chart", "line", shared)} title={title} table={table} figureRef={figureRef} expanded={() => <ChartDrawing props={chart as unknown as Record<string, unknown>} shared={shared} expanded />} />}
     >
       <div ref={boxRef} data-fig-wide data-fig-copy className="fig-plot-wrap fig-wide" style={{ height }}>
         {layout && y ? (
@@ -251,7 +268,10 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
               onFocus={(event) => {
                 if (event.currentTarget.matches(":focus-visible")) setAt((current) => current ?? last);
               }}
-              onBlur={() => setAt(null)}
+              onBlur={() => {
+                setAt(null);
+                setSpoken("");
+              }}
               onKeyDown={onKey}
             >
               <g className="fig-grid">
@@ -276,17 +296,23 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
                 {layout.xTicks.map((tick) => <text key={tick} x={px(layout.x(tick))} y={layout.g.bottom + 8 + layout.text.tick} textAnchor="middle" className="fig-tick">{String(tick)}</text>)}
               </g>
               <g>
-                {series.map((one, index) => (
-                  <path
-                    key={one.key}
-                    ref={(node) => { paths.current[index] = node; }}
-                    data-mark
-                    data-series
-                    pathLength={1}
-                    className={cn("fig-series", muted.has(index) && "muted")}
-                    style={{ stroke: one.color, d: `path("${pathOf(one.values)}")`, strokeDashoffset: hidden ? 1.002 : undefined, strokeDasharray: hidden ? "1 2" : undefined }}
-                  />
-                ))}
+                {series.map((one, index) => {
+                  // The attribute is the geometry a copy reads and a browser without the CSS d property draws; the CSS d
+                  // lets a scale change glide where it is supported.
+                  const geometry = pathOf(one.values);
+                  return (
+                    <path
+                      key={one.key}
+                      ref={(node) => { paths.current[index] = node; }}
+                      data-mark
+                      data-series
+                      pathLength={1}
+                      className={cn("fig-series", muted.has(index) && "muted")}
+                      d={geometry}
+                      style={{ stroke: one.color, d: `path("${geometry}")`, strokeDashoffset: hidden ? 1.002 : undefined, strokeDasharray: hidden ? "1 2" : undefined }}
+                    />
+                  );
+                })}
               </g>
               <g className={cn("fig-hover", at !== null && "on")}>
                 {at !== null ? (
@@ -298,6 +324,7 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
               </g>
               <rect className="fig-plot-focus" rx={6} x={px(layout.g.x0 - 6)} y={layout.g.top - 6} width={px(layout.g.x1 - layout.g.x0 + 12)} height={layout.g.bottom - layout.g.top + 12} />
             </svg>
+            <span aria-live="polite" className="sr-only">{spoken}</span>
             <div ref={tipRef} data-fig-tip data-fig-skip={at === null ? "" : undefined} aria-hidden className={cn("fig-tip", at !== null && "on")}>
               {at !== null ? (
                 <>
@@ -391,7 +418,8 @@ function BarChart({ chart, shared, expanded }: { chart: ChartProps; shared: bool
     const place = (extraTop: number) => {
       const bleed = Math.max(0, (boxWidth - figureWidth) / 2);
       const roomy = expanded ? stepOf(boxWidth) === "wide" : bleed >= 64;
-      const plotHeight = expanded ? 340 : roomy ? 260 : narrow ? 200 : 220;
+      // A note that needs room above the plot takes it from the plot, so the drawing keeps the height its frame held.
+      const plotHeight = (expanded ? 340 : roomy ? 260 : narrow ? 200 : 220) - extraTop;
       const domain = barDomain([...values, ...lines.map((note) => note.at)]);
       const ticks = distinctTicks((count) => scaleLinear().domain(domain).nice(4).ticks(count), fmt);
       const tickWidth = Math.max(...ticks.map((tick) => numWidth(fmt(tick), text.tick, 450)));
@@ -404,8 +432,9 @@ function BarChart({ chart, shared, expanded }: { chart: ChartProps; shared: bool
       const g = { width: boxWidth, height: plotHeight + top + 30, x0: margin.l, x1: boxWidth - margin.r, top, bottom: top + plotHeight, roomy };
       const y = scaleLinear().domain(domain).nice(4).range([g.bottom, g.top]);
       const x = scaleBand<number>().domain(values.map((_, index) => index)).range([g.x0, g.x1]);
-      const band = x.bandwidth();
-      const width = Math.round(Math.max(24, band * 0.56));
+      const band = Math.max(0, x.bandwidth());
+      // A column is 56% of its band and at least 24 px where its band has room, never wider than its band less 2 px.
+      const width = Math.max(1, Math.min(Math.round(Math.max(24, band * 0.56)), Math.floor(band - 2)));
       const bars = values.map((value, index) => {
         const bx = Math.round((x(index) ?? 0) + (band - width) / 2);
         return { bx, by: y(value), bw: width, bh: y(0) - y(value), band: x(index) ?? 0 };
@@ -457,6 +486,7 @@ function BarChart({ chart, shared, expanded }: { chart: ChartProps; shared: bool
 
   // The draw-in: columns grow from the baseline, then their values, the mean line and the note. Once.
   const svgRef = useRef<SVGSVGElement>(null);
+  useMotionStop(figureRef);
   useEffect(() => {
     const svg = svgRef.current;
     if (!drawn || shown || (!entered && !expanded) || !svg) return;
@@ -509,7 +539,7 @@ function BarChart({ chart, shared, expanded }: { chart: ChartProps; shared: bool
       caption={expanded ? null : chart.caption ?? null}
       tools={head}
       figureRef={figureRef}
-      actions={expanded ? null : <FigureActions actions={["data", "copy-image"].filter((action) => !shared || action === "data") as ("data" | "copy-image")[]} title={title} table={table} figureRef={figureRef} />}
+      actions={expanded ? null : <FigureActions actions={actionsOf("Chart", "bar", shared)} title={title} table={table} figureRef={figureRef} />}
     >
       <div ref={boxRef} data-fig-wide data-fig-copy className="fig-plot-wrap fig-wide" style={{ height }}>
         {drawn ? (
@@ -593,7 +623,7 @@ function BarChart({ chart, shared, expanded }: { chart: ChartProps; shared: bool
                 const on = at?.index === index;
                 return (
                   <g key={index} data-bar data-marked={index === marked ? "" : undefined} data-dim={at !== null && !on ? "" : undefined} className={cn("fig-bar", at?.keys && on && "is-kbd")}>
-                    <rect data-hit className="fig-bar-hit" x={px(bar.band)} y={drawn.g.top} width={px(drawn.bars.length ? (drawn.g.x1 - drawn.g.x0) / drawn.bars.length : 0)} height={drawn.g.bottom - drawn.g.top} />
+                    <rect data-hit className="fig-bar-hit" x={px(bar.band)} y={drawn.g.top} width={px(drawn.bars.length ? Math.max(0, drawn.g.x1 - drawn.g.x0) / drawn.bars.length : 0)} height={drawn.g.bottom - drawn.g.top} />
                     <path data-mark data-block className="fig-bar-col" d={columnPath(bar.bx, bar.by, bar.bw, bar.bh)} style={{ transformOrigin: `${px(bar.bx + bar.bw / 2)}px ${px(drawn.y(0))}px` }} />
                     {index === marked ? (
                       <>

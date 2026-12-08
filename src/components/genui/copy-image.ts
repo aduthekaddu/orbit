@@ -6,7 +6,8 @@
  */
 import { requestBytes } from "@/lib/request-json";
 
-export type SvgNode = { tag: string; attrs: Record<string, string>; text?: string; children: SvgNode[] };
+/** A drawing node, its text and elements in source order: `1<tspan>,</tspan>234` stays 1,234. */
+export type SvgNode = { tag: string; attrs: Record<string, string>; children: (SvgNode | string)[] };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const TAGS = new Set(["svg", "g", "path", "line", "rect", "circle", "text", "tspan", "defs", "pattern", "style"]);
@@ -25,7 +26,7 @@ function write(node: SvgNode, root: boolean): string {
     .map(([name, value]) => ` ${name}="${escapeValue(value)}"`)
     .join("");
   const ns = root ? ` xmlns="${SVG_NS}"` : "";
-  const inner = (node.text !== undefined ? escapeText(node.text) : "") + node.children.map((child) => write(child, false)).join("");
+  const inner = node.children.map((child) => (typeof child === "string" ? escapeText(child) : write(child, false))).join("");
   return `<${node.tag}${ns}${attrs}>${inner}</${node.tag}>`;
 }
 
@@ -51,9 +52,12 @@ function treeOf(element: Element): SvgNode {
   for (const { name, value } of element.attributes) if (ATTRS.has(name) && name !== "style") attrs[name] = value;
   attrs.style = css;
   const tag = element.localName;
-  const children = [...element.children].map(treeOf);
-  const text = tag === "text" || tag === "tspan" ? [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent ?? "").join("") : undefined;
-  return { tag, attrs, text, children };
+  const holdsText = tag === "text" || tag === "tspan";
+  const children = [...element.childNodes].flatMap((node): (SvgNode | string)[] => {
+    if (node.nodeType === Node.ELEMENT_NODE) return [treeOf(node as Element)];
+    return holdsText && node.nodeType === Node.TEXT_NODE ? [node.textContent ?? ""] : [];
+  });
+  return { tag, attrs, children };
 }
 
 let font: Promise<string | null> | null = null;
@@ -140,7 +144,7 @@ export async function figurePng(figure: HTMLElement): Promise<Blob> {
     const tree = treeOf(svg);
     tree.attrs.width = String(rect.width);
     tree.attrs.height = String(rect.height);
-    tree.children.unshift({ tag: "style", attrs: {}, text: `@font-face{font-family:${family.split(",")[0]};src:url(${fontUrl}) format("woff2");font-weight:100 900;}`, children: [] });
+    tree.children.unshift({ tag: "style", attrs: {}, children: [`@font-face{font-family:${family.split(",")[0]};src:url(${fontUrl}) format("woff2");font-weight:100 900;}`] });
     const image = new Image();
     image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup(tree))}`;
     await image.decode();

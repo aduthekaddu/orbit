@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 const noop = () => () => {};
 
@@ -48,4 +48,28 @@ export function useFigureEnter(ref: RefObject<HTMLElement | null>) {
 /** Whether the reader asked for reduced motion: nothing travels, no draw-on, no glide. */
 export function prefersReducedMotion() {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * Reduced motion turned on while a figure draws in ends the draw-in at once: every animation in the figure finishes,
+ * and `onStop` shows what waited for its end.
+ */
+export function useMotionStop(ref: RefObject<HTMLElement | null>, onStop?: () => void) {
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const query = matchMedia("(prefers-reduced-motion: reduce)");
+    const change = () => {
+      if (!query.matches) return;
+      for (const animation of ref.current?.getAnimations({ subtree: true }) ?? []) {
+        try {
+          animation.finish();
+        } catch {
+          // An endless animation has no end to finish at.
+        }
+      }
+      onStop?.();
+    };
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, [ref, onStop]);
 }
