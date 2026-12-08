@@ -248,8 +248,9 @@ async function phoneSteps({ page, origin, step }) {
       toasts: document.querySelectorAll("[data-undo-toast]").length,
     }), b);
     step("phone overlapping deletes: B's row stays until B's own frame, even after A's request is answered", held.rowB, JSON.stringify(held));
-    // The open menu sheet hides the drawer from the accessibility tree, so the toast is found by its attribute.
-    await target.locator("[data-undo-toast] button").tap();
+    // The open menu sheet covers the drawer and hides it from the accessibility tree, so a pointer cannot reach A's toast
+    // in that frame. The click is sent to it directly, as a key press or a late tap would.
+    await target.locator("[data-undo-toast] button").dispatchEvent("click");
     await target.evaluate(() => window.__frames.release());
     const left = await eventually(() => row(drawer, b).count(), (count) => count === 0, { timeoutMs: 5_000, what: "B's row to leave in its own frame" }).then(() => true, () => false);
     step("phone overlapping deletes: the Undo of A's toast, pressed in B's cue frame, does not bring B back", left && (await toast(target).isVisible()), `row B left ${left}, toast ${await toast(target).isVisible()}`);
@@ -266,6 +267,7 @@ async function phoneSteps({ page, origin, step }) {
     const failing = await chat(page, origin);
     const gone = await chat(page, origin);
     await target.route(new RegExp(`/api/chats/${failing}$`), (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, body: "{}", contentType: "application/json" }) : route.continue()));
+    await target.goto(`${origin}/c/${b}`);
     drawer = await openDrawer(target);
     remove = await openRowSheet(target, drawer, undone);
     await remove.tap();
