@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import Link, { type LinkProps } from "next/link";
 import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { afterPaint } from "@/lib/after-paint";
 import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -159,8 +160,10 @@ export const ChatRow = memo(function ChatRow({
 
   function choose(action: ChatAction) {
     chosen.current = action;
-    setMenuOpen(false);
     run(action);
+    // Deleting the open chat shows its wait first. The menu closes, and the row with it, after that frame.
+    if (action === "delete" && active) afterPaint(() => setMenuOpen(false));
+    else setMenuOpen(false);
   }
 
   function run(action: ChatAction) {

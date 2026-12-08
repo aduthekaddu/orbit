@@ -2,9 +2,11 @@
 
 import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { NotePencilIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
 import { z } from "zod";
+import { afterPaint } from "@/lib/after-paint";
 import { forgetOtherAccounts } from "@/lib/composer-drafts";
 import { requestJson } from "@/lib/request-json";
 import { LIMITS } from "@/lib/route-schema";
@@ -120,10 +122,12 @@ export function AppShell({
   // Browser departure can happen in the same event as a delete or Undo, before React renders again.
   const liveDeletes = useRef(initialChatDelete);
   const draftLeavesUndoFocus = useRef(false);
-  const dispatchDelete = useCallback((event: ChatDeleteEvent) => {
+  // `later` records the event now and shows it after the next frame, for a delete whose wait must be on that frame.
+  const dispatchDelete = useCallback((event: ChatDeleteEvent, when: "now" | "later" = "now") => {
     const next = chatDeleteReducer(liveDeletes.current, event);
     liveDeletes.current = next;
-    setDeletes(next);
+    if (when === "now") setDeletes(next);
+    else afterPaint(() => flushSync(() => setDeletes(liveDeletes.current)));
   }, []);
   // Deleted on the server, but still in `chats` until the refresh lands.
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -359,13 +363,16 @@ export function AppShell({
   function deleteChat(chat: ChatSummary, input: DeleteInput) {
     if (removedIds.has(chat.id) || hiddenChatIds(liveDeletes.current).has(chat.id)) return;
     const wasOpen = pathname === `/c/${chat.id}`;
-    dispatchDelete({ type: "delete", chat, wasOpen });
+    // Deleting the open chat leaves for a draft, and the wait for it is what the next frame must show. The row's
+    // removal, the toast and the closing menu follow that frame. The delete is recorded and queued now either way.
+    if (wasOpen) leave("/new");
+    dispatchDelete({ type: "delete", chat, wasOpen }, wasOpen ? "later" : "now");
     commitDeletes();
     if (input === "keyboard") {
       draftLeavesUndoFocus.current = wasOpen;
-      window.setTimeout(focusUndo, 0);
+      if (wasOpen) afterPaint(() => window.setTimeout(focusUndo, 0));
+      else window.setTimeout(focusUndo, 0);
     }
-    if (wasOpen) leave("/new");
   }
 
   function undoDelete() {
