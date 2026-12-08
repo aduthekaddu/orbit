@@ -42,8 +42,9 @@ Orbit is a self-hosted chat app, shaped like ChatGPT or Claude, that runs on you
 | 21 | [Artifacts page](slices/21.md) | Find, rename, download, and compare versions of every artifact. | Shipped in #287 |
 | 22 | [Share links](slices/22.md) | Share a read-only snapshot of a chat, then update or revoke it. | Shipped in #302 |
 | 23 | [Remote MCP servers](slices/23.md) | Connect outside tool servers, and approve each tool before it runs. | Shipped in #293 |
-| 24 | [Design system](slices/24.md) | New colors, fonts, motion, and building blocks across the app, with every saved preference kept. | 24p shipped in #458; 24a in progress in #463; 24b planned |
-| 25 | [Generated figures](slices/25.md) | The model draws colored, interactive charts, diagrams, lessons, quizzes, and comparisons inside a reply. | Planned |
+| 24 | [Design system](slices/24.md) | New colors, fonts, motion, and building blocks across the app, with every saved preference kept. | Shipped in #458, #463 and #472 |
+| 25 | [Generated figures](slices/25.md) | The model draws colored, interactive charts, diagrams, lessons, quizzes, and comparisons inside a reply. | 25a shipped in #484; 25b and 25c planned |
+| 33 | [Speed pass](slices/33.md) | Taps that show their cue at once, less script on a chat page, and a thread that stays smooth while a long reply streams. | Planned |
 | 34 | [Skills](slices/34.md) | Install your own skills from a GitHub repository or a ZIP file. The model loads a skill when a task matches, and `/` forces one. | Planned |
 | 35 | [Personalization](slices/35.md) | Custom instructions and response styles that apply to every new reply, with a switch to turn them off and a per-chat style. | Planned |
 | 36 | [Pin and archive chats, then Projects](slices/36.md) | Pin and archive chats. Then group chats, files and standing instructions in a project. | Planned |
@@ -53,7 +54,12 @@ Orbit is a self-hosted chat app, shaped like ChatGPT or Claude, that runs on you
 | 40 | [Past chats](slices/40.md) | The model can search and read your earlier chats, and `@` attaches a chat to a message. | Planned |
 | 41 | [Tasks and automations](slices/41.md) | Prompts that run on a schedule with no browser open, with results in the task's own chat. The model can propose a task for you to approve. | Planned |
 | 42 | [Reuse saved files, and documents you can keep editing](slices/42.md) | Attach a saved file to another chat, edit Markdown documents in the artifact panel, and let the model patch an artifact instead of rewriting it. | Planned |
+| 43 | [Data-analysis sandbox](slices/43.md) | Code runs can read the files in a chat, use a fixed set of data packages, and return charts and files. | Planned |
 | 44 | [Temporary chat, a context meter, and compaction of long chats](slices/44.md) | A chat that leaves no trace, a meter for how full the model's context is, and compaction of long chats. | Planned |
+| 45 | [Image generation and voice](slices/45.md) | Make images from a prompt, dictate a message, and listen to a reply. | Planned |
+| 46 | [Message limit in the composer, and attach as file](slices/46.md) | The composer shows the limit before Send and can turn a long paste into an attached text file. | Planned |
+| 47 | [First run: a named provider and a default model](slices/47.md) | Pick a provider by name, paste a key, and start chatting with a default model. | Planned |
+| 48 | [Wide tables: Expand, sort and copy as CSV](slices/48.md) | Open a wide table in a large view, sort a column, and copy or download it as CSV. | Planned |
 
 Between slices 2 and 3, two pull requests shipped without a slice number: the design system (#3) and inline editing (#5).
 
