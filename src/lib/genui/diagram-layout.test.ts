@@ -124,6 +124,25 @@ function assertEnds(boxes: Record<string, Box>, routes: { points: Point[] }[], e
   }
 }
 
+/** The first two routes that run along the same line for more than half a pixel, or null. */
+function sharedLine(routes: { points: Point[] }[]) {
+  const runs = routes.flatMap((route, n) => route.points.slice(1).map((end, i) => ({ n, a: route.points[i], b: end })));
+  for (let i = 0; i < runs.length; i++) {
+    for (let j = i + 1; j < runs.length; j++) {
+      const p = runs[i];
+      const q = runs[j];
+      if (p.n === q.n) continue;
+      const across = Math.abs(p.a[1] - p.b[1]) < 0.5 && Math.abs(q.a[1] - q.b[1]) < 0.5 && Math.abs(p.a[1] - q.a[1]) < 0.5;
+      const down = Math.abs(p.a[0] - p.b[0]) < 0.5 && Math.abs(q.a[0] - q.b[0]) < 0.5 && Math.abs(p.a[0] - q.a[0]) < 0.5;
+      if (!across && !down) continue;
+      const along = (point: Point) => (across ? point[0] : point[1]);
+      const overlap = Math.min(Math.max(along(p.a), along(p.b)), Math.max(along(q.a), along(q.b))) - Math.max(Math.min(along(p.a), along(p.b)), Math.min(along(q.a), along(q.b)));
+      if (overlap > 0.5) return `routes ${p.n + 1} and ${q.n + 1} both run along ${across ? `y = ${p.a[1]}` : `x = ${p.a[0]}`} for ${overlap.toFixed(1)} px`;
+    }
+  }
+  return null;
+}
+
 test("layout gate: the prototype's state machine at 880 px, every state within 16 px of the prototype", () => {
   const layout = layoutMachine(machineInput("04-states.json"), machineOptions(GATE.width));
   assertNear(layout.states, GATE.states.nodes);
@@ -255,6 +274,18 @@ test("forty-six edges on one side of a node each leave and reach a node on its b
     for (const width of [880, 1440, 640, 480, 360, 280]) {
       const layout = layoutFlow(input, flowOptions(width, root));
       assertEnds(layout.nodes, layout.edges, input.edges, layout, `${width} with a ${root} px root`);
+    }
+  }
+});
+
+test("laid out in rows, twenty transitions from one state to the next never run along the same line", () => {
+  const input = machineInput("stress/states-fan-20.json");
+  for (const root of [16, 20]) {
+    for (const width of [880, 1440, 640, 480]) {
+      const layout = layoutMachine(input, machineOptions(width, root));
+      assert.equal(layout.mode, "row", `${width} with a ${root} px root`);
+      const shared = sharedLine(layout.transitions);
+      assert.equal(shared, null, `at ${width} with a ${root} px root, ${shared}`);
     }
   }
 });
