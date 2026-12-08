@@ -109,14 +109,8 @@ const decode = (text: string) =>
   text.replaceAll("&quot;", '"').replaceAll("&#x27;", "'").replaceAll("&#39;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 
 // Visible text, with `joiner` between tags. "" keeps words that one element splits into spans together.
-// A Test button holds Test and Testing in one grid cell, and its aria-busy shows one of them.
-function visible(html: string) {
-  const busy = html.replace(/(<[^>]*\saria-busy="true"[^>]*>)<span data-t-idle="">[^<]*<\/span><span data-t-busy="">([^<]*)<\/span>/g, "$1$2");
-  return busy.replace(/<span data-t-busy="">[^<]*<\/span>/g, "").replace(/<span data-t-idle="">([^<]*)<\/span>/g, "$1");
-}
-
 function textOf(html: string, joiner = "") {
-  return decode(visible(html).replace(/<[^>]+>/g, joiner)).replace(/\s+/g, " ").trim();
+  return decode(html.replace(/<[^>]+>/g, joiner)).replace(/\s+/g, " ").trim();
 }
 
 function rowOf(html: string, id: string) {

@@ -139,6 +139,8 @@ function findCards(raised) {
   for (const el of document.querySelectorAll("main *")) {
     const style = getComputedStyle(el);
     const border = ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none");
+    // The segmented control's thumb is a primitive: a hairline edge on the surface color.
+    if (el.matches('[data-slot="toggle-group-thumb"]')) continue;
     if (border && style.backgroundColor === raised) found.push(`${el.tagName.toLowerCase()}${el.className ? `.${String(el.className).split(" ").slice(0, 3).join(".")}` : ""}`);
   }
   return found;
@@ -149,7 +151,8 @@ function readRows(min) {
   const rows = [...document.querySelectorAll("[data-set-row]")];
   return {
     count: rows.length,
-    short: rows.filter((row) => row.getBoundingClientRect().height < min - 0.5).map((row) => `${(row.textContent ?? "").trim().slice(0, 30)} ${Math.round(row.getBoundingClientRect().height)}`),
+    // A row hidden at this width (Chat width on a phone) has no height to judge.
+    short: rows.filter((row) => row.getBoundingClientRect().height > 0 && row.getBoundingClientRect().height < min - 0.5).map((row) => `${(row.textContent ?? "").trim().slice(0, 30)} ${Math.round(row.getBoundingClientRect().height)}`),
   };
 }
 
@@ -347,7 +350,7 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
             const expected = want[status.state];
             if (!expected) c.ok(`${name} has the unknown state ${status.state}`, false);
             else c.color(`${name} dot`, parseColor(status.dot.background), expected);
-            c.len(`${name} dot width`, status.dot.width, 6).len(`${name} dot height`, status.dot.height, 6).len(`${name} dot radius`, status.dot.radius, 3);
+            c.len(`${name} dot width`, status.dot.width, 6).len(`${name} dot height`, status.dot.height, 6).ok(`${name} dot is not round (radius ${status.dot.radius})`, status.dot.radius === 3 || status.dot.radius === 50);
             c.len(`${name} gap`, status.gap, 8);
           }
           c.color(`${name} word`, parseColor(status.color), tokens["--ink-2"]);
@@ -373,7 +376,9 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
       });
       await button.click();
       await eventually(() => button.getAttribute("aria-busy"), (value) => value === "true", { timeoutMs: 5_000, what: "Test to be busy" });
-      const busy = await row.evaluate((el) => {
+      const busy = await row.evaluate(async (el) => {
+        // The dot's color moves to neutral over 220ms, so it is read once that transition has ended.
+        await Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => null)));
         const status = el.querySelector("[data-status]");
         const dot = status?.querySelector("[data-status-dot]");
         const style = dot ? getComputedStyle(dot) : null;

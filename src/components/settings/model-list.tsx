@@ -113,7 +113,7 @@ function ConnectionModels({
       ) : models.length === 0 ? (
         <p className="py-1.5 text-sm text-muted-foreground">No models</p>
       ) : (
-        <ul className="max-h-picker-height overflow-y-auto scrollbar-thin">
+        <ul className="-mx-1 max-h-picker-height overflow-y-auto px-1 scrollbar-thin">
           {models.map((model) => (
             <RowShell as="li" key={model.id}>
               <RowText title={model.id} />

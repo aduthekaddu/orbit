@@ -167,7 +167,7 @@ function Choice<K extends keyof Appearance>({
         value={value}
         onValueChange={onChange}
         aria-labelledby={`${id}-label`}
-        className="auto-cols-[minmax(4.25rem,1fr)]"
+        className="auto-cols-[minmax(4.25rem,1fr)] @max-[21.25rem]/page:w-full @max-[21.25rem]/page:auto-cols-[minmax(0,1fr)]"
       >
         {options.map((option) => (
           <ToggleGroupItem key={option.value} value={option.value} aria-label={option.label}>

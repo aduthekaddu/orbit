@@ -35,12 +35,7 @@ const ready: McpServerView = {
 };
 
 const decode = (text: string) => text.replaceAll("&quot;", '"').replaceAll("&#x27;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
-// A busy button holds both labels in one grid cell, and its aria-busy shows one of them.
-const visible = (html: string) =>
-  html
-    .replace(/(<[^>]*\saria-busy="true"[^>]*>)<span data-t-idle="">[^<]*<\/span><span data-t-busy="">([^<]*)<\/span>/g, "$1$2")
-    .replace(/<span data-t-busy="">[^<]*<\/span>/g, "");
-const textOf = (html: string) => decode(visible(html).replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const textOf = (html: string) => decode(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 const buttonTexts = (html: string) => [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/gs)].map((match) => textOf(match[1]));
 const paint = (store: McpServersStore) => renderToStaticMarkup(<McpServersView store={store} />);
 

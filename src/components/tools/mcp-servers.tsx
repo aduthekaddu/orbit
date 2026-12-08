@@ -65,7 +65,7 @@ export function McpServersView({ store, signInFailed = false }: { store: McpServ
       heading="MCP servers"
       headingId="mcp-servers-heading"
       action={
-        <Button className="max-sm:min-h-touch" onClick={() => setOpen({ kind: "add", n: ++openings.current })}>
+        <Button  onClick={() => setOpen({ kind: "add", n: ++openings.current })}>
           <PlusIcon weight="regular" />
           Add server
         </Button>
@@ -220,12 +220,11 @@ function Disconnect({ server, onCancel, onDone }: { server: McpServerView; onCan
   );
 }
 
-// A busy button shares one grid cell between its two labels, so it never changes width.
-function BusyButton({ busy, busyText, children, onClick }: { busy: boolean; busyText: string; children: ReactNode; onClick: () => void }) {
+// A busy button keeps its width: the label it does not show sits in the same grid cell as an invisible sizer.
+function BusyButton({ busy, busyText, children, onClick }: { busy: boolean; busyText: string; children: string; onClick: () => void }) {
   return (
-    <Button data-test-button="" aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={onClick} className="inline-grid place-items-center max-sm:min-h-touch">
-      <span data-t-idle="">{children}</span>
-      <span data-t-busy="">{busyText}</span>
+    <Button data-test-button="" data-sizer={busy ? children : busyText} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={onClick} className="inline-grid place-items-center">
+      <span>{busy ? busyText : children}</span>
     </Button>
   );
 }
@@ -245,14 +244,14 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
   ) : null;
 
   return (
-    <RowShell as="li" data-mcp-server={server.id} busy={busy} className="py-1">
+    <RowShell as="li" data-mcp-server={server.id} busy={busy}>
       <button
         type="button"
         id={triggerId}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => store.toggle(server.id)}
-        className="group flex min-h-11 min-w-0 flex-[1_1_16rem] cursor-pointer items-center gap-2.5 rounded-md text-left"
+        className="group flex min-h-9 min-w-0 flex-[1_1_16rem] pointer-coarse:min-h-11 cursor-pointer items-center gap-2.5 rounded-md text-left"
       >
         <CaretRightIcon weight="bold" className={cn("size-3 shrink-0 text-tertiary transition-[rotate,color] duration-(--dur-4) ease-out group-hover:text-muted-foreground", open && "rotate-90")} />
         <PlugsConnectedIcon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
@@ -281,7 +280,7 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
         <div id={panelId} role="region" aria-labelledby={triggerId} className="mt-0.5 mb-2 ml-2 flex min-w-0 basis-full flex-col gap-4 border-l pl-4">
           <ServerPanel row={row} store={store} />
           <div className="flex justify-end">
-            <Button variant="destructive" size="xs" className="max-sm:min-h-touch" onClick={onDisconnect}>
+            <Button variant="destructive" size="xs"  onClick={onDisconnect}>
               Disconnect
             </Button>
           </div>
@@ -339,7 +338,7 @@ function ToolHead({ tool, tag }: { tool: McpToolDefinition; tag?: string }) {
 function Schemas({ tool }: { tool: McpToolDefinition }) {
   return (
     <details className="group/schema min-w-0">
-      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground hover:text-foreground max-sm:min-h-touch">
+      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground hover:text-foreground">
         <CaretRightIcon weight="regular" className="size-3 transition-transform duration-200 ease-out group-open/schema:rotate-90" />
         Schema
       </summary>

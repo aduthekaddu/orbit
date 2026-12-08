@@ -934,9 +934,10 @@
   [data-set-ctl] {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     max-width: 100%;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem 0.75rem;
   }
   /* A text field takes up to 20rem beside its label and the full width under it. */
   [data-set-row][data-wide] > [data-set-ctl] {
@@ -1013,17 +1014,21 @@
     }
   }
 
-  /* Test and Testing share one grid cell, so the button never changes width. */
+  /* Test and Testing share one grid cell: the label that shows, and the other one as an invisible sizer in the same
+     cell, so the button never changes width. */
   [data-test-button] {
     display: inline-grid;
     place-items: center;
   }
-  [data-test-button] > span {
+  [data-test-button] > span,
+  [data-test-button]::after {
     grid-area: 1 / 1;
   }
-  [data-test-button][aria-busy="true"] > [data-t-idle],
-  [data-test-button]:not([aria-busy="true"]) > [data-t-busy] {
+  [data-test-button]::after {
+    content: attr(data-sizer);
+    height: 0;
     visibility: hidden;
+    overflow: hidden;
   }
 
   /* Phone: the header holds the title, sections sit 44 apart, rows are 56 high. */
@@ -1050,8 +1055,18 @@
     [data-set-row] {
       min-height: 3.5rem;
     }
+    /* Buttons and selects are 40 high; the ::after of the base layer makes the 44px hit area. */
+    [data-page-column] :is([data-slot="button"]:not(.size-8, .size-7), [data-slot="select-trigger"]) {
+      min-height: 2.5rem;
+    }
     [data-set-head] > [data-set-action] {
       margin-block: -0.625rem;
+    }
+  }
+  /* A field has no ::after, so on touch the base layer keeps its 44px; a narrow window with a mouse gets 40. */
+  @media (width <= 720px) and (pointer: fine) {
+    [data-page-column] [data-slot="input"] {
+      min-height: 2.5rem;
     }
   }
   /* On a desktop page the title lives in the column, so the shell's header does not repeat it. */

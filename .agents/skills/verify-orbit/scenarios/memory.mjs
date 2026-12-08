@@ -512,7 +512,7 @@ export default async function memory({ page, origin, step, shot }) {
   step("the body check fails a memory whose text cannot wrap", bodyUnwrapped.onPage && !bodyUnwrapped.inside, bodyUnwrapped.detail);
 
   await page.goto(`${origin}/memory`);
-  const longRow = page.locator("li p").filter({ hasText: longText });
+  const longRow = page.locator("li [data-set-label]").filter({ hasText: longText });
   const longRowShown = await longRow.waitFor({ timeout: 10_000 }).then(() => true, () => false);
   const noRow = { inside: false, detail: "no row" };
   const rowFit = longRowShown ? await textInside(longRow, "li") : noRow;

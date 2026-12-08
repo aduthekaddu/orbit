@@ -86,7 +86,7 @@ export function SettingsForm({ initial }: { initial: PublicUserGithub }) {
       <Row id="githubToken" label="Token" layout="wide" note={unreadable ? <Alert text="Token unreadable" className="mt-0" /> : undefined}>
         <Input id="githubToken" type="password" value={form.secret ?? ""} placeholder={tokenSet && !unreadable ? "Token set" : ""} autoComplete="off" onChange={(event) => edit({ secret: event.target.value })} />
         {tokenSet ? (
-          <Button type="button" variant="ghost" size="xs" className="max-sm:min-h-touch" aria-label="Remove GitHub token" disabled={submit.pending} onClick={() => edit({ secret: null })}>
+          <Button type="button" variant="ghost" size="xs"  aria-label="Remove GitHub token" disabled={submit.pending} onClick={() => edit({ secret: null })}>
             Remove
           </Button>
         ) : null}

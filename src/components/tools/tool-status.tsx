@@ -95,31 +95,28 @@ export function useToolTest(id: ToolId, onTested?: (tool: ToolView) => void) {
   return { testing, error: request.status === "failed" ? request.error : null, test };
 }
 
-const touch = "max-sm:min-h-touch pointer-coarse:min-h-touch";
-
-// A busy Test keeps focus: it is marked aria-disabled, not disabled, and ignores presses while it runs. Test and Testing
-// share one grid cell, so the button never changes width (proto/core/css/settings.css .set-test).
+// A busy Test keeps focus: it is marked aria-disabled, not disabled, and ignores presses while it runs. The other label
+// sits in the same grid cell as an invisible sizer, so the button never changes width (proto/core/css/settings.css .set-test).
 export function TestButton({ testing, onClick, ref }: { testing: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
   return (
     <Button
       ref={ref}
       variant="outline"
       data-test-button=""
+      data-sizer={testing ? "Test" : "Testing"}
       aria-disabled={testing || undefined}
       aria-busy={testing || undefined}
       onClick={onClick}
-      className={cn("inline-grid place-items-center", touch)}
+      className="inline-grid place-items-center"
     >
-      <span data-t-idle="">Test</span>
-      <span data-t-busy="">Testing</span>
+      <span>{testing ? "Testing" : "Test"}</span>
     </Button>
   );
 }
 
 /** The next step beside a problem: the README steps that lift a limit, or the settings of a failing tool. */
 export function FixLink({ tool, className: placement }: { tool: ToolView; className?: string }) {
-  const className = cn(touch, placement);
-  if (tool.status.state === "limited" && tool.status.docsHref) {
+    if (tool.status.state === "limited" && tool.status.docsHref) {
     return (
       <a href={tool.status.docsHref} target="_blank" rel="noreferrer" className={cn("set-link", placement)}>
         Setup instructions
@@ -128,7 +125,7 @@ export function FixLink({ tool, className: placement }: { tool: ToolView; classN
   }
   if (tool.status.state !== "failing" || !tool.configureHref) return null;
   return (
-    <Button asChild variant="ghost" size="xs" className={className}>
+    <Button asChild variant="ghost" size="xs" className={placement}>
       <Link href={tool.configureHref}>Configure</Link>
     </Button>
   );

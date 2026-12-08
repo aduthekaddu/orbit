@@ -80,7 +80,7 @@ function SearchSettings({ initial }: { initial: Pick<PublicInstanceSettings, "se
       <Row id="tavilyApiKey" label="Tavily key" layout="wide" note={unreadable ? <Alert text="Key unreadable" className="mt-0" /> : undefined}>
         <Input id="tavilyApiKey" type="password" value={form.secret ?? ""} placeholder={keySet && !unreadable ? "Key set" : ""} autoComplete="off" onChange={(event) => edit({ secret: event.target.value })} />
         {keySet ? (
-          <Button type="button" variant="ghost" size="xs" className="max-sm:min-h-touch" aria-label="Remove Tavily key" disabled={submit.pending} onClick={() => edit({ secret: null })}>
+          <Button type="button" variant="ghost" size="xs"  aria-label="Remove Tavily key" disabled={submit.pending} onClick={() => edit({ secret: null })}>
             Remove
           </Button>
         ) : null}
@@ -125,7 +125,7 @@ function DreamSettings({ initial }: { initial: number }) {
         <Select value={String(hour)} disabled={submit.pending} onValueChange={(value) => submit.save({ dreamHour: Number(value) }, (body) => setHour(body.dreamHour))}>
           <SelectTrigger aria-labelledby="dream-hour-label" className="w-52 max-w-full tabular-nums"><SelectValue /></SelectTrigger>
           <SelectContent align="end">
-            {hours.map((label, index) => <SelectItem key={label} value={String(index)} className="tabular-nums max-sm:min-h-touch">{label}</SelectItem>)}
+            {hours.map((label, index) => <SelectItem key={label} value={String(index)} className="tabular-nums">{label}</SelectItem>)}
           </SelectContent>
         </Select>
       </Row>

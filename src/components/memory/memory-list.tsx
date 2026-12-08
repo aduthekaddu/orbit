@@ -223,9 +223,7 @@ export function MemoryList({
       <Section>
         <MemoryStatus tool={tool} dream={dream} dreamFailed={dreamStatus.state === "failed"} />
         {unreadable ? <Alert text="Could not read memories." /> : null}
-        <div className="mt-3 mb-1">
-          <Input aria-label="Search" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} />
-        </div>
+        <Input aria-label="Search" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} className="mt-3 mb-1" />
         {searchFailed && <Alert text="Could not search" />}
         <ul aria-busy={searching}>
           {visible.map((memory) => {
@@ -269,8 +267,8 @@ export function MemoryList({
                       title={memory.text}
                       note={
                         <span className="tabular-nums">
-                          {KIND_LABEL[memory.kind]}
-                          {inBrowser ? <> <span aria-hidden>·</span> {memory.lastUsedAt ? `Used ${formatWhen(memory.lastUsedAt)}` : formatWhen(memory.createdAt)}</> : null}
+                          <span>{KIND_LABEL[memory.kind]}</span>
+                          {inBrowser ? <> <span aria-hidden>·</span> <span>{memory.lastUsedAt ? `Used ${formatWhen(memory.lastUsedAt)}` : formatWhen(memory.createdAt)}</span></> : null}
                           {href ? <> <span aria-hidden>·</span>{" "}<Link href={href} className="set-link whitespace-normal">{memory.sourceTitle || "Chat"}</Link></> : null}
                         </span>
                       }

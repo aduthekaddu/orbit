@@ -273,14 +273,14 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
   ) : null;
 
   return (
-    <RowShell as="li" data-tool-row={tool.id} busy={pending} className="py-1">
+    <RowShell as="li" data-tool-row={tool.id} busy={pending}>
       <button
         type="button"
         id={triggerId}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => void list.toggle(tool.id)}
-        className="group flex min-h-11 min-w-0 flex-[1_1_16rem] cursor-pointer items-center gap-2.5 rounded-md text-left"
+        className="group flex min-h-9 min-w-0 flex-[1_1_16rem] pointer-coarse:min-h-11 cursor-pointer items-center gap-2.5 rounded-md text-left"
       >
         <CaretRightIcon
           weight="bold"
@@ -329,7 +329,7 @@ function ToolDetails({ row, list }: { row: ToolRow; list: ToolsListStore }) {
   }
   const configureLink = tool.status.state !== "off" && tool.configureHref ? (
     <div className="flex justify-end">
-      <Button asChild variant="ghost" size="xs" className="max-sm:min-h-touch">
+      <Button asChild variant="ghost" size="xs" >
         <Link href={tool.configureHref}>Configure</Link>
       </Button>
     </div>
