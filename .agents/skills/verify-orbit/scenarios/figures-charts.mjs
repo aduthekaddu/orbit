@@ -109,8 +109,8 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   await bar.hover();
   await bar.getByRole("button", { name: "Copy image" }).click();
   const exported = await eventually(() => page.evaluate(() => window.__exported.at(-1) ?? null), (value) => value !== null, { timeoutMs: 10_000, what: "an exported drawing" }).catch(() => null);
-  const hatchStyle = exported ? await page.evaluate((svg) => new DOMParser().parseFromString(svg, "image/svg+xml").querySelector("[class~='fig-bar-hatch']")?.getAttribute("style") ?? "", exported) : "";
   const ids = exported ? [...exported.matchAll(/<pattern[^>]* id="([^"]+)"/g)].map((match) => match[1]) : [];
+  const hatchStyle = exported && ids.length === 1 ? await page.evaluate(({ svg, id }) => new DOMParser().parseFromString(svg, "image/svg+xml").querySelector(`[fill="url(#${id})"]`)?.getAttribute("style") ?? "", { svg: exported, id: ids[0] }) : "";
   step("the exported hatched bar keeps its pattern fill and its stroke", ids.length === 1 && hatchStyle.includes(`fill:url(#${ids[0]})`) && /stroke:/.test(hatchStyle), JSON.stringify({ ids, hatchStyle }));
   const bare = exported?.replace(' xmlns="http://www.w3.org/2000/svg"', "") ?? "";
   step("the exported drawing holds no URL but the pattern and the embedded font", exported !== null && !/https?:|url\((?!#|data:font\/woff2)/.test(bare), JSON.stringify(bare.match(/.{0,30}(https?:|url\((?!#|data:font\/woff2)).{0,60}/)?.[0]));
