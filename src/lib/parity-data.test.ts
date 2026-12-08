@@ -15,9 +15,10 @@ const fixture: Fixture = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".a
 const tokens = new Tokens();
 const THEMES: Theme[] = ["dark", "dim", "light"];
 const RENAMED: Record<string, string> = { "--spring-snap": "--ease-snap" };
-// Prototype tokens production does not port: spacing equals Tailwind's scale, --hit is below the 44px touch rule,
-// and the type scale is checked as utilities by built-css.test.ts and the design-tokens scenario.
-const NOT_PORTED = /^--(s-\d+|hit|t-|lh-|w-|track-)/;
+// Prototype tokens production does not port: spacing equals Tailwind's scale, --hit is below the 44px touch rule, the
+// type scale is checked as utilities by built-css.test.ts and the design-tokens scenario, and the selected segment's chip
+// (--seg-thumb, --seg-thumb-shadow) is an ink line by the operator's decision of 2026-12-08.
+const NOT_PORTED = /^--(?:(?:s-\d+|hit|t-|lh-|w-|track-)|(?:seg-thumb|seg-thumb-edge|seg-thumb-shadow)$)/;
 
 function themeValue(name: string): string | undefined {
   const blocks = tokens.root.children.filter((node) => node.prelude.startsWith("@theme"));
