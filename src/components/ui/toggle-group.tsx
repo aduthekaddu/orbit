@@ -16,7 +16,8 @@ type ToggleGroupProps = Omit<ToggleGroupPrimitive.ToggleGroupSingleProps, "type"
 };
 
 /**
- * The prototype's segmented control (proto/core/css/base.css .seg): a track with one thumb under the checked item. The
+ * The prototype's segmented control (proto/core/css/base.css .seg): a track with one thumb over the checked item's cell.
+ * The mark is an ink line under that item's label, drawn on the thumb's ::after, where the prototype has a chip. The
  * thumb's look and motion are CSS (`[data-slot="toggle-group-thumb"]` in globals.css), placed by its column and row,
  * which come from the checked index, so nothing is measured.
  */
