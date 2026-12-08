@@ -441,8 +441,11 @@ async function wideLesson(page, origin, step) {
   await stage.focus();
   await page.keyboard.press("Home");
   const seen = [];
+  // Each step at rest: the pointers have glided there (labels pass each other on the way) and the row has followed.
   for (let k = 1; k <= 12; k++) {
-    seen.push(await eventually(read, (state) => state.count === `Step ${k} of 12` && state.midInView, { timeoutMs: 3_000, what: `step ${k} with its probe in view` }).catch(read));
+    await eventually(read, (state) => state.count === `Step ${k} of 12`, { timeoutMs: 3_000, what: `step ${k}` }).catch(() => null);
+    await settled(page);
+    seen.push(await eventually(read, (state) => state.midInView, { timeoutMs: 3_000, what: `step ${k} with its probe in view` }).catch(read));
     if (k < 12) await page.keyboard.press("ArrowRight");
   }
   step("at every step the probe's label is in view", seen.every((state) => state.midInView), JSON.stringify(seen.filter((state) => !state.midInView).map((state) => state.count)));
