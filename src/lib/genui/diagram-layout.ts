@@ -820,7 +820,7 @@ export function layoutFlow(input: FlowInput, o: FlowOptions): FlowLayout {
       placedNodes[id] = { x: Math.round(cx - s.w / 2), y: Math.round(rowY[r].y + (rowY[r].h - s.h) / 2), w: s.w, h: s.h, row: r, lines: s.lines };
     }
   });
-  const height = (lanes.length ? y - 12 : y - 28) + 6;
+  const rowsEnd = (lanes.length ? y - 12 : y - 28) + 6;
   // In a narrow figure a lane's name sits in its band's top room: arrows keep above it as they cross between bands.
   const nameTop = new Map<number, number>();
   if (o.narrow) {
@@ -848,6 +848,8 @@ export function layoutFlow(input: FlowInput, o: FlowOptions): FlowLayout {
     }
     lane.name = room >= laneWidth("Mm…") ? wrapText(label, room, 1, laneWidth)[0] : "";
   }
+  // The drawing holds every edge, a detour under the last row too.
+  const height = Math.max(rowsEnd, ...edges.flatMap((edge) => edge.points.map(([, py]) => py + 4)));
   return { width: W, height, stacked, namesAbove: o.narrow, lanes, nodes: placedNodes, edges };
 }
 
@@ -896,10 +898,10 @@ function routeFlow(input: FlowInput, nodes: Record<string, Box & { row: number }
     return base + level;
   };
   const picker = routePicker(nodes, Math.max(...Object.values(nodes).map((node) => node.x + node.w)) + colW);
-  const columnLine = (x: number) => {
-    const s = Math.round((x - labelW) / colW);
-    return labelW + colW * Math.max(0, Math.min(K, s));
-  };
+  // The lines between slots: the outer two keep 2 px inside the drawing's sides, so an edge along one is drawn inside.
+  const right = labelW + colW * K;
+  const lineAt = (s: number) => Math.min(right - 2, Math.max(2, labelW + colW * s));
+  const columnLine = (x: number) => lineAt(Math.max(0, Math.min(K, Math.round((x - labelW) / colW))));
   return input.edges.map((edge, n) => {
     const a = nodes[edge.from];
     const b = nodes[edge.to];
@@ -934,7 +936,7 @@ function routeFlow(input: FlowInput, nodes: Record<string, Box & { row: number }
     // that passes no node is taken, nearest the middle of the two ends first.
     const first = down ? gapY(a.row, sx, columnLine(sx)) : gapY(a.row - 1, sx, columnLine(sx));
     const last = down ? gapY(b.row - 1, tx, columnLine(sx)) : gapY(b.row, tx, columnLine(sx));
-    const lines = Array.from({ length: K + 1 }, (_, s) => labelW + colW * s).sort((p, q) => Math.abs(p - (sx + tx) / 2) - Math.abs(q - (sx + tx) / 2));
+    const lines = Array.from({ length: K + 1 }, (_, s) => lineAt(s)).sort((p, q) => Math.abs(p - (sx + tx) / 2) - Math.abs(q - (sx + tx) / 2));
     const candidates = lines.map((cx): Point[] => [[sx, sy], [sx, first], [cx, first], [cx, last], [tx, last], [tx, ty]]);
     return { points: picker.take(candidates, edge.from, edge.to) };
   });
