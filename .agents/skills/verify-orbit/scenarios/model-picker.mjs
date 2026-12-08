@@ -34,7 +34,8 @@ const words = (text) => text.match(/\bword\d+\b/g) ?? [];
 
 // The part of a control that shows its state needs 3:1 against the surface around it.
 async function selectedEffortContrast(grid) {
-  await grid.evaluate((root) => Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  // A transition the pointer or a tap cuts short rejects `finished` with an AbortError, which says it is over.
+  await grid.evaluate((root) => Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {}))));
   return grid.evaluate((root) => {
     const channels = (color) => (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
     const luminance = (color) =>
@@ -337,7 +338,7 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
       const sheet = phone.locator("[data-model-picker=sheet]");
       await sheet.waitFor();
       await option(sheet, "claude-opus-5-5").waitFor({ timeout: 20_000 });
-      await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+      await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {}))));
       const box = await sheet.boundingBox();
       if (width === 390) {
         step("bottom sheet on phone", Boolean(box && Math.round(box.width) === width && Math.abs(box.y + box.height - height) <= 1 && box.height <= height * 0.8 + 1), `sheet ${JSON.stringify(box)}`);
@@ -525,7 +526,7 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
   picker = await openPicker();
   const addConnection = picker.getByRole("link", { name: "Add connection", exact: true });
   const offered = none.length === 0 && (await visible(addConnection, 5_000));
-  await picker.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  await picker.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {}))));
   await shot("no-connection");
   if (offered) {
     await addConnection.click();
