@@ -19,7 +19,7 @@ import { stepOf } from "./use-figure-size";
 export type FrameState = "frame" | "ready" | "refused" | "stopped" | "load-failed";
 
 /** The value of `data-figure` for each figure type: the name the prototype and the scenarios use. */
-const FIGURE_NAMES: Record<FigureType, string> = { Chart: "chart", Parts: "parts" };
+const FIGURE_NAMES: Record<FigureType, string> = { Chart: "chart", Parts: "parts", StateMachine: "states", Flow: "flow", Steps: "steps", Sequence: "sequence" };
 
 /** Where figures draw: the chat loads each drawing on first use; a share page draws them from its own code. */
 export const FigureHost = createContext<{ drawings: DrawingMap; shared: boolean }>({ drawings: LAZY_DRAWINGS, shared: false });
@@ -32,7 +32,7 @@ export function actionsOf(type: FigureType, chart: "line" | "bar" | null, shared
   return shared ? all.filter((action) => action === "data") : all;
 }
 
-const ACTION_LABELS: Record<FigureAction, string> = { expand: "Expand", data: "Data", "copy-image": "Copy image" };
+const ACTION_LABELS: Record<FigureAction, string> = { expand: "Expand", data: "Data", outline: "Outline", "all-steps": "All steps", "copy-image": "Copy image" };
 
 /**
  * A frame holds the room of the actions its drawing will show, as unseen text the size of each button, so the caption
@@ -124,14 +124,16 @@ export function FrameOutline({ type, chart }: { type: FigureType; chart: "line" 
 export type FigureTable = { columns: DataColumn[]; rows: Cell[][] };
 
 /** The quiet actions on a figure's caption line, with the dialogs they open. Each dialog gives focus back on close. */
-export function FigureActions({ actions, title, table, expanded, figureRef }: {
+export function FigureActions({ actions, title, table, expanded, outline, figureRef }: {
   actions: readonly FigureAction[];
   title: string | null;
   table?: () => FigureTable;
   expanded?: () => ReactNode;
+  /** The text alternative Outline and All steps open: each node and where it leads, or each step's sentence. */
+  outline?: () => ReactNode;
   figureRef: RefObject<HTMLElement | null>;
 }) {
-  const [open, setOpen] = useState<"expand" | "data" | null>(null);
+  const [open, setOpen] = useState<Exclude<FigureAction, "copy-image"> | null>(null);
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   const name = title ?? "Figure";
   return (
@@ -164,8 +166,9 @@ export function FigureActions({ actions, title, table, expanded, figureRef }: {
       })}
       <Dialog open={open !== null} onOpenChange={(next) => setOpen(next ? open : null)}>
         <DialogContent className={open === "expand" ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[min(60rem,calc(100%-2rem))]" : "max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-y-auto sm:max-w-2xl"} style={{ "--fig-table-fade": "var(--bg-raised)", "--fig-bleed": "0px" } as React.CSSProperties}>
-          <DialogTitle>{open === "data" ? `${name}: data` : name}</DialogTitle>
+          <DialogTitle>{open === "data" ? `${name}: data` : open === "outline" ? `${name}: outline` : open === "all-steps" ? `${name}: all steps` : name}</DialogTitle>
           {open === "data" && table ? <DataTable {...table()} caption={`${name}: data`} dense /> : null}
+          {(open === "outline" || open === "all-steps") && outline ? <div className="min-w-0">{outline()}</div> : null}
           {open === "expand" && expanded ? <div className="min-w-0">{expanded()}</div> : null}
         </DialogContent>
       </Dialog>

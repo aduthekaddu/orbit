@@ -1,0 +1,53 @@
+{
+  "root": "longstates",
+  "elements": {
+    "longstates": {
+      "type": "StateMachine",
+      "props": {
+        "title": "A state machine whose every label is as long as a label can be xxxxxxxxxxxxxxxxx",
+        "initial": "a",
+        "states": [
+          {
+            "id": "a",
+            "label": "The first state, with a label as long as a state's label can be xxxxxxxxxxxxxxxx"
+          },
+          {
+            "id": "b",
+            "label": "The second state, also as long as a label can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "id": "c",
+            "label": "A final exit state with the longest label xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "d",
+            "label": "A final done state with the longest label xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "kind": "done",
+            "final": true
+          }
+        ],
+        "transitions": [
+          {
+            "from": "a",
+            "to": "b",
+            "event": "an event whose name is as long as an event can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "from": "b",
+            "to": "c",
+            "event": "a second event with the longest name xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "from": "b",
+            "to": "d",
+            "event": "a third event with the longest name xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "caption": "A caption as long as a caption can be, one quiet line that has to wrap on a phone xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "children": []
+    }
+  }
+}

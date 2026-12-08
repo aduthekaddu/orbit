@@ -52,6 +52,10 @@ export const { registry } = defineRegistry(catalog, {
     Button: ({ props }) => <ButtonView {...props} />,
     Chart: ({ props }) => <Figure type="Chart" props={props} />,
     Parts: ({ props }) => <Figure type="Parts" props={props} />,
+    StateMachine: ({ props }) => <Figure type="StateMachine" props={props} />,
+    Flow: ({ props }) => <Figure type="Flow" props={props} />,
+    Steps: ({ props }) => <Figure type="Steps" props={props} />,
+    Sequence: ({ props }) => <Figure type="Sequence" props={props} />,
   },
 });
 

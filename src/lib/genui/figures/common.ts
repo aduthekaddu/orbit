@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** A quiet text action on a figure's caption line. */
-export type FigureAction = "expand" | "data" | "copy-image";
+export type FigureAction = "expand" | "data" | "outline" | "all-steps" | "copy-image";
 
 /** One figure component: its strict props, how the prompt offers it, and what a public share may copy of it. */
 export type FigureDef = {

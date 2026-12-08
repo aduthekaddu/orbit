@@ -12,8 +12,16 @@ export const FIGURE_FIXTURES = {
   line: read("01-line.json"),
   bar: read("02-bar.json"),
   parts: read("03-parts.json"),
+  states: read("04-states.json"),
+  flow: read("05-flow.json"),
+  steps: read("06-steps.json"),
+  sequence: read("11-sequence.json"),
   invalid: read("14-invalid.json"),
 };
+
+/** The diagrams and the lesson: each has an instant tag, a slow one, one that stalls after the head and one that drops. */
+const DIAGRAMS = ["states", "flow", "steps", "sequence"];
+const diagramTags = Object.fromEntries(DIAGRAMS.flatMap((name) => ["", "-slow", "-stall", "-cut"].map((suffix) => [`fig-${name}${suffix}`, FIGURE_FIXTURES[name]])));
 export const STRESS_FIXTURES = Object.fromEntries(
   fs.readdirSync(path.join(dir, "stress")).filter((file) => file.endsWith(".json")).sort().map((file) => [file.slice(0, -5), read(path.join("stress", file))]),
 );
@@ -111,9 +119,10 @@ export function figureArgs(scenario) {
     "fig-max": maxLine(),
     "fig-share": FIGURE_FIXTURES.line,
     "fig-below": FIGURE_FIXTURES.line,
-    "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts }),
+    ...diagramTags,
+    "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts, ...Object.fromEntries(DIAGRAMS.map((name) => [name, FIGURE_FIXTURES[name]])) }),
     "fig-stress": cardOf("Stress", STRESS_FIXTURES),
-    "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts"].map((name) => {
+    "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts", ...DIAGRAMS].map((name) => {
       const spec = structuredClone(FIGURE_FIXTURES[name]);
       delete spec.elements[spec.root].props.title;
       return [name, spec];

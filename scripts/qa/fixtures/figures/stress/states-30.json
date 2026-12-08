@@ -1,0 +1,464 @@
+{
+  "root": "big",
+  "elements": {
+    "big": {
+      "type": "StateMachine",
+      "props": {
+        "title": "Thirty states of a parcel",
+        "initial": "m1",
+        "states": [
+          {
+            "id": "m1",
+            "label": "Received"
+          },
+          {
+            "id": "m2",
+            "label": "Validated"
+          },
+          {
+            "id": "m3",
+            "label": "Scored"
+          },
+          {
+            "id": "m4",
+            "label": "Queued"
+          },
+          {
+            "id": "m5",
+            "label": "Assigned"
+          },
+          {
+            "id": "m6",
+            "label": "Picking"
+          },
+          {
+            "id": "m7",
+            "label": "Packed"
+          },
+          {
+            "id": "m8",
+            "label": "Labelled"
+          },
+          {
+            "id": "m9",
+            "label": "Weighed"
+          },
+          {
+            "id": "m10",
+            "label": "Loaded"
+          },
+          {
+            "id": "m11",
+            "label": "In transit"
+          },
+          {
+            "id": "m12",
+            "label": "Out for delivery"
+          },
+          {
+            "id": "m13",
+            "label": "Delivered"
+          },
+          {
+            "id": "m14",
+            "label": "Closed"
+          },
+          {
+            "id": "e1",
+            "label": "Rejected",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e2",
+            "label": "Fraud hold",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e3",
+            "label": "Out of stock",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e4",
+            "label": "Cancelled",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e5",
+            "label": "Lost",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e6",
+            "label": "Damaged",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e7",
+            "label": "Returned",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e8",
+            "label": "Refused",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e9",
+            "label": "Address error",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "e10",
+            "label": "Expired",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "d1",
+            "label": "Archived",
+            "kind": "done",
+            "final": true
+          },
+          {
+            "id": "d2",
+            "label": "Reviewed",
+            "kind": "done",
+            "final": true
+          },
+          {
+            "id": "d3",
+            "label": "Settled",
+            "kind": "done",
+            "final": true
+          },
+          {
+            "id": "o1",
+            "label": "Backorder"
+          },
+          {
+            "id": "o2",
+            "label": "Restocked"
+          },
+          {
+            "id": "o3",
+            "label": "Waiting for stock"
+          }
+        ],
+        "transitions": [
+          {
+            "from": "m1",
+            "to": "m2",
+            "event": "check"
+          },
+          {
+            "from": "m2",
+            "to": "m3",
+            "event": "score"
+          },
+          {
+            "from": "m3",
+            "to": "m4",
+            "event": "queue"
+          },
+          {
+            "from": "m4",
+            "to": "m5",
+            "event": "assign"
+          },
+          {
+            "from": "m5",
+            "to": "m6",
+            "event": "pick"
+          },
+          {
+            "from": "m6",
+            "to": "m7",
+            "event": "pack"
+          },
+          {
+            "from": "m7",
+            "to": "m8",
+            "event": "label"
+          },
+          {
+            "from": "m8",
+            "to": "m9",
+            "event": "weigh"
+          },
+          {
+            "from": "m9",
+            "to": "m10",
+            "event": "load"
+          },
+          {
+            "from": "m10",
+            "to": "m11",
+            "event": "drive"
+          },
+          {
+            "from": "m11",
+            "to": "m12",
+            "event": "hand over"
+          },
+          {
+            "from": "m12",
+            "to": "m13",
+            "event": "deliver"
+          },
+          {
+            "from": "m13",
+            "to": "m14",
+            "event": "close"
+          },
+          {
+            "from": "m2",
+            "to": "e1",
+            "event": "fail check"
+          },
+          {
+            "from": "m3",
+            "to": "e2",
+            "event": "flag"
+          },
+          {
+            "from": "m5",
+            "to": "e3",
+            "event": "no stock"
+          },
+          {
+            "from": "m1",
+            "to": "e4",
+            "event": "cancel"
+          },
+          {
+            "from": "m11",
+            "to": "e5",
+            "event": "lose"
+          },
+          {
+            "from": "m12",
+            "to": "e6",
+            "event": "break"
+          },
+          {
+            "from": "m13",
+            "to": "e7",
+            "event": "send back"
+          },
+          {
+            "from": "m13",
+            "to": "e8",
+            "event": "refuse"
+          },
+          {
+            "from": "m11",
+            "to": "e9",
+            "event": "bad address"
+          },
+          {
+            "from": "m4",
+            "to": "e10",
+            "event": "time out"
+          },
+          {
+            "from": "m14",
+            "to": "d1",
+            "event": "archive"
+          },
+          {
+            "from": "m14",
+            "to": "d2",
+            "event": "review"
+          },
+          {
+            "from": "m13",
+            "to": "d3",
+            "event": "settle"
+          },
+          {
+            "from": "m6",
+            "to": "o1",
+            "event": "short"
+          },
+          {
+            "from": "o1",
+            "to": "o2",
+            "event": "restock"
+          },
+          {
+            "from": "o2",
+            "to": "m6",
+            "event": "retry pick"
+          },
+          {
+            "from": "o1",
+            "to": "o3",
+            "event": "wait"
+          },
+          {
+            "from": "o3",
+            "to": "o2",
+            "event": "arrives"
+          },
+          {
+            "from": "m8",
+            "to": "m6",
+            "event": "relabel"
+          },
+          {
+            "from": "m12",
+            "to": "m11",
+            "event": "missed"
+          },
+          {
+            "from": "m10",
+            "to": "m9",
+            "event": "reweigh"
+          },
+          {
+            "from": "m4",
+            "to": "m2",
+            "event": "requeue"
+          },
+          {
+            "from": "m2",
+            "to": "m5",
+            "event": "fast track"
+          },
+          {
+            "from": "m7",
+            "to": "m10",
+            "event": "skip weigh"
+          },
+          {
+            "from": "e7",
+            "to": "m3",
+            "event": "resend"
+          },
+          {
+            "from": "e9",
+            "to": "m11",
+            "event": "fixed"
+          },
+          {
+            "from": "e3",
+            "to": "o1",
+            "event": "backorder"
+          },
+          {
+            "from": "o3",
+            "to": "e10",
+            "event": "give up"
+          },
+          {
+            "from": "m11",
+            "to": "m13",
+            "event": "drop off"
+          },
+          {
+            "from": "m5",
+            "to": "m3",
+            "event": "rescore"
+          },
+          {
+            "from": "e5",
+            "to": "d3",
+            "event": "claim"
+          },
+          {
+            "from": "e6",
+            "to": "d3",
+            "event": "claim"
+          },
+          {
+            "from": "m9",
+            "to": "e6",
+            "event": "crush"
+          },
+          {
+            "from": "m10",
+            "to": "e5",
+            "event": "misroute"
+          },
+          {
+            "from": "m3",
+            "to": "e1",
+            "event": "low score"
+          },
+          {
+            "from": "m7",
+            "to": "e6",
+            "event": "drop"
+          },
+          {
+            "from": "m12",
+            "to": "e7",
+            "event": "no one home"
+          },
+          {
+            "from": "d2",
+            "to": "d1",
+            "event": "file"
+          },
+          {
+            "from": "e4",
+            "to": "d1",
+            "event": "file"
+          },
+          {
+            "from": "e1",
+            "to": "d1",
+            "event": "file"
+          },
+          {
+            "from": "e2",
+            "to": "m2",
+            "event": "clear"
+          },
+          {
+            "from": "m1",
+            "to": "e4",
+            "event": "withdraw"
+          },
+          {
+            "from": "m1",
+            "to": "e1",
+            "event": "spam"
+          },
+          {
+            "from": "m5",
+            "to": "e4",
+            "event": "cancel"
+          },
+          {
+            "from": "m6",
+            "to": "e4",
+            "event": "cancel"
+          },
+          {
+            "from": "m7",
+            "to": "e4",
+            "event": "cancel"
+          },
+          {
+            "from": "o2",
+            "to": "e3",
+            "event": "none left"
+          }
+        ],
+        "caption": "Sixty transitions"
+      },
+      "children": []
+    }
+  }
+}
