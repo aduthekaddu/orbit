@@ -293,7 +293,7 @@ const chatArrival = (chat) => ({ path: chat.path, selector: "textarea[data-chat-
 const backTo = (chat) => ({ linkSelector: footerLink(chat.path), arrive: chatArrival(chat) });
 const draftArrival = { draft: true, selector: "textarea[data-chat-composer]" };
 
-async function phoneRun({ page, origin, step, shot }, { a, b, doomed, reduced }) {
+async function phoneRun({ page, origin, step, shot }, { a, b, doomed, reducedChat }) {
   const phone = await page.context().browser().newContext(PHONE);
   await phone.addCookies(await page.context().cookies());
   const target = await phone.newPage();
@@ -413,9 +413,9 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed, reduced })
       await idle("the delete's navigation to finish");
       // Under reduced motion the wordmark does not shimmer, so the wait shows as its static busy color.
       await target.emulateMedia({ reducedMotion: "reduce" });
-      await drawerTap(target, { ...backTo(reduced), label: "phone reduced motion chat row", step });
+      await drawerTap(target, { ...backTo(reducedChat), label: "phone reduced motion chat row", step });
       await idle("the reduced motion chat to open");
-      await deleteOpenChat(target, { chat: reduced, label: "phone reduced motion delete the open chat", step });
+      await deleteOpenChat(target, { chat: reducedChat, label: "phone reduced motion delete the open chat", step });
       await idle("the reduced motion delete's navigation to finish");
       await target.emulateMedia({ reducedMotion: null });
     } finally {
@@ -469,11 +469,11 @@ export default async function sidebarNavigation(context) {
   // Deleted on the phone, so it is older than `b`, the chat the home link opens.
   const doomed = await seedChat(page, origin, `drawer-deleted-${stamp}`);
   // Deleted on the phone under reduced motion.
-  const reduced = await seedChat(page, origin, `drawer-reduced-${stamp}`);
+  const reducedChat = await seedChat(page, origin, `drawer-reduced-${stamp}`);
   const b = await seedChat(page, origin, `drawer-newer-${stamp}`);
   const removeOlderChats = seedOlderChats(a);
   try {
-    await phoneRun(context, { a, b, doomed, reduced });
+    await phoneRun(context, { a, b, doomed, reducedChat });
     await desktopRun(context, { a });
   } finally {
     removeOlderChats();

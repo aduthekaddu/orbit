@@ -803,32 +803,40 @@ export default async function designShell({ page, origin, step, shot, useProvide
       step(`sizes: the shell scrolls nowhere sideways, overlaps and clips nothing, keeps ${TOUCH_TARGET}px touch targets and its focus rings inside the window, and opens the palette and the row menu inside it, at ${sizes.length} sizes`, failures.length === 0, failures.slice(0, 6).join(" | "));
     });
 
-    // 9. Touch: a row's menu button that is not shown takes no tap, so a tap at the row's right end opens the chat.
+    // 9. Touch: every row shows its menu button at a 44px target, a tap on it opens that row's menu, and a tap on the
+    //    rest of the row opens the chat. No button is left that takes a tap and is not drawn.
     await part("touch rows", async () => {
       const phone = await open({ viewport: PHONE, hasTouch: true, isMobile: true });
       await goto(phone, `/c/${openId}`);
       const c = checker();
-      let drawer = await openDrawer(phone);
-      const rightEnd = async (id) => {
-        const box = await drawer.locator(`[data-chat-row="${id}"]`).boundingBox();
-        return { x: box.x + box.width - 10, y: box.y + box.height / 2 };
-      };
-      // The open chat shows its menu button, 44px to the tap, so the same tap opens its menu.
-      const openEnd = await rightEnd(openId);
-      await phone.touchscreen.tap(openEnd.x, openEnd.y);
+      const drawer = await openDrawer(phone);
       const sheet = phone.locator('[data-slot="sheet-content"]');
-      c.ok("a tap at the right end of the open chat's row opens its menu", await sheet.waitFor({ timeout: 5_000 }).then(() => true, () => false));
-      await phone.keyboard.press("Escape");
-      await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
-      await settled(phone);
-      // A row that is not open shows no button there, and the tap goes through to its chat link.
-      drawer = phone.getByRole("dialog", { name: "Chats" });
-      const end = await rightEnd(otherId);
-      await phone.touchscreen.tap(end.x, end.y);
+      const rowBox = (id) => drawer.locator(`[data-chat-row="${id}"]`).boundingBox();
+      for (const [what, id] of [["the open chat's row", openId], ["a row that is not open", otherId]]) {
+        const button = drawer.locator(`[data-chat-row="${id}"] button[aria-label^="Actions for"]`);
+        const shown = await read(phone, `[role="dialog"] [data-chat-row="${id}"] button[aria-label^="Actions for"]`);
+        c.ok(`${what} shows its menu button (opacity ${shown?.opacity})`, Boolean(shown) && shown.opacity >= 0.5);
+        const target = await button.evaluate((node) => {
+          const after = getComputedStyle(node, "::after");
+          const box = node.getBoundingClientRect();
+          return { width: Math.max(box.width, parseFloat(after.width) || 0), height: Math.max(box.height, parseFloat(after.height) || 0) };
+        });
+        c.ok(`${what} has a ${round(target.width)}x${round(target.height)} touch target, 44x44 needed`, target.width >= 43.5 && target.height >= 43.5);
+        // A tap at the right end of the row hits the button, and opens the menu of that row.
+        const box = await rowBox(id);
+        await phone.touchscreen.tap(box.x + box.width - 10, box.y + box.height / 2);
+        const opened = await sheet.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+        c.ok(`a tap at the right end of ${what} opens its menu and leaves the page where it is`, opened && new URL(phone.url()).pathname === `/c/${openId}`);
+        await phone.keyboard.press("Escape");
+        await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+        await settled(phone);
+      }
+      // A tap on the rest of the row opens that chat.
+      const box = await rowBox(otherId);
+      await phone.touchscreen.tap(box.x + 60, box.y + box.height / 2);
       const landed = await eventually(() => phone.evaluate(() => location.pathname), (path) => path === `/c/${otherId}`, { timeoutMs: 10_000, what: "the tap to open the chat" }).then(() => true, () => false);
-      c.ok("a tap at the right end of a row that is not open opens that chat", landed);
-      c.ok("that tap opened no row menu", (await sheet.count()) === 0);
-      step("touch rows: a tap at the right end of a row opens the chat, or the row's menu where the button is shown", c.problems.length === 0, c.text());
+      c.ok("a tap on a row's title opens that chat", landed);
+      step("touch rows: every row shows a 44px menu button that a tap opens, and a tap on the title opens the chat", c.problems.length === 0, c.text());
     });
 
     // 10. One phone step: the sidebar, the open button, the pane's offset and the page's margin agree at 720 and 721 at
