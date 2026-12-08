@@ -8,7 +8,7 @@ export function ReplyLabel() {
   const label = useAuiState((s) => replyLabel(s.message.metadata.custom?.reply));
   if (!label) return null;
   return (
-    <p data-reply-label className="ml-auto min-w-0 truncate pl-3 font-mono text-meta text-muted-foreground">
+    <p data-reply-label className="reply-model">
       {label}
     </p>
   );

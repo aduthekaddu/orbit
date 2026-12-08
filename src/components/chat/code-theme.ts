@@ -1,10 +1,10 @@
 import type { PrismTheme } from "prism-react-renderer";
 
-/** Prism colors from the --syntax-* tokens, shared by code blocks and the artifact Code tab. */
+/** Prism colors from the --syn-* tokens, shared by code blocks and the artifact Code tab. */
 export const orbitCodeTheme: PrismTheme = {
   plain: { color: "var(--ink)", backgroundColor: "transparent" },
   styles: [
-    { types: ["comment", "prolog", "doctype", "cdata"], style: { color: "var(--syn-comment)", fontStyle: "italic" } },
+    { types: ["comment", "prolog", "doctype", "cdata"], style: { color: "var(--syn-comment)" } },
     { types: ["keyword", "boolean", "important", "atrule", "null"], style: { color: "var(--syn-keyword)" } },
     {
       types: ["string", "char", "attr-value", "template-string", "triple-quoted-string"],

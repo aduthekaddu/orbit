@@ -71,7 +71,7 @@ export default async function scriptBudget(context) {
       cold.locator('[data-message-role="assistant"] pre span.token').first().waitFor({ timeout: 30_000 }),
     );
     report(step, "a saved chat with markdown and code", saved, SAVED_CHAT_BUDGET);
-    const fresh = await coldLoad(context, "/new", (cold) => cold.getByRole("button", { name: "Make a table" }).waitFor({ timeout: 30_000 }));
+    const fresh = await coldLoad(context, "/new", (cold) => cold.locator("[data-empty-chat] textarea:enabled").waitFor({ timeout: 30_000 }));
     report(step, "a new chat", fresh, NEW_CHAT_BUDGET);
   } finally {
     const deleted = await page.request.delete(`${origin}/api/chats/${chatId}`);

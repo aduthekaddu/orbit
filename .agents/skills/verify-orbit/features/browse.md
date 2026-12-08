@@ -107,9 +107,10 @@ Compares the thread with the core prototype's `thread.css`, `message.css`, `repl
 - a new prompt lands once on `message-land` over 220ms on `--ease-pop` from opacity 0 and `translateY(8px) scale(0.96)` at its bottom right, and the reply does not rise;
 - while `[qa:think-slow]` thinks, exactly one loop runs on the page: the 1.6s linear `shimmer-text` sweep on the **Thinking** label in ink-2;
 - an empty chat shows the composer and three recent chats in the sidebar's row look (36px, 0 14, ink-2, the time in ink-3 and tabular, 10px under the composer), no figure and no starter chips, and never lists itself;
+- with the serif reply font, the reply is Newsreader 1px larger on the same 26px line, and the headings, the code head, the table and the model label stay in the sans;
 - at 375×812 on touch: a 48px code head, a 40px footer with 40px buttons, a 40px activity line and 20px above the first message.
 
-Then it opens the chat at 27 sizes (widths 320 to 2560, heights 375 and 812 at Medium, and 812 at XL) and, at the top, middle and bottom of the thread, checks that the page and the thread never scroll sideways, that every reply block stays in the column, that tables scroll in their own box, that no thread button clips its text, runs out of the thread or overlaps another, that a prompt's actions never lie on its text, that reply buttons are 40px on touch, and that four reply lines stay visible above the composer. It prints one `sizes` line per size. The size audit lives in the scenario file because `scripts/parity/audit.mjs` is not on `main` yet. Last it saves screenshots in Dark and Light at 1440 and 375 for the side-by-side with `proto/core/shots/`: `resting-top-*`, `resting-bottom-*`, `code-copied-*`, `table-scrolled-*`, `reply-hover-1440-*`, `empty-resting-*`, plus `thinking-1440-dark.png` and `empty-1440-dark.png`. Every chat it made is deleted and the preferences are put back in `finally`.
+Then it opens the chat at 27 sizes (widths 320 to 2560, heights 375 and 812 at Medium, and 812 at XL) and, at the top, middle and bottom of the thread, checks that the page and the thread never scroll sideways, that every reply block stays in the column, that tables scroll in their own box, that no thread button clips its text, runs out of the thread or overlaps another, that a prompt's actions never lie on its text, that reply buttons are 40px on touch, and that four reply lines stay visible above the composer. It prints one `sizes` line per size. The size audit lives in the scenario file because `scripts/parity/audit.mjs` is not on `main` yet. Last it saves screenshots in Dark and Light at 1440 and 375 for the side-by-side with `proto/core/shots/`: `resting-top-*`, `resting-bottom-*`, `code-copied-*`, `table-scrolled-*`, `reply-hover-1440-*`, `empty-resting-*`, plus `thinking-1440-dark.png`, `empty-1440-dark.png` and `serif-1440-dark.png`. Every chat it made is deleted and the preferences are put back in `finally`.
 
 Pass lines look like these:
 
@@ -255,7 +256,7 @@ Screenshots: `<view>-models-checking.png`, `<view>-models-failed.png`, `<view>-m
 
 ### empty-chat
 
-Opens a new chat. Checks the sidebar and palette labels, the placeholder, and the four starters. Clicks **Make a table**. Then it opens the same chat on a 390×844 touch screen and checks the header label.
+Makes an older chat, then opens a new one. Checks the sidebar and palette labels and the placeholder, that none of the four old starter chips shows, and that **Recent chats** lists at most three other chats, the older one among them and never the open one. Then it opens the same chat on a 390×844 touch screen and checks the header label and that each recent chat is a 40px row. Both chats are deleted at the end.
 
 Pass lines:
 
@@ -264,15 +265,15 @@ PASS sidebar shows Untitled for the new chat
 PASS sidebar has no chat named New chat
 PASS palette lists the new chat as Untitled
 PASS composer placeholder is Ask anything
-PASS four starters show
-PASS Make a table fills the composer
-PASS composer has focus with the caret at the end
-PASS starter does not send
+PASS no starter chips show
+PASS recent chats list at most three other chats, the older one among them
 PASS phone header shows Untitled
-PASS starters are at least 44px tall on a phone
+PASS recent chats are 40px rows on a phone
+PASS chat opened is deleted
+PASS chat listed is deleted
 ```
 
-Screenshots: `starters.png`, `filled.png`, `phone-390x844.png`.
+Screenshots: `recents.png`, `phone-390x844.png`.
 
 ### sign-out
 
@@ -367,7 +368,7 @@ Pass lines, per label `empty chat` and `saved chat`:
 PASS empty chat: no Jump to latest button before hydration
 PASS empty chat: the composer does not move at hydration
 PASS empty chat: the composer stays in place across rendered frames
-PASS empty chat: the starters show before hydration
+PASS empty chat: the empty chat shows before hydration
 PASS empty chat: the empty layout stays at every point
 PASS saved chat: no Jump to latest button before hydration
 PASS saved chat: the composer does not move at hydration
@@ -394,7 +395,7 @@ PASS the budget chat is deleted
 
 ### lazy-failures
 
-Review of #450. Loads a saved chat cold, then holds or fails the scripts the page asks for after that through Playwright routing. It checks that a Share chunk that cannot download shows **Retry** in the dialog and that Retry fills it in; that a failing figure chunk leaves the empty chat usable with **Retry**; that on a 375px touch screen the artifact dialog has a **Close** control, and answers a tap and Escape, while its code is held; that Enter then Escape in the palette picks nothing, and that an Enter typed for a query only message search answers opens the hit once it arrives; that a first prompt never leaves the screen while the reply's code is held; that a tool's row shows its name and status while its card's code is held and gives way to the card once it arrives; that a prompt map chunk that fails to download shows **Retry** and leaves the messages readable; and that the Tools popover keeps its top edge at the default and the largest text size and with the font files blocked. Screenshots before and after for the last.
+Review of #450. Loads a saved chat cold, then holds or fails the scripts the page asks for after that through Playwright routing. It checks that a Share chunk that cannot download shows **Retry** in the dialog and that Retry fills it in; that on a 375px touch screen the artifact dialog has a **Close** control, and answers a tap and Escape, while its code is held; that Enter then Escape in the palette picks nothing, and that an Enter typed for a query only message search answers opens the hit once it arrives; that a first prompt never leaves the screen while the reply's code is held; that a tool's row shows its name and status while its card's code is held and gives way to the card once it arrives; that a prompt map chunk that fails to download shows **Retry** and leaves the messages readable; and that the Tools popover keeps its top edge at the default and the largest text size and with the font files blocked. Screenshots before and after for the last.
 
 ### lazy-features
 
@@ -548,7 +549,7 @@ Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390
 Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, then records where Escape puts focus. Evidence goes to `.verify/evidence/dialog-open-focus/`.
 ### thinking-indicator
 
-Sends `[qa:think-slow]` and reads the running animations while the **Thinking** line shows, then presses **Stop** and reads the **Thought** line. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. The running line reads Thinking. With normal motion exactly one looping loader runs in the line, and every loop in the reply is a loader: a busy `OrbitMark` counts once for its three satellite animations, and the `shimmer-text` sweep on the label counts once. With reduced motion nothing in the reply runs for 20 ms or more. After Stop the line shows no `OrbitMark` and no loop.
+Sends `[qa:think-slow]` and reads the running animations while the **Thinking** line shows, then presses **Stop** and reads the **Thought** line. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. The running line reads Thinking. With normal motion exactly one looping loader runs in the line and in the whole reply, and every loop in the reply is a loader: a busy `OrbitMark` counts once for its three satellite animations, and the `shimmer-text` sweep on the label counts once. With reduced motion nothing in the reply runs for 20 ms or more. After Stop the line shows no `OrbitMark` and no loop.
 
 Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (the loader lines only without reduced motion, the 20 ms line only with it):
 
@@ -556,6 +557,7 @@ Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (
 PASS desktop the running line reads Thinking
 PASS desktop exactly one looping loader runs in the Thinking line
 PASS desktop every loop in the reply is a loader
+PASS desktop exactly one looping loader runs in the reply
 PASS desktop reduced nothing in the reply runs for 20 ms or more
 PASS desktop the Thought line is still: no OrbitMark and no loop
 ```

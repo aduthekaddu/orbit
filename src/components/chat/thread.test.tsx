@@ -48,6 +48,6 @@ test("a chat with saved messages paints the jump strip above the composer, witho
 
 test("an empty chat paints neither the jump strip nor its button", () => {
   const html = firstPaint([]);
-  assert.match(html, />Make a table</);
+  assert.match(html, /placeholder="Ask anything"/);
   assert.doesNotMatch(html, /data-jump-strip|data-scroll-to-bottom|Jump to latest/);
 });

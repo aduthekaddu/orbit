@@ -196,12 +196,12 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
             <li key={turn.id} className="flex h-0.5 items-center">
               <span
                 className={cn(
-                  "block h-0.5 rounded-full transition-[width,background-color] duration-200 ease-out",
+                  "block h-0.5 rounded-full transition-[width,background-color] duration-(--dur-3) ease-out",
                   index === position.current
-                    ? "w-5 bg-brand"
+                    ? "w-5 bg-foreground"
                     : position.visible[index]
-                      ? "w-4 bg-foreground/70"
-                      : "w-3 bg-muted-foreground/35",
+                      ? "w-4 bg-muted-foreground"
+                      : "w-3 bg-tertiary",
                 )}
               />
             </li>
@@ -210,7 +210,7 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
         <div
           id={panelId}
           className={cn(
-            "absolute top-1/2 right-full w-72 -translate-y-1/2 pr-2 transition-[opacity,translate,visibility] duration-150 ease-out",
+            "absolute top-1/2 right-full w-72 -translate-y-1/2 pr-2 transition-[opacity,translate,visibility] duration-(--dur-3) ease-out-strong",
             open
               ? "visible translate-x-0 opacity-100"
               : cn(
@@ -224,7 +224,7 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
             turns={turns}
             current={position.current}
             onPick={jump}
-            className="max-h-[60vh] overflow-y-auto rounded-xl border bg-popover p-1 shadow-float scrollbar-thin"
+            className="max-h-[60vh] overflow-y-auto rounded-lg bg-popover p-1 shadow-float scrollbar-thin"
           />
         </div>
       </nav>
@@ -235,7 +235,7 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
           ? createPortal(
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label="Prompts" className="text-muted-foreground hover:text-foreground">
-                  <ListBulletsIcon weight="light" className="size-[18px]" />
+                  <ListBulletsIcon weight="bold" className="size-[18px]" />
                 </Button>
               </SheetTrigger>,
               buttonSlot,
@@ -301,12 +301,11 @@ function PromptList({
             onClick={() => onPick(index)}
             aria-current={index === current ? "location" : undefined}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-fill-hover focus-visible:bg-fill-selected focus-visible:outline-offset-[-2px]",
-              index === current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              "flex min-h-8 w-full items-center rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-(--dur-1) ease-out hover:bg-fill-selected hover:text-foreground focus-visible:bg-fill-selected focus-visible:outline-offset-[-2px]",
+              index === current ? "font-ui-strong text-foreground" : "text-muted-foreground",
               rowClassName,
             )}
           >
-            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", index === current ? "bg-brand" : "bg-transparent")} />
             <span className="truncate">{turn.text || "Untitled"}</span>
           </button>
         </li>

@@ -76,6 +76,7 @@ export default async function thinkingIndicator({ page, origin, mockUrl, step, s
         step(`${view.name} exactly one looping loader runs in the Thinking line`, live.lineLoaders === 1, `line runs ${list(live.line)}`);
         const others = live.reply.filter((r) => r.active === Infinity && !LOADER.has(r.name));
         step(`${view.name} every loop in the reply is a loader`, others.length === 0, list(others));
+        step(`${view.name} exactly one looping loader runs in the reply`, live.replyLoaders === 1, `reply runs ${list(live.reply)}`);
       }
 
       await tab.getByRole("button", { name: "Stop", exact: true }).click();

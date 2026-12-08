@@ -44,13 +44,13 @@ export function BranchPicker() {
   };
 
   return (
-    <BranchPickerPrimitive.Root hideWhenSingleBranch data-branch-picker className="flex items-center gap-1 text-meta text-muted-foreground">
+    <BranchPickerPrimitive.Root hideWhenSingleBranch data-branch-picker className="reply-branch">
       <BranchPickerPrimitive.Previous ref={previous} aria-label="Previous" disabled={busy} onClick={press("previous")} className={iconActionClass}>
-        <CaretLeftIcon />
+        <CaretLeftIcon weight="bold" />
       </BranchPickerPrimitive.Previous>
-      <span className="tabular-nums"><BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count /></span>
+      <span className="reply-branch-count"><BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count /></span>
       <BranchPickerPrimitive.Next ref={next} aria-label="Next" disabled={busy} onClick={press("next")} className={iconActionClass}>
-        <CaretRightIcon />
+        <CaretRightIcon weight="bold" />
       </BranchPickerPrimitive.Next>
     </BranchPickerPrimitive.Root>
   );
