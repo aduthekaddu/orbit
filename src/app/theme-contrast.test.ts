@@ -105,32 +105,26 @@ test("the resolver composites a translucent mix over a surface", () => {
   assert.ok(line.slice(0, 3).every((channel, i) => channel > page[i]), `the dark hairline is lighter than the page: ${line} over ${page}`);
 });
 
-// The segmented thumb's edge is what makes the checked item stand out at 3:1 (WCAG 1.4.11). The color right beside it is
-// the track (ink at 6% over the host surface), and the host surface is the page or the raised surface that cards,
-// popovers, dialogs and sheets share. The edge reads at 3:1 against the surface and against the track composited over
-// it, and stays within 3.6:1 on the hardest pair so it is the quietest line that passes. The thumb draws no second ring.
+// The checked segment is marked by a 2px bar in the ink (WCAG 1.4.11). The color right beside it is the track (ink at 6%
+// over the host surface), and the host surface is the page or the raised surface that cards, popovers, dialogs and
+// sheets share. The bar reads at 3:1 against the surface and against the track composited over it.
 const SEG_SURFACES = ["--bg-page", "--bg-raised"];
 for (const theme of THEMES) {
-  test(`${theme}: the segmented thumb's edge reads at 3:1 on every surface and its track, and at most 3.6:1 on the hardest`, () => {
-    // The model-picker check reads the computed border color as rgb(); a color-mix() serializes as color(srgb ...).
-    assert.match(tokens.raw("--seg-thumb-edge", theme) ?? "", /^(light-dark\()?#[0-9a-f]{6}(, #[0-9a-f]{6}\))?$/i);
-    const edge = tokens.color("var(--seg-thumb-edge)", theme);
+  test(`${theme}: the segmented bar reads at 3:1 on every surface and on its track`, () => {
+    const bar = tokens.color("var(--ink)", theme);
     const pairs = SEG_SURFACES.flatMap((surface) => [
-      { name: surface, ratio: contrast(edge, tokens.color(`var(${surface})`, theme)) },
-      { name: `--seg-track on ${surface}`, ratio: contrast(edge, tokens.on("--seg-track", surface, theme)) },
+      { name: surface, ratio: contrast(bar, tokens.color(`var(${surface})`, theme)) },
+      { name: `--seg-track on ${surface}`, ratio: contrast(bar, tokens.on("--seg-track", surface, theme)) },
     ]);
     const read = pairs.map(({ name, ratio }) => `${name} ${ratio.toFixed(2)}`).join(", ");
-    const hardest = Math.min(...pairs.map(({ ratio }) => ratio));
-    assert.ok(hardest >= 3, `${theme}: the edge reads ${read}, needs at least 3 on each`);
-    assert.ok(hardest <= 3.6, `${theme}: the edge reads ${hardest.toFixed(2)} on the hardest pair (${read}), at most 3.6 keeps it quiet`);
+    assert.ok(Math.min(...pairs.map(({ ratio }) => ratio)) >= 3, `${theme}: the bar reads ${read}, needs at least 3 on each`);
   });
 }
 
-test("the segmented thumb takes its edge from the token and adds no ring to its shadow", () => {
+test("the segmented thumb is a 2px ink bar with no edge, fill or shadow of its own, and no token for them", () => {
   const css = fs.readFileSync(GLOBALS_CSS_PATH, "utf8");
-  const thumb = /^ {2}\[data-slot="toggle-group-thumb"\] \{([^}]*)\}/m.exec(css)?.[1] ?? "";
-  assert.match(thumb, /border:\s*0.5px solid var\(--seg-thumb-edge\)/);
-  const shadows = [...css.matchAll(/--seg-thumb-shadow:\s*([^;]*);/g)].map((match) => match[1]);
-  assert.ok(shadows.length >= 2, "the dark set and the light set each define the thumb shadow");
-  for (const shadow of shadows) assert.doesNotMatch(shadow, /0 0 0 0\.5px/, `a second ring doubles the edge: ${shadow}`);
+  const bar = /^ {2}\[data-slot="toggle-group-thumb"\]::after \{([^}]*)\}/m.exec(css)?.[1] ?? "";
+  assert.match(bar, /background-color:\s*var\(--ink\)/, "the bar is the ink");
+  assert.match(bar, /height:\s*2px/, "the bar is 2px high");
+  assert.doesNotMatch(css, /--seg-thumb/, "the chip's tokens are gone");
 });
