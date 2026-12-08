@@ -76,6 +76,7 @@ function measure(id) {
     figure: { background: cs(fig).backgroundColor, border: cs(fig).borderTopWidth, shadow: cs(fig).boxShadow },
     title: { fontSize: parseFloat(cs(title).fontSize), fontWeight: Number(cs(title).fontWeight), color: cs(title).color, text: title.textContent },
     caption: { fontSize: parseFloat(cs(caption).fontSize), color: cs(caption).color, text: caption.textContent },
+    headRow: Math.round(box(head).height * 2) / 2,
     gapTitle: Math.round((box(body).top - box(head).bottom) * 2) / 2,
     gapCaption: Math.round((box(foot).top - box(body).bottom) * 2) / 2,
     actions: [...fig.querySelectorAll(".fig-actions .text-btn")].map((b) => (b.querySelector(".when-idle") ?? b).textContent.trim()),

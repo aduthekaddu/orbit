@@ -29,6 +29,7 @@ function measure(kind) {
     figure: { background: cs(fig).backgroundColor, border: cs(fig).borderTopWidth, shadow: cs(fig).boxShadow },
     title: { fontSize: parseFloat(cs(title).fontSize), fontWeight: Number(cs(title).fontWeight), color: cs(title).color, text: title.textContent },
     caption: { fontSize: parseFloat(cs(caption).fontSize), color: cs(caption).color, text: caption.textContent },
+    headRow: Math.round(box(head).height * 2) / 2,
     gapTitle: Math.round((box(body).top - box(head).bottom) * 2) / 2,
     gapCaption: Math.round((box(foot).top - box(body).bottom) * 2) / 2,
     actions: [...fig.querySelectorAll("[data-fig-actions] button")].map((b) => b.textContent.trim()),
@@ -241,6 +242,12 @@ export default async function figureParity({ page, origin, step, shot }) {
         const expected = structuredClone(view[kind]);
         delete expected.hover;
         if (theme === "light" && kind === "line") expected.series = expected.series.map((series, i) => ({ ...series, stroke: LIGHT_EDGES[i] }));
+        // A line chart's and a Parts figure's head row is 4 to 8 px taller than the prototype's 20 px:
+        // https://github.com/aduthekaddu/orbit/issues/486 (measured, not compared, until that issue is fixed).
+        if (kind === "line" || kind === "parts") {
+          console.log(`${name} ${kind} headRow: app ${measured.headRow}, prototype ${expected.headRow} (#486)`);
+          delete expected.headRow;
+        }
         compare(step, `${name} ${kind}`, measured, expected);
         await app.locator(`${PART} ${FIGURE}`).first().screenshot({ path: path.join(process.cwd(), ".verify/evidence/figure-parity", `${kind}-rest-${name}.png`) }).catch(() => {});
         if (!touch && view[kind].hover) {
