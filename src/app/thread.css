@@ -249,7 +249,7 @@
   }
   /* In a narrow reply a span of code may be wider than the column, so it wraps there rather than run past the edge. */
   @container (width < 30rem) {
-    .reply-prose :not(pre) > code {
+    .reply-prose :not(pre, th, td) > code {
       white-space: normal;
       overflow-wrap: anywhere;
     }

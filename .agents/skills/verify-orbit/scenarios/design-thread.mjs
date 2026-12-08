@@ -862,6 +862,8 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
       const button = await read(probe(phone, "foot-button"));
       const foot = await read(probe(phone, "foot"));
       const line = await read(phone.getByRole("button", { name: /^Thought/ }).first());
+      // Cells keep one line on a phone, so a wide table scrolls instead of growing tall rows.
+      const rows = await phone.locator('[data-message-role="assistant"]').first().locator("tbody tr").evaluateAll((list) => list.map((row) => Math.round(row.getBoundingClientRect().height)));
       await phone.evaluate(scrollerOf);
       await phone.locator("[data-design-scroller]").evaluate((el) => { el.scrollTop = 0; });
       await phone.evaluate(bubbleOf, 0);
@@ -871,8 +873,9 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
         .len("phone footer", foot.height, P.phone.footLast.height)
         .len("phone footer button", button.width, P.phone.footButton.width)
         .len("phone activity line", line.height, P.phone.actLine.height)
-        .len("phone thread top", top, P.phone.thread.padding[0]);
-      step("phone: a 48px code head, a 40px footer with 40px buttons, a 40px activity line, 20px above the first message", c.problems.length === 0, c.text());
+        .len("phone thread top", top, P.phone.thread.padding[0])
+        .ok(`phone table rows are ${rows.join(", ")}px, not ${P.td.height}`, rows.length > 0 && rows.every((height) => Math.abs(height - P.td.height) <= 0.5));
+      step("phone: a 48px code head, a 40px footer with 40px buttons, a 40px activity line, 40px table rows, 20px above the first message", c.problems.length === 0, c.text());
     });
 
     // 15. Every size, at Medium and the largest text.
@@ -924,11 +927,22 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
           await probe(sharp, "code-copy").click();
           await settle(sharp);
           await shot(`code-copied-${tag}`, sharp);
+          // The block alone, like the prototype's crop: the head, the code and 24px around them.
+          const around = async (first, last) => {
+            const a = await probe(sharp, first).boundingBox();
+            const b = await probe(sharp, last).boundingBox();
+            const pad = 24;
+            const x = Math.max(0, a.x - pad);
+            const y = Math.max(0, a.y - pad);
+            return { x, y, width: Math.min(view.width - x, Math.max(a.x + a.width, b.x + b.width) + pad - x), height: Math.min(view.height - y, b.y + b.height + pad - y) };
+          };
+          await shot(`code-copied-crop-${tag}`, sharp, { clip: await around("code-head", "code-body") });
           await sharp.evaluate(replyParts, 0);
           await probe(sharp, "table-scroll").scrollIntoViewIfNeeded();
           await probe(sharp, "table-scroll").evaluate((el) => { el.scrollLeft = 120; });
           await settle(sharp);
           await shot(`table-scrolled-${tag}`, sharp);
+          await shot(`table-scrolled-crop-${tag}`, sharp, { clip: await around("table-block", "table-block") });
           if (!view.touch) {
             await probe(sharp, "reply").hover({ position: { x: 40, y: 40 } });
             await probe(sharp, "foot").scrollIntoViewIfNeeded();
@@ -941,6 +955,20 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
           await sharp.getByPlaceholder("Ask anything").waitFor();
           await quiet(sharp);
           await shot(`empty-resting-${tag}`, sharp);
+          if (!view.touch) {
+            // A prompt with a file: the chip above the bubble.
+            const composer = sharp.getByPlaceholder("Ask anything");
+            await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer to accept input" });
+            const choosing = sharp.waitForEvent("filechooser");
+            await sharp.getByRole("button", { name: "Attach files", exact: true }).click();
+            await (await choosing).setFiles({ name: "budget-2026.csv", mimeType: "text/csv", buffer: Buffer.from("month,amount\nJan,200\nFeb,200\n") });
+            await composer.fill("[qa:plain] Use my budget to pick a monthly deposit I can keep up.");
+            await eventually(() => sharp.getByRole("button", { name: "Send", exact: true }).isEnabled(), Boolean, { timeoutMs: 15_000, what: "the upload to be ready" });
+            await send(sharp, "[qa:plain] Use my budget to pick a monthly deposit I can keep up.");
+            await quiet(sharp);
+            const prompt = await sharp.locator("[data-turn-id]").first().boundingBox();
+            await shot(`bubble-file-${tag}`, sharp, { clip: { x: Math.max(0, prompt.x - 40), y: Math.max(0, prompt.y - 40), width: Math.min(view.width - Math.max(0, prompt.x - 40), prompt.width + 80), height: prompt.height + 80 } });
+          }
           await sharp.context().close();
         }
       }
