@@ -807,24 +807,31 @@ export default async function designShell({ page, origin, step, shot, useProvide
     //    rest of the row opens the chat. No button is left that takes a tap and is not drawn.
     await part("touch rows", async () => {
       const phone = await open({ viewport: PHONE, hasTouch: true, isMobile: true });
+      if (process.env.DESIGN_SHELL_THROTTLE) await (await phone.context().newCDPSession(phone)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.DESIGN_SHELL_THROTTLE) });
       await goto(phone, `/c/${openId}`);
       const c = checker();
       const drawer = await openDrawer(phone);
+      // The drawer is at rest (slid in, not drawn mid-slide) before any tap is placed on a row.
+      await eventually(() => drawer.boundingBox(), (box) => Boolean(box) && Math.abs(box.x) < 0.5, { timeoutMs: 10_000, what: "the drawer to slide in" });
       const sheet = phone.locator('[data-slot="sheet-content"]');
-      const rowBox = (id) => drawer.locator(`[data-chat-row="${id}"]`).boundingBox();
+      const row = (id) => drawer.locator(`[data-chat-row="${id}"]`);
+      const endOf = async (id) => {
+        const box = await row(id).boundingBox({ timeout: 10_000 });
+        return { x: box.width - 10, y: box.height / 2 };
+      };
       for (const [what, id] of [["the open chat's row", openId], ["a row that is not open", otherId]]) {
-        const button = drawer.locator(`[data-chat-row="${id}"] button[aria-label^="Actions for"]`);
-        const shown = await read(phone, `[role="dialog"] [data-chat-row="${id}"] button[aria-label^="Actions for"]`);
-        c.ok(`${what} shows its menu button (opacity ${shown?.opacity})`, Boolean(shown) && shown.opacity >= 0.5);
+        c.ok(`the drawer is open for ${what}`, await drawer.isVisible());
+        const button = row(id).locator('button[aria-label^="Actions for"]');
+        const shown = await button.evaluate((node) => Number(getComputedStyle(node).opacity), undefined, { timeout: 10_000 }).catch(() => null);
+        c.ok(`${what} shows its menu button (opacity ${shown})`, shown !== null && shown >= 0.5);
         const target = await button.evaluate((node) => {
           const after = getComputedStyle(node, "::after");
           const box = node.getBoundingClientRect();
           return { width: Math.max(box.width, parseFloat(after.width) || 0), height: Math.max(box.height, parseFloat(after.height) || 0) };
-        });
+        }, undefined, { timeout: 10_000 }).catch(() => ({ width: 0, height: 0 }));
         c.ok(`${what} has a ${round(target.width)}x${round(target.height)} touch target, 44x44 needed`, target.width >= 43.5 && target.height >= 43.5);
         // A tap at the right end of the row hits the button, and opens the menu of that row.
-        const box = await rowBox(id);
-        await phone.touchscreen.tap(box.x + box.width - 10, box.y + box.height / 2);
+        await row(id).tap({ position: await endOf(id), timeout: 10_000 }).catch((error) => c.ok(`the tap at the right end of ${what} could not land: ${String(error.message).split("\n")[0]}`, false));
         const opened = await sheet.waitFor({ timeout: 5_000 }).then(() => true, () => false);
         c.ok(`a tap at the right end of ${what} opens its menu and leaves the page where it is`, opened && new URL(phone.url()).pathname === `/c/${openId}`);
         await phone.keyboard.press("Escape");
@@ -832,8 +839,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
         await settled(phone);
       }
       // A tap on the rest of the row opens that chat.
-      const box = await rowBox(otherId);
-      await phone.touchscreen.tap(box.x + 60, box.y + box.height / 2);
+      await row(otherId).tap({ position: { x: 60, y: 20 }, timeout: 10_000 }).catch((error) => c.ok(`the tap on a row's title could not land: ${String(error.message).split("\n")[0]}`, false));
       const landed = await eventually(() => phone.evaluate(() => location.pathname), (path) => path === `/c/${otherId}`, { timeoutMs: 10_000, what: "the tap to open the chat" }).then(() => true, () => false);
       c.ok("a tap on a row's title opens that chat", landed);
       step("touch rows: every row shows a 44px menu button that a tap opens, and a tap on the title opens the chat", c.problems.length === 0, c.text());
