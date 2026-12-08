@@ -312,3 +312,26 @@ test("every Flow edge runs at least 1 px inside the drawing, under its last row 
     }
   }
 });
+
+test("no Flow edge runs through a node other than its own two", () => {
+  // Whether an upright or level run passes through the inside of a box.
+  const through = ([x1, y1]: Point, [x2, y2]: Point, box: Box) => Math.min(x1, x2) < box.x + box.w && Math.max(x1, x2) > box.x && Math.min(y1, y2) < box.y + box.h && Math.max(y1, y2) > box.y;
+  const files = ["stress/flow-tall-rows.json", ...graphFiles("Flow").filter((file) => file !== "stress/flow-tall-rows.json")];
+  for (const file of files) {
+    const input = flowInput(file);
+    for (const root of [16, 20]) {
+      for (const width of [280, 320, 360, 400, 480, 640, 880, 1440]) {
+        const layout = layoutFlow(input, flowOptions(width, root));
+        for (const [n, edge] of layout.edges.entries()) {
+          const { from, to } = input.edges[n];
+          for (const [id, box] of Object.entries(layout.nodes)) {
+            if (id === from || id === to) continue;
+            for (let i = 1; i < edge.points.length; i++) {
+              assert.ok(!through(edge.points[i - 1], edge.points[i], box), `${file} at ${width} with a ${root} px root: the edge from '${from}' to '${to}' runs through '${id}' from (${edge.points[i - 1].join(", ")}) to (${edge.points[i].join(", ")})`);
+            }
+          }
+        }
+      }
+    }
+  }
+});
