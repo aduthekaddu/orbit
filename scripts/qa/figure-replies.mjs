@@ -129,6 +129,18 @@ export function figureArgs(scenario) {
     // A five-step lesson, and after an edit the same call id with two steps, as a provider that numbers its calls sends.
     "fig-replace": FIGURE_FIXTURES.steps,
     "fig-replace-short": shorterLesson(2),
+    // Three actors, two messages in the middle that say nothing, and states that change: the app goes from Idle to Ready.
+    "fig-sequence-quiet": { root: "q", elements: { q: { type: "Sequence", props: {
+      title: "Pairing a lamp",
+      intro: "The app is idle and the lamp is off.",
+      actors: [{ id: "app", label: "App", state: "Idle" }, { id: "hub", label: "Hub" }, { id: "lamp", label: "Lamp", state: "Off" }],
+      messages: [
+        { from: "app", to: "hub", label: "pair", states: [{ actor: "app", state: "Ready" }], say: "The app asks the hub to pair and is ready." },
+        { from: "hub", to: "lamp", label: "wake", states: [{ actor: "lamp", state: "On" }] },
+        { from: "lamp", to: "hub", label: "ack" },
+        { from: "hub", to: "app", label: "done", say: "The hub tells the app that the lamp is on." },
+      ],
+    }, children: [] } } },
     ...diagramTags,
     // Each diagram and the lesson with model text that looks like markup in every label they draw.
     "fig-diagrams-hostile": cardOf("Hostile labels", {

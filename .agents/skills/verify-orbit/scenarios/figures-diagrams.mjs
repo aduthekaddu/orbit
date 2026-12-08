@@ -21,12 +21,17 @@ async function show(page, origin, tag, kind) {
 
 /** Sets the width of every figure's host, with no gutter bleed, as a side panel would; null puts it back. */
 async function hostWidth(page, width) {
+  await hostWidthNow(page, width);
+  await settled(page);
+}
+
+/** The same, without waiting for animations to end: for a figure that is mid-trace or playing. */
+async function hostWidthNow(page, width) {
   await page.evaluate((width) => {
     const style = document.getElementById("fig-diagrams-host") ?? Object.assign(document.head.appendChild(document.createElement("style")), { id: "fig-diagrams-host" });
     style.textContent = width === null ? "" : `[data-tool-name="render_ui"] { width: ${width}px !important; max-width: none !important; --fig-bleed: 0px !important; }`;
   }, width);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await settled(page);
 }
 
 const status = (figure) => figure.locator("[data-fig-status]").evaluate((node) => node.textContent.replace(/\s+/g, " ").trim());
@@ -73,7 +78,7 @@ async function stateMachine(page, origin, step, shot) {
   await page.keyboard.press("Enter");
   const picked = await status(figure);
   await page.keyboard.press("ArrowRight");
-  const moved = await status(figure);
+  const moved = { status: await status(figure), pressed: (await figure.locator('[data-state][aria-pressed="true"] [data-state-name]').allTextContents()).map((name) => name.trim()) };
   await page.keyboard.press("Home");
   const home = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   await page.keyboard.press("Escape");
@@ -81,7 +86,8 @@ async function stateMachine(page, origin, step, shot) {
   const stops = await drawing.locator('[tabindex="0"]').count();
   step("the drawing keeps one tab stop, and Home goes to the initial state", stops === 1 && /^Cart, in progress/.test(first ?? ""), JSON.stringify({ stops, first }));
   step("arrow keys move between states, and Enter picks one", /^Awaiting payment/.test(second ?? "") && /^Awaiting payment can go to Paid \(pay\), Expired \(30 min pass\), or Cancelled \(cancel\)\.$/.test(picked), JSON.stringify({ second, picked }));
-  step("an arrow key while a state is picked picks the next one", /^Paid can go to /.test(moved), JSON.stringify(moved));
+  // An arrow key only moves focus: the picked state stays picked, and the status line previews the focused one.
+  step("an arrow key while a state is picked keeps the pick and previews the focused state", /^Paid can go to /.test(moved.status) && JSON.stringify(moved.pressed) === '["Awaiting payment"]', JSON.stringify(moved));
   step("Home goes to the initial state and Escape clears the pick", /^Cart/.test(home ?? "") && cleared === "", JSON.stringify({ home, cleared }));
   await page.keyboard.press("Tab");
   const left = await drawing.evaluate((node) => !node.contains(document.activeElement));
@@ -323,6 +329,12 @@ async function touch(page, origin, step) {
     const db = flowFigure.getByRole("button", { name: /^Database/ });
     await db.tap();
     const lit = await status(flowFigure);
+    // Focus moving to another node, and away again, previews it and then gives the tapped node back.
+    await flowFigure.getByRole("button", { name: /^Cache/ }).focus();
+    const previewed = await status(flowFigure);
+    await phone.evaluate(() => document.activeElement?.blur());
+    const kept = { status: await status(flowFigure), pressed: await flowFigure.locator('[data-node][aria-pressed="true"] [data-node-name]').allTextContents() };
+    step("on a phone a tapped node keeps its light when focus visits another node and leaves", /^Cache /.test(previewed) && /^Database The source of truth/.test(kept.status) && JSON.stringify(kept.pressed.map((name) => name.trim())) === '["Database"]', JSON.stringify({ previewed, kept }));
     await db.tap();
     step("on a phone a tap lights a node and shows its detail, and a second tap clears it", /^Database The source of truth/.test(lit) && (await status(flowFigure)) === "", JSON.stringify({ lit, after: await status(flowFigure) }));
   } finally {
@@ -479,7 +491,16 @@ async function wideLesson(page, origin, step) {
     const mid = labels.find((label) => label.name === "mid")?.box;
     return { count: fig.querySelector("[data-steps-count] span").textContent, touching, midInView: Boolean(mid) && mid.left >= view.left - 0.5 && mid.right <= view.right + 0.5 };
   });
+  // A row that scrolls keeps its arrow keys: Right scrolls it, and the lesson stays on its step.
   await stage.focus();
+  const scrolled = await stage.evaluate((node) => node.scrollLeft);
+  const room = await stage.evaluate((node) => node.scrollWidth - node.clientWidth - node.scrollLeft);
+  await page.keyboard.press(room > 2 ? "ArrowRight" : "ArrowLeft");
+  const moved = await eventually(() => stage.evaluate((node) => node.scrollLeft), (left) => Math.abs(left - scrolled) > 1, { timeoutMs: 2_000, what: "the focused row to scroll" }).catch((error) => error.message.slice(0, 80));
+  const stayed = await figure.locator("[data-steps-count] span").first().textContent();
+  step("a focused row wider than the figure scrolls on an arrow key, and the lesson stays on its step", typeof moved === "number" && stayed === "Step 1 of 12", JSON.stringify({ scrolled, moved, stayed }));
+  // The lesson's keys work from its controls.
+  await figure.locator("[data-steps-controls] button").first().focus();
   await page.keyboard.press("Home");
   const seen = [];
   // Each step at rest: the pointers have glided there (labels pass each other on the way) and the row has followed.
@@ -494,11 +515,178 @@ async function wideLesson(page, origin, step) {
   await hostWidth(page, null);
 }
 
+const pressedNames = (figure, selector) => figure.locator(`${selector}[aria-pressed="true"]`).evaluateAll((nodes) => nodes.map((node) => node.textContent.replace(/\s+/g, " ").trim()));
+
+/** A key only moves focus, and Enter, Space or Escape change what is picked; a trace follows the layout it started in. */
+async function hands(page, origin, step) {
+  const machine = await show(page, origin, "fig-states", "states");
+  if (!machine) return step("StateMachine under a key", false, '[data-figure="states"] not found');
+  const drawing = machine.locator("svg[data-fig-drawing]");
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(",")[0] ?? "");
+  // Before any pick, moving focus previews what can follow the focused state.
+  await drawing.locator('[tabindex="0"]').focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  const preview = { focused: await focused(), status: await status(machine), pressed: await pressedNames(machine, "[data-state]") };
+  step("moving focus with no state picked previews the focused state's transitions", preview.focused !== "" && preview.status.startsWith(`${preview.focused} `) && preview.pressed.length === 0, JSON.stringify(preview));
+  // With a state picked, an arrow key inspects another one and leaves the pick alone; Escape clears it.
+  await machine.getByRole("button", { name: /^Delivered,/ }).click();
+  await page.keyboard.press("ArrowLeft");
+  const inspect = { focused: await focused(), status: await status(machine), pressed: await pressedNames(machine, "[data-state]"), faded: await machine.locator("[data-state][data-faded]").count() };
+  step("an arrow key with a state picked previews the focused one and keeps the pick", inspect.focused !== "Delivered" && inspect.status.startsWith(`${inspect.focused} `) && JSON.stringify(inspect.pressed) === '["Delivered"]' && inspect.faded === 7, JSON.stringify(inspect));
+  await page.keyboard.press("Escape");
+  const cleared = { status: await status(machine), pressed: await pressedNames(machine, "[data-state]") };
+  step("Escape clears the pick and the preview", cleared.status === "" && cleared.pressed.length === 0, JSON.stringify(cleared));
+
+  const flowFigure = await show(page, origin, "fig-flow", "flow");
+  if (!flowFigure) return step("Flow under a key", false, '[data-figure="flow"] not found');
+  const flowDrawing = flowFigure.locator("svg[data-fig-drawing]");
+  await flowDrawing.locator('[tabindex="0"]').focus();
+  await page.keyboard.press("Enter");
+  const entered = { status: await status(flowFigure), pressed: await pressedNames(flowFigure, "[data-node]") };
+  await page.keyboard.press("ArrowDown");
+  const visited = { status: await status(flowFigure), pressed: await pressedNames(flowFigure, "[data-node]") };
+  step("Enter picks the focused node, and moving focus previews another and keeps the pick", /^Browser /.test(entered.status) && entered.pressed.length === 1 && /^CDN /.test(visited.status) && JSON.stringify(visited.pressed) === JSON.stringify(entered.pressed), JSON.stringify({ entered, visited }));
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Space");
+  const spaced = await pressedNames(flowFigure, "[data-node]");
+  await page.keyboard.press("Space");
+  const unspaced = await pressedNames(flowFigure, "[data-node]");
+  step("Space picks the focused node, a second Space clears it, and Escape clears a pick", spaced.length === 1 && unspaced.length === 0 && (await flowFigure.locator("[data-node][data-on]").count()) === 0, JSON.stringify({ spaced, unspaced }));
+
+  // A trace follows the layout it started in: narrowing the figure ends it, and no stop lights in the new layout.
+  const trace = flowFigure.getByRole("button", { name: "Trace a request" });
+  await trace.click();
+  await flowFigure.locator("svg.tracing").waitFor({ timeout: 2_000 });
+  await hostWidthNow(page, 400);
+  const ended = await eventually(
+    () => flowFigure.evaluate((fig) => ({ tracing: fig.querySelector("svg.tracing") !== null, lit: fig.querySelectorAll("[data-node][data-lit]").length, dot: fig.querySelector("[data-trace-dot]").getAnimations().length })),
+    (state) => !state.tracing && state.lit === 0 && state.dot === 0,
+    { timeoutMs: 1_500, what: "the trace to end with the layout" },
+  ).catch((error) => error.message.slice(0, 160));
+  step("narrowing the figure during a trace ends it, with no stop lit and no dot travelling", typeof ended === "object", String(ended));
+  await settled(page);
+  await hostWidth(page, null);
+}
+
+/** At 120 px every drawing keeps a width its boxes fit in, inside a named sideways scroller the keyboard reaches. */
+async function narrowest(page, origin, step) {
+  for (const [tag, kind] of [["fig-states", "states"], ["fig-flow", "flow"], ["fig-sequence-quiet", "sequence"]]) {
+    const figure = await show(page, origin, tag, kind);
+    if (!figure) {
+      step(`${kind} at 120 px`, false, `[data-figure="${kind}"] not found`);
+      continue;
+    }
+    await hostWidth(page, 120);
+    const read = await figure.evaluate((fig) => {
+      const svg = fig.querySelector("svg[data-fig-drawing]");
+      const scroller = svg.closest("[tabindex]");
+      const heads = [...fig.querySelectorAll("[data-actor-head]")].map((rect) => Math.round(rect.getBoundingClientRect().width));
+      return {
+        drawing: Math.round(svg.getBoundingClientRect().width),
+        scroller: scroller !== null && scroller !== svg && scroller.getAttribute("tabindex") === "0" && /auto|scroll/.test(getComputedStyle(scroller).overflowX) && Boolean(scroller.getAttribute("aria-label")),
+        sideways: scroller ? scroller.scrollWidth - scroller.clientWidth : 0,
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        heads,
+      };
+    });
+    const focusable = await figure.evaluate((fig) => {
+      const scroller = fig.querySelector("svg[data-fig-drawing]").closest("[tabindex]");
+      scroller?.focus();
+      return document.activeElement === scroller;
+    });
+    step(`${kind} at 120 px keeps its drawing wide in a named scroller the keyboard reaches, and the page does not scroll`, read.drawing >= 160 && read.scroller && read.sideways > 0 && focusable && read.page <= 0 && read.heads.every((width) => width >= 40), JSON.stringify({ ...read, focusable }));
+    await hostWidth(page, null);
+  }
+}
+
+/** One live region says the step number with its sentence, and the Outline of a sequence says what each actor is in. */
+async function announce(page, origin, step) {
+  const quiet = await show(page, origin, "fig-sequence-quiet", "sequence");
+  if (!quiet) return step("Sequence announces", false, '[data-figure="sequence"] not found');
+  const live = (figure) => figure.locator("[aria-live]").evaluateAll((nodes) => nodes.map((node) => node.textContent.replace(/\s+/g, " ").trim()).filter(Boolean));
+  await quiet.getByRole("button", { name: "Back" }).focus();
+  await page.keyboard.press("Home");
+  const said = [];
+  for (let k = 1; k <= 4; k++) {
+    await page.keyboard.press("ArrowRight");
+    said.push(await eventually(() => live(quiet), (lines) => lines.length === 1 && lines[0].includes(`Step ${k} of 4`), { timeoutMs: 1_500, what: `the live region at step ${k}` }).catch(async () => live(quiet)));
+  }
+  step("a sequence's one live region says each step's number, with its sentence when it has one", said.every((lines, i) => lines.length === 1 && lines[0].includes(`Step ${i + 1} of 4`)) && said[0][0].includes("The app asks the hub") && said[3][0].includes("The hub tells the app"), JSON.stringify(said));
+  await quiet.hover();
+  await quiet.getByRole("button", { name: "Outline", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const outline = (await dialog.textContent()).replace(/\s+/g, " ");
+  step("a sequence's Outline gives each actor's first state and what each message changes", /App[^.]*Idle/.test(outline) && /Lamp[^.]*Off/.test(outline) && /App becomes Ready/.test(outline) && /Lamp becomes On/.test(outline), outline.slice(0, 300));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+
+  const lesson = await show(page, origin, "fig-steps", "steps");
+  if (!lesson) return step("Steps announces", false, '[data-figure="steps"] not found');
+  await lesson.getByRole("button", { name: "Back" }).focus();
+  const said2 = [];
+  for (let k = 1; k <= 5; k++) {
+    await page.keyboard.press(k === 1 ? "Home" : "ArrowRight");
+    const text = await lesson.locator("[data-steps-say]").textContent();
+    said2.push(await eventually(() => live(lesson), (lines) => lines.length === 1 && lines[0].includes(`Step ${k} of 5`) && lines[0].includes(text.slice(0, 30)), { timeoutMs: 1_500, what: `the live region at step ${k}` }).catch(async () => live(lesson)));
+  }
+  step("a lesson's one live region says each step's number with its sentence", said2.length === 5 && said2.every((lines, i) => lines.length === 1 && lines[0].includes(`Step ${i + 1} of 5`)), JSON.stringify(said2.map((lines) => lines[0]?.slice(0, 50))));
+}
+
+/** Autoplay keeps its pace through a resize and stops for reduced motion; absent pointers never draw; forced colors keep the cues. */
+async function lesson(page, origin, step) {
+  const figure = await show(page, origin, "fig-steps", "steps");
+  if (!figure) return step("Steps care", false, '[data-figure="steps"] not found');
+  const count = () => figure.locator("[data-steps-count] span").first().textContent();
+  const absent = await page.evaluate(() => ({ drawn: window.__goneDraws, hidden: [...document.querySelectorAll('[data-figure="steps"] [data-pointer][data-gone]')].map((node) => node.getAttribute("aria-hidden")) }));
+  step("the entrance animation skips absent pointers, and they stay out of the accessibility tree", absent.drawn.length === 0 && absent.hidden.length > 0 && absent.hidden.every((value) => value === "true"), JSON.stringify(absent));
+
+  // Autoplay: the next step comes 1,500 ms after the last, however often the figure is resized between.
+  await figure.getByRole("button", { name: "Autoplay" }).click();
+  let wide = false;
+  const advanced = await eventually(async () => {
+    wide = !wide;
+    await hostWidthNow(page, wide ? 900 : 860);
+    return count();
+  }, (said) => said !== "Step 1 of 5", { timeoutMs: 4_000, what: "Autoplay to step on through resizes" }).catch(() => "Step 1 of 5");
+  step("Autoplay steps on while the figure is resized again and again", advanced !== "Step 1 of 5", advanced);
+  await hostWidthNow(page, null);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const stopped = await eventually(() => figure.getByRole("button", { name: "Autoplay" }).count(), (n) => n === 1, { timeoutMs: 1_000, what: "Autoplay to stop for reduced motion" }).catch(() => 0);
+  const at = await count();
+  await page.emulateMedia({ reducedMotion: null });
+  step("turning on reduced motion stops Autoplay", stopped === 1, `${at}`);
+
+  // Forced colors: the cells keep a border, the probe and the found cell differ from it, and the three progress states differ.
+  await figure.getByRole("button", { name: "Step 3", exact: true }).click();
+  await page.emulateMedia({ forcedColors: "active" });
+  const cue = (selector) => figure.locator(selector).first().evaluate((node) => {
+    const style = getComputedStyle(node);
+    return [style.borderTopStyle, style.borderTopWidth, style.borderBottomWidth, style.borderTopColor, style.borderBottomColor].join(" ");
+  });
+  const plain = await cue("[data-cell]:not([data-probe]):not([data-found]):not([data-out])");
+  const probe = await cue("[data-cell][data-probe]").catch(() => "none");
+  await figure.getByRole("button", { name: "Step 5", exact: true }).click();
+  const found = await cue("[data-cell][data-found]").catch(() => "none");
+  await figure.getByRole("button", { name: "Step 3", exact: true }).click();
+  const segment = (index) => figure.locator("[data-steps-progress] button").nth(index).evaluate((node) => {
+    const style = getComputedStyle(node, "::before");
+    return [style.backgroundColor, style.height, style.borderTopWidth, style.borderTopColor].join(" ");
+  });
+  const progress = [await segment(0), await segment(2), await segment(4)];
+  await page.emulateMedia({ forcedColors: null });
+  step("in forced colors a Steps cell has a border, and the probe and the found cell are told apart by theirs", !plain.startsWith("none") && !/^none/.test(probe) && new Set([plain, probe, found]).size === 3, JSON.stringify({ plain, probe, found }));
+  step("in forced colors a finished, a current and an upcoming progress segment look different", new Set(progress).size === 3, JSON.stringify(progress));
+}
+
 export default async function figuresDiagrams({ page, origin, step, shot }) {
   await page.addInitScript(() => {
     window.__arrowDraws = [];
+    window.__goneDraws = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
+      if (this.matches?.("[data-pointer][data-gone]")) window.__goneDraws.push(this.getAttribute("data-pointer"));
       if (this.matches?.("[data-message] [data-edge]")) window.__arrowDraws.push({ message: Number(this.closest("[data-message]").getAttribute("data-message")), duration: typeof options === "number" ? options : options?.duration });
       return animate.call(this, frames, options);
     };
@@ -506,7 +694,7 @@ export default async function figuresDiagrams({ page, origin, step, shot }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   // FIGURES_DIAGRAMS_ONLY=below,replace runs those parts alone, for a quick rerun of one fix.
   const only = process.env.FIGURES_DIAGRAMS_ONLY?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
-  const parts = { stateMachine, flow, steps, wideLesson, sequence, touch, copyImage, hostile, below, replace };
+  const parts = { stateMachine, flow, steps, wideLesson, sequence, touch, copyImage, hostile, below, replace, hands, narrowest, announce, lesson };
   for (const [name, part] of Object.entries(parts)) {
     if (only.length === 0 || only.includes(name)) await part(page, origin, step, shot);
   }
