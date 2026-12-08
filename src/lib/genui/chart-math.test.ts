@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barDomain, changeReadout, formatShort, formatValue, lineDomain } from "./chart-math";
+import { scaleLinear } from "d3-scale";
+import { barDomain, changeReadout, distinctTicks, formatShort, formatValue, lineDomain, spreadLabels } from "./chart-math";
 
 const usd = { kind: "currency", currency: "USD" } as const;
 const finite = ([low, high]: [number, number]) => Number.isFinite(low) && Number.isFinite(high) && high > low;
@@ -68,4 +69,22 @@ test("a change from a zero bar gives the amount only, never NaN or Infinity", ()
   assert.deepEqual(readout, { head: "Q2", rest: "+$135,000 from Q1" });
   assert.doesNotMatch(readout.rest, /NaN|Infinity/);
   assert.doesNotMatch(changeReadout([0, 0], ["Q1", "Q2"], 1, usd, true).rest, /NaN|Infinity/);
+});
+
+test("an axis never repeats a tick label: all-zero dollar bars mark $0 and $1, not $1 three times", () => {
+  const dollars = (value: number) => formatValue({ kind: "currency", currency: "USD" }, value);
+  const ticks = distinctTicks((count) => scaleLinear().domain(barDomain([0, 0, 0])).nice(4).ticks(count), dollars);
+  assert.deepEqual(ticks.map(dollars), ["$0", "$1"]);
+  const sales = (count: number) => scaleLinear().domain([0, 160_000]).nice(4).ticks(count);
+  assert.deepEqual(distinctTicks(sales, dollars), sales(4), "ticks that already differ are kept as they are");
+});
+
+test("labels on one vertical run never overlap, keep their order, and end by the bottom", () => {
+  // A mean block and a target line 4 px below it: the target's label moves down past the mean's.
+  const [mean, target] = spreadLabels([{ top: 100, height: 31 }, { top: 96 + 4, height: 16 }], 300);
+  assert.equal(mean, 100);
+  assert.equal(target, 131);
+  // Three labels wanted at the bottom edge are lifted together until the last one ends there.
+  const tops = spreadLabels([{ top: 290, height: 20 }, { top: 295, height: 20 }, { top: 10, height: 20 }], 300);
+  assert.deepEqual(tops, [260, 280, 10]);
 });

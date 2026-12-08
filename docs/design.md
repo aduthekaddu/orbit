@@ -137,17 +137,22 @@ The other motion tokens are for slices 26 to 29: `--dur-word` 140ms (each stream
 
 ## Generated figures
 
-Designed. Built in slice 25.
+Built in slice 25 (25a: the frame, Chart and Parts; 25b and 25c add the rest). The look is the figures prototype, `/home/ubuntu/orbit-redesign/proto/figures/` (`FIGURES-SPEC.md`, `shapes.md`, the modules in `js/` and `css/`). The plan is `docs/slices/25.md`.
 
-The figure designs are in `/home/ubuntu/orbit-redesign/proto/figures/` (`FIGURES-SPEC.md`, `shapes.md`), not in the core prototype. The catalog is the 12 figures of that prototype, plus Table, Metric and Callout restyled. A figure has no card around it. A spec streams: from the first valid partial the figure shows its title and a frame at the reserved height with a `Skeleton`, and nothing that depends on data is drawn until the spec is complete, so no layout shifts. An invalid spec shows one quiet line with **Show data**, never a red box. Each figure's code loads on first use, so the chat route does not grow.
+A `render_ui` reply draws inline, as part of the answer, with no run frame and no status word.
 
-A `render_ui` reply renders inline, as part of the answer. It has no run frame and no status word. These rules hold:
-
-- **Numbers.** Every number a widget prints goes through `formatValue` in `src/lib/genui/format.ts`: `Intl.NumberFormat("en-US")` with `useGrouping: "min2"`, so `42000` reads `42,000` while `1234` and the year `2026` keep no comma. The locale is fixed so the server and the browser print the same text. A string prints as the model wrote it.
-- **Long content.** The surface breaks long words anywhere, so a 1,000-character word never widens the page.
-- **One place per value.** A value bound to state renders once. If a callout shows a note, the button does not repeat it. `calloutShowsNote` in `src/lib/genui/spec.ts` decides this from the spec.
-- **Loading.** While the spec streams, the surface holds `Skeleton` blocks with a hidden "Building view" status.
-- **Stopped.** A stopped spec is one muted line, "Stopped".
+- **Catalog.** The model is offered Chart (kind `line` or `bar`), Parts, Table, Metric and Callout (`ADVERTISED_COMPONENTS` in `src/lib/genui/figures.ts`). Card, KeyValue, List, Text and Button stay accepted, so stored replies draw, and are never offered. The prompt, the advertised schema, the examples and the artifact line are built from the `FIGURES` registry, so a figure that is not built is never offered.
+- **The frame.** A figure has no card around it: a title (14/600), the drawing, and one caption line (12.5, `--ink-3`) with quiet text actions at its right end (Expand, Data, Copy image where they apply). The actions are always in the tab order; on a mouse they wait at no strength until the figure is hovered or focused, and on touch they show at 60%. Under 480 px the actions take their own line.
+- **One message at rest.** What a figure says about the mark under the hand takes the caption's place, in a status line that keeps the height of the longest thing it can say, so picking never moves what is below. Orbit writes no keyboard hints and no helper lines; the caption is the model's field.
+- **Layout by the figure's own width.** Every figure is a size container (`container: fig / inline-size`): wide from 720 px, regular from 480, narrow under 480. A line or bar chart's drawing hangs `--fig-bleed` past each side of the column, set by `use-figure-bleed.ts` from the host and its scroll port; with 64 px or more the plot spans the column and its labels sit in the gutters. Text inside a drawing is never under 12 px.
+- **Labels at every size.** Offsets in a drawing grow with the text size, so the 20 px root size overlaps nothing. Labels that share the right edge, a mean and a reference line, move apart rather than overlap. An axis never repeats a tick label. Parts names a part inside it, on a leader line under the bar, or, when the leader labels cannot stand in one row, in the list of rows a narrow figure uses; a row grows for a long name. On touch, a figure's segmented control is 40 px tall.
+- **Color.** The chrome has no hue. Series take `--data-1` to `--data-4` in `y` order, and in Light every stroke, dot and edge reads the 3:1 edge value (`--data-N-edge`). A hue always has a label, a shape or a position too. Parts fills from the one-hue ramp `--seq-1` to `--seq-5`. Status colors mark with an icon, never running text.
+- **Streaming.** Frame first, draw on completion. While the arguments stream the part is a hidden Building view status, then, once the head names a figure, the frame: its title and a static hairline outline at the reserved height, busy. Nothing that depends on data draws until the spec is complete and admitted; then the figure draws in once, the first time it enters the viewport. Under reduced motion nothing travels.
+- **Refused.** A spec that cannot be drawn is one quiet line, never red and never an alert: a warning icon, "Could not draw this chart." (or figure, or view) and the first line of the error, with **Show data** for every line and the raw JSON. A figure keeps its title. A version this build does not know shows the same line with "Saved by a newer version of Orbit." A share shows the sentence alone.
+- **Stopped.** A stopped spec is one muted line, "Stopped", under the title it had.
+- **Numbers.** A figure formats with `formatValue` and `formatShort` in `src/lib/genui/chart-math.ts` (Intl in en-US, a true minus sign); the original eight with `formatValue` in `src/lib/genui/format.ts`, so `42000` reads `42,000` while `2026` keeps no comma.
+- **The original eight.** A Card is a titled section with no surface; a nested card sits under a hairline. A Table has rules only, a 12.5 header, 36 px rows, numbers right-aligned, the first column held while the rest scroll, a sort on a header click, and opens at 12 rows with "Show all N rows". A Callout is a 2 px rule with its tone as a hidden word. Text is read-only: a paragraph, or code in a sunken block with Copy. A Metric's change is its arrow in the status color and its number in `--ink-2`.
+- **One place per value.** If a callout shows a Button's note, the button does not repeat it. `calloutShowsNote` in `src/lib/genui/spec.ts` decides this from the spec.
 
 ## Shell
 

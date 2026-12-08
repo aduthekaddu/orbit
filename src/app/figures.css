@@ -1,0 +1,687 @@
+/*
+ * Generated figures (slice 25), ported from the figures prototype: proto/figures/css/figure.css for the frame,
+ * proto/core/css/figure.css for the line chart, and bar.css and parts.css. No card around a figure: a title, the
+ * drawing, one caption line, and quiet actions that come to full strength on hover or focus. Every figure lays out by
+ * its own width (container `fig`): wide from 720 px, regular from 480, narrow under 480.
+ */
+
+.fig {
+  position: relative;
+  min-width: 0;
+  container: fig / inline-size;
+}
+
+/* A block the host lets hang into its gutters, as far as --fig-bleed (use-figure-bleed.ts). */
+.fig-wide {
+  width: calc(100% + 2 * var(--fig-bleed, 0px));
+  margin-inline: calc(-1 * var(--fig-bleed, 0px));
+}
+
+.fig-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: var(--fig-gap-title);
+}
+.fig-head:not(:has(.fig-title)):not(:has(.fig-tools > *)) {
+  display: none;
+}
+/*
+ * A line chart, a bar chart and parts always hold something in their head: a segmented control past its overhang, or
+ * the bar readout's line. From the frame on, their head keeps that line, titled or not, so neither the title arriving
+ * nor the drawing replacing the frame moves what is below.
+ */
+.fig:is([data-genui-state="frame"], [data-genui-state="ready"]):is([data-chart="line"], [data-figure="parts"]) > .fig-head {
+  display: flex;
+  min-height: 1.5rem;
+}
+.fig:is([data-genui-state="frame"], [data-genui-state="ready"])[data-chart="bar"] > .fig-head {
+  display: flex;
+  min-height: 1.25rem;
+}
+.fig-title {
+  margin: 0;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: var(--font-weight-title);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.fig-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--fig-gap-ctl);
+  min-width: 0;
+}
+.fig-tools:empty {
+  display: none;
+}
+/* A control in the head is taller than the title's line: it hangs over it instead of pushing it apart. */
+.fig-tools > [data-slot="toggle-group"] {
+  margin-block: -0.25rem;
+}
+.fig-body {
+  position: relative;
+}
+
+/* The caption line: the caption, or what the figure says about the mark under the hand in its place, and the actions. */
+.fig-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--fig-gap-ctl);
+  margin-top: var(--fig-gap-caption);
+}
+.fig-foot:not(:has(.fig-caption:not(:empty), .fig-actions > *, .fig-status-sizer > *)) {
+  display: none;
+}
+.fig-caption,
+.fig-status,
+.fig-status-sizer {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.fig-caption {
+  font-size: max(12px, 0.78125rem);
+  line-height: 1rem;
+  color: var(--ink-3);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.fig-status {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ink-2);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.fig-status strong {
+  color: var(--ink);
+  font-weight: var(--font-weight-ui-strong);
+}
+.fig-status-sizer {
+  display: grid;
+  visibility: hidden;
+  pointer-events: none;
+}
+.fig-status-sizer > * {
+  grid-area: 1 / 1;
+}
+.fig[data-has-status] .fig-caption {
+  visibility: hidden;
+}
+.fig-actions {
+  grid-area: 1 / 2;
+  display: flex;
+  gap: 2px;
+  margin: -0.375rem -0.5rem -0.375rem 0;
+}
+/* Always in the tab order; at rest they wait at no strength on a mouse, and at 60% on touch. */
+.fig-actions > button {
+  opacity: 0;
+}
+.fig:hover .fig-actions > button,
+.fig:focus-within .fig-actions > button,
+.fig-actions > button[data-done] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .fig-actions > button {
+    opacity: 0.6;
+  }
+}
+@media (width <= 720px), (pointer: coarse) {
+  .fig-actions > button {
+    height: 2.5rem;
+    padding-inline: 0.625rem;
+  }
+  .fig-actions {
+    margin-block: -0.75rem;
+  }
+  /* A 40 px segmented control (proto/core/css/figure.css): 36 px items whose hit area reaches over the 2 px track. */
+  .fig-tools > [data-slot="toggle-group"] {
+    margin-block: -0.625rem;
+  }
+  .fig-tools > [data-slot="toggle-group"] > [data-slot="toggle-group-item"] {
+    position: relative;
+    height: 2.25rem;
+    padding-inline: 0.75rem;
+  }
+  .fig-tools > [data-slot="toggle-group"] > [data-slot="toggle-group-item"]::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+  }
+}
+@container fig (width < 480px) {
+  .fig-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fig-actions {
+    grid-area: 2 / 1;
+    justify-self: start;
+    margin: 0.25rem 0 0 -0.625rem;
+  }
+}
+
+/* The frame while the spec streams: the drawing's area at its reserved height, drawn as hairlines. No shimmer. */
+.fig-outline {
+  position: relative;
+}
+.fig-outline-axis {
+  position: absolute;
+  inset: 0.625rem 0 1.875rem 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-left: 1px solid var(--line);
+}
+.fig-outline-box {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-8);
+}
+
+/* SVG drawings */
+.fig-svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.fig-svg text {
+  font-size: var(--fig-t-tick);
+  fill: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.fig-svg .fig-tick {
+  fill: var(--ink-3);
+}
+.fig-svg:focus-visible {
+  outline: none;
+}
+/* Tabular commas, periods and colons are a figure wide in Schibsted; numbers keep them narrow. */
+.fig .pc {
+  font-variant-numeric: proportional-nums;
+}
+/* A mark's own focus ring, drawn inside the drawing, for the keyboard only. */
+.fig-focus-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+  pointer-events: none;
+}
+.fig-svg:focus-visible .is-kbd > .fig-focus-ring,
+.fig-plot-wrap:has(.fig-svg:focus-visible) .fig-plot-focus {
+  opacity: 1;
+}
+.fig-readout {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  font-size: max(12px, 0.78125rem);
+  line-height: 1rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.fig-readout strong {
+  color: var(--ink);
+  font-weight: var(--font-weight-ui-strong);
+}
+
+/* Line chart (proto/core/css/figure.css) */
+.fig-plot-wrap {
+  position: relative;
+}
+.fig-plot-focus {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+  pointer-events: none;
+}
+.fig-grid line {
+  stroke: var(--line);
+  shape-rendering: crispEdges;
+}
+.fig-grid line.base {
+  stroke: var(--line-strong);
+}
+.fig-grid g {
+  transition: opacity var(--dur-5) var(--ease-move);
+}
+.fig-series {
+  fill: none;
+  stroke-width: var(--fig-line);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: d var(--dur-5) var(--ease-move), stroke var(--dur-3) ease, stroke-width var(--dur-3) ease, opacity var(--dur-3) ease;
+}
+.fig-series.muted {
+  stroke: var(--ink) !important;
+  opacity: 0.16;
+  stroke-width: 1.25;
+}
+.fig-series.tracing {
+  animation: fig-trace var(--dur-6) var(--ease-out) both;
+}
+@keyframes fig-trace {
+  from {
+    stroke-dashoffset: 1.002;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.fig-xhair {
+  stroke: color-mix(in srgb, var(--ink) 28%, transparent);
+  shape-rendering: crispEdges;
+}
+.fig-dot {
+  stroke: var(--bg-page);
+  stroke-width: 2;
+}
+.fig-hover {
+  visibility: hidden;
+}
+.fig-hover.on {
+  visibility: visible;
+}
+.fig-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  min-width: 9.25rem;
+  padding: 0.5rem 0.625rem 0.5625rem;
+  border-radius: var(--r-8);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-tooltip);
+  font-size: max(12px, 0.78125rem);
+  line-height: 1.125rem;
+  pointer-events: none;
+  visibility: hidden;
+}
+.fig-tip.on {
+  visibility: visible;
+}
+.fig-tip-year {
+  margin-bottom: 0.25rem;
+  color: var(--ink-2);
+  font-weight: var(--font-weight-label);
+}
+.fig-tip-row {
+  display: grid;
+  grid-template-columns: 0.75rem 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.fig-tip-key {
+  height: 2.25px;
+  border-radius: 2px;
+}
+.fig-tip-value {
+  color: var(--ink);
+  font-weight: var(--font-weight-ui-strong);
+  font-variant-numeric: tabular-nums;
+}
+.fig-tip-name {
+  color: var(--ink-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fig-tip-row.muted .fig-tip-value {
+  color: var(--ink-3);
+  font-weight: var(--font-weight-ui);
+}
+.fig-tip-row.muted .fig-tip-key {
+  background: var(--line-strong) !important;
+}
+/* End labels: the legend. A click mutes a series. */
+.fig-end-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  grid-template-columns: 8px auto;
+  align-items: center;
+  justify-items: start;
+  column-gap: 6px;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border-radius: var(--r-6);
+  font-size: max(12px, 0.78125rem);
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  opacity: 0;
+  transition: opacity var(--dur-4) var(--ease-out), translate var(--dur-5) var(--ease-move), background-color var(--dur-1) ease;
+}
+.fig-end-label.shown {
+  opacity: 1;
+}
+.fig-end-key {
+  width: 8px;
+  height: 2.25px;
+  border-radius: 2px;
+  transition: background-color var(--dur-3) ease;
+}
+.fig-end-name {
+  color: var(--ink);
+  font-weight: var(--font-weight-title);
+}
+.fig-end-value {
+  grid-column: 2;
+  color: var(--ink-2);
+}
+.fig-end-label[aria-pressed="false"] .fig-end-name,
+.fig-end-label[aria-pressed="false"] .fig-end-value {
+  color: var(--ink-3);
+}
+.fig-end-label[aria-pressed="false"] .fig-end-key {
+  background: var(--line-strong) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fig-end-label:hover {
+    background: var(--fill-hover);
+  }
+}
+@media (width <= 720px), (pointer: coarse) {
+  .fig-end-label {
+    margin: -6px;
+    padding: 6px;
+  }
+}
+
+/* Bar chart (proto/figures/css/bar.css) */
+.fig-bar-col,
+.fig-bar-hatch,
+.fig-bar-edge {
+  transform-box: view-box;
+}
+.fig-bar-col {
+  fill: var(--data-1-edge);
+}
+.fig-bar[data-marked] .fig-bar-col {
+  fill: color-mix(in srgb, var(--data-1-edge) var(--fig-tint), transparent);
+}
+.fig-hatch-line {
+  stroke: var(--data-1-edge);
+  stroke-width: 1.5;
+  opacity: 0.7;
+}
+.fig-bar-edge {
+  fill: none;
+  stroke: var(--data-1-edge);
+  stroke-width: var(--fig-edge);
+}
+.fig-bar-hit {
+  fill: transparent;
+}
+.fig-bar {
+  transition: opacity var(--dur-1) ease;
+}
+.fig-bar[data-dim] {
+  opacity: var(--fig-dim);
+}
+.fig-svg .fig-bar-value {
+  font-size: var(--fig-t-label);
+  font-weight: var(--font-weight-ui-strong);
+  fill: var(--ink);
+}
+.fig-svg :is(.fig-bar-value, .fig-note, .fig-mean-name, .fig-mean-value) {
+  paint-order: stroke;
+  stroke: var(--bg-page);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.fig-svg .fig-bar-cat {
+  font-size: var(--fig-t-label);
+  fill: var(--ink-2);
+}
+.fig-mean-line {
+  stroke: color-mix(in srgb, var(--ink) 40%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  transform-box: view-box;
+}
+.fig-svg .fig-mean-name {
+  fill: var(--ink-3);
+}
+.fig-svg .fig-mean-value {
+  font-weight: var(--font-weight-ui-strong);
+  fill: var(--ink-2);
+}
+.fig-svg .fig-note {
+  font-size: var(--fig-t-label);
+  font-variant-numeric: normal;
+}
+.fig-svg .fig-note-head {
+  fill: var(--ink);
+  font-weight: var(--font-weight-title);
+}
+.fig-svg .fig-note-body {
+  fill: var(--ink-2);
+  font-weight: var(--font-weight-ui);
+}
+.fig-note-leader {
+  stroke: color-mix(in srgb, var(--ink) 32%, transparent);
+  shape-rendering: crispEdges;
+}
+.fig-svg.pre :is(.fig-bar-col, .fig-bar-hatch, .fig-bar-edge) {
+  transform: scaleY(0);
+}
+.fig-svg.pre :is(.fig-bar-value, .fig-mean-name, .fig-mean-value, .fig-note-group) {
+  opacity: 0;
+}
+.fig-svg.pre .fig-mean-line {
+  transform: scaleX(0);
+}
+.fig[data-chart="bar"] .fig-head {
+  flex-wrap: nowrap;
+}
+
+/* Parts (proto/figures/css/parts.css) */
+.fig-parts-readout {
+  margin: 0.25rem 0 1.125rem;
+  text-align: center;
+}
+.fig-parts-big {
+  font-size: 1.625rem;
+  line-height: 2rem;
+  font-weight: var(--font-weight-heading);
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.fig-parts-sub {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 1.25rem;
+  min-height: 1.25rem;
+  margin-top: 2px;
+  font-size: max(12px, 0.78125rem);
+  line-height: 1.25rem;
+  color: var(--ink-2);
+}
+.fig-parts-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fig-parts-group-name {
+  color: var(--ink);
+  font-weight: var(--font-weight-ui-strong);
+}
+.fig-parts-group-value,
+.fig-parts-line {
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.fig-parts-line strong {
+  color: var(--ink);
+  font-weight: var(--font-weight-title);
+}
+.fig-parts-svg {
+  touch-action: manipulation;
+}
+.fig-svg .fig-part-name,
+.fig-svg .fig-lead-name {
+  font-size: var(--fig-t-label);
+  font-weight: var(--font-weight-title);
+  fill: var(--ink);
+  font-variant-numeric: normal;
+}
+.fig-svg .fig-part-value,
+.fig-svg .fig-lead-value {
+  font-size: var(--fig-t-label);
+  fill: var(--ink-2);
+}
+.fig-part {
+  transition: opacity var(--dur-1) ease, translate var(--dur-2) var(--ease-out);
+}
+.fig-part[data-on] {
+  translate: 0 -2px;
+}
+.fig-parts-svg[data-active] .fig-part:not([data-on]),
+.fig-parts-svg[data-active] .fig-lead:not([data-on]) {
+  opacity: 0.45;
+}
+.fig-lead {
+  transition: opacity var(--dur-1) ease;
+}
+.fig-lead-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 40%, transparent);
+  stroke-width: 1;
+}
+.fig-lead[data-on] .fig-lead-line {
+  stroke: var(--ink-2);
+}
+.fig-parts-list {
+  display: none;
+  margin: 0.625rem -0.5rem 0;
+}
+/* A wider figure lists its parts too when their labels cannot stand in one row under the bar (parts.tsx). */
+.fig-parts-list[data-shown] {
+  display: block;
+}
+@container fig (width < 480px) {
+  .fig-parts-readout {
+    margin-bottom: 0.875rem;
+  }
+  .fig-parts-big {
+    font-size: 1.5rem;
+    line-height: 1.875rem;
+  }
+  .fig-parts-list {
+    display: block;
+  }
+}
+/* A 40 px row; a name too long for one line wraps and the row grows, never into the next. */
+.fig-parts-row {
+  display: grid;
+  grid-template-columns: 8px 1fr auto;
+  align-items: center;
+  column-gap: 0.625rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem;
+  border-radius: var(--r-8);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  transition: background-color var(--dur-1) ease, opacity var(--dur-1) ease;
+}
+.fig-parts-key {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.fig-parts-row-name {
+  color: var(--ink);
+  text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fig-parts-row-value {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.fig-parts-row[data-on] {
+  background: var(--fill-selected);
+}
+.fig-parts-list[data-active] .fig-parts-row:not([data-on]) {
+  opacity: var(--fig-dim);
+}
+.parts-pre-body .fig-parts-clip {
+  transform: scaleX(0);
+}
+.parts-pre-body :is(.fig-parts-readout, .fig-part-name, .fig-part-value, .fig-lead, .fig-parts-row) {
+  opacity: 0;
+}
+
+/* The refused line: one quiet line, never red. */
+.fig-refused {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ink-2);
+}
+.fig-refused-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* Show data sits on the caption line under the sentence, at full strength (proto/figures/css/figure.css .fig-invalid). */
+.fig-refused-actions {
+  justify-self: end;
+  margin: 0 -0.5rem 0 0;
+}
+@container fig (width < 480px) {
+  .fig-refused-actions {
+    justify-self: start;
+    margin-left: -0.625rem;
+  }
+}
+.fig-refused-text svg {
+  margin-top: 3px;
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
+.fig-source {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--r-12);
+  background: var(--bg-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  line-height: 1.1875rem;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Reduced motion: nothing travels. A part's lift and an end label's move happen at once. */
+@media (prefers-reduced-motion: reduce) {
+  .fig-part,
+  .fig-end-label {
+    transition: opacity var(--dur-1) ease, background-color var(--dur-1) ease;
+  }
+  .fig-series {
+    transition: stroke var(--dur-1) ease, opacity var(--dur-1) ease;
+  }
+}

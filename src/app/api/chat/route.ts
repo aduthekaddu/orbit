@@ -2,10 +2,9 @@ import { convertToModelMessages, stepCountIs, streamText, toUIMessageStream, typ
 import { after } from "next/server";
 import { accountExists } from "@/lib/admin-users";
 import { fallbackModel } from "@/lib/anthropic-fallback";
-import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
 import { logProviderError, streamErrorMessage } from "@/lib/chat-errors";
 import { redactUIMessageStream } from "@/lib/chat-stream-redactor";
-import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
+import { ARTIFACT_INSTRUCTIONS, RENDER_UI_SYSTEM } from "@/lib/genui/prompt";
 import { assistantHasVisiblePart, settleInterruptedParts } from "@/lib/genui/spec";
 import { callsForReplies } from "@/lib/mcp/calls";
 import { mcpRetry, reconcileForModel } from "@/lib/mcp/history";

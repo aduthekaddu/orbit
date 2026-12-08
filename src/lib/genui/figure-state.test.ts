@@ -43,6 +43,15 @@ test("arguments over 100,000 characters refuse the part at once", () => {
   assert.match(state.kind === "refused" ? state.error : "", /100,000 characters/);
 });
 
+test("a root that cannot name an element never shows a frame, and its refusal names a view", () => {
+  const memo = newFigureMemo();
+  const proto = '{"root":"constructor","elements":{"constructor":{"type":"Chart","props":{"kind":"bar","title":"Proto"},"children":[]}}}';
+  for (let end = 10; end <= proto.length; end += 7) assert.deepEqual(figureState(running(proto.slice(0, end)), memo), { kind: "waiting" });
+  const refusal = { ok: false, error: "elements.constructor: 'constructor' cannot name an element", raw: JSON.parse(proto) };
+  const ended = figureState({ argsText: proto, status: { type: "complete" }, result: refusal, toolName: "render_ui" }, memo);
+  assert.deepEqual(ended, { kind: "refused", error: refusal.error, raw: refusal.raw, type: null, title: null });
+});
+
 test("a Card root stays waiting until the spec completes", () => {
   const memo = newFigureMemo();
   const card = '{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Report"},"children":["m"]},"m":{"type":"Metric"';

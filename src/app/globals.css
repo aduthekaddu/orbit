@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./figure-tokens.css";
+@import "./figures.css";
 
 /*
  * Fallback faces sized to the web fonts, so text keeps its lines while a font loads. The overrides are the ones

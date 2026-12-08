@@ -3,7 +3,7 @@ import { chart } from "./figures/chart";
 import type { FigureDef } from "./figures/common";
 import { parts } from "./figures/parts";
 
-/** The version newly accepted figures store in `props.v`. */
+/** The version newly accepted figures store in `props.v`. Stored figures are read through `readFigure`. */
 export const FIGURE_VERSION = 1;
 
 export const FIGURES: Record<FigureType, FigureDef> = { Chart: chart, Parts: parts };
@@ -13,7 +13,22 @@ export const ADVERTISED_COMPONENTS = [...FIGURE_TYPES, "Table", "Metric", "Callo
 
 export type FigureRead = { ok: true; props: Record<string, unknown> } | { ok: false; error: string };
 
-/** The only door from stored props to a figure. Scaffold: reads any version. */
+/**
+ * Normalizers from each stored version to the next. Version 1 is the first figure shape, so the chain is empty; a new
+ * figure shape ships as a new version with its normalizer here, never as an edit of a version in place.
+ */
+const NORMALIZERS: ((props: Record<string, unknown>) => Record<string, unknown>)[] = [];
+
+/**
+ * The only door from stored props to a figure. A figure without `v` is version 1, since no earlier figure shape exists.
+ * A version this build does not know is refused, never guessed.
+ */
 export function readFigure(_type: FigureType, props: Record<string, unknown>): FigureRead {
-  return { ok: true, props };
+  const version = props.v ?? 1;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 1 || version > FIGURE_VERSION) {
+    return { ok: false, error: "Saved by a newer version of Orbit." };
+  }
+  let read = props;
+  for (let at = version; at < FIGURE_VERSION; at++) read = NORMALIZERS[at - 1](read);
+  return { ok: true, props: read };
 }

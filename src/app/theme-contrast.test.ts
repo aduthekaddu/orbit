@@ -77,6 +77,12 @@ for (const theme of ["dark", "dim"] as const) {
   });
 }
 
+for (const theme of THEMES) {
+  test(`${theme}: each data edge stands out at 3:1 as a stroke or border where figures sit`, () => {
+    assert.deepEqual(failures(theme, "pear", ["--data-1-edge", "--data-2-edge", "--data-3-edge", "--data-4-edge"], ["--bg-page", "--bg-raised"], 3), []);
+  });
+}
+
 test("the theme-color meta matches the page color of each theme", async () => {
   const { themeColorFor } = await import("@/lib/appearance");
   for (const theme of THEMES) assert.equal(themeColorFor(theme), hex(tokens.color("var(--bg-page)", theme)), theme);

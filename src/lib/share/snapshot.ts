@@ -5,16 +5,19 @@ import { artifactKey } from "../artifacts/detect";
 import { extractArtifactBlocks } from "../artifacts/extract";
 import { listChatArtifacts } from "../artifacts/store";
 import { pathTo } from "../chat-tree";
+import { admitSpec, drawnCount, MAX_DRAWN, MAX_STORED_CHARS } from "../genui/admission";
 import { RENDER_UI_TOOL, catalog } from "../genui/catalog";
+import { isFigureType } from "../genui/component-names";
+import { FIGURES } from "../genui/figures";
 import { NOTE_PATH } from "../genui/note";
-import { admissionIssue, calloutShowsNote, parseRenderSpec } from "../genui/spec";
+import { calloutShowsNote, parseRenderSpec } from "../genui/spec";
 import { getChatForUser, messageRepository } from "../messages";
 import type { UserId } from "../policy";
 import { isMcpToolName, titleFor, toolIdFor } from "../tools/metadata";
 import { toolRunEnd } from "../tools/run-status";
 import type { LeftOut, ShareMessage, SharePart, ShareSnapshot } from "./contract";
 
-const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024;
+const MAX_SNAPSHOT_BYTES = MAX_STORED_CHARS;
 type SnapshotResult =
   | { kind: "ready"; snapshot: ShareSnapshot; leftOut: LeftOut; previewHash: string; bytes: string }
   | { kind: "not-found" | "too-large" };
@@ -36,12 +39,6 @@ const MAX_NOTES = 50;
 type WidgetElement = Spec["elements"][string];
 type PublicSpec = Extract<SharePart, { type: "widget" }>["spec"];
 type PublicRule = NonNullable<PublicSpec["elements"][string]["visible"]>;
-
-/**
- * Past this many elements a widget is left out. A child two parents show is drawn under both, so a small spec can
- * double what it draws at every level, and the public page renders on the server.
- */
-const MAX_DRAWN = 500;
 
 /** Only a component with a slot draws its children. */
 function drawnChildren(element: WidgetElement): string[] {
@@ -69,19 +66,6 @@ function walkDrawn(spec: Spec, note: string, visit: (key: string, element: Widge
   return draw(spec.root);
 }
 
-/** How many elements the public copy can draw, counting a shared child once per parent and every element any note shows. */
-function drawnCount({ root, elements }: PublicSpec): number {
-  const counts = new Map<string, number>();
-  const count = (key: string): number => {
-    const known = counts.get(key);
-    if (known !== undefined) return known;
-    const total = (elements[key].children ?? []).reduce((sum, child) => sum + count(child), 1);
-    counts.set(key, total);
-    return total;
-  };
-  return count(root);
-}
-
 /** A rule built from what the walk saw, so its only operands are notes a shown Button sets, never text from the spec. */
 function shownWhen(notes: string[]): PublicRule {
   const rules = notes.map((eq): { $state: typeof NOTE_PATH; eq: string } => ({ $state: NOTE_PATH, eq }));
@@ -96,7 +80,9 @@ function shownWhen(notes: string[]): PublicRule {
  */
 export function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
-  if (!result.success || admissionIssue(result.data.spec)) return null;
+  // A share keeps today's rules on top of the stored bounds: no repeat, since a share has no state to repeat over, and
+  // no view larger than a model may send, so a share never parses one (#300).
+  if (!result.success || admitSpec(result.data.spec, "new")) return null;
   const parsed = parseRenderSpec(result.data.spec, "stored");
   if (!parsed.ok) return null;
   const { spec } = parsed;
@@ -120,7 +106,8 @@ export function publicWidget(output: unknown): SharePart | null {
   for (const [key, { element, reached, shown }] of kept) {
     const { type, children } = element;
     const { statePath, ...rest } = element.props;
-    const props = type === "Callout" && statePath !== NOTE_PATH ? rest : element.props;
+    // A figure publishes only the fields its own allowlist names; an old component, its parsed props.
+    const props = isFigureType(type) ? FIGURES[type].publicProps(element.props) : type === "Callout" && statePath !== NOTE_PATH ? rest : element.props;
     const drawn = drawnChildren(element).flatMap((child) => names.get(child) ?? []);
     elements[names.get(key) ?? key] = { type, props, ...(children ? { children: drawn } : {}), ...(shown.length < reached.length ? { visible: shownWhen(shown) } : {}) };
   }
