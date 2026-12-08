@@ -86,22 +86,24 @@ function normalizeTokens(specs, raw, where) {
   return out;
 }
 
-// Runs in the page: the transitions or animations that started on `selector` since `window.__known` was taken.
-async function newMotion(selector) {
+// Runs in the page: the transitions or animations that started on `selector` since `window.__known` was taken. It waits
+// until every effect in `pseudos` has one (null is the element itself, "::backdrop" a dialog's scrim), because the
+// panel's motion can start a frame before its backdrop's.
+async function newMotion([selector, pseudos]) {
   const seen = new Set(window.__known ?? []);
   const deadline = performance.now() + 2000;
+  const describe = (animation) => ({
+    property: animation.transitionProperty ?? animation.animationName,
+    pseudo: animation.effect.pseudoElement ?? null,
+    duration: animation.effect.getTiming().duration,
+    easing: animation.effect.getTiming().easing,
+  });
   for (;;) {
     const target = document.querySelector(selector);
     const found = document.getAnimations().filter((animation) => !seen.has(animation) && animation.effect?.target === target);
-    if (found.length) {
-      return found.map((animation) => ({
-        property: animation.transitionProperty ?? animation.animationName,
-        pseudo: animation.effect.pseudoElement ?? null,
-        duration: animation.effect.getTiming().duration,
-        easing: animation.effect.getTiming().easing,
-      }));
-    }
-    if (performance.now() > deadline) return [];
+    const complete = found.length > 0 && pseudos.every((pseudo) => found.some((animation) => (animation.effect.pseudoElement ?? null) === pseudo));
+    // At the deadline an effect that never came is left out, as for a part that has no backdrop.
+    if (complete || performance.now() > deadline) return found.map(describe);
     await new Promise(requestAnimationFrame);
   }
 }
@@ -204,7 +206,7 @@ async function open(browser, file, query, options = {}) {
 }
 
 // Opens a part, reads its motion in and out, and returns both with the part's box while open.
-async function overlayMotion(page, selector, openIt, closeIt, readOpen = async () => null) {
+async function overlayMotion(page, selector, openIt, closeIt, readOpen = async () => null, pseudos = [null]) {
   const known = () => page.evaluate(() => { window.__known = document.getAnimations(); });
   // Where the part starts from and returns to: its closed opacity and scale.
   const restOf = () =>
@@ -217,13 +219,13 @@ async function overlayMotion(page, selector, openIt, closeIt, readOpen = async (
   let rest = await restOf();
   await known();
   await openIt();
-  const enter = await page.evaluate(newMotion, selector);
+  const enter = await page.evaluate(newMotion, [selector, pseudos]);
   await page.evaluate(settled);
   const box = await boxOf(page, selector);
   const parts = await readOpen();
   await known();
   await closeIt();
-  const exit = await page.evaluate(newMotion, selector);
+  const exit = await page.evaluate(newMotion, [selector, pseudos]);
   await page.evaluate(settled);
   rest ??= await restOf();
   if (!rest) throw new Error(`${selector} has no closed state to read`);
@@ -273,6 +275,7 @@ async function overlays(browser, reduced) {
       danger: await partOf(page, ".cf-actions .btn.danger"),
       firstFocus: await page.evaluate(() => document.activeElement?.textContent?.trim() ?? null),
     }),
+    [null, "::backdrop"],
   );
   const large = await overlayMotion(
     page,
@@ -280,6 +283,7 @@ async function overlays(browser, reduced) {
     () => page.locator('[data-act="expand"]').first().click(),
     () => page.evaluate(() => document.querySelector("dialog.dlg:not(.dlg-confirm)").close()),
     async () => ({ title: await partOf(page, "dialog.dlg:not(.dlg-confirm) .dlg-title") }),
+    [null, "::backdrop"],
   );
   await context.close();
   return { menu, menuLabel, palette, calm, large };
