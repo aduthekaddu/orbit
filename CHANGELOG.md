@@ -5,7 +5,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 ## [Unreleased]
 
 - New colors, fonts and type scale. Accent choices are Pear, Cobalt and Ink; earlier choices map to the nearest one. The reading column is wider.
-- Buttons, menus, dialogs, tooltips, switches, selects and inputs have a new look and motion. Confirm dialogs are smaller and calmer, and a segmented control such as **Theme** shows the choice with a sliding thumb.
+- Buttons, menus, dialogs, tooltips, switches, selects and inputs have a new look and motion. Confirm dialogs are smaller and calmer, and a segmented control such as **Theme** shows the choice with a sliding thumb, and a tooltip stays open while the pointer is on it.
 - In a segmented control, an arrow key now picks the next choice, the way a set of radio buttons does.
 - A row you reach with the arrow keys in a menu, a select, the command palette or the model list now shows a 2 px accent outline inside the row, not only a faint fill; hovering with the pointer keeps the fill. Secondary buttons show a hover fill again. With reduced motion on, rows and messages fade in without moving and the loading label stays readable. The serif reply font loads up front only for accounts that chose it, and costs 22 to 48 KB instead of 132 KB; a reply with letters such as "ế" or "Ł" loads their files too, 5 to 83 KB more, and only then.
 - A chat downloads much less code before you can read and type: a new chat 593 KB of script instead of 929 KB, a saved chat 667 KB. **Share**, the artifact panel, **Files**, the model picker, the **+** tools menu and the command palette load the rest the first time you open them, or as soon as you point at them, and open at once with a loading state while it arrives. (#310)
