@@ -1,0 +1,89 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_keyvalue",
+    "state": "output-available",
+    "input": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "KeyValue",
+          "props": {
+            "items": [
+              {
+                "label": "Owner",
+                "value": "Ada"
+              },
+              {
+                "label": "Budget",
+                "value": 42000
+              },
+              {
+                "label": "Year",
+                "value": 2026
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "only",
+        "elements": {
+          "only": {
+            "type": "KeyValue",
+            "props": {
+              "items": [
+                {
+                  "label": "Owner",
+                  "value": "Ada"
+                },
+                {
+                  "label": "Budget",
+                  "value": 42000
+                },
+                {
+                  "label": "Year",
+                  "value": 2026
+                }
+              ]
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "only",
+      "elements": {
+        "only": {
+          "type": "KeyValue",
+          "props": {
+            "items": [
+              {
+                "label": "Owner",
+                "value": "Ada"
+              },
+              {
+                "label": "Budget",
+                "value": 42000
+              },
+              {
+                "label": "Year",
+                "value": 2026
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Owner Ada Budget 42,000 Year 2026"
+}
