@@ -41,3 +41,9 @@ test("attribute values are escaped, so a value cannot close its quote", () => {
   assert.doesNotMatch(markup, /<script/);
   assert.match(markup, /aria-label="&quot;&gt;&lt;script&gt;/);
 });
+
+test("text and the elements inside it keep their order: 1<tspan>,</tspan>234 reads 1,234", () => {
+  const number = { tag: "text", attrs: {}, children: ["1", { tag: "tspan", attrs: {}, children: [","] }, "234"] } as unknown as SvgNode;
+  const markup = svgMarkup({ tag: "svg", attrs: {}, children: [number] });
+  assert.match(markup, /<text>1<tspan>,<\/tspan>234<\/text>/);
+});

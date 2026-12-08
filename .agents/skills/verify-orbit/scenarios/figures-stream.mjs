@@ -37,16 +37,19 @@ export default async function figuresStream({ page, origin, step, shot }) {
   await page.addInitScript(instrument);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Complete: the frame within 300 ms of the head, nothing drawn until the end, the same height before and after.
-  for (const [tag, kind, marks] of [["fig-line-slow", "line", 3], ["fig-bar-slow", "bar", 4], ["fig-parts-slow", "parts", 7]]) {
+  // Complete: the frame within 300 ms of the head, nothing drawn until the end, the same height before and after. Wide
+  // and on a phone, where the actions take a row of their own.
+  for (const [tag, kind, marks, width] of [1440, 375].flatMap((wide) => [["fig-line-slow", "line", 3, wide], ["fig-bar-slow", "bar", 4, wide], ["fig-bar-note-slow", "bar", 4, wide], ["fig-parts-slow", "parts", 7, wide]])) {
+    await page.setViewportSize({ width, height: width < 480 ? 812 : 900 });
+    const at = width < 480 ? " at 375" : "";
     await fresh(page, origin);
     await send(page, `[qa:${tag}] Draw it slowly.`);
     const framed = await eventually(() => record(page), (fig) => fig.states.some((entry) => entry.state === "frame"), { timeoutMs: 20_000, what: "a frame" }).catch(() => null);
     if (!framed) {
-      step(`[qa:${tag}] shows its frame within 300 ms of the head`, false, "no frame within 300 ms of the head: no frame at all");
+      step(`[qa:${tag}]${at} shows its frame within 300 ms of the head`, false, "no frame within 300 ms of the head: no frame at all");
       continue;
     }
-    await shot(`${kind}-frame`);
+    await shot(`${kind}-frame${width < 480 ? "-375" : ""}`);
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
     await settled(page);
     const fig = await record(page);
@@ -54,18 +57,21 @@ export default async function figuresStream({ page, origin, step, shot }) {
     const frame = fig.states.find((entry) => entry.state === "frame");
     const ready = fig.states.find((entry) => entry.state === "ready");
     const delay = head === undefined ? Infinity : frame.at - head;
-    step(`[qa:${tag}] shows its frame within 300 ms of the head`, delay <= 300, `frame ${Math.round(delay)} ms after the head`);
+    step(`[qa:${tag}]${at} shows its frame within 300 ms of the head`, delay <= 300, `frame ${Math.round(delay)} ms after the head`);
     const titled = fig.marks[TITLES[kind]];
     const titleDelay = titled === undefined || fig.titleAt === undefined ? Infinity : fig.titleAt - titled;
-    step(`[qa:${tag}] shows its title within 300 ms of the title's string closing`, titleDelay <= 300, `title ${Math.round(titleDelay)} ms after its string closed`);
-    step(`[qa:${tag}] is busy only while it is a frame`, frame.busy === "true" && ready?.busy === null, JSON.stringify({ frame: frame.busy, ready: ready?.busy }));
-    step(`[qa:${tag}] draws no mark before the spec is complete`, (fig.earlyMarks ?? 0) === 0, `${fig.earlyMarks} marks drawn in the frame`);
+    step(`[qa:${tag}]${at} shows its title within 300 ms of the title's string closing`, titleDelay <= 300, `title ${Math.round(titleDelay)} ms after its string closed`);
+    step(`[qa:${tag}]${at} is busy only while it is a frame`, frame.busy === "true" && ready?.busy === null, JSON.stringify({ frame: frame.busy, ready: ready?.busy }));
+    step(`[qa:${tag}]${at} draws no mark before the spec is complete`, (fig.earlyMarks ?? 0) === 0, `${fig.earlyMarks} marks drawn in the frame`);
     const drawn = await page.locator(`${PART} ${FIGURE} [data-mark]`).count();
-    step(`[qa:${tag}] draws ${marks} marks once complete`, drawn === marks, `${drawn} marks`);
+    step(`[qa:${tag}]${at} draws ${marks} marks once complete`, drawn === marks, `${drawn} marks`);
     const height = await page.locator(`${PART} ${FIGURE}`).first().evaluate((node) => node.getBoundingClientRect().height);
-    if (kind !== "parts") step(`[qa:${tag}] keeps its height from frame to drawing`, Math.abs(height - frame.height) <= 0.5, `frame ${frame.height}, drawn ${height}`);
-    step(`[qa:${tag}] shifts nothing in the figure or above it`, ofFigure(fig.shifts).length === 0, JSON.stringify(fig.shifts).slice(0, 300));
+    // The figure's top never moves (the next step), so a drawing as tall as its frame moves nothing below it either.
+    step(`[qa:${tag}]${at} keeps its height from frame to drawing, so nothing below it moves`, Math.abs(height - frame.height) <= 0.5, `frame ${frame.height}, drawn ${height}`);
+    step(`[qa:${tag}]${at} shifts nothing in the figure or above it`, ofFigure(fig.shifts).length === 0, JSON.stringify(fig.shifts).slice(0, 300));
   }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // Partial number: a bar of 9 or 16 never draws from a cut row.
   await fresh(page, origin);

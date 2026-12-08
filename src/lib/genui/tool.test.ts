@@ -111,3 +111,12 @@ test("the system text says when a figure helps, once per built figure", () => {
   for (const type of FIGURE_TYPES) assert.ok(RENDER_UI_SYSTEM.includes(FIGURES[type].decision) && FIGURES[type].decision.length > 0, `no decision sentence for ${type}`);
   assert.doesNotMatch(RENDER_UI_SYSTEM, /Card/);
 });
+
+test("a line chart's advertised rows hold numbers only, and its contract says x rises", async () => {
+  const schema = await advertised();
+  const chart = (schema.properties?.elements?.additionalProperties?.anyOf ?? []).find((branch) => branch.properties?.type?.const === "Chart");
+  const line = (chart?.properties?.props?.anyOf ?? []).find((form) => (form.properties?.kind as { const?: unknown } | undefined)?.const === "line");
+  const cell = (line?.properties?.rows as { items?: { items?: unknown } } | undefined)?.items?.items;
+  assert.deepEqual(cell, { type: "number" }, `a line chart's row cell is advertised as ${JSON.stringify(cell)}`);
+  assert.match(FIGURES.Chart.decision, /x .*number.*rises|rises.*number/i);
+});

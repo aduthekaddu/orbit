@@ -252,6 +252,57 @@ export default async function figuresFrame({ page, origin, step, shot }) {
   const editable = await page.locator(`${PART} [contenteditable], ${PART} [role="textbox"]`).count();
   step("[qa:fig-old] has no editable text", editable === 0, `${editable} editable elements`);
 
+  // What Copy image draws, read where the exporter writes it: the SVG of each drawing, and the text laid over it.
+  const copier = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, storageState: await page.context().storageState() });
+  try {
+    await copier.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+    await copier.addInitScript(() => {
+      window.__copy = { svgs: [], texts: [] };
+      const source = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+      Object.defineProperty(HTMLImageElement.prototype, "src", {
+        ...source,
+        set(value) {
+          const text = String(value);
+          if (text.startsWith("data:image/svg+xml")) window.__copy.svgs.push(decodeURIComponent(text.slice(text.indexOf(",") + 1)));
+          source.set.call(this, value);
+        },
+      });
+      const fill = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+        window.__copy.texts.push(String(text));
+        return fill.call(this, text, ...rest);
+      };
+    });
+    const tab = await copier.newPage();
+    const copyOf = async (tag, width) => {
+      await tab.setViewportSize({ width, height: 900 });
+      await ask(tab, origin, `[qa:${tag}] Draw it.`);
+      await settled(tab);
+      const shown = tab.locator(`${PART} ${FIGURE}`).first();
+      await shown.evaluate(() => { window.__copy = { svgs: [], texts: [] }; });
+      await shown.hover();
+      await shown.getByRole("button", { name: "Copy image" }).click();
+      await eventually(() => shown.locator("[data-fig-actions]").innerText(), (text) => /Copied|Not copied/.test(text), { timeoutMs: 15_000, what: `the copy of ${tag}` }).catch(() => "");
+      return { figure: shown, copy: await tab.evaluate(() => window.__copy) };
+    };
+    // A line's geometry is a d attribute the copy keeps, so the PNG has its lines.
+    const lineCopy = await copyOf("fig-line", 1440);
+    const paths = [...(lineCopy.copy.svgs[0] ?? "").matchAll(/<path\b[^>]*>/g)].map((match) => / d="M[^"]+"/.test(match[0]));
+    step("Copy image of a line chart keeps each line's path", paths.length === 3 && paths.every(Boolean), `${paths.length} paths, with d: ${JSON.stringify(paths)}`);
+    // Text and the elements inside it keep their order: $1,200 stays $1,200.
+    const partsCopy = await copyOf("fig-parts", 1440);
+    const onScreen = await partsCopy.figure.locator("svg[data-fig-drawing] text").evaluateAll((nodes) => nodes.map((node) => node.textContent));
+    const copied = [...(partsCopy.copy.svgs[0] ?? "").matchAll(/<text\b[^>]*>(.*?)<\/text>/g)].map((match) => match[1].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"));
+    step("Copy image writes each drawing's text as the screen shows it", copied.length > 0 && JSON.stringify(copied) === JSON.stringify(onScreen), `copied ${JSON.stringify(copied.slice(0, 4))}, on screen ${JSON.stringify(onScreen.slice(0, 4))}`);
+    // A narrow Parts names its parts in rows under the bar; the copy draws their names, amounts and the total.
+    const narrowCopy = await copyOf("fig-parts", 375);
+    const wanted = ["Rent", "$1,200", "Savings", "$500", "Other", "$460", "Food", "$450", "Fun", "$250", "Transport", "$180", "Utilities", "$160", "$3,200"];
+    const missing = wanted.filter((text) => !narrowCopy.copy.texts.some((drawn) => drawn.includes(text)));
+    step("Copy image of a narrow Parts draws every part's name and amount and the total", missing.length === 0, `missing ${JSON.stringify(missing)}`);
+  } finally {
+    await copier.close();
+  }
+
   // A log scale over a value above 0 that a double cannot halve is refused, never drawn: its axis would have no
   // positive end and its tick loop no end. In a browser context of its own, so a drawing that never ends hangs only it.
   const lone = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, storageState: await page.context().storageState() });

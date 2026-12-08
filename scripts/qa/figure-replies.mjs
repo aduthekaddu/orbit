@@ -74,6 +74,8 @@ export function figureArgs(scenario) {
     "fig-bar-slow": FIGURE_FIXTURES.bar,
     "fig-parts-slow": FIGURE_FIXTURES.parts,
     "fig-line-stall": FIGURE_FIXTURES.line,
+    // The note on the tallest bar, so it needs room above the plot.
+    "fig-bar-note-slow": chart({ ...FIGURE_FIXTURES.bar.elements.bar.props, annotations: [{ kind: "mean" }, { kind: "point", x: "Q4", label: "Best quarter: the launch and the holiday sales both landed in it" }] }),
     "fig-line-cut": FIGURE_FIXTURES.line,
     "fig-partial-number": chart({ ...FIGURE_FIXTURES.bar.elements.bar.props, rows: [["Q1", 12], ["Q2", 14], ["Q3", 9], ["Q4", 16]], format: { kind: "number" }, annotations: [{ kind: "mean" }] }),
     "fig-invalid": FIGURE_FIXTURES.invalid,
@@ -92,6 +94,11 @@ export function figureArgs(scenario) {
     } },
     // A log scale over a value above 0 that a double cannot halve: the axis would have no positive end.
     "fig-log-tiny": chart({ kind: "line", title: "Too small for a log axis", columns: [{ key: "x", label: "X" }, { key: "y", label: "Y" }], x: "x", y: ["y"], scales: ["log"], rows: [[0, 5e-324], [1, 5e-324]] }),
+    // A table whose first cell is one long unbroken word, with more columns than a phone shows at once.
+    "fig-table-sticky": { root: "t", elements: { t: { type: "Table", props: {
+      columns: ["Item", "January", "February", "March", "April", "May"],
+      rows: [["Pneumonoultramicroscopicsilicovolcanoconiosis-and-its-whole-family", 1200, 1350, 1100, 1480, 1520], ["Rent", 900, 900, 900, 900, 900]],
+    }, children: [] } } },
     "fig-huge-text": chart({ kind: "line", title: "Too long", caption: "x".repeat(100_001), columns: [{ key: "x", label: "X" }, { key: "y", label: "Y" }], x: "x", y: ["y"], rows: [[0, 1], [1, 2]] }),
     "fig-big": bigLine(500),
     "fig-big-over": bigLine(501),

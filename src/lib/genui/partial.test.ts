@@ -58,3 +58,17 @@ test("nesting past 12 stops the read", () => {
 test("text over the cap stops the read", () => {
   assert.throws(() => readHead(`{"root":"${"x".repeat(MAX_SPEC_CHARS)}"}`), /more than 100,000 characters/);
 });
+
+test("a number cut inside its fraction or exponent is still arriving, not an error", () => {
+  const head = line.slice(0, at('"title":"Balance over 30 years"'));
+  for (const cut of ["1e", "1e-", "1E+", "1.", "-", "-1.5e"]) {
+    const read = (() => {
+      try {
+        return readHead(`${head},"v":${cut}`);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    })();
+    assert.equal(typeof read === "string" ? read : read.head.title, "Balance over 30 years", `the head of a call cut at "v":${cut}`);
+  }
+});

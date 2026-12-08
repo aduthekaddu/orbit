@@ -1,5 +1,6 @@
+import { eventually } from "../../../../src/lib/eventually.mjs";
 import { audit } from "../figure-checks.mjs";
-import { ask, drawAll, FIGURE, instrument, PART, setTheme, settled } from "../figure-kit.mjs";
+import { ask, drawAll, FIGURE, instrument, openNewChat, PART, send, setTheme, settled } from "../figure-kit.mjs";
 
 // Names, text alternatives, keyboard paths, focus, cues beyond color, reduced motion, live regions and contrast for
 // the built figures, on the gallery and the stress set, in both themes.
@@ -128,4 +129,44 @@ export default async function figuresA11y({ page, origin, step, shot }) {
   } finally {
     await reduced.close();
   }
+
+  // Arrow keys on a line chart are spoken: the active year and its values reach a live region.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ask(page, origin, "[qa:fig-line] Compound interest.");
+  await settled(page);
+  const spokenLine = page.locator(`${PART} ${FIGURE}[data-chart="line"]`).first();
+  await spokenLine.locator("svg[data-fig-drawing]").focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  const spoken = await eventually(() => spokenLine.evaluate((node) => [...node.querySelectorAll('[aria-live="polite"], [role="status"]')].map((region) => region.textContent.replace(/\s+/g, " ").trim()).filter(Boolean)), (texts) => texts.some((text) => /Year 29/.test(text)), { timeoutMs: 3_000, what: "a live region naming year 29" }).catch(() => []);
+  step("arrow keys on a line chart put the year and its values in a live region", spoken.some((text) => /Year 29/.test(text) && /\$/.test(text)), JSON.stringify(spoken));
+  await page.keyboard.press("Escape");
+
+  // In forced colors a part's name inside the bar stays a different color from its part.
+  await ask(page, origin, "[qa:fig-parts] Monthly budget.");
+  await settled(page);
+  await page.emulateMedia({ forcedColors: "active" });
+  const forced = await page.locator(`${PART} ${FIGURE}[data-figure="parts"]`).first().evaluate((node) => [...node.querySelectorAll("[data-part]")]
+    .filter((part) => part.querySelector(".fig-part-name"))
+    .map((part) => ({ name: getComputedStyle(part.querySelector(".fig-part-name")).fill, part: getComputedStyle(part.querySelector(".fig-part-block")).fill })));
+  await page.emulateMedia({ forcedColors: "none" });
+  step("in forced colors a part's name stays a different color from its part", forced.length > 0 && forced.every((pair) => pair.name !== pair.part), JSON.stringify(forced.slice(0, 3)));
+
+  // Reduced motion turned on in the middle of a draw-in ends it at once and shows the end labels.
+  await openNewChat(page, origin);
+  await page.evaluate(() => {
+    window.__traceStarted = false;
+    document.addEventListener("animationstart", (event) => {
+      if (event.target instanceof Element && event.target.matches("[data-series]")) window.__traceStarted = true;
+    }, true);
+  });
+  await send(page, "[qa:fig-line] Draw it.");
+  await eventually(() => page.evaluate(() => window.__traceStarted), Boolean, { timeoutMs: 30_000, what: "the draw-in to start" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const stilled = await eventually(() => page.locator(`${PART} ${FIGURE}[data-chart="line"]`).first().evaluate((node) => ({
+    running: node.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length,
+    labels: [...node.querySelectorAll(".fig-end-label")].every((label) => label.classList.contains("shown")),
+  })), (state) => state.running === 0 && state.labels, { timeoutMs: 250, what: "the draw-in to end" }).then(() => null, (error) => String(error.message ?? error).slice(0, 200));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  step("reduced motion turned on mid-draw ends the draw-in and shows the end labels at once", stilled === null, stilled ?? "");
 }

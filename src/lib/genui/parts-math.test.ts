@@ -59,3 +59,19 @@ test("sums are exact on cents: 0.1 + 0.2 parts of 0.3 leave nothing unassigned",
   const model = partsModel([{ label: "A", value: 0.1 }, { label: "B", value: 0.2 }], 0.3);
   assert.equal(model.parts.some((part) => part.rest), false);
 });
+
+test("every unassigned cent counts: two parts of 0.25 in a total of 1 leave half of it not assigned", () => {
+  const model = partsModel([{ label: "A", value: 0.25 }, { label: "B", value: 0.25 }], 1);
+  assert.deepEqual(model.parts.map((part) => `${part.label} ${part.shareText}`), ["A 25%", "B 25%", "Not assigned 50%"]);
+});
+
+test("a remainder too small to show leaves the parts as the whole, and their shares add to 100", () => {
+  const model = partsModel([{ label: "A", value: 1066.63 }, { label: "B", value: 1066.63 }, { label: "C", value: 1066.64 }], 3200);
+  assert.equal(model.parts.length, 3);
+  assert.equal(model.parts.reduce((sum, part) => sum + part.percent, 0), 100);
+});
+
+test("a part too small for a cent still shows <1%", () => {
+  const model = partsModel([{ label: "Big", value: 100 }, { label: "Speck", value: 0.001 }]);
+  assert.equal(model.parts.find((part) => part.label === "Speck")?.shareText, "<1%");
+});

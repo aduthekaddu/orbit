@@ -1,4 +1,5 @@
-import { ask, FIGURE, instrument, PART, settled } from "../figure-kit.mjs";
+import { eventually } from "../../../../src/lib/eventually.mjs";
+import { ask, FIGURE, instrument, openNewChat, PART, send, settled } from "../figure-kit.mjs";
 
 // Every hover, focus, tap and key path the prototype's line chart, bar chart and parts figure have.
 export default async function figuresCharts({ page, origin, step, shot }) {
@@ -120,4 +121,98 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   }));
   step("narrow Parts lists every part in a 40 px row with no leader lines", narrow.rows.length === 7 && narrow.rows.every((height) => height === 40) && narrow.leaders === 0, JSON.stringify(narrow));
   await shot("parts-375");
+
+  // A tap on a row in a touch browser selects its part and keeps it; a second tap clears it. The browser focuses the
+  // row before its click, as touch browsers do.
+  const touch = await page.context().browser().newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, storageState: await page.context().storageState() });
+  try {
+    const phone = await touch.newPage();
+    await ask(phone, origin, "[qa:fig-parts] Monthly budget.");
+    await settled(phone);
+    const listed = phone.locator(`${PART} ${FIGURE}[data-figure="parts"]`).first();
+    const row = listed.locator("[data-parts-row]").first();
+    const readOf = () => listed.evaluate((node) => ({ on: node.querySelectorAll("[data-parts-row][data-on]").length, readout: node.querySelector("[data-parts-readout]")?.textContent?.replace(/\s+/g, " ").trim() ?? "" }));
+    await row.tap();
+    const tapped = await readOf();
+    step("a tap on a narrow Parts row selects its part and keeps it", tapped.on === 1 && /Rent/.test(tapped.readout), JSON.stringify(tapped));
+    await row.tap();
+    const again = await readOf();
+    step("a second tap on the same row clears it", again.on === 0, JSON.stringify(again));
+  } finally {
+    await touch.close();
+  }
+
+  // A long unbroken first cell: its column stays narrower than the table's box and wraps, and never covers the columns
+  // that scroll under it.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await ask(page, origin, "[qa:fig-table-sticky] A wide table.");
+  const sticky = await page.locator(`${PART} [data-genui-table]`).first().evaluate(async (node) => {
+    const scroller = [...node.querySelectorAll("*")].find((element) => /(auto|scroll)/.test(getComputedStyle(element).overflowX));
+    const first = node.querySelector("tbody tr th");
+    if (!scroller || !first) return null;
+    const width = first.getBoundingClientRect().width;
+    const box = scroller.getBoundingClientRect().width;
+    scroller.scrollLeft = scroller.scrollWidth;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const last = node.querySelector("tbody tr td:last-child");
+    const rect = last.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return { width: Math.round(width), box: Math.round(box), covered: !(hit === last || last.contains(hit)) };
+  });
+  step("a long first cell keeps its column to at most 60% of the table's box", sticky !== null && sticky.width <= sticky.box * 0.6, JSON.stringify(sticky));
+  step("scrolled to its end, the table's last column is not covered by the first", sticky !== null && !sticky.covered, JSON.stringify(sticky));
+
+  // 320 px wide: 24 bars stay inside their bands with no negative hit area, and a line's tooltip at its first point stays
+  // on screen with long series names.
+  await page.setViewportSize({ width: 320, height: 800 });
+  await ask(page, origin, "[qa:fig-stress] Every stress figure.");
+  for (const figure of await page.locator(`${PART} ${FIGURE}`).all()) {
+    await figure.scrollIntoViewIfNeeded();
+  }
+  await settled(page);
+  const bars = await page.evaluate((selector) => {
+    const figure = [...document.querySelectorAll(selector)].find((node) => node.querySelectorAll("[data-bar]").length === 24);
+    if (!figure) return null;
+    const columns = [...figure.querySelectorAll("[data-bar] .fig-bar-col")].map((path) => path.getBoundingClientRect()).map((rect) => [rect.left, rect.right]);
+    const overlaps = columns.slice(1).filter(([left], index) => left < columns[index][1] - 0.5).length;
+    const hits = [...figure.querySelectorAll("[data-hit]")].map((rect) => Number(rect.getAttribute("width")));
+    return { overlaps, negative: hits.filter((width) => width < 0).length, widths: columns.slice(0, 3).map(([left, right]) => Math.round(right - left)) };
+  }, `${PART} ${FIGURE}[data-chart="bar"]`);
+  step("24 bars at 320 px stay inside their bands, with no negative hit area", bars !== null && bars.overlaps === 0 && bars.negative === 0, JSON.stringify(bars));
+  const long = page.locator(`${PART} ${FIGURE}[data-chart="line"]`).filter({ hasText: "First series with a" }).first();
+  await long.scrollIntoViewIfNeeded();
+  await long.locator("svg[data-fig-drawing]").focus();
+  await page.keyboard.press("Home");
+  const tip = await long.locator("[data-fig-tip]").boundingBox();
+  step("the tooltip at the first point of a narrow line chart stays on screen", tip !== null && tip.x >= 0 && tip.x + tip.width <= 320, JSON.stringify(tip));
+  await page.keyboard.press("Escape");
+
+  // The draw-in traces each line once, and the end labels show when it ends, even while the hand moves over the chart.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openNewChat(page, origin);
+  await page.evaluate(() => {
+    window.__trace = { starts: 0, first: null, shown: null };
+    document.addEventListener("animationstart", (event) => {
+      if (!(event.target instanceof Element) || !event.target.matches("[data-series]")) return;
+      window.__trace.starts += 1;
+      window.__trace.first ??= performance.now();
+    }, true);
+    new MutationObserver(() => {
+      if (window.__trace.shown === null && document.querySelector(".fig-end-label.shown")) window.__trace.shown = performance.now();
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  });
+  await send(page, "[qa:fig-line] Trace it.");
+  const traced = page.locator(`${PART} ${FIGURE}[data-chart="line"] svg[data-fig-drawing]`).first();
+  await traced.waitFor({ timeout: 30_000 });
+  const area2 = await traced.boundingBox();
+  const moving = Date.now();
+  for (let move = 0; Date.now() - moving < 2_500; move++) {
+    await page.mouse.move(area2.x + area2.width * (0.2 + 0.03 * (move % 20)), area2.y + area2.height * 0.5);
+    if (await page.evaluate(() => window.__trace.shown !== null)) break;
+  }
+  await page.mouse.move(0, 0);
+  const trace = await eventually(() => page.evaluate(() => window.__trace), (value) => value.shown !== null, { timeoutMs: 5_000, what: "the end labels" }).catch(() => page.evaluate(() => window.__trace));
+  const late = trace.shown === null || trace.first === null ? Infinity : trace.shown - trace.first;
+  step("each line traces once while the hand moves over it", trace.starts === 3, JSON.stringify(trace));
+  step("the end labels show when the trace ends, not when the hand stops", late <= 1_000, `${Math.round(late)} ms after the trace began`);
 }

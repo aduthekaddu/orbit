@@ -101,6 +101,9 @@ test("Parts: each cross-field rule refuses with the prototype's message", () => 
   refused(edit(parts, (props) => { (props.items as Props[])[0].value = 1400; }), "The parts add up to 3400, more than the total of 3200.");
   refused(edit(parts, (props) => { props.total = null; for (const item of props.items as Props[]) item.value = 0; }), /above 0/);
   refused(edit(parts, (props) => { props.items = [{ label: "Only", value: 1 }]; }), /items/);
+  // A total that rounds to no cent has no shares to give; parts over a small total by half its size are over it.
+  refused(edit(parts, (props) => { props.total = 0.004; props.items = [{ label: "A", value: 0.002 }, { label: "B", value: 0.002 }]; }), "The total must be at least 0.01.");
+  refused(edit(parts, (props) => { props.total = 1; props.items = [{ label: "A", value: 0.75 }, { label: "B", value: 0.75 }]; }), "The parts add up to 1.5, more than the total of 1.");
 });
 
 test("every number is finite and bounded, and the field is named", () => {

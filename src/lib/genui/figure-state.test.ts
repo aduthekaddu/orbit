@@ -147,3 +147,16 @@ test("a stored result that the strict parse refuses shows refused, with the titl
     assert.deepEqual([state.type, state.title], ["Chart", "Balance over 30 years"]);
   }
 });
+
+test("while the head is open, a chunk reads only what arrived since the last one: 60,000 characters in 600 chunks", () => {
+  // Elements before root, so the head stays open until the very end; a read from the start each time is quadratic.
+  const rows = Array.from({ length: 2_800 }, (_, i) => [i, 1000 + i, 2000 + i, 3000 + i]);
+  const text = JSON.stringify({ elements: { line: { ...fixture.elements.line, props: { ...fixture.elements.line.props, rows } } }, root: "line" });
+  assert.ok(text.length > 60_000 && text.length < 62_000, `${text.length} characters`);
+  const memo = newFigureMemo();
+  const step = Math.ceil(text.length / 600);
+  const started = performance.now();
+  for (let end = step; end < text.length + step; end += step) figureState(running(text.slice(0, Math.min(end, text.length))), memo);
+  const took = performance.now() - started;
+  assert.ok(took < 500, `reading ${text.length.toLocaleString("en-US")} characters in 600 chunks took ${Math.round(took)} ms`);
+});
