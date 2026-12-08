@@ -220,8 +220,13 @@ export function layoutMachine(input: MachineInput, o: MachineOptions): MachineLa
     }
     // A lower row that the labels between its states make wider than the drawing takes the column instead.
     if (items.every((item) => item.x >= -0.5)) {
-      for (const item of items) boxes[item.id] = { x: item.x, y: top1, w: item.w, h: h1, lines: [labelOf.get(item.id) as string] };
-      return finishMachine(input, o, { mode: "row", main, boxes, top0, top1, h1, lineH, depth, margin: 0 }).layout;
+      // A corridor whose arrows need more levels than it holds is laid out again, as much deeper as they need.
+      const row = (deeper: number) => {
+        for (const item of items) boxes[item.id] = { x: item.x, y: top1 + deeper, w: item.w, h: h1, lines: [labelOf.get(item.id) as string] };
+        return finishMachine(input, o, { mode: "row", main, boxes, top0, top1: top1 + deeper, h1, lineH, depth, margin: 0 });
+      };
+      const first = row(0);
+      return first.deeper === 0 ? first.layout : row(first.deeper).layout;
     }
   }
 
@@ -346,12 +351,19 @@ function routePicker(boxes: Record<string, Box>, width: number) {
   };
 }
 
-/** Spreads the ends that share one side of a box: centred, `step` px apart, ordered by where their other end is. */
-function spread(count: number, index: number, step: number) {
-  return (index - (count - 1) / 2) * step;
+/** A box's corner radius as drawn: the ends that share a side keep to its straight part. */
+const CORNER = 8;
+
+/**
+ * Spreads the ends that share one side of a box, `side` px long: centred, `step` px apart, ordered by where their other
+ * end is, or closer together where the side is too short for that, so every end stays on the side.
+ */
+function spread(count: number, index: number, step: number, side: number) {
+  if (count < 2) return 0;
+  return (index - (count - 1) / 2) * Math.min(step, Math.max(0, side - 2 * CORNER) / (count - 1));
 }
 
-function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan): { layout: MachineLayout; crossed: number } {
+function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan): { layout: MachineLayout; crossed: number; deeper: number } {
   const { mode, main, boxes, h1 } = plan;
   const W = o.width;
   const lg = o.labelGap;
@@ -371,21 +383,28 @@ function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan
   const routes: { points: Point[]; at: LabelSpot[] }[] = new Array(input.transitions.length);
   let height = 0;
   let crossed = 0;
+  // How much deeper the corridor between the rows must be for every run in it to have its own level, in px.
+  let deeper = 0;
 
   if (mode === "row") {
     const top0 = plan.top0;
     const top1 = plan.top1;
     const mid = top0 + h1 + 46;
-    // Levels in the corridor between the rows, the prototype's first, then 6 px either side; a run takes the first level
-    // no overlapping run holds.
+    // Levels in the corridor between the rows, the prototype's first, then 6 px either side, then 6 px apart further
+    // down; a run takes the first level no overlapping run holds, so no two runs share one.
     const levels = [mid, mid - 6, mid + 6, mid - 12, mid + 12, mid - 18, mid + 18];
+    const levelAt = (k: number) => (k < levels.length ? levels[k] : mid + 18 + 6 * (k - levels.length + 1));
     const runs: { level: number; x0: number; x1: number }[] = [];
     const level = (x0: number, x1: number) => {
       const lo = Math.min(x0, x1) - 6;
       const hi = Math.max(x0, x1) + 6;
-      const free = levels.find((y) => !runs.some((run) => run.level === y && run.x0 < hi && lo < run.x1)) ?? levels[runs.length % levels.length];
-      runs.push({ level: free, x0: lo, x1: hi });
-      return free;
+      let k = 0;
+      // Bounded: each level passed is held by a run, and the runs are at most the transitions.
+      while (runs.some((run) => run.level === levelAt(k) && run.x0 < hi && lo < run.x1)) k += 1;
+      const y = levelAt(k);
+      runs.push({ level: y, x0: lo, x1: hi });
+      deeper = Math.max(deeper, y - (mid + 18));
+      return y;
     };
     // Below the second row, a track for each state-to-state arrow that would cross a state in that row.
     let below = top1 + h1 + 14;
@@ -419,7 +438,7 @@ function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan
     const port = (side: Map<string, number[]>, id: string, n: number) => {
       const list = [...(side.get(id) ?? [])].sort((p, q) => otherX(id, p) - otherX(id, q) || p - q);
       const b = boxes[id];
-      return b.x + b.w / 2 + spread(list.length, list.indexOf(n), 18);
+      return b.x + b.w / 2 + spread(list.length, list.indexOf(n), 18, b.w);
     };
     input.transitions.forEach((t, n) => {
       const a = boxes[t.from];
@@ -514,7 +533,7 @@ function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan
       if (fromMain && !toMain) {
         const siblings = [...(fromSide.get(t.from) ?? [])].sort((p, q) => boxes[input.transitions[p].to].y - boxes[input.transitions[q].to].y || p - q);
         const m = siblings.length;
-        const sy = cy(a) + (m > 1 ? spread(m, siblings.indexOf(n), 10) : 0);
+        const sy = cy(a) + spread(m, siblings.indexOf(n), 10, a.h);
         const sx = a.x + a.w;
         const tx = Math.round(b.x + Math.min(b.w / 2, 40));
         const candidates: Point[][] = [];
@@ -568,7 +587,7 @@ function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan
 
   const transitions = placeLabels(input, o, boxes, routes, kindOf, plan.depth, W, height);
   const states = Object.fromEntries(Object.entries(boxes).map(([id, b]) => [id, { x: b.x, y: b.y, w: b.w, h: b.h, lines: b.lines }]));
-  return { layout: { mode, width: W, height, main, states, transitions }, crossed };
+  return { layout: { mode, width: W, height, main, states, transitions }, crossed, deeper };
 }
 
 /** Places along a route, 12 px off it: above and below a level run, beside an upright one. */
@@ -854,7 +873,7 @@ function routeFlow(input: FlowInput, nodes: Record<string, Box & { row: number }
       return other(p).x + other(p).w / 2 - (other(q).x + other(q).w / 2) || p - q;
     });
     const b = nodes[id];
-    return b.x + b.w / 2 + (list.indexOf(n) - (list.length - 1) / 2) * 14;
+    return b.x + b.w / 2 + spread(list.length, list.indexOf(n), 14, b.w);
   };
   const boxes = Object.entries(nodes);
   const clear = (points: Point[], a: string, b: string) => !boxes.some(([id, box]) => id !== a && id !== b && crosses(points, rectOf(box), 2));
