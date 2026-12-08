@@ -80,7 +80,7 @@ test("the drawn parts fill the bar whether the parts sum to the total or miss it
   for (const sum of [100, 99.6, 100.4]) {
     const model = partsModel([{ label: "A", value: sum - 50 }, { label: "B", value: 30 }, { label: "C", value: 20 }], 100);
     const avail = 600;
-    const widths = partWidths(model.parts, model.total, avail);
+    const widths = partWidths(model.parts, avail);
     const drawn = widths.reduce((a, b) => a + b, 0);
     assert.ok(Math.abs(drawn - avail) <= 0.5, `sum ${sum}: drawn ${drawn} of ${avail}`);
     assert.ok(widths.every((w) => w <= avail), `sum ${sum}: a part is wider than the bar`);

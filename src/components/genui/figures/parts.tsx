@@ -130,7 +130,7 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
     const barH = Math.round(44 * k), barY = 4, gap = 1.5, padX = 10;
     const drawn = parts.map((part, index) => ({ part, index })).filter(({ part }) => part.drawn);
     const avail = width - gap * Math.max(0, drawn.length - 1);
-    const widths = partWidths(parts, model.total, avail);
+    const widths = partWidths(parts, avail);
     let x = 0;
     const geo = new Map<number, { x: number; w: number; inside: boolean; insideName: boolean }>();
     const widest = (index: number) => Math.max(textWidth(parts[index].label, size, 600), textWidth(money(parts[index].value), size, 450), textWidth(parts[index].shareText, size, 450));
