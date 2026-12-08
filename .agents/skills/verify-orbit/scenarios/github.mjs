@@ -5,6 +5,12 @@ import { githubSave } from "../../../../scripts/qa/settings-save.mjs";
 // A finished tool call is a closed <details> line, and its results show once the summary is clicked.
 async function openLine(line) {
   if (await line.evaluate((root) => root.matches("details:not([open])"))) await line.locator(":scope > summary").click();
+  await eventually(() => line.evaluate((root) => root.open), Boolean, { timeoutMs: 2_000, what: "the tool line to open" });
+  // The body opens over a transition. Let it end, so what is read next is the open state.
+  await line.evaluate(async (root) => {
+    const running = () => root.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
+    for (let round = 0; round < 5 && running().length > 0; round += 1) await Promise.allSettled(running().map((animation) => animation.finished));
+  });
 }
 
 const ISSUE = "https://github.com/aduthekaddu/orbit/issues/7";

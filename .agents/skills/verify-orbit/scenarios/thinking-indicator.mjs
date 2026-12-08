@@ -92,7 +92,8 @@ export default async function thinkingIndicator({ page, origin, mockUrl, step, s
       await thought.waitFor({ timeout: 10_000 });
       const done = await thought.evaluate(readLine);
       await shot(`${view.name.replace(" ", "-")}-thought`, thought);
-      const moving = done.line.filter((r) => r.active >= 20);
+      // The label's colour and its copy's opacity settle over 300 ms when the thought ends; nothing else may run.
+      const moving = done.line.filter((r) => r.active >= 20 && !/^(color|opacity)$/.test(r.name));
       step(`${view.name} the Thought line shows the still lightbulb`, !done.mark && done.icon && done.loops.length === 0 && moving.length === 0,
         `${done.mark ? "OrbitMark still shown" : done.icon ? "icon shown" : "no icon"}, loops ${list(done.loops)}, line runs ${list(moving)}`);
     } finally {

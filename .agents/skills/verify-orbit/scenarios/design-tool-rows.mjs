@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { startMockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
 import { startMockSearxng } from "../../../../scripts/qa/mock-searxng.mjs";
@@ -142,7 +144,7 @@ function fitIn({ minLine }) {
       if (minLine && line.getBoundingClientRect().height < minLine - 0.5) problems.push(`${name} line is ${Math.round(line.getBoundingClientRect().height)} high, under ${minLine}`);
     }
     for (const node of root.querySelectorAll("*")) {
-      if (!node.checkVisibility({ checkVisibilityCSS: true })) continue;
+      if (!node.checkVisibility({ checkVisibilityCSS: true }) || node.classList.contains("sr-only")) continue;
       const style = getComputedStyle(node);
       const clips = style.overflowX !== "visible" && node.scrollWidth > node.clientWidth + 1 && style.textOverflow !== "ellipsis" && !node.closest("[data-scroll-fade], [aria-label$=\"scroll\"]") && node.tagName !== "PRE" && node.tagName !== "CODE";
       if (clips && style.overflowX === "hidden") problems.push(`${name}: text cut in <${node.tagName.toLowerCase()}> (${node.scrollWidth} > ${node.clientWidth})`);
@@ -302,6 +304,7 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     await part("the stopped search line", async () => {
       const P = FIXTURE.activity.dark;
       const text = await slowSearch.getByRole("status").innerText();
+      await settled(live);
       const line = await read(lineOf_(slowSearch));
       const c = checker()
         .equal("words", text, "Search stopped")
@@ -315,6 +318,21 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       await shot("stopped-search-1440", slowSearch);
     });
     await part("the sweep of the stopped line", async () => sweep(live, "stopped", step, { touch: false }));
+
+    // The code runs live in a chat of their own, saved through the server's write path: no sandbox is needed.
+    const runsChat = await live.request.post(`${origin}/api/chats`);
+    const { id: runsId } = await runsChat.json();
+    seedRuns(runsId, RUNS);
+    const runsUrl = `${origin}/c/${runsId}`;
+    const code = live.locator('[data-tool-name="run_code"]').first();
+    const failedRun = live.locator('[data-tool-name="run_code"]').nth(1);
+    const openRuns = async () => {
+      await live.setViewportSize({ width: 1440, height: 900 });
+      await live.goto(runsUrl);
+      await composerReady(live);
+      await live.evaluate(() => document.fonts.ready.then(() => true));
+      await code.locator('[data-tool-status="succeeded"]').waitFor(WAIT);
+    };
 
     // --- 2. Every finished state, in one chat ------------------------------------------------------------------------
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -336,9 +354,12 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     const memory = page.locator('[data-tool-name="remember"]').last();
     await memory.locator('[data-tool-status="succeeded"]').waitFor(WAIT);
     await done(page, 30_000);
-    await send(page, "[qa:run-copy]");
-    const code = page.locator('[data-tool-name="run_code"]').last();
-    await code.locator('[data-tool-status="succeeded"]').waitFor({ timeout: 60_000 });
+    // With SearXNG gone, the next search fails. It runs before the MCP call, because a later message expires a card that waits.
+    await searxng.close();
+    searxng = null;
+    await send(page, "[qa:search] orbit");
+    const failed = page.locator('[data-tool-name="web_search"]').nth(1);
+    await failed.locator('[data-tool-status="failed"]').waitFor({ timeout: 30_000 });
     await done(page, 30_000);
     await send(page, "[qa:mcp-delete]");
     const card = page.locator('[data-mcp-call][data-mcp-status="waiting"]').last();
@@ -478,45 +499,61 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         c.equal("one tile per result in the open list", tiles, 3);
         step(`${where} the source list is the prototype's (34 high rows, 16px tiles, quiet title and host, fill on hover)`, c.problems.length === 0, c.text());
       });
+      await part(`${where} the reasoning line open`, async () => {
+        const line = thought;
+        const P0 = P;
+        await line.scrollIntoViewIfNeeded();
+        const rest = await read(line);
+        const c = checker()
+          .len("height", rest.height, P0.rest.line.height)
+          .lens("padding", rest.padding, P0.rest.line.padding)
+          .len("radius", rest.radius, P0.rest.line.radius)
+          .color("color at rest", rest.color, P0.rest.line.color)
+          .ok(`border widths ${rest.border.join("/")}, the pill's border is gone`, rest.border.every((width) => width === 0));
+          await line.click();
+        const content = page.locator('[data-state="open"][id^="radix-"]').last();
+        await content.waitFor(WAIT);
+        await settled(page);
+        const inner = content.locator(":scope > div").first();
+        const body = await read(inner);
+        const text = await read(inner.locator(":scope > *").first());
+        c.lens("body margin", body.margin.map((value, i) => (i === 0 ? Math.min(value, 2) : value)), P0.open.content.margin)
+          .len("body padding-left", body.padding[3], P0.open.content.padding[3])
+          .shadow("body edge", body.boxShadow, P0.open.content.boxShadow)
+          .len("reasoning size", text.fontSize, P0.reason.text.fontSize)
+          .len("reasoning line height", text.lineHeight, P0.reason.text.lineHeight)
+          .color("reasoning color", text.color, P0.reason.text.color);
+        const gap = await inner.evaluate((node) => {
+          const a = document.createElement("p");
+          const b = document.createElement("p");
+          a.textContent = b.textContent = "x";
+          node.firstElementChild.append(a, b);
+          const value = parseFloat(getComputedStyle(b).marginTop);
+          a.remove();
+          b.remove();
+          return value;
+        });
+        c.len("paragraph gap in reasoning", gap, P0.reason.gap);
+        step(`${where} the open reasoning line has the hairline-edged body and 14/22 secondary text`, c.problems.length === 0, c.text());
+        await shot(`reasoning-open-1440-${theme}`, thought.locator("xpath=.."));
+        await line.click();
+      });
       if (theme === "dark") {
-        await part("the reasoning line open", async () => {
-          const line = thought;
-          const P0 = FIXTURE.activity.dark;
-          await line.scrollIntoViewIfNeeded();
-          const rest = await read(line);
+        await part("the failed search line", async () => {
+          const error = tokens("dark")["--status-error"];
+          await failed.scrollIntoViewIfNeeded();
+          const l = lineOf_(failed);
+          const line = await read(l);
+          const body = failed.locator(":scope > div p").first();
+          const b = await read(body);
           const c = checker()
-            .len("height", rest.height, P0.rest.line.height)
-            .lens("padding", rest.padding, P0.rest.line.padding)
-            .len("radius", rest.radius, P0.rest.line.radius)
-            .color("color at rest", rest.color, P0.rest.line.color)
-            .ok(`border widths ${rest.border.join("/")}, the pill's border is gone`, rest.border.every((width) => width === 0));
-          c.equal("trigger name", (await line.innerText()).replace(/\s+/g, " ").trim().replace(/^(Thought( for \S+)?).*$/, "$1") !== "", true);
-          await line.click();
-          const content = page.locator('[data-state="open"][id^="radix-"]').last();
-          await content.waitFor(WAIT);
-          await settled(page);
-          const body = await read(content);
-          const text = await read(content.locator("p, div").first());
-          c.lens("body margin", body.margin.map((value, i) => (i === 0 ? Math.min(value, 2) : value)), P0.open.content.margin)
-            .len("body padding-left", body.padding[3], P0.open.content.padding[3])
-            .shadow("body edge", body.boxShadow, P0.open.content.boxShadow)
-            .len("reasoning size", text.fontSize, P0.reason.text.fontSize)
-            .len("reasoning line height", text.lineHeight, P0.reason.text.lineHeight)
-            .color("reasoning color", text.color, P0.reason.text.color);
-          const gap = await content.evaluate((node) => {
-            const a = document.createElement("p");
-            const b = document.createElement("p");
-            a.textContent = b.textContent = "x";
-            node.firstElementChild.append(a, b);
-            const value = parseFloat(getComputedStyle(b).marginTop);
-            a.remove();
-            b.remove();
-            return value;
-          });
-          c.len("paragraph gap in reasoning", gap, P0.reason.gap);
-          step("the open reasoning line has the hairline-edged body and 14/22 secondary text", c.problems.length === 0, c.text());
-          await shot("reasoning-open-1440-dark", page.locator('[data-message-role="assistant"]').nth(1));
-          await line.click();
+            .ok("a failed line starts open", await failed.evaluate((root) => root.matches("details[open]")))
+            .color("label color", line.color, error)
+            .color("error text color", b.color, error)
+            .len("error text size", b.fontSize, 14)
+            .len("error text line height", b.lineHeight, 22);
+          step("a failed search line starts open with its label and error in the error color", c.problems.length === 0, c.text());
+          await shot("search-failed-1440-dark", failed);
         });
         await part("the finished lines have no loop", async () => {
           const loops = await page.locator("[data-tool-name], [data-mcp-call]").evaluateAll((roots, source) => roots.flatMap((root) => new Function(`return (${source})`)()(root)), loopsIn.toString());
@@ -525,6 +562,7 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         });
       }
       await part(`${where} the code-run card`, async () => {
+        await openRuns();
         const S1 = S;
         const C = P.code;
         await code.scrollIntoViewIfNeeded();
@@ -572,6 +610,11 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         c.ok("no result line", result !== null);
         if (result) c.len("result line size", result.size, 12.5).ok(`result numbers ${result.numbers}`, /tabular-nums/.test(result.numbers)).ok(`result parts ${JSON.stringify(result.spans)}`, result.spans.length === 2);
         step(`${where} the code-run card is one sunken surface with the prototype's code size and the status as a dot and a word`, c.problems.length === 0, c.text());
+        const failedStatus = failedRun.locator('[role="status"][data-tool-status]');
+        const failedDot = await read(failedStatus, "::before");
+        const failedWord = await read(failedStatus);
+        const f = checker().color("dot on failure", failedDot.background, tokens(theme)["--status-error"]).color("word on failure", failedWord.color, tokens(theme)["--status-error"]);
+        step(`${where} a failed code run shows an error dot and its word in the error color`, f.problems.length === 0, f.text());
       });
       await part(`${where} the MCP card`, async () => {
         await waiting.scrollIntoViewIfNeeded();
@@ -634,44 +677,55 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       });
     }
 
-    // A failed search starts open, in the error color, on a page where SearXNG is gone.
+    // The light pass left the theme light.
     await prefs({ theme: "dark" });
     await page.reload();
     await composerReady(page);
-    await searxng.close();
-    searxng = null;
-    await send(page, "[qa:search] orbit");
-    const failed = page.locator('[data-tool-name="web_search"]').nth(1);
-    await failed.locator('[data-tool-status="failed"]').waitFor({ timeout: 30_000 });
-    await done(page, 30_000);
-    await part("the failed search line", async () => {
-      const error = tokens("dark")["--status-error"];
-      await failed.scrollIntoViewIfNeeded();
-      const l = lineOf_(failed);
-      const line = await read(l);
-      const body = failed.locator(":scope > div p").first();
-      const b = await read(body);
-      const c = checker()
-        .ok(`open ${await failed.evaluate((root) => root.open)}`, await failed.evaluate((root) => root.matches("details[open]")))
-        .color("label color", line.color, error)
-        .color("error text color", b.color, error)
-        .len("error text size", b.fontSize, 14)
-        .len("error text line height", b.lineHeight, 22);
-      step("a failed search line starts open with its label and error in the error color", c.problems.length === 0, c.text());
-      await shot("search-failed-1440-dark", failed);
-    });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await failed.locator('[data-tool-status="failed"]').waitFor(WAIT);
 
     // --- 3. Size sweeps on the finished states, on the desktop pointer and on touch ------------------------------------
     for (const root of [search, failed]) await open(root);
     await open(finishedSearch);
     await thought.click();
     await part("the sweep of the finished states", async () => sweep(page, "finished", step, { touch: false }));
+    await part("the sweep of the code runs", async () => {
+      await openRuns();
+      await sweep(live, "code runs", step, { touch: false });
+    });
     await prefs({ textSize: "xl" });
     await page.reload();
     await composerReady(page);
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await part("the sweep of the finished states at the largest text", async () => sweep(page, "finished xl", step, { touch: false, largest: true }));
+    await part("the sweep of the code runs at the largest text", async () => {
+      await openRuns();
+      await sweep(live, "code runs xl", step, { touch: false, largest: true });
+    });
     await prefs({ textSize: "md" });
+
+    // Allow once runs the call: the card's status turns to Succeeded with a green dot, and its output opens like a line.
+    await part("the MCP card after Allow once", async () => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await waiting.scrollIntoViewIfNeeded();
+      await waiting.getByRole("button", { name: "Allow once", exact: true }).click();
+      const finished = page.locator('[data-mcp-call][data-mcp-status="succeeded"]').last();
+      await finished.waitFor({ timeout: 60_000 });
+      await done(page, 60_000);
+      await settled(page);
+      await finished.scrollIntoViewIfNeeded();
+      const T = tokens("dark");
+      const dot = await read(finished.getByRole("status"), "::before");
+      const output = finished.locator("details > summary").filter({ hasText: "Output" });
+      const c = checker().color("dot on success", dot.background, T["--status-success"]).ok("an Output line", (await output.count()) === 1);
+      if ((await output.count()) === 1) {
+        const o = await read(output);
+        c.len("output line height", o.height, 28).color("output line color", o.color, T["--ink-3"]);
+      }
+      step("a finished MCP call shows a success dot and an Output line in the activity style", c.problems.length === 0, c.text());
+      await shot("mcp-card-finished-1440-dark", finished);
+      await sweep(page, "MCP finished", step, { touch: false });
+    });
 
     // Touch: every line takes a 44px tap, and the open lines fit.
     for (const view of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
@@ -695,13 +749,47 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         await eventually(() => phoneSearch.evaluate((root) => root.open), Boolean, { timeoutMs: 5_000, what: "the phone's search line to open" });
         await settled(phone);
         await shot(`search-open-${view.width}-dark`, phoneSearch);
-        await phone.locator('[data-tool-name="run_code"]').last().scrollIntoViewIfNeeded();
-        await shot(`code-card-${view.width}-dark`, phone.locator('[data-tool-name="run_code"]').last());
+        const thoughtPhone = phone.getByRole("button", { name: /^Thought/ });
+        await thoughtPhone.tap();
+        await settled(phone);
+        await shot(`reasoning-open-${view.width}-dark`, thoughtPhone.locator("xpath=.."));
         await phone.locator("[data-mcp-call]").last().scrollIntoViewIfNeeded();
         await shot(`mcp-card-${view.width}-dark`, phone.locator("[data-mcp-call]").last());
+        await phone.goto(runsUrl);
+        await composerReady(phone);
+        await phone.locator('[data-tool-name="run_code"]').first().scrollIntoViewIfNeeded();
+        const runsFit = await phone.evaluate(fitIn, { minLine: 44 });
+        step(`touch ${view.width}: the code runs fit the window`, runsFit.length === 0, runsFit.join("; "));
+        await shot(`code-card-${view.width}-dark`, phone.locator('[data-tool-name="run_code"]').first());
       });
       await context.close();
     }
+    await part("the touch shots in Light", async () => {
+      await prefs({ theme: "light" });
+      const context = await browser.newContext({ storageState, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      contexts.push(context);
+      const phone = await context.newPage();
+      await phone.goto(page.url());
+      await composerReady(phone);
+      const phoneSearch = phone.locator('[data-tool-name="web_search"]').first();
+      await phoneSearch.locator('[data-tool-status="succeeded"]').waitFor(WAIT);
+      await phoneSearch.scrollIntoViewIfNeeded();
+      await phoneSearch.locator(":scope > summary").tap();
+      await eventually(() => phoneSearch.evaluate((root) => root.open), Boolean, { timeoutMs: 5_000, what: "the phone's search line to open" });
+      await settled(phone);
+      await shot("search-open-375-light", phoneSearch);
+      const thoughtPhone = phone.getByRole("button", { name: /^Thought/ });
+      await thoughtPhone.tap();
+      await settled(phone);
+      await shot("reasoning-open-375-light", thoughtPhone.locator("xpath=.."));
+      await phone.locator("[data-mcp-call]").last().scrollIntoViewIfNeeded();
+      await shot("mcp-card-375-light", phone.locator("[data-mcp-call]").last());
+      await phone.goto(runsUrl);
+      await composerReady(phone);
+      await phone.locator('[data-tool-name="run_code"]').first().scrollIntoViewIfNeeded();
+      await shot("code-card-375-light", phone.locator('[data-tool-name="run_code"]').first());
+      await context.close();
+    });
   } finally {
     await prefs({ theme: saved.theme, textSize: saved.textSize, replyFont: saved.replyFont, chatWidth: saved.chatWidth, accent: ["pear", "cobalt", "ink"].includes(saved.accent) ? saved.accent : "pear" }).catch(() => {});
     for (const context of contexts) await context.close().catch(() => {});
@@ -712,6 +800,26 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     await page.request.put(`${origin}/api/settings`, { data: { githubToken: null } }).catch(() => {});
   }
 }
+
+// Saves a reply with finished code runs into a chat through the server's own write path, so the cards draw from stored
+// parts and the scenario needs no Docker. The browse suite runs with the sandbox off.
+function seedRuns(chatId, runs) {
+  execFileSync(process.execPath, ["--import", "tsx", "-e", `
+    const { Redactor } = require(${JSON.stringify(path.resolve("src/lib/chat-errors.ts"))});
+    const { finishChatReply, planChatWrite } = require(${JSON.stringify(path.resolve("src/lib/messages.ts"))});
+    const id = process.argv[1];
+    const parts = JSON.parse(process.argv[2]);
+    const redact = new Redactor(null);
+    const plan = planChatWrite(id, [{ id: id + "-prompt", role: "user", parts: [{ type: "text", text: "Run the examples" }] }], redact);
+    if ("error" in plan || !finishChatReply(plan, parts, redact)) process.exitCode = 1;
+  `, chatId, JSON.stringify(runs)], { cwd: path.resolve(".verify/sandbox"), env: { ...process.env, ORBIT_DATA_DIR: path.resolve(".verify/sandbox/data") }, stdio: "pipe" });
+}
+
+const SOURCE = 'import sys\ndef show():\n    print("  indented ✓ héllo")\n    print("line two")\n    print("err ✗", file=sys.stderr)\nshow()';
+const RUNS = [
+  { type: "tool-run_code", toolCallId: "seed-run-ok", state: "output-available", input: { language: "python", code: SOURCE }, output: { stdout: "  indented ✓ héllo\nline two\n", stderr: "err ✗\n", exitCode: 0, durationMs: 410, timedOut: false, truncated: false } },
+  { type: "tool-run_code", toolCallId: "seed-run-failed", state: "output-available", input: { language: "python", code: "import sys\nsys.exit(3)" }, output: { stdout: "", stderr: "", exitCode: 3, durationMs: 120, timedOut: false, truncated: false } },
+];
 
 function lineOf_(root) {
   return root.locator(":scope > summary, :scope > div, :scope > button").first();

@@ -116,6 +116,19 @@ PASS sizes: no primitive clips, overlaps or runs past the window, and the confir
 
 Screenshots, for the side-by-side with `proto/core/shots/`: `menu-1440-dark.png`, `menu-1440-light.png`, `tooltip-1440-dark.png`, `tooltip-1440-light.png`, `settings-1440-dark.png`, `settings-1440-light.png`, `confirm-1440-dark.png`, `confirm-1440-light.png`, `settings-375-dark.png`, `settings-375-light.png`.
 
+### design-tool-rows
+
+Compares what a reply shows while and after tools run with the core prototype's activity line, source list, code block and status word, through the numbers `scripts/parity/extract-prototype.mjs` reads into `data/prototype-core.json` (`activity` and `status`, in Dark and Light). Lengths match within 0.5px, colors within 1 of 255, durations within 5ms and curves within 0.001. Where the prototype changes a color on CSS `ease`, the app must use one of the curve tokens. The sandbox can be off: code runs are saved into a chat through `finishChatReply`, as `search-stopped` does, and the MCP server is added through the API against the loopback fixture.
+
+- **Running and stopped**, in a chat of their own: `[qa:think-slow]` shows a **Thinking** line, `[qa:search] slow orbit` a running search line. Each is 28 high at 1440, takes the prototype's running ink and has a shimmering label copy (1.6s linear, infinite, the prototype's gradient) and no border. The only loop in the reply's lines is that shimmer. A running search line has no caret and does not open. **Stop** turns it into a stopped line, in quiet ink, with no caret and no loop.
+- **Finished lines**, in one chat: GitHub, a search, reasoning, a memory and a failed search, then an MCP call. The closed search line is the prototype's `.act-line` (padding, radius, gap, 14/22, ink-3, a 300ms color transition, a `·` before the count, a 12px caret that turns 90 degrees over 220ms, a 14px icon) and holds no tile. Hover moves its color, its count and its caret to the secondary ink. Open, it has the 1px inset line along the body's left edge (margin 2 0 8 8, padding-left 16), and `details::details-content` grows over 220ms where `interpolate-size` is supported. The source list has 34px rows with a 16px tile, a quiet title and host, and a fill on hover; the GitHub rows are the same rows. The reasoning line opens to 14/22 secondary text with 4px between paragraphs. A failed search starts open with its label and error in the error color. A saved memory previews its text after a `·`.
+- **Cards**: the code-run card (saved runs: one succeeded with stdout and stderr, one that exited 3) and the MCP card waiting for approval are one sunken surface with a ring and no border, a 40px header, a 6px dot and a word for the status (success, error or neutral), the language as plain text, Commit Mono 13.5/21 regions on 16px sides, 28px copy buttons and a result line of 12.5px `tabular-nums` text. **Allow once** is not the accent. After **Allow once** the card shows a success dot and an Output line in the activity style.
+- **Sizes**: at widths 320 to 2560 and heights 375 and 812, and at the largest text size, for the running, stopped, finished, code-run and finished-MCP states, no page scrolls sideways, no line runs past the window, no text is cut except by an ellipsis, and a card header's title and status do not overlap. On touch at 375 and 390, every line is at least 44 high and no hover color applies.
+
+The scenario takes about 35 seconds and restores the preferences, the GitHub token, the SearXNG URL and its MCP server when it ends, also after a failure.
+
+Screenshots, for the side-by-side with `proto/core/shots/activity-expanded-*.png`: `search-open-1440-dark.png`, `search-open-1440-light.png`, `reasoning-open-1440-dark.png`, `reasoning-open-1440-light.png`, `search-open-375-dark.png`, `search-open-375-light.png`, `reasoning-open-375-dark.png`, `reasoning-open-375-light.png`, and our own `code-card-` and `mcp-card-` shots at 1440 and 375 in Dark and Light.
+
 ### early-stop
 
 Sends `[qa:slow] stop at once <time>` and clicks **Stop** before the first word. Checks **Stopped** and **Regenerate** on the empty reply, the saved reply in `GET /api/chats/<id>`, and both again after a reload. Then **Regenerate** streams words, and a second **Regenerate** stopped before its first word keeps **Stopped** after a reload.
@@ -521,16 +534,18 @@ Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390
 Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, then records where Escape puts focus. Evidence goes to `.verify/evidence/dialog-open-focus/`.
 ### thinking-indicator
 
-Sends `[qa:think-slow]` and reads the running animations while the **Thinking** pill shows, then presses **Stop** and reads the **Thought** pill. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. With normal motion the pill holds a busy `OrbitMark`, and its satellite is the only looping motion in the reply. With reduced motion the pill still holds the mark, and nothing in the reply runs for 20 ms or more. After Stop the pill shows the still lightbulb.
+Sends `[qa:think-slow]` and reads the running animations while the **Thinking** line shows, then presses **Stop** and reads the **Thought** line. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. With normal motion the only looping animation in the line is the shimmer on the label's copy (`::after`), the copy is shown, and a looping element added to the line makes the count two, so the check catches a second loop. With reduced motion nothing in the line runs for 20 ms or more and the label is solid ink. No view shows an `OrbitMark`. After Stop the line shows the lightbulb, loops nothing, and moves nothing but the label's colour and its copy's opacity as they settle.
 
-Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (the busy and looping lines only without reduced motion, the 20 ms line only with it):
+Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (the loop lines only without reduced motion, the 20 ms and solid ink lines only with it):
 
 ```
-PASS desktop the Thinking pill shows the OrbitMark
-PASS desktop the OrbitMark in the Thinking pill is busy
-PASS desktop the only looping motion in the reply is the OrbitMark satellite
-PASS desktop reduced nothing in the reply runs for 20 ms or more
-PASS desktop the Thought pill shows the still lightbulb
+PASS desktop the Thinking line shows no OrbitMark
+PASS desktop the only looping animation in the Thinking line is the label's shimmer
+PASS desktop the Thinking label's copy carries the band
+PASS desktop a second looping element in the line is caught by the loop count
+PASS desktop reduced nothing in the Thinking line runs for 20 ms or more
+PASS desktop reduced the Thinking label is solid ink, not transparent
+PASS desktop the Thought line shows the still lightbulb
 ```
 
 Screenshots: `<view>-thinking.png` and `<view>-thought.png`, with spaces as dashes.
