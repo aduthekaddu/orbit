@@ -8,7 +8,7 @@ const ACTIONS = ["Copy", "Edit", "Edit reply", "Regenerate", "Retry"];
 
 // Waits for every animation that has an end, as the page runs it.
 export const settleFinite = async () => {
-  const finite = () => document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+  const finite = () => document.getAnimations().filter((animation) => animation.playState !== "finished" && animation.effect?.getComputedTiming().endTime !== Infinity);
   // A tooltip that finishes closing removes its element and cancels its animation, which rejects `finished`. That is the only
   // cancellation that means nothing: any other cancelled animation is a part that stopped short. A replacement animation
   // (a tooltip that opens again) is picked up by the next pass, so sampling starts only when none is left.
@@ -27,7 +27,8 @@ export const settleFinite = async () => {
       }),
     );
   }
-  throw new Error("animations kept starting for 20 passes");
+  const left = finite().map((animation) => `${animation.animationName ?? animation.transitionProperty} on ${animation.effect?.target?.tagName?.toLowerCase()}[${animation.effect?.target?.dataset?.slot ?? ""}] ${animation.playState}`);
+  throw new Error(`animations kept starting for 20 passes: ${left.join(", ")}`);
 };
 
 // Each message's action buttons, with the opacity a user sees: the button's own times every ancestor's.
