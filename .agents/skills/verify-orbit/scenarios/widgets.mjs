@@ -5,7 +5,7 @@ import { eventually } from "../../../../src/lib/eventually.mjs";
 import { ask, PART, setTheme, settled, shareChat, stopSharing } from "../figure-kit.mjs";
 
 // The original eight in the figure style (slice 25): no card surface, a Card is a titled section, a Table has rules
-// only, a Callout a 2 px rule, Text is read-only. A view that cannot be drawn is one quiet line with Show data.
+// only, a Callout a 2 px rule, Text is editable in place in a private chat (and read-only in a share). A view that cannot be drawn is one quiet line with Show data.
 // A focusable generated control looks different on focus than on hover.
 const VIEWS = [
   { name: "1440", width: 1440, height: 900, touch: false, theme: "dark" },
@@ -56,7 +56,7 @@ export default async function widgets({ page, origin, step, shot }) {
       return tab.locator(PART).first();
     };
     try {
-      // [qa:all]: no surface, sections with hairlines, grouped numbers, nothing editable.
+      // [qa:all]: no surface, sections with hairlines, grouped numbers, one editable text.
       const all = await open("all");
       const ink = await tokens(tab);
       const read = await all.evaluate((root) => {
@@ -79,7 +79,8 @@ export default async function widgets({ page, origin, step, shot }) {
       step(`${view.name}: a card has no box or fill`, read.framed.length === 0 && read.cardBg === "rgba(0, 0, 0, 0)", JSON.stringify(read));
       step(`${view.name}: a card's title is 14/600 and its description tertiary`, read.title?.size === "14px" && read.title?.weight === "600" && read.description === ink["--ink-3"], JSON.stringify({ title: read.title, description: read.description }));
       step(`${view.name}: 42,000 shows in tabular figures`, /tabular-nums/.test(read.budget ?? ""), JSON.stringify(read.budget));
-      step(`${view.name}: no generated text is editable`, read.editable === 0, `${read.editable} editable`);
+      step(`${view.name}: the one generated text is editable`, read.editable === 1, `${read.editable} editable`);
+      await checkEditable(step, tab, all, view, { name: "Editable text", frame: "plain" });
       await shot(`all-${view.name}`, tab);
 
       // Focus looks different from hover on every focusable generated control.
@@ -169,12 +170,160 @@ export default async function widgets({ page, origin, step, shot }) {
       const long = await open("long");
       const wide = await long.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: document.documentElement.clientWidth }));
       step(`${view.name}: long text does not scroll the page sideways`, wide.scroll <= wide.width, JSON.stringify(wide));
+      await checkEditable(step, tab, long, view, { name: "Long code", frame: "code" });
     } finally {
       await context.close();
     }
   }
   await setTheme(page, origin, "dark");
+  await sharedTextStaysReadOnly({ page, origin, step, url: urls.all, codeUrl: urls.long });
+  await checkForcedColors(step, page, origin, urls.all, cookies, VIEWS[0]);
   await storedBeforeFigures({ page, origin, step });
+}
+
+const SIDES = ["Top", "Right", "Bottom", "Left"];
+
+/**
+ * A generated Text in a private chat edits in place: a dashed border at rest that turns solid on focus and takes the
+ * accent, typing and a plain-text paste change it, nothing typed becomes markup, Escape leaves it, Copy takes the
+ * edited code, and a reload shows the reply as the model wrote it.
+ */
+async function checkEditable(step, tab, root, view, { name, frame }) {
+  const label = `${view.name}: ${name}`;
+  const box = root.getByRole("textbox", { name, exact: true });
+  const found = await box.count();
+  step(`${label} is a textbox`, found === 1, `${found} textboxes`);
+  if (found !== 1) return;
+  const field = box.locator("xpath=ancestor-or-self::*[@data-text-field][1]");
+  const sides = () => field.evaluate((el, names) => names.map((side) => getComputedStyle(el)[`border${side}Style`]), SIDES);
+  const rest = await sides().catch(() => ["no frame"]);
+  step(`${label} has a dashed border at rest`, rest.every((side) => side === "dashed"), `border ${rest.join(" ")}`);
+  await box.focus();
+  const solid = await eventually(sides, (read) => read.every((side) => side === "solid"), { timeoutMs: 2_000, what: "the focused text to draw a solid border" }).catch(() => null);
+  step(`${label} border turns solid on focus`, solid !== null, `border ${solid?.join(" ")}`);
+  if (!view.touch) {
+    const colorOf = async () => {
+      await field.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))));
+      return field.evaluate((el) => getComputedStyle(el).borderTopColor);
+    };
+    await tab.evaluate(() => document.activeElement?.blur());
+    await box.hover();
+    const hover = await colorOf();
+    await box.focus();
+    const focus = await colorOf();
+    step(`${label} border takes its own color on focus, apart from hover`, hover !== focus, `hover ${hover}, focus ${focus}`);
+    await tab.mouse.move(0, 0);
+  }
+  await box.focus();
+  await tab.keyboard.press("Control+End");
+  await tab.keyboard.type(" <b>typed</b>");
+  const typed = await box.evaluate((el) => ({ text: el.textContent, children: el.querySelectorAll("b, img, script").length }));
+  step(`${label} shows what is typed, as text`, typed.text.endsWith(" <b>typed</b>") && typed.children === 0, JSON.stringify({ tail: typed.text.slice(-20), children: typed.children }));
+  await tab.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(tab.url()).origin });
+  await tab.evaluate(() => navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob(['<b id="pasted">bold</b><img src="x" onerror="window.__pasted=1">'], { type: "text/html" }), "text/plain": new Blob(["plain pasted"], { type: "text/plain" }) })]));
+  await tab.keyboard.press("Control+End");
+  await tab.keyboard.press("ControlOrMeta+V");
+  const pasted = await eventually(() => box.evaluate((el) => ({ text: el.textContent, elements: el.querySelectorAll("*").length, ran: window.__pasted ?? 0 })), (read) => read.text.includes("plain pasted"), { timeoutMs: 3_000, what: "the pasted text" }).catch(() => null);
+  step(`${label} takes a paste as plain text`, pasted !== null && pasted.elements === 0 && pasted.ran === 0 && !pasted.text.includes("bold"), JSON.stringify(pasted));
+  if (frame === "code") {
+    await checkLines(step, tab, root, box, label);
+    await box.focus();
+    if (!view.touch) {
+      await tab.keyboard.press("Tab");
+      const out = await box.evaluate((el) => document.activeElement !== el);
+      await tab.keyboard.press("Shift+Tab");
+      const inside = await box.evaluate((el) => document.activeElement === el);
+      await tab.keyboard.press("Shift+Tab");
+      const copyFocused = await root.getByRole("button", { name: "Copy", exact: true }).evaluate((el) => document.activeElement === el);
+      step(`${label} Tab leaves the code editor, Shift+Tab returns and goes on to Copy: no trap`, out && inside && copyFocused, JSON.stringify({ out, inside, copyFocused }));
+      await box.focus();
+    }
+  }
+  await tab.keyboard.press("Escape");
+  const left = await box.evaluate((el) => document.activeElement !== el);
+  step(`${label} Escape leaves the field`, left, `still focused: ${!left}`);
+  await tab.reload();
+  await tab.locator(PART).first().waitFor({ timeout: 30_000 });
+  await settled(tab);
+  const again = await root.getByRole("textbox", { name, exact: true }).evaluate((el) => el.textContent);
+  step(`${label} shows the reply as written after a reload`, !again.includes("typed") && !again.includes("plain pasted"), JSON.stringify(again.slice(-40)));
+}
+
+/**
+ * Two lines typed with Enter and three lines pasted read back, and Copy puts them on the clipboard, with their line
+ * breaks. The clipboard holds a seed no expected text contains, so only Copy can satisfy the wait.
+ */
+async function checkLines(step, tab, root, box, label) {
+  await box.focus();
+  await tab.keyboard.press("Control+A");
+  await tab.keyboard.press("Delete");
+  await tab.keyboard.type("one");
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.type("two");
+  await tab.evaluate(() => navigator.clipboard.writeText("seed a\nseed b\nseed c"));
+  await tab.keyboard.press("Control+End");
+  await tab.evaluate(() => navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob(["a\nb\nc"], { type: "text/plain" }) })]));
+  await tab.keyboard.press("ControlOrMeta+V");
+  await tab.evaluate(() => navigator.clipboard.writeText("SEED"));
+  await root.getByRole("button", { name: "Copy", exact: true }).click();
+  const expected = "one\ntwoa\nb\nc";
+  const copied = await eventually(() => tab.evaluate(() => navigator.clipboard.readText()), (text) => text === expected, { timeoutMs: 3_000, what: "Copy to put the two typed and three pasted lines on the clipboard" }).catch((error) => error.message.slice(-80));
+  step(`${label} Copy keeps the line breaks of typed and pasted lines`, copied === expected, JSON.stringify(copied));
+}
+
+/** Under forced colors hover and focus can share one border color, so focus keeps a system-colored outline hover lacks. */
+async function checkForcedColors(step, page, origin, url, cookies, view) {
+  const context = await page.context().browser().newContext({ viewport: { width: view.width, height: view.height }, forcedColors: "active" });
+  try {
+    await context.addCookies(cookies);
+    const tab = await context.newPage();
+    await tab.goto(url);
+    await tab.locator(PART).first().waitFor({ timeout: 30_000 });
+    await settled(tab);
+    for (const name of ["Editable text"]) {
+      const box = tab.getByRole("textbox", { name, exact: true });
+      const outline = () => box.evaluate((el) => { const cs = getComputedStyle(el); return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), color: cs.outlineColor }; });
+      await tab.evaluate(() => document.activeElement?.blur());
+      await box.hover();
+      const hover = await outline();
+      await box.focus();
+      const focus = await outline();
+      step(`forced colors: ${name} shows an outline on focus that hover does not`, focus.style !== "none" && focus.width >= 2 && (hover.style === "none" || hover.width === 0), `hover ${JSON.stringify(hover)}, focus ${JSON.stringify(focus)}`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/** A share link shows the editable text as plain text: nothing to focus or type in. */
+async function sharedTextStaysReadOnly({ page, origin, step, url, codeUrl }) {
+  for (const [kind, chatUrl, words] of [["plain", url, "Click this sentence to edit it in place."], ["code", codeUrl, "supercalifragilistic"]]) {
+    const chatId = new URL(chatUrl).pathname.split("/").pop();
+    const { url: shareUrl } = await shareChat(page, origin, chatId);
+    const reader = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      const shared = await reader.newPage();
+      await shared.goto(`${origin}${shareUrl}`);
+      await shared.getByText(words, { exact: false }).first().waitFor({ timeout: 20_000 });
+      const read = await shared.evaluate(() => ({
+        editable: [...document.querySelectorAll("*")].filter((el) => el.isContentEditable || el.getAttribute("role") === "textbox").length,
+        ownerActions: [...document.querySelectorAll("button, textarea, [role=textbox]")].map((el) => el.getAttribute("aria-label") || el.textContent.trim()).filter((name) => /^(Share|Regenerate|Edit|Edit message|Ask anything|Send)$/.test(name)),
+      }));
+      step(`a signed-out share of ${kind} text has nothing editable and no owner action`, read.editable === 0 && read.ownerActions.length === 0, JSON.stringify(read));
+    } finally {
+      await reader.close();
+    }
+    // The preview in the owner's Share dialog draws the same snapshot, read-only too.
+    await page.goto(chatUrl);
+    await page.locator(PART).first().waitFor({ timeout: 30_000 });
+    await page.getByRole("toolbar", { name: "Chat actions" }).getByRole("button", { name: "Share", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Share chat" });
+    await dialog.getByText(words, { exact: false }).first().waitFor({ timeout: 20_000 });
+    const preview = await dialog.evaluate((node) => ({ editable: [...node.querySelectorAll("*")].filter((el) => el.isContentEditable || el.getAttribute("role") === "textbox").length }));
+    step(`the share preview of ${kind} text has nothing editable`, preview.editable === 0, JSON.stringify(preview));
+    await page.keyboard.press("Escape");
+    await stopSharing(page, origin, chatId);
+  }
 }
 
 /** Runs in the page: the words of a node as server markup reads them (the legacy fixtures' visibleText). */
