@@ -17,7 +17,9 @@ import { getDb, type OrbitDb } from "@/lib/db";
 import { artifacts, chats, messages, shares, user } from "@/lib/db/schema";
 import { fileRefPart } from "@/lib/files/limits";
 import { claimPromptFiles, uploadFile } from "@/lib/files/store";
+import { SharedPage } from "@/components/share/shared-thread";
 import { catalog } from "@/lib/genui/catalog";
+import { FIGURES } from "@/lib/genui/figures";
 import { calloutShowsNote, parseRenderSpec } from "@/lib/genui/spec";
 import { parseViewer } from "@/lib/policy";
 import { sharePreviewSchema } from "@/lib/share/contract";
@@ -537,7 +539,7 @@ async function projectedWidget(spec: unknown) {
 }
 const drawnText = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(node).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 function chatText(spec: unknown) {
-  const parsed = parseRenderSpec(spec);
+  const parsed = parseRenderSpec(spec, "stored");
   assert.ok(parsed.ok, "the fixture is a widget the chat draws");
   return drawnText(createElement(SpecView, { spec: parsed.spec }));
 }
@@ -753,4 +755,69 @@ test("only one concurrent create can use the same revision, and chat deletion re
   assert.deepEqual(await json(await ownerRequest("GET")), { shares: [] });
   assert.equal(await publicShare(token), null);
   assert.equal((await frame(token)).status, 404);
+});
+
+/** One stored render_ui part as the tool writes it, under its own private call id. */
+function figurePart(key: string, type: string, props: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  const spec = { root: key, elements: { [key]: { type, props, children: [] } } };
+  return { type: "tool-render_ui", toolCallId: `PRIVATE-CALL-${key}`, state: "output-available", input: spec, output: { ok: true, spec }, ...extra };
+}
+
+test("a figure share copies only its allowlisted fields, from finished figures on the shared branch", async () => {
+  const lineProps = {
+    kind: "line", title: "Balance over 30 years", PRIVATE: "PRIVATE-NESTED",
+    columns: [{ key: "year", label: "Year", note: "PRIVATE-NESTED" }, { key: "r10", label: "10%" }],
+    x: "year", y: ["r10"], caption: "Interest added once a year", rows: [[0, 10000], [1, 11000]], v: 1,
+  };
+  const barProps = {
+    kind: "bar", title: "Sales by quarter", columns: [{ key: "q", label: "Quarter" }, { key: "s", label: "Sales" }], x: "q", y: ["s"],
+    annotations: [{ kind: "mean", label: "Mean", PRIVATE: "PRIVATE-NESTED" }], rows: [["Q1", 120000], ["Q2", 98000]], v: 1,
+  };
+  const partsProps = {
+    title: "Monthly budget", total: 3200, secret: "PRIVATE-NESTED",
+    items: [{ label: "Rent", value: 1200, PRIVATE: "PRIVATE-NESTED" }, { label: "Food", value: 450 }], v: 1,
+  };
+  db.update(messages).set({ parts: JSON.stringify([
+    { type: "text", text: "Here are the figures." },
+    figurePart("privateKeyLine", "Chart", lineProps),
+    figurePart("privateKeyBar", "Chart", barProps),
+    figurePart("privateKeyParts", "Parts", partsProps),
+    { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-refused", state: "output-available", input: { title: "PRIVATE-REFUSED" }, output: { ok: false, error: "PRIVATE-REFUSED", raw: { title: "PRIVATE-REFUSED" } } },
+    { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-error", state: "output-error", input: { title: "PRIVATE-REFUSED" }, errorText: "PRIVATE-REFUSED" },
+    { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-running", state: "input-streaming", input: { title: "PRIVATE-RUNNING" } },
+    { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-stopped", state: "output-error", input: { title: "PRIVATE-RUNNING" }, errorText: "Stopped" },
+    figurePart("privateKeyNewer", "Chart", { ...barProps, title: "PRIVATE-NEWER", v: 2 }),
+  ]) }).where(eq(messages.id, leafId)).run();
+  db.update(messages).set({ parts: JSON.stringify([figurePart("privateKeySibling", "Chart", { ...barProps, title: "PRIVATE-BRANCH-B" })]) })
+    .where(eq(messages.id, headId)).run();
+
+  const result = sharePreviewSchema.parse(await preview());
+  const { token } = await publish({ ...publishRequest, previewHash: result.previewHash });
+  const stored = db.select({ snapshot: shares.snapshot }).from(shares).get()?.snapshot ?? "";
+  const shared = await publicShare(token);
+  assert.ok(shared, "the published token loads");
+  const page = renderToStaticMarkup(createElement(SharedPage, { snapshot: shared.snapshot, artifacts: { token }, heading: "h1", meta: "Read-only copy" }));
+
+  for (const [where, body] of [["the stored bytes", stored], ["the page body", page]] as const) {
+    for (const text of ["Balance over 30 years", "Sales by quarter", "Monthly budget"]) assert.ok(body.includes(text), `expected the figure's title in ${where}: ${text}`);
+    for (const marker of ["PRIVATE-NESTED", "PRIVATE-REFUSED", "PRIVATE-RUNNING", "PRIVATE-BRANCH-B", "PRIVATE-NEWER", "PRIVATE-CALL", "privateKey", "argsText", "data-widget-answer"]) {
+      assert.equal(body.includes(marker), false, `${where} holds ${marker}`);
+    }
+  }
+  const widgets = result.snapshot.messages[1].parts.filter((part) => part.type === "widget");
+  assert.equal(widgets.length, 3);
+  for (const widget of widgets) {
+    if (widget.type !== "widget") continue;
+    assert.deepEqual(Object.keys(widget.spec.elements), ["e0"]);
+    assert.equal(widget.spec.root, "e0");
+    assert.equal(widget.spec.elements.e0.props.v, 1);
+  }
+});
+
+test("each figure publishes exactly the fields of its schema, so a new prop forces a decision", () => {
+  for (const [type, figure] of Object.entries(FIGURES)) {
+    const keys = [...new Set(figure.objects.flatMap((object) => Object.keys(object.shape)))].sort();
+    assert.deepEqual([...figure.PUBLIC_FIELDS].sort(), keys, `${type} publishes other fields than its schema has`);
+    assert.ok(keys.length > 0, `${type} has no fields`);
+  }
 });

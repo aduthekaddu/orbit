@@ -1,25 +1,15 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { RenderUiPart, SpecView } from "./render-ui";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
+import { RenderUiPart, SpecView } from "./render-ui";
 import { parseRenderSpec } from "../../lib/genui/spec";
+import { renderUiTool } from "../../lib/genui/tool";
 
-const card = {
-  root: "card",
-  elements: {
-    card: {
-      type: "Card",
-      props: { title: "Smoke", description: null },
-      children: ["metric"],
-    },
-    metric: {
-      type: "Metric",
-      props: { label: "Checks", value: "1", hint: null },
-      children: [],
-    },
-  },
-};
+const line = JSON.parse(readFileSync("scripts/qa/fixtures/figures/01-line.json", "utf8"));
+const lineText = JSON.stringify(line);
+const headOf = (text: string) => text.slice(0, text.indexOf('"columns":[') + '"columns":['.length);
 
 function renderPart(overrides: Partial<ToolCallMessagePartProps>) {
   return renderToStaticMarkup(<RenderUiPart
@@ -29,206 +19,116 @@ function renderPart(overrides: Partial<ToolCallMessagePartProps>) {
   />);
 }
 
-test("a stopped spec shows a muted fallback without raw arguments", () => {
-  const html = renderPart({ argsText: '{"root":"unfinished', status: { type: "incomplete", reason: "error" } });
+async function accepted(input: unknown) {
+  return (renderUiTool.execute as (input: unknown, options: unknown) => Promise<unknown>)(input, { toolCallId: "t", messages: [], context: {} });
+}
+
+/** The text a reader sees: no tags, no visually hidden words. */
+function visibleText(html: string) {
+  return html
+    .replace(/<span class="sr-only"[^>]*>[^<]*<\/span>/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+test("waiting: a run with no figure head yet is a hidden Building view status and nothing else", () => {
+  const html = renderPart({ argsText: '{"root":"li' });
+  assert.match(html, /data-genui-state="waiting"/);
+  assert.match(html, /role="status"[^>]*>Building view</);
+  assert.doesNotMatch(html, /data-slot="skeleton"|aria-busy/);
+});
+
+test("frame: once the head is known the figure shows its title and a frame, busy, with nothing drawn", () => {
+  const html = renderPart({ argsText: headOf(lineText) });
+  assert.match(html, /<figure[^>]*data-genui-state="frame"/, 'expected a figure element with data-genui-state="frame"');
+  assert.match(html, /aria-busy="true"/);
+  assert.match(html, />Balance over 30 years</);
+  assert.doesNotMatch(html, /data-mark|<button/);
+});
+
+test("ready: an accepted spec draws its figure with title and caption, no longer busy", async () => {
+  const html = renderPart({ argsText: lineText, args: line, status: { type: "complete" }, result: await accepted(line) });
+  assert.match(html, /<figure[^>]*data-genui-state="ready"/);
+  assert.match(html, /data-figure="chart"/);
+  assert.match(html, />Balance over 30 years</);
+  assert.match(html, /10,000 dollars, interest added once a year/);
+  assert.doesNotMatch(html, /aria-busy="true"/);
+});
+
+test("refused: one quiet line with the noun, the first error and Show data, and the title kept", async () => {
+  const invalid = JSON.parse(readFileSync("scripts/qa/fixtures/figures/14-invalid.json", "utf8"));
+  const html = renderPart({ argsText: JSON.stringify(invalid), args: invalid, status: { type: "complete" }, result: await accepted(invalid) });
+  assert.match(html, /data-genui-state="refused"/);
   assert.match(html, /data-genui-fallback/);
-  assert.match(html, /text-muted-foreground/);
+  assert.match(html, /Could not draw this chart\./);
+  assert.match(html, /y &#x27;revenue&#x27; is not a column|y 'revenue' is not a column/);
+  assert.match(html, />Show data</);
+  assert.match(html, />Sales by quarter</);
+  assert.doesNotMatch(html, /role="alert"|Could not show this view|<details/);
+});
+
+test("refused: an old component or an unknown type is a view", () => {
+  const html = renderPart({ status: { type: "complete" }, result: { ok: false, error: "elements.a.type: unknown component Gauge", raw: {} } });
+  assert.match(html, /Could not draw this view\./);
+});
+
+test("refused by the tool's own error text, and the tool status stays on the wrapper", () => {
+  const html = renderPart({ status: { type: "incomplete", reason: "cancelled" }, isError: true, result: { error: "Invalid input for tool render_ui: elements: expected record" } });
+  assert.match(html, /data-tool-status="failed"/);
+  assert.match(html, /Could not draw this view\. Invalid input for tool render_ui/);
+});
+
+test("a version this build does not know is the same quiet line", () => {
+  const newer = structuredClone(line);
+  newer.elements.line.props.v = 2;
+  const html = renderPart({ status: { type: "complete" }, result: { ok: true, spec: newer } });
+  assert.match(html, /Could not draw this chart\. Saved by a newer version of Orbit\./);
+});
+
+test("stopped: a run that ended early is the muted Stopped line under the title it had", () => {
+  const html = renderPart({ argsText: headOf(lineText), status: { type: "incomplete", reason: "cancelled" } });
+  assert.match(html, /data-genui-state="stopped"/);
   assert.match(html, />Stopped</);
-  assert.doesNotMatch(html, /unfinished|<pre|<details/);
+  assert.match(html, />Balance over 30 years</);
+  assert.doesNotMatch(html, /aria-busy="true"/);
 });
 
-test("a running spec keeps building until the stream stops", () => {
-  const html = renderPart({ argsText: '{"root":"unfinished' });
-  assert.match(html, />Building view</);
-  assert.match(html, /data-slot="skeleton"/);
-  assert.doesNotMatch(html, /data-genui-fallback|Stopped/);
-});
-
-test("a rejected spec keeps its error fallback", () => {
-  const html = renderPart({ result: { error: "Invalid tool arguments" }, isError: true, status: { type: "complete" } });
-  assert.match(html, /data-genui-fallback/);
-  assert.match(html, /Invalid tool arguments/);
-  assert.doesNotMatch(html, />Stopped</);
-});
-
-test("a spec cancelled by a follow-up message shows one muted Stopped fallback without raw arguments", () => {
-  const html = renderPart({
-    argsText: '{"root":"unfinished',
-    result: { error: "User cancelled tool call by sending a new message." },
-    isError: true,
-    status: { type: "complete" },
-  });
-  assert.match(html, /<p data-genui-fallback="[^"]*" class="text-sm text-muted-foreground">Stopped<\/p>/);
-  assert.doesNotMatch(html, /text-destructive|unfinished|User cancelled|<pre|<details/);
-});
-
-test("a widget whose children loop back shows the fallback instead of drawing without end", () => {
-  const twoCards = {
+test("the original eight draw in the new style: no card surface, no editable text, numbers grouped", () => {
+  const spec = {
     root: "card",
     elements: {
-      card: { type: "Card", props: { title: "T" }, children: ["inner"] },
-      inner: { type: "Card", props: { title: "A" }, children: ["card"] },
+      card: { type: "Card", props: { title: "Quarterly report", description: "Every component" }, children: ["metric", "table", "text", "callout"] },
+      metric: { type: "Metric", props: { label: "Active users", value: 42000, change: 12, changeFormat: "percent" }, children: [] },
+      table: { type: "Table", props: { columns: ["Team", "Budget"], rows: [["Ada", 42000]] }, children: [] },
+      text: { type: "Text", props: { content: "Read-only words", format: "plain" }, children: [] },
+      callout: { type: "Callout", props: { tone: "warning", title: "Heads up", text: "Over budget" }, children: [] },
     },
   };
-  const selfMetric = { root: "metric", elements: { metric: { type: "Metric", props: { label: "Count", value: 1 }, children: ["metric"] } } };
-  for (const spec of [twoCards, selfMetric]) {
-    const html = renderPart({ args: spec, result: { ok: true, spec }, status: { type: "complete" } });
-    assert.match(html, /data-genui-fallback/);
-    assert.match(html, /Could not show this view/);
-    assert.doesNotMatch(html, /\sdata-genui=/);
-    assert.doesNotMatch(html, />Count</);
-  }
-});
-
-test("a valid card renders its title and metric", () => {
-  const outcome = parseRenderSpec(card);
-  assert.equal(outcome.ok, true);
-  if (!outcome.ok) return;
-  const html = renderToStaticMarkup(<SpecView spec={outcome.spec} />);
-  assert.match(html, /Smoke/);
-  assert.match(html, /Checks/);
-  assert.match(html, />1</);
-});
-
-test("editable text renders its content in a textbox", () => {
-  const outcome = parseRenderSpec({
-    root: "text",
-    elements: {
-      text: { type: "Text", props: { content: "const value = 1 < 2;" }, children: [] },
-    },
-  });
-  assert.equal(outcome.ok, true);
-  if (!outcome.ok) return;
-  const html = renderToStaticMarkup(<SpecView spec={outcome.spec} />);
-  assert.match(html, /contenteditable="true"/i);
-  assert.match(html, /role="textbox"/);
-  assert.match(html, /const value = 1 &lt; 2;/);
-});
-
-function element(type: string, props: Record<string, unknown>, children: string[] = []) {
-  return { type, props, children };
-}
-
-const allSpec = {
-  root: "card",
-  elements: {
-    card: element("Card", { title: "Quarterly report", description: "Every catalog component." }, ["metric", "kv", "table", "callout", "button"]),
-    metric: element("Metric", { label: "Active users", value: 1234, hint: "Up 12% from last week" }),
-    kv: element("KeyValue", { items: [{ label: "Owner", value: "Ada" }, { label: "Budget", value: 42000 }] }),
-    table: element("Table", { columns: ["Name", "Role", "Score"], rows: [["Ada", "Engineer", 98], ["Grace", "Admiral", 91]] }),
-    callout: element("Callout", { tone: "warning", title: "Heads up", text: "Check the budget.", statePath: "/note" }),
-    button: element("Button", { label: "Save note", action: "note", note: "Saved." }),
-  },
-};
-
-function renderSpec(spec: unknown) {
-  return renderPart({ args: spec, result: { ok: true, spec }, status: { type: "complete" } });
-}
-
-test("a finished view renders on exactly one surface with grouped numbers", () => {
-  const html = renderSpec(allSpec);
-  assert.equal(html.match(/data-genui="/g)?.length, 1);
+  const parsed = parseRenderSpec(spec, "new");
+  assert.ok(parsed.ok);
+  const html = renderToStaticMarkup(<SpecView spec={parsed.spec} />);
   assert.match(html, />42,000</);
-  assert.match(html, />1234</);
-  assert.doesNotMatch(html, />42000</);
-  assert.doesNotMatch(html, /Generated UI|Succeeded/);
+  assert.match(html, /<span class="sr-only">Warning<\/span>/);
+  assert.doesNotMatch(html, /contenteditable|role="textbox"|rounded-xl border bg-card/);
 });
 
-test("a metric change shows its sign, arrow, and tone", () => {
-  const html = renderSpec({
-    root: "up",
-    elements: { up: element("Metric", { label: "Revenue", value: 1200, change: 12, changeFormat: "percent" }) },
+test("a table of 13 rows opens at 12 with Show all 13 rows", () => {
+  const rows = Array.from({ length: 13 }, (_, index) => [`Row ${index + 1}`, index]);
+  const parsed = parseRenderSpec({ root: "t", elements: { t: { type: "Table", props: { columns: ["Name", "Value"], rows }, children: [] } } }, "new");
+  assert.ok(parsed.ok);
+  const html = renderToStaticMarkup(<SpecView spec={parsed.spec} />);
+  assert.equal((html.match(/<tr/g) ?? []).length, 13, "one header row and 12 body rows");
+  assert.match(html, />Show all 13 rows</);
+});
+
+for (const file of readdirSync("src/lib/genui/fixtures/legacy")) {
+  test(`legacy ${file} draws the text it drew before, in the new look`, () => {
+    const { part, text } = JSON.parse(readFileSync(`src/lib/genui/fixtures/legacy/${file}`, "utf8"));
+    const html = renderPart({ toolCallId: part.toolCallId, args: part.input, argsText: JSON.stringify(part.input), status: { type: "complete" }, result: part.output });
+    // A code block gains a Copy action in the new look; every other word is the one stored replies drew before.
+    assert.equal(visibleText(html.replace(/<button[^>]*>Copy<\/button>/g, "")), text);
+    assert.doesNotMatch(html, /contenteditable/);
   });
-  assert.match(html, /data-tone="positive"[^>]*>.*data-arrow="up".*\+12%/s);
-  const cheaper = renderSpec({
-    root: "down",
-    elements: { down: element("Metric", { label: "Cost", value: 9, change: -8, changeFormat: "percent", changeTone: "positive" }) },
-  });
-  assert.match(cheaper, /data-tone="positive"[^>]*>.*data-arrow="down".*-8%/s);
-});
-
-test("a metric change that rounds to zero shows no arrow and no tone", () => {
-  for (const change of [-0.001, 0.004]) {
-    const html = renderSpec({ root: "m", elements: { m: element("Metric", { label: "Drift", value: 50, change, changeFormat: "percent" }) } });
-    assert.match(html, /data-tone="neutral"[^>]*>0%</, `change ${change}`);
-    assert.doesNotMatch(html, /data-arrow/, `change ${change}`);
-  }
-  const moved = renderSpec({ root: "m", elements: { m: element("Metric", { label: "Drift", value: 50, change: 0.005, changeFormat: "percent" }) } });
-  assert.match(moved, /data-tone="positive"[^>]*>.*data-arrow="up".*\+0\.01%/s);
-});
-
-test("a huge table opens at twelve rows with a control for the rest", () => {
-  const rows = Array.from({ length: 220 }, (_, index) => [index + 1, `Team ${index % 12}`, (index + 1) * 1000]);
-  const html = renderSpec({ root: "table", elements: { table: element("Table", { columns: ["Row", "Team", "Budget"], rows }) } });
-  const body = /<tbody[^>]*>(.*?)<\/tbody>/s.exec(html)?.[1] ?? "";
-  assert.equal(body.match(/<tr/g)?.length, 12);
-  assert.match(html, />Show all 220 rows</);
-  assert.match(html, />12,000</);
-});
-
-test("a callout carries its tone", () => {
-  const html = renderSpec({ root: "c", elements: { c: element("Callout", { tone: "warning", text: "Careful" }) } });
-  assert.match(html, /<div data-callout="[^"]*" data-tone="warning"/);
-});
-
-test("an invalid spec is one line with a closed Details disclosure", () => {
-  const html = renderPart({ result: { ok: false, error: "elements.card.props.title: expected string", raw: { root: "card" } }, status: { type: "complete" } });
-  assert.match(html, /<details data-genui-fallback="[^"]*"[^>]*>/);
-  assert.doesNotMatch(html, /<details[^>]* open/);
-  assert.match(html, /Could not show this view/);
-  assert.match(html, />Details</);
-});
-
-function summaryCard(extra: Record<string, unknown>) {
-  return {
-    root: "card",
-    elements: {
-      card: { type: "Card", props: { title: "Weekly summary" }, children: ["total", "rows"] },
-      total: { type: "Metric", props: { label: "Total", value: 42 }, children: [] },
-      rows: { type: "Card", props: { title: "Per day" }, children: ["day"], ...extra },
-      day: { type: "Text", props: { content: "Row text" }, children: [] },
-    },
-  };
 }
-
-function drawn(spec: unknown) {
-  return renderPart({ args: spec as never, result: { ok: true, spec }, status: { type: "complete" } });
-}
-
-test("a stored card whose repeat names a missing list draws its title and metric with no rows", () => {
-  const html = drawn(summaryCard({ repeat: { statePath: "/items" } }));
-  assert.doesNotMatch(html, /data-genui-fallback/);
-  assert.match(html, /Weekly summary/);
-  assert.match(html, />Total</);
-  assert.match(html, />42</);
-  assert.match(html, /Per day/);
-  assert.doesNotMatch(html, /Row text/);
-  const rowsOnly = summaryCard({});
-  rowsOnly.elements.rows.children = [];
-  assert.equal(html, drawn(rowsOnly));
-});
-
-test("a stored card with a repeat over the note draws with no rows instead of failing", () => {
-  const html = drawn(summaryCard({ repeat: { statePath: "/note" } }));
-  assert.doesNotMatch(html, /data-genui-fallback/);
-  assert.match(html, /Weekly summary/);
-  assert.match(html, />42</);
-  assert.doesNotMatch(html, /Row text/);
-});
-
-test("a stored card of 2,000 sibling metrics draws all of them", () => {
-  const metrics = Object.fromEntries(Array.from({ length: 2000 }, (_, index) => [`m${index}`, { type: "Metric", props: { label: `Metric ${index}`, value: index }, children: [] }]));
-  const html = drawn({ root: "card", elements: { card: { type: "Card", props: { title: "Inventory" }, children: Object.keys(metrics) }, ...metrics } });
-  assert.doesNotMatch(html, /data-genui-fallback/);
-  assert.equal((html.match(/>Metric \d+</g) ?? []).length, 2000);
-});
-
-test("a stored card whose repeat has a child leading back to the card draws as it did", () => {
-  const html = drawn(summaryCard({ repeat: { statePath: "/items" }, children: ["day", "card"] }));
-  assert.doesNotMatch(html, /data-genui-fallback/);
-  assert.match(html, /Weekly summary/);
-  assert.match(html, />42</);
-  const rowsOnly = summaryCard({});
-  rowsOnly.elements.rows.children = [];
-  assert.equal(html, drawn(rowsOnly));
-});

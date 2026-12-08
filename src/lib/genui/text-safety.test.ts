@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { DataTable } from "../../components/genui/figures/data-table";
+import { RefusedLine, RefusedSource } from "../../components/genui/refused-line";
+import { RenderUiPart, SpecView } from "../../components/genui/render-ui";
+import { parseRenderSpec } from "./spec";
+
+// Model text reaches the DOM only as text. These are the strings a hostile model would try.
+const HOSTILE = ["<img src=x onerror=alert(1)>", '"><svg onload=x>', "javascript:alert(1)", "</text><script>"];
+const FORBIDDEN: [RegExp, string][] = [
+  [/dangerouslySetInnerHTML|\.innerHTML\b/, "innerHTML"],
+  [/insertAdjacentHTML/, "insertAdjacentHTML"],
+  [/\.outerHTML\b/, "outerHTML"],
+  [/\beval\s*\(/, "eval"],
+  [/\bnew\s+Function\b/, "new Function"],
+  [/document\.write/, "document.write"],
+  [/setAttribute\(\s*["'](?:href|src|style|on\w+)["']/, "setAttribute on href, src, style or on*"],
+];
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sources(path);
+    return /\.(ts|tsx|mjs)$/.test(name) && !/\.test\./.test(name) ? [path] : [];
+  });
+}
+
+test("no genui source writes markup, evaluates code or sets a URL or style attribute", () => {
+  for (const file of [...sources("src/components/genui"), ...sources("src/lib/genui")]) {
+    const text = readFileSync(file, "utf8");
+    for (const [pattern, name] of FORBIDDEN) assert.doesNotMatch(text, pattern, `found ${name} in ${file}`);
+  }
+});
+
+function inert(html: string, where: string) {
+  assert.doesNotMatch(html, /<img|<script|<svg onload| onerror=| onload=/i, `${where} drew markup from model text`);
+  const text = html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+  for (const hostile of HOSTILE) assert.ok(text.includes(hostile), `${where} does not show ${JSON.stringify(hostile)} as text`);
+}
+
+const hostileText = HOSTILE.join(" ");
+
+test("the original eight show hostile strings as text", () => {
+  const spec = {
+    root: "card",
+    elements: {
+      card: { type: "Card", props: { title: hostileText, description: hostileText }, children: ["metric", "kv", "table", "list", "text", "code", "callout", "button"] },
+      metric: { type: "Metric", props: { label: hostileText, value: hostileText, hint: hostileText }, children: [] },
+      kv: { type: "KeyValue", props: { items: [{ label: hostileText, value: hostileText }] }, children: [] },
+      table: { type: "Table", props: { columns: [hostileText], rows: [[hostileText]] }, children: [] },
+      list: { type: "List", props: { items: [hostileText] }, children: [] },
+      text: { type: "Text", props: { content: hostileText, label: hostileText }, children: [] },
+      code: { type: "Text", props: { content: hostileText, format: "code" }, children: [] },
+      callout: { type: "Callout", props: { tone: "info", title: hostileText, text: hostileText }, children: [] },
+      button: { type: "Button", props: { label: hostileText, action: "note", note: hostileText }, children: [] },
+    },
+  };
+  const parsed = parseRenderSpec(spec, "new");
+  assert.ok(parsed.ok, parsed.ok ? "" : parsed.error);
+  const html = renderToStaticMarkup(createElement(SpecView, { spec: parsed.spec }));
+  inert(html, "the original eight");
+  assert.doesNotMatch(html, /contenteditable/i, "a Text block is still editable");
+});
+
+test("a chart and a parts figure show a hostile title and caption as text", () => {
+  for (const [type, props] of [
+    ["Chart", { kind: "bar", title: hostileText, caption: hostileText, columns: [{ key: "q", label: hostileText }, { key: "v", label: "V" }], x: "q", y: ["v"], rows: [[hostileText, 1]] }],
+    ["Parts", { title: hostileText, caption: hostileText, items: [{ label: hostileText, value: 1 }, { label: "B", value: 2 }] }],
+  ] as const) {
+    const spec = { root: "f", elements: { f: { type, props, children: [] } } };
+    const parsed = parseRenderSpec(spec, "new");
+    assert.ok(parsed.ok, parsed.ok ? "" : parsed.error);
+    const html = renderToStaticMarkup(createElement(RenderUiPart, {
+      type: "tool-call", toolCallId: "t", toolName: "render_ui", args: spec, argsText: JSON.stringify(spec),
+      status: { type: "complete" }, result: parsed, addResult: () => {}, resume: () => {}, respondToApproval: async () => {},
+    } as never));
+    inert(html, type);
+  }
+});
+
+test("the refused line, its source dialog and the data table show hostile strings as text", () => {
+  inert(renderToStaticMarkup(createElement(RefusedLine, { noun: "chart", error: hostileText, raw: { title: hostileText }, shared: false })), "RefusedLine");
+  inert(renderToStaticMarkup(createElement(RefusedSource, { error: hostileText, raw: { title: hostileText } })), "RefusedSource");
+  inert(renderToStaticMarkup(createElement(DataTable, { columns: [{ label: hostileText, numeric: false }], rows: [[hostileText]], caption: hostileText })), "DataTable");
+});

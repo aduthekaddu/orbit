@@ -1,0 +1,185 @@
+import { eventually } from "../../../../src/lib/eventually.mjs";
+import { ask, chatIdOf, FIGURE, instrument, PART, send, settled, shareChat } from "../figure-kit.mjs";
+
+// Streaming is frame first, draw on completion: the title and a frame at the reserved height from the head, nothing
+// drawn from data until the spec is complete and admitted, then one draw-in. One row per end state of the plan's table.
+const HEADS = { line: '"kind":"line"', bar: '"kind":"bar"', parts: '"type":"Parts"' };
+
+async function fresh(page, origin) {
+  await page.goto(`${origin}/new`);
+  await page.getByPlaceholder("Ask anything").waitFor();
+  await page.evaluate((heads) => {
+    window.__figMarkers = Object.values(heads);
+    window.__fig.marks = {};
+    window.__fig.text = "";
+    window.__fig.states = [];
+    window.__fig.earlyMarks = 0;
+    window.__fig.shifts = [];
+    window.__fig.longTasks = [];
+  }, HEADS);
+}
+
+const record = (page) => page.evaluate(() => structuredClone(window.__fig));
+
+export default async function figuresStream({ page, origin, step, shot }) {
+  await page.addInitScript(instrument);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Complete: the frame within 300 ms of the head, nothing drawn until the end, the same height before and after.
+  for (const [tag, kind, marks] of [["fig-line-slow", "line", 3], ["fig-bar-slow", "bar", 4], ["fig-parts-slow", "parts", 7]]) {
+    await fresh(page, origin);
+    await send(page, `[qa:${tag}] Draw it slowly.`);
+    const framed = await eventually(() => record(page), (fig) => fig.states.some((entry) => entry.state === "frame"), { timeoutMs: 20_000, what: "a frame" }).catch(() => null);
+    if (!framed) {
+      step(`[qa:${tag}] shows its frame within 300 ms of the head`, false, "no frame within 300 ms of the head: no frame at all");
+      continue;
+    }
+    await shot(`${kind}-frame`);
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
+    await settled(page);
+    const fig = await record(page);
+    const head = fig.marks[HEADS[kind]];
+    const frame = fig.states.find((entry) => entry.state === "frame");
+    const ready = fig.states.find((entry) => entry.state === "ready");
+    const delay = head === undefined ? Infinity : frame.at - head;
+    step(`[qa:${tag}] shows its frame within 300 ms of the head`, delay <= 300, `frame ${Math.round(delay)} ms after the head`);
+    step(`[qa:${tag}] is busy only while it is a frame`, frame.busy === "true" && ready?.busy === null, JSON.stringify({ frame: frame.busy, ready: ready?.busy }));
+    step(`[qa:${tag}] draws no mark before the spec is complete`, (fig.earlyMarks ?? 0) === 0, `${fig.earlyMarks} marks drawn in the frame`);
+    const drawn = await page.locator(`${PART} ${FIGURE} [data-mark]`).count();
+    step(`[qa:${tag}] draws ${marks} marks once complete`, drawn === marks, `${drawn} marks`);
+    const height = await page.locator(`${PART} ${FIGURE}`).first().evaluate((node) => node.getBoundingClientRect().height);
+    if (kind !== "parts") step(`[qa:${tag}] keeps its height from frame to drawing`, Math.abs(height - frame.height) <= 0.5, `frame ${frame.height}, drawn ${height}`);
+    step(`[qa:${tag}] shifts no layout`, fig.shifts.length === 0, JSON.stringify(fig.shifts).slice(0, 200));
+  }
+
+  // Partial number: a bar of 9 or 16 never draws from a cut row.
+  await fresh(page, origin);
+  await send(page, "[qa:fig-partial-number] Bars with cut numbers.");
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
+  await settled(page);
+  const partial = await record(page);
+  const bars = await page.locator(`${PART} ${FIGURE} [data-mark]`).evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)));
+  step("[qa:fig-partial-number] draws no bar while a row is cut", (partial.earlyMarks ?? 0) === 0, `${partial.earlyMarks} marks drawn early`);
+  step("[qa:fig-partial-number] ends with four bars, Q4 the tallest", bars.length === 4 && bars[3] === Math.max(...bars), JSON.stringify(bars));
+
+  // Stalled: the head, then four seconds of nothing. The frame stays still and costs nothing.
+  await fresh(page, origin);
+  await send(page, "[qa:fig-line-stall] Stall after the head.");
+  await eventually(() => record(page), (fig) => fig.states.some((entry) => entry.state === "frame"), { timeoutMs: 20_000, what: "a frame" });
+  const stall = await page.locator(`${PART}`).first().evaluate(async (node) => {
+    let mutations = 0;
+    const observer = new MutationObserver((list) => { mutations += list.length; });
+    observer.observe(node, { subtree: true, childList: true, attributes: true, characterData: true });
+    const started = performance.now();
+    const tasks = window.__fig.longTasks.length;
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    observer.disconnect();
+    return { mutations, longTasks: window.__fig.longTasks.length - tasks, waited: performance.now() - started };
+  });
+  step("[qa:fig-line-stall] changes nothing in the frame while the stream is silent", stall.mutations === 0, `${stall.mutations} mutations in ${Math.round(stall.waited)} ms`);
+  step("[qa:fig-line-stall] runs no long task while silent", stall.longTasks === 0, `${stall.longTasks} long tasks`);
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 30_000 });
+  const stallDone = await page.locator(`${PART} ${FIGURE}[data-genui-state="ready"]`).count();
+  step("[qa:fig-line-stall] draws once the rest arrives", stallDone === 1, `${stallDone} drawn`);
+
+  // Cancelled: Stop during the frame leaves the muted Stopped line, and nothing touches it after.
+  await fresh(page, origin);
+  await send(page, "[qa:fig-line-slow] Stop me.");
+  await eventually(() => record(page), (fig) => fig.states.some((entry) => entry.state === "frame"), { timeoutMs: 20_000, what: "a frame" });
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  const stopped = page.locator(`${PART} [data-genui-state="stopped"]`);
+  const wasStopped = await stopped.first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  const after = wasStopped ? await page.locator(PART).first().evaluate(async (node) => {
+    let mutations = 0;
+    const observer = new MutationObserver((list) => { mutations += list.length; });
+    observer.observe(node, { subtree: true, childList: true, attributes: true, characterData: true });
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    observer.disconnect();
+    return { mutations, text: node.textContent.replace(/\s+/g, " ").trim(), busy: node.querySelector("[aria-busy]")?.getAttribute("aria-busy") ?? null };
+  }) : null;
+  step("Stop during the frame leaves the Stopped line under the title", wasStopped && /Balance over 30 years/.test(after.text) && /Stopped/.test(after.text), JSON.stringify(after));
+  step("after Stop nothing busy remains and no timer or preload touches the part", wasStopped && after.busy !== "true" && after.mutations === 0, JSON.stringify(after));
+  await shot("stopped");
+
+  // Disconnected: the stream drops after the head; the stored part reloads as stopped.
+  await fresh(page, origin);
+  await send(page, "[qa:fig-line-cut] Drop the connection.");
+  const cut = await page.locator(`${PART} [data-genui-state="stopped"]`).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  step("[qa:fig-line-cut] shows the Stopped line when the connection drops", cut, "");
+  const cutUrl = page.url();
+  if (/\/c\//.test(cutUrl)) {
+    await page.goto(cutUrl);
+    const reloaded = await page.locator(`${PART} [data-genui-state="stopped"]`).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+    step("[qa:fig-line-cut] reloads as the same Stopped line", reloaded, "");
+  } else step("[qa:fig-line-cut] reloads as the same Stopped line", false, `no chat URL: ${cutUrl}`);
+
+  // Refused by admission: one quiet line, and the page never freezes.
+  for (const tag of ["fig-proto", "fig-diamond", "fig-huge-text"]) {
+    await fresh(page, origin);
+    await send(page, `[qa:${tag}] Draw it.`);
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
+    const fig = await record(page);
+    const refused = fig.states.some((entry) => entry.state === "refused");
+    const longest = Math.max(0, ...fig.longTasks.map((task) => task.duration));
+    step(`[qa:${tag}] ends as the refused line with no freeze over 200 ms`, refused && longest < 200, `refused ${refused}, longest task ${Math.round(longest)} ms`);
+  }
+
+  // Lazy import failed: the chart's code does not arrive. The line says so, and Retry loads it.
+  await ask(page, origin, "[qa:fig-old] Load the tool card's code.");
+  const blocked = [];
+  const block = (route) => {
+    blocked.push(route.request().url());
+    return route.abort();
+  };
+  await page.route(/\/_next\/static\/chunks\/.*\.js$/, block);
+  await send(page, "[qa:fig-line] Without its code.");
+  const failed = page.locator(`${PART} [data-genui-state="load-failed"]`).last();
+  const sawFailure = await failed.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const failText = sawFailure ? await failed.evaluate((node) => ({ text: node.textContent.replace(/\s+/g, " ").trim(), busy: node.getAttribute("aria-busy") })) : null;
+  step("a figure whose code does not load says so, and is not busy", sawFailure && /Could not load this chart\./.test(failText.text) && failText.busy !== "true", JSON.stringify({ failText, blocked: blocked.length }));
+  await page.unroute(/\/_next\/static\/chunks\/.*\.js$/, block);
+  if (sawFailure) {
+    await failed.getByRole("button", { name: "Retry" }).click();
+    const retried = await eventually(() => page.locator(`${PART} ${FIGURE}[data-genui-state="ready"]`).count(), (count) => count > 0, { timeoutMs: 15_000, what: "the chart after Retry" }).catch(() => 0);
+    step("Retry loads the chart's code and draws it", retried > 0, `${retried} drawn`);
+  }
+
+  // Content below: a saved and a shared chat with a figure, a paragraph and a second figure shift nothing.
+  const belowUrl = await ask(page, origin, "[qa:fig-below] Two figures and a paragraph.");
+  const consoleErrors = [];
+  page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
+  for (const [label, target, context] of [["reload", belowUrl, page.context()], ["share", null, null]]) {
+    let url = target;
+    let owner = null;
+    if (label === "share") {
+      url = `${origin}${(await shareChat(page, origin, chatIdOf(belowUrl))).url}`;
+      owner = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+      await owner.addInitScript(instrument);
+    }
+    const reader = owner ? await owner.newPage() : page;
+    try {
+      if (owner) reader.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
+      await reader.addInitScript(() => {
+        // The top of the paragraph below the first figure, from its first paint to the end.
+        window.__belowTops = [];
+        const look = () => {
+          const text = [...document.querySelectorAll("p")].find((node) => node.textContent.startsWith("The balance grows faster"));
+          if (text) window.__belowTops.push(Math.round(text.getBoundingClientRect().top * 10) / 10);
+          if (window.__belowTops.length < 120) requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await reader.goto(url);
+      await reader.locator(`${FIGURE}[data-genui-state="ready"]`).nth(1).waitFor({ timeout: 30_000 });
+      await settled(reader);
+      const read = await reader.evaluate(() => ({ shifts: window.__fig.shifts, tops: [...new Set(window.__belowTops)], frames: window.__fig.states.filter((entry) => entry.state === "frame").length }));
+      step(`[qa:fig-below] ${label}: zero layout shifts`, read.shifts.length === 0, JSON.stringify(read.shifts).slice(0, 200));
+      step(`[qa:fig-below] ${label}: the paragraph below keeps its place from first paint`, read.tops.length === 1, `tops ${JSON.stringify(read.tops)}`);
+      step(`[qa:fig-below] ${label}: no frame is painted`, read.frames === 0, `${read.frames} frames`);
+    } finally {
+      await owner?.close();
+    }
+  }
+  const hydration = consoleErrors.filter((text) => /hydrat/i.test(text));
+  step("[qa:fig-below] no hydration warning on reload or share", hydration.length === 0, hydration.join(" | ").slice(0, 200));
+}

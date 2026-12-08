@@ -1,0 +1,171 @@
+import { eventually } from "../../../../src/lib/eventually.mjs";
+import { ask, chatIdOf, FIGURE, instrument, PART, settled, shareChat } from "../figure-kit.mjs";
+
+// The frame every figure sits in: title, drawing, one caption line and quiet actions, no card. A refused spec is one
+// quiet line. Reload and share keep the figure. Dialogs give focus back. Copy image puts the drawing on the clipboard.
+const REFUSED = {
+  "fig-invalid": /Could not draw this chart\. y 'revenue' is not a column/,
+  "fig-proto": /Could not draw this view\..*constructor/,
+  "fig-proto-child": /Could not draw this view\..*__proto__/,
+  "fig-diamond": /Could not draw this view\..*deeper than 8/,
+  "fig-diamond-wide": /Could not draw this view\..*more than the 500 a view can draw/,
+  "fig-huge-text": /Could not draw this chart\..*100,000 characters/,
+  "fig-big-over": /Could not draw this chart\..*500 rows/,
+};
+
+export default async function figuresFrame({ page, origin, step, shot }) {
+  await page.addInitScript(instrument);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // [qa:fig-line]: one figure with a title, a caption and its actions, and nothing around it.
+  const lineUrl = await ask(page, origin, "[qa:fig-line] Show me compound interest.");
+  const figure = page.locator(PART).locator(FIGURE).first();
+  const found = await figure.count();
+  if (!found) {
+    const text = (await page.locator(PART).first().innerText()).replace(/\s+/g, " ").slice(0, 120);
+    step('[data-figure="chart"] draws for [qa:fig-line]', false, `[data-figure="chart"] not found; the reply shows ${JSON.stringify(text)}`);
+    return;
+  }
+  await settled(page);
+  const frame = await figure.evaluate((node) => {
+    const cs = getComputedStyle(node);
+    const title = node.querySelector("[data-fig-title]");
+    const caption = node.querySelector("[data-fig-caption]");
+    return {
+      kind: node.getAttribute("data-figure"), chart: node.getAttribute("data-chart"), labelled: node.getAttribute("aria-labelledby"),
+      titleId: title?.id, title: title?.textContent, caption: caption?.textContent,
+      surface: [cs.backgroundColor, cs.borderTopWidth, cs.boxShadow], actions: [...node.querySelectorAll("[data-fig-actions] button")].map((b) => b.textContent.trim()),
+    };
+  });
+  step("[qa:fig-line] draws a line chart figure", frame.kind === "chart" && frame.chart === "line", JSON.stringify(frame));
+  step("the figure is labelled by its title", frame.title === "Balance over 30 years" && frame.labelled === frame.titleId, JSON.stringify(frame));
+  step("the caption line holds the model's caption", frame.caption === "10,000 dollars, interest added once a year · Source: computed", JSON.stringify(frame.caption));
+  step("the figure has no background, border or shadow", frame.surface[0] === "rgba(0, 0, 0, 0)" && frame.surface[1] === "0px" && frame.surface[2] === "none", JSON.stringify(frame.surface));
+  step("the actions are Expand, Data and Copy image", JSON.stringify(frame.actions) === JSON.stringify(["Expand", "Data", "Copy image"]), JSON.stringify(frame.actions));
+  await shot("line-1440-dark");
+
+  // Data shows a table of every row; Escape gives focus back to Data.
+  const data = figure.getByRole("button", { name: "Data", exact: true });
+  await data.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const rows = await dialog.locator("tbody tr").count();
+  step("Data shows a table of the 31 rows", rows === 31, `${rows} rows`);
+  await shot("line-data-dialog");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  const back = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  step("Escape closes Data and gives focus back to its button", back === "Data", `focus on ${JSON.stringify(back)}`);
+
+  // Tab from the skip link reaches Expand; Escape on Expand's dialog returns there.
+  await page.getByRole("link", { name: "Skip to chat" }).focus();
+  const reached = await eventually(async () => {
+    await page.keyboard.press("Tab");
+    return page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+  }, (text) => text === "Expand", { timeoutMs: 15_000, what: "Tab reaching Expand" }).then(() => true, () => false);
+  step("Tab reaches Expand, which is in the tab order at rest", reached, "");
+  const opacity = await figure.getByRole("button", { name: "Expand" }).evaluate((node) => getComputedStyle(node).opacity);
+  step("a focused action is at full strength", opacity === "1", `opacity ${opacity}`);
+  await page.keyboard.press("Enter");
+  await dialog.waitFor();
+  const expanded = await dialog.locator("svg[data-fig-drawing]").count();
+  step("Expand shows the chart large", expanded === 1, `${expanded} drawings`);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  const returned = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  step("Escape closes Expand and gives focus back to its button", returned === "Expand", `focus on ${JSON.stringify(returned)}`);
+
+  // Copy image: the PNG on the clipboard matches the drawing as the screen shows it.
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await figure.hover();
+  await figure.getByRole("button", { name: "Copy image" }).click();
+  const copied = await eventually(() => page.evaluate(async () => {
+    try {
+      const items = await navigator.clipboard.read();
+      const png = items.find((item) => item.types.includes("image/png"));
+      if (!png) return null;
+      const bitmap = await createImageBitmap(await png.getType("image/png"));
+      return { width: bitmap.width, height: bitmap.height };
+    } catch {
+      return null;
+    }
+  }), (value) => value !== null, { timeoutMs: 10_000, what: "a PNG on the clipboard" }).catch(() => null);
+  const drawing = await figure.locator("svg[data-fig-drawing]").boundingBox();
+  step("Copy image puts a PNG of the drawing at twice its size on the clipboard", copied !== null && drawing !== null && Math.abs(copied.width - Math.ceil(drawing.width) * 2) <= 2, `png ${JSON.stringify(copied)}, drawing ${JSON.stringify(drawing)}`);
+
+  // Reload keeps the figure; a share link draws it read-only for a reader who is signed out.
+  await page.goto(lineUrl);
+  await page.locator(`${PART} ${FIGURE}`).first().waitFor({ timeout: 20_000 });
+  const reloaded = await page.locator(`${PART} ${FIGURE}[data-genui-state="ready"]`).count();
+  step("reload draws the stored figure", reloaded === 1, `${reloaded} ready figures`);
+  const { url: shareUrl } = await shareChat(page, origin, chatIdOf(lineUrl));
+  const reader = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const shared = await reader.newPage();
+    await shared.goto(`${origin}${shareUrl}`);
+    const sharedFigure = shared.locator(`${FIGURE}[data-genui-state="ready"]`);
+    await sharedFigure.first().waitFor({ timeout: 20_000 });
+    const readOnly = await sharedFigure.first().evaluate((node) => ({ title: node.querySelector("[data-fig-title]")?.textContent, drawn: node.querySelectorAll("[data-mark]").length }));
+    step("a share link draws the figure for a signed-out reader", readOnly.title === "Balance over 30 years" && readOnly.drawn === 3, JSON.stringify(readOnly));
+  } finally {
+    await reader.close();
+  }
+
+  // 375 wide: no sideways scroll, and the actions on their own line under the caption.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(lineUrl);
+  await page.locator(`${PART} ${FIGURE}`).first().waitFor({ timeout: 20_000 });
+  await settled(page);
+  const narrow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: document.documentElement.clientWidth }));
+  step("375 has no sideways scroll", narrow.scroll <= narrow.width, JSON.stringify(narrow));
+  await shot("line-375-dark");
+
+  // 667 by 375: every dialog control can be reached.
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.locator(`${PART} ${FIGURE}`).first().getByRole("button", { name: "Data", exact: true }).click();
+  await dialog.waitFor();
+  const close = dialog.getByRole("button", { name: "Close" });
+  await close.scrollIntoViewIfNeeded();
+  const closeBox = await close.boundingBox();
+  step("at 667 by 375 the Data dialog's Close is on screen", closeBox !== null && closeBox.y >= 0 && closeBox.y + closeBox.height <= 375, JSON.stringify(closeBox));
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Refused specs: one quiet line each, never red, never an alert, and no freeze.
+  for (const [tag, message] of Object.entries(REFUSED)) {
+    await ask(page, origin, `[qa:${tag}] Draw it.`);
+    const part = page.locator(PART).first();
+    const line = part.locator("[data-genui-fallback]");
+    await line.first().waitFor({ timeout: 20_000 });
+    const read = await part.evaluate((node) => {
+      const fallback = node.querySelector("[data-genui-fallback]");
+      const probe = document.createElement("span");
+      probe.style.color = "var(--status-error)";
+      document.body.append(probe);
+      const red = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        count: node.querySelectorAll("[data-genui-fallback]").length, text: fallback?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        alert: node.querySelectorAll('[role="alert"]').length, red: [...node.querySelectorAll("*")].some((el) => getComputedStyle(el).color === red),
+        show: [...node.querySelectorAll("button")].some((b) => b.textContent.trim() === "Show data"),
+        longest: Math.max(0, ...window.__fig.longTasks.map((task) => task.duration)),
+      };
+    });
+    step(`[qa:${tag}] shows one quiet refused line`, read.count === 1 && message.test(read.text) && read.show, JSON.stringify(read.text).slice(0, 200));
+    step(`[qa:${tag}] is not an alert and not red`, read.alert === 0 && !read.red, `alerts ${read.alert}, red ${read.red}`);
+    step(`[qa:${tag}] froze the page for under 200 ms`, read.longest < 200, `longest task ${Math.round(read.longest)} ms`);
+  }
+  await shot("refused-1440-dark");
+
+  // The bounds a view can draw: a two-parent diamond and a 500-row chart draw.
+  for (const tag of ["fig-diamond-ok", "fig-big"]) {
+    await ask(page, origin, `[qa:${tag}] Draw it.`);
+    const drawn = await eventually(() => page.locator(`${PART} ${FIGURE}[data-genui-state="ready"]`).count(), (count) => count > 0, { timeoutMs: 15_000, what: `${tag} drawn` }).catch(() => 0);
+    step(`[qa:${tag}] draws`, drawn >= 1, `${drawn} figures`);
+  }
+
+  // [qa:fig-old]: the original eight, none of it editable.
+  await ask(page, origin, "[qa:fig-old] Show every catalog component.");
+  const editable = await page.locator(`${PART} [contenteditable], ${PART} [role="textbox"]`).count();
+  step("[qa:fig-old] has no editable text", editable === 0, `${editable} editable elements`);
+}
