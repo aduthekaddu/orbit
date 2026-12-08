@@ -75,6 +75,11 @@ export default async function longChatWindow({ page, origin, step, shot }) {
   await page.reload();
   await page.locator(`[data-message-id="${ids.at(-1)}"]`).waitFor({ timeout: 15_000 });
   await earlier.focus();
+  // Focus scrolls the button into view, near enough for the scroll observer. A focused button is the keyboard
+  // reader's own control, so nothing mounts until it is pressed and it keeps focus meanwhile.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const beforePress = { mounted: await mounted(page), focused: await page.evaluate(() => document.activeElement?.textContent?.trim() ?? null) };
+  step("focusing Earlier messages mounts nothing until it is pressed", beforePress.mounted === opened && beforePress.focused === "Earlier messages", JSON.stringify({ ...beforePress, opened }));
   await page.keyboard.press("Enter");
   await eventually(() => mounted(page), (count) => count > opened, { timeoutMs: 10_000, what: "the Earlier messages button to mount earlier messages" });
   const landed = await eventually(

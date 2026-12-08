@@ -1,0 +1,103 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_metric-unused-loop",
+    "state": "output-available",
+    "input": {
+      "root": "m",
+      "elements": {
+        "m": {
+          "type": "Metric",
+          "props": {
+            "label": "Shipped",
+            "value": 7,
+            "hint": null
+          },
+          "children": []
+        },
+        "loop": {
+          "type": "Card",
+          "props": {
+            "title": "Never drawn",
+            "description": null
+          },
+          "children": [
+            "loop"
+          ]
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "m",
+        "elements": {
+          "m": {
+            "type": "Metric",
+            "props": {
+              "label": "Shipped",
+              "value": 7,
+              "hint": null
+            },
+            "children": []
+          },
+          "loop": {
+            "type": "Card",
+            "props": {
+              "title": "Never drawn",
+              "description": null
+            },
+            "children": [
+              "loop"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "m",
+      "elements": {
+        "m": {
+          "type": "Metric",
+          "props": {
+            "label": "Shipped",
+            "value": 7,
+            "hint": null
+          },
+          "children": []
+        },
+        "loop": {
+          "type": "Card",
+          "props": {
+            "title": "Never drawn",
+            "description": null
+          },
+          "children": [
+            "loop"
+          ]
+        }
+      }
+    }
+  },
+  "text": "Shipped 7",
+  "share": {
+    "spec": {
+      "root": "e0",
+      "elements": {
+        "e0": {
+          "type": "Metric",
+          "props": {
+            "label": "Shipped",
+            "value": 7,
+            "hint": null
+          },
+          "children": []
+        }
+      }
+    },
+    "text": "Shipped 7"
+  }
+}

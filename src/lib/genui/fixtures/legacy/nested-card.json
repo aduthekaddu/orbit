@@ -1,0 +1,158 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_nested-card",
+    "state": "output-available",
+    "input": {
+      "root": "outer",
+      "elements": {
+        "outer": {
+          "type": "Card",
+          "props": {
+            "title": "Outer",
+            "description": "Holds a card."
+          },
+          "children": [
+            "inner",
+            "list"
+          ]
+        },
+        "inner": {
+          "type": "Card",
+          "props": {
+            "title": "Inner",
+            "description": null
+          },
+          "children": [
+            "kv"
+          ]
+        },
+        "kv": {
+          "type": "KeyValue",
+          "props": {
+            "items": [
+              {
+                "label": "Region",
+                "value": "EU"
+              }
+            ]
+          },
+          "children": []
+        },
+        "list": {
+          "type": "List",
+          "props": {
+            "items": [
+              "One",
+              "Two"
+            ]
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "outer",
+        "elements": {
+          "outer": {
+            "type": "Card",
+            "props": {
+              "title": "Outer",
+              "description": "Holds a card."
+            },
+            "children": [
+              "inner",
+              "list"
+            ]
+          },
+          "inner": {
+            "type": "Card",
+            "props": {
+              "title": "Inner",
+              "description": null
+            },
+            "children": [
+              "kv"
+            ]
+          },
+          "kv": {
+            "type": "KeyValue",
+            "props": {
+              "items": [
+                {
+                  "label": "Region",
+                  "value": "EU"
+                }
+              ]
+            },
+            "children": []
+          },
+          "list": {
+            "type": "List",
+            "props": {
+              "items": [
+                "One",
+                "Two"
+              ]
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "outer",
+      "elements": {
+        "outer": {
+          "type": "Card",
+          "props": {
+            "title": "Outer",
+            "description": "Holds a card."
+          },
+          "children": [
+            "inner",
+            "list"
+          ]
+        },
+        "inner": {
+          "type": "Card",
+          "props": {
+            "title": "Inner",
+            "description": null
+          },
+          "children": [
+            "kv"
+          ]
+        },
+        "kv": {
+          "type": "KeyValue",
+          "props": {
+            "items": [
+              {
+                "label": "Region",
+                "value": "EU"
+              }
+            ]
+          },
+          "children": []
+        },
+        "list": {
+          "type": "List",
+          "props": {
+            "items": [
+              "One",
+              "Two"
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Outer Holds a card. Inner Region EU One Two"
+}

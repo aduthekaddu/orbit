@@ -1,0 +1,98 @@
+{
+  "root": "parts12",
+  "elements": {
+    "parts12": {
+      "type": "Parts",
+      "props": {
+        "title": "Twelve parts, one of them zero and one tiny",
+        "format": {
+          "kind": "currency",
+          "currency": "USD"
+        },
+        "total": 100000,
+        "groups": [
+          {
+            "id": "a",
+            "label": "Fixed"
+          },
+          {
+            "id": "b",
+            "label": "Flexible"
+          },
+          {
+            "id": "c",
+            "label": "Saved"
+          },
+          {
+            "id": "d",
+            "label": "Other"
+          }
+        ],
+        "items": [
+          {
+            "label": "Housing",
+            "value": 31000,
+            "group": "a"
+          },
+          {
+            "label": "Transport",
+            "value": 12000,
+            "group": "a"
+          },
+          {
+            "label": "Food",
+            "value": 11000,
+            "group": "b"
+          },
+          {
+            "label": "Health",
+            "value": 9000,
+            "group": "a"
+          },
+          {
+            "label": "Travel",
+            "value": 8000,
+            "group": "b"
+          },
+          {
+            "label": "Savings",
+            "value": 7000,
+            "group": "c"
+          },
+          {
+            "label": "Gifts",
+            "value": 6000,
+            "group": "b"
+          },
+          {
+            "label": "Learning",
+            "value": 5000,
+            "group": "c"
+          },
+          {
+            "label": "Fun",
+            "value": 4000,
+            "group": "b"
+          },
+          {
+            "label": "Pets",
+            "value": 3000,
+            "group": "d"
+          },
+          {
+            "label": "Stamps",
+            "value": 40,
+            "group": "d"
+          },
+          {
+            "label": "Nothing",
+            "value": 0,
+            "group": "d"
+          }
+        ],
+        "caption": "One part is zero and one is under one percent"
+      },
+      "children": []
+    }
+  }
+}

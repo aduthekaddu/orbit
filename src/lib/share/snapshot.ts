@@ -5,16 +5,19 @@ import { artifactKey } from "../artifacts/detect";
 import { extractArtifactBlocks } from "../artifacts/extract";
 import { listChatArtifacts } from "../artifacts/store";
 import { pathTo } from "../chat-tree";
+import { drawnCount, MAX_DRAWN, MAX_SPEC_ELEMENTS, MAX_STORED_CHARS } from "../genui/admission";
 import { RENDER_UI_TOOL, catalog } from "../genui/catalog";
+import { isFigureType } from "../genui/component-names";
+import { FIGURES } from "../genui/figures";
 import { NOTE_PATH } from "../genui/note";
-import { admissionIssue, calloutShowsNote, parseRenderSpec } from "../genui/spec";
+import { calloutShowsNote, parseRenderSpec } from "../genui/spec";
 import { getChatForUser, messageRepository } from "../messages";
 import type { UserId } from "../policy";
 import { isMcpToolName, titleFor, toolIdFor } from "../tools/metadata";
 import { toolRunEnd } from "../tools/run-status";
 import type { LeftOut, ShareMessage, SharePart, ShareSnapshot } from "./contract";
 
-const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024;
+const MAX_SNAPSHOT_BYTES = MAX_STORED_CHARS;
 type SnapshotResult =
   | { kind: "ready"; snapshot: ShareSnapshot; leftOut: LeftOut; previewHash: string; bytes: string }
   | { kind: "not-found" | "too-large" };
@@ -37,17 +40,11 @@ type WidgetElement = Spec["elements"][string];
 type PublicSpec = Extract<SharePart, { type: "widget" }>["spec"];
 type PublicRule = NonNullable<PublicSpec["elements"][string]["visible"]>;
 
-/**
- * Past this many elements a widget is left out. A child two parents show is drawn under both, so a small spec can
- * double what it draws at every level, and the public page renders on the server.
- */
-const MAX_DRAWN = 500;
-
 /** Only a component with a slot draws its children. */
 function drawnChildren(element: WidgetElement): string[] {
   const { components } = catalog.data;
   const component = Object.hasOwn(components, element.type) ? components[element.type as keyof typeof components] : undefined;
-  return component && "slots" in component && component.slots.length > 0 ? element.children ?? [] : [];
+  return component && "slots" in component && Array.isArray(component.slots) && component.slots.length > 0 ? element.children ?? [] : [];
 }
 
 /**
@@ -69,23 +66,24 @@ function walkDrawn(spec: Spec, note: string, visit: (key: string, element: Widge
   return draw(spec.root);
 }
 
-/** How many elements the public copy can draw, counting a shared child once per parent and every element any note shows. */
-function drawnCount({ root, elements }: PublicSpec): number {
-  const counts = new Map<string, number>();
-  const count = (key: string): number => {
-    const known = counts.get(key);
-    if (known !== undefined) return known;
-    const total = (elements[key].children ?? []).reduce((sum, child) => sum + count(child), 1);
-    counts.set(key, total);
-    return total;
-  };
-  return count(root);
-}
-
 /** A rule built from what the walk saw, so its only operands are notes a shown Button sets, never text from the spec. */
 function shownWhen(notes: string[]): PublicRule {
   const rules = notes.map((eq): { $state: typeof NOTE_PATH; eq: string } => ({ $state: NOTE_PATH, eq }));
   return rules.length === 1 ? rules[0] : { $or: rules };
+}
+
+/**
+ * The rules a share has always had, read before anything parses: no repeat, since a share has no state to repeat over,
+ * and no more elements than a model's view may hold (#300). Anything else is for the gate and the parse.
+ */
+function shareLeavesOut(spec: unknown) {
+  const elements = (spec as { elements?: unknown } | null)?.elements;
+  if (typeof elements !== "object" || elements === null) return false;
+  const keys = Object.keys(elements);
+  return keys.length > MAX_SPEC_ELEMENTS || keys.some((key) => {
+    const element = (elements as Record<string, unknown>)[key];
+    return typeof element === "object" && element !== null && (element as { repeat?: unknown }).repeat !== undefined;
+  });
 }
 
 /**
@@ -94,10 +92,11 @@ function shownWhen(notes: string[]): PublicRule {
  * are renamed by position, since a key is text no reader sees. A widget whose Button sets a note nothing ever shows is
  * left out, so every string in the copy is one the owner can see while trying it.
  */
-function publicWidget(output: unknown): SharePart | null {
+export function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
-  if (!result.success || admissionIssue(result.data.spec)) return null;
-  const parsed = parseRenderSpec(result.data.spec);
+  if (!result.success || shareLeavesOut(result.data.spec)) return null;
+  // A share reads a stored reply as the chat does.
+  const parsed = parseRenderSpec(result.data.spec, "stored");
   if (!parsed.ok) return null;
   const { spec } = parsed;
   const seen = new Map<string, { element: WidgetElement; reached: string[]; shown: string[] }>();
@@ -120,7 +119,8 @@ function publicWidget(output: unknown): SharePart | null {
   for (const [key, { element, reached, shown }] of kept) {
     const { type, children } = element;
     const { statePath, ...rest } = element.props;
-    const props = type === "Callout" && statePath !== NOTE_PATH ? rest : element.props;
+    // A figure publishes only the fields its own allowlist names; an old component, its parsed props.
+    const props = isFigureType(type) ? FIGURES[type].publicProps(element.props) : type === "Callout" && statePath !== NOTE_PATH ? rest : element.props;
     const drawn = drawnChildren(element).flatMap((child) => names.get(child) ?? []);
     elements[names.get(key) ?? key] = { type, props, ...(children ? { children: drawn } : {}), ...(shown.length < reached.length ? { visible: shownWhen(shown) } : {}) };
   }

@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { ArtifactCard } from "@/components/chat/artifact-card";
 import { codeHeaderClass, HighlightedCode } from "@/components/chat/highlighted-code";
 import { markdownElements } from "@/components/chat/markdown-elements";
+import { FigureHost } from "@/components/genui/figure-frame";
+import { STATIC_DRAWINGS } from "@/components/genui/figures/static";
 import { ReadOnlyWidget } from "@/components/genui/render-ui";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { SharedArtifactPanel, type ArtifactFrames, type SharedArtifact } from "./shared-artifact-panel";
@@ -109,7 +111,7 @@ function MessageView({ message, cards, onOpen }: { message: ShareMessage; cards:
         );
       }
       case "widget":
-        return <div key={index} className="min-w-0"><ReadOnlyWidget spec={part.spec} /></div>;
+        return <div key={index} className="min-w-0"><FigureHost.Provider value={SHARED_FIGURES}><ReadOnlyWidget spec={part.spec} /></FigureHost.Provider></div>;
       case "tool":
         return <p key={index} className={chip}><span className="truncate">{TOOL_LINE[part.outcome](part.label)}</span></p>;
       case "file":
@@ -169,6 +171,9 @@ export function SharedThread({ snapshot, artifacts }: { snapshot: ShareSnapshot;
     </div>
   );
 }
+
+/** A share draws its figures from its own code, read-only. */
+const SHARED_FIGURES = { drawings: STATIC_DRAWINGS, shared: true };
 
 /** A shared copy as a page: its title, one line saying what it is, and the thread. The preview and the public page differ only in that line. */
 export function SharedPage({ snapshot, artifacts, heading: Heading, meta }: {

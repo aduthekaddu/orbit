@@ -64,13 +64,28 @@ async function reportThrow(run: () => void): Promise<boolean> {
   }
 }
 
-// The only way browser code sends a request. It never rejects. Exactly one handler runs, unless `init.signal` aborted first:
+// The only way browser code sends a request for data; requestBytes below reads a file. It never rejects. Exactly one handler runs, unless `init.signal` aborted first:
 // then a newer request or an unmount replaced this one, and neither runs. An onOk that throws hands over to onFailed.
 export async function requestJson<T>(input: string, init: RequestInit, { parse, onOk, onFailed }: RequestHandlers<T>): Promise<void> {
   const outcome = await settle(input, init, parse);
   if (init.signal?.aborted) return;
   if (!outcome.ok) await reportThrow(() => onFailed(outcome.failure));
   else if (await reportThrow(() => onOk(outcome.data))) await reportThrow(() => onFailed({ kind: "handler" }));
+}
+
+// The bytes of a same-origin file, such as the face a copied figure embeds, on the same terms as requestJson: it never
+// rejects, exactly one handler runs, and an onOk that throws hands over to onFailed. Same-origin mode makes the browser
+// refuse a redirect to another origin, so only Orbit's own bytes are read.
+export async function requestBytes(input: string, { onOk, onFailed }: { onOk: (bytes: ArrayBuffer) => void; onFailed: (failure: RequestFailure) => void }): Promise<void> {
+  let outcome: { ok: true; bytes: ArrayBuffer } | { ok: false; failure: RequestFailure };
+  try {
+    const response = await fetch(input, { mode: "same-origin" });
+    outcome = response.ok ? { ok: true, bytes: await response.arrayBuffer() } : { ok: false, failure: { kind: "http", status: response.status, error: null } };
+  } catch {
+    outcome = { ok: false, failure: { kind: "network" } };
+  }
+  if (!outcome.ok) await reportThrow(() => onFailed(outcome.failure));
+  else if (await reportThrow(() => onOk(outcome.bytes))) await reportThrow(() => onFailed({ kind: "handler" }));
 }
 
 // Each call aborts the previous signal, so an older response can never overwrite a newer one.

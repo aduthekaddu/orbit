@@ -35,7 +35,6 @@ const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [
   { file: "src/components/chat/model-picker-panel.tsx", contains: "h-9 min-w-0 flex-1 bg-transparent text-field outline-none", reason: WRAPPER },
   { file: "src/components/settings/model-list.tsx", contains: "h-8 min-w-0 flex-1 bg-transparent text-field outline-none", reason: WRAPPER },
   { file: "src/components/chat/code-block.tsx", contains: "block max-h-[60vh] min-h-20", reason: EDITOR },
-  { file: "src/components/genui/registry.tsx", contains: "outline-none", reason: "a code field in a box that marks focus with has-focus on its border" },
   { file: "src/components/shell/command-palette.tsx", contains: "h-12 flex-1 bg-transparent text-field outline-none", reason: "the palette's search field shows a caret, as every search box in a dialog does" },
 ];
 

@@ -1,0 +1,45 @@
+{
+  "root": "bar",
+  "elements": {
+    "bar": {
+      "type": "Chart",
+      "props": {
+        "kind": "bar",
+        "title": "Sales by quarter",
+        "columns": [
+          {
+            "key": "quarter",
+            "label": "Quarter"
+          },
+          {
+            "key": "sales",
+            "label": "Sales"
+          }
+        ],
+        "x": "quarter",
+        "y": [
+          "revenue"
+        ],
+        "rows": [
+          [
+            "Q1",
+            120000
+          ],
+          [
+            "Q2",
+            135000
+          ],
+          [
+            "Q3",
+            98000
+          ],
+          [
+            "Q4",
+            160000
+          ]
+        ]
+      },
+      "children": []
+    }
+  }
+}

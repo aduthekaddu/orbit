@@ -1,0 +1,86 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_card",
+    "state": "output-available",
+    "input": {
+      "root": "card",
+      "elements": {
+        "card": {
+          "type": "Card",
+          "props": {
+            "title": "Weekly review",
+            "description": "What moved this week."
+          },
+          "children": [
+            "m"
+          ]
+        },
+        "m": {
+          "type": "Metric",
+          "props": {
+            "label": "Shipped",
+            "value": 7,
+            "hint": null
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "card",
+        "elements": {
+          "card": {
+            "type": "Card",
+            "props": {
+              "title": "Weekly review",
+              "description": "What moved this week."
+            },
+            "children": [
+              "m"
+            ]
+          },
+          "m": {
+            "type": "Metric",
+            "props": {
+              "label": "Shipped",
+              "value": 7,
+              "hint": null
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "card",
+      "elements": {
+        "card": {
+          "type": "Card",
+          "props": {
+            "title": "Weekly review",
+            "description": "What moved this week."
+          },
+          "children": [
+            "m"
+          ]
+        },
+        "m": {
+          "type": "Metric",
+          "props": {
+            "label": "Shipped",
+            "value": 7,
+            "hint": null
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Weekly review What moved this week. Shipped 7"
+}

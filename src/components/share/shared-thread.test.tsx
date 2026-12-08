@@ -46,8 +46,8 @@ test("widget text is a plain text child and a note button still renders", () => 
       root: "card",
       elements: {
         card: { type: "Card", props: { title: "Trip" }, children: ["text", "button"] },
-        text: { type: "Text", props: { content: "<img src=x onerror=alert(1)> Pack light" } },
-        button: { type: "Button", props: { label: "Show tip", action: "note", note: "Roll your clothes" } },
+        text: { type: "Text", props: { content: "<img src=x onerror=alert(1)> Pack light" }, children: [] },
+        button: { type: "Button", props: { label: "Show tip", action: "note", note: "Roll your clothes" }, children: [] },
       },
     },
   })]);

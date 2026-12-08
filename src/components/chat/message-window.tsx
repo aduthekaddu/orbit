@@ -11,6 +11,9 @@ import { messageByRole } from "./messages";
 
 const COMPONENTS = { UserMessage: messageByRole.user, AssistantMessage: messageByRole.assistant, SystemMessage: messageByRole.system };
 
+/** How far above the thread's top the Earlier messages button starts the next step. */
+const EARLIER_MARGIN = 1200;
+
 // Prepending to a thread moves what the reader sees unless the scroll position makes up the difference, and a browser's
 // own scroll anchoring would make it up a second time, so anchoring is off from the render until the position is set.
 // The difference is the move of one message that stays mounted, not the change in the thread's height: a long prompt
@@ -70,18 +73,35 @@ export function useMessageWindow(viewport: RefObject<HTMLElement | null>, focusM
     });
   }, [start, viewport]);
 
-  const earlier = useRef<HTMLButtonElement>(null);
+  // The button is held in state, not a ref: a saved chat shows its skeleton until its parts' code arrives, so the
+  // button can mount after this effect first ran, and the observer has to start when it does.
+  const [earlier, setEarlier] = useState<HTMLButtonElement | null>(null);
   useEffect(() => {
     const root = viewport.current;
-    const node = earlier.current;
+    const node = earlier;
     if (!root || !node || start === 0) return;
-    // Observed again after each step, so a step that leaves the top still close mounts the next one.
+    const mount = () => showFrom(earlierStart(roles, start), false);
+    // Observed again after each step, so a step that leaves the top still close mounts the next one. A focused button
+    // is the keyboard reader's own control: focus scrolls it into view, and nothing mounts until it is pressed or
+    // focus moves on while it is still close.
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) showFrom(earlierStart(roles, start), false);
-    }, { root, rootMargin: "1200px 0px 0px 0px" });
+      if (entries.some((entry) => entry.isIntersecting) && document.activeElement !== node) mount();
+    }, { root, rootMargin: `${EARLIER_MARGIN}px 0px 0px 0px` });
+    const close = () => {
+      const box = node.getBoundingClientRect();
+      const port = root.getBoundingClientRect();
+      return box.bottom >= port.top - EARLIER_MARGIN && box.top <= port.bottom;
+    };
+    const left = () => requestAnimationFrame(() => {
+      if (node.isConnected && document.activeElement !== node && close()) mount();
+    });
     observer.observe(node);
-    return () => observer.disconnect();
-  }, [start, roles, showFrom, viewport]);
+    node.addEventListener("blur", left);
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("blur", left);
+    };
+  }, [start, roles, showFrom, viewport, earlier]);
 
   /** Mounts the message and everything after it, so it can be scrolled to. */
   const reveal = useCallback((messageId: string) => {
@@ -97,7 +117,7 @@ export function useMessageWindow(viewport: RefObject<HTMLElement | null>, focusM
     viewport.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(ids[target])}"]`)?.focus();
   }, [ids, roles, start, showFrom, viewport]);
 
-  return { ids, start, earlier, reveal, showEarlier };
+  return { ids, start, earlier: setEarlier, reveal, showEarlier };
 }
 
 export function MessageList({ messageWindow }: { messageWindow: ReturnType<typeof useMessageWindow> }) {

@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { ms, parseColor, parseEasing, parseShadow, splitTop } from "./color.mjs";
+import { sourceFiles } from "./source-files.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.join(REPO, ".agents/skills/verify-orbit/data/prototype-core.json");
@@ -420,7 +421,7 @@ try {
       script: "scripts/parity/extract-prototype.mjs",
       viewport: VIEWPORT,
       rootFontSize: 16,
-      files: [...read.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([file, sha256]) => ({ path: file, sha256 })),
+      files: sourceFiles(read),
     },
     tokens,
     body,

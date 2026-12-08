@@ -1,0 +1,65 @@
+{
+  "root": "parts",
+  "elements": {
+    "parts": {
+      "type": "Parts",
+      "props": {
+        "title": "Monthly budget",
+        "format": {
+          "kind": "currency",
+          "currency": "USD"
+        },
+        "total": 3200,
+        "groups": [
+          {
+            "id": "spent",
+            "label": "Spent"
+          },
+          {
+            "id": "saved",
+            "label": "Saved"
+          }
+        ],
+        "items": [
+          {
+            "label": "Rent",
+            "value": 1200,
+            "group": "spent"
+          },
+          {
+            "label": "Food",
+            "value": 450,
+            "group": "spent"
+          },
+          {
+            "label": "Transport",
+            "value": 180,
+            "group": "spent"
+          },
+          {
+            "label": "Savings",
+            "value": 500,
+            "group": "saved"
+          },
+          {
+            "label": "Fun",
+            "value": 250,
+            "group": "spent"
+          },
+          {
+            "label": "Utilities",
+            "value": 160,
+            "group": "spent"
+          },
+          {
+            "label": "Other",
+            "value": 460,
+            "group": "spent"
+          }
+        ],
+        "caption": "Largest part first · Source: your numbers"
+      },
+      "children": []
+    }
+  }
+}

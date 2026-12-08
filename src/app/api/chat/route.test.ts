@@ -27,8 +27,7 @@ import { getGithub, saveGithub } from "@/lib/user-github";
 import { clearGithubToolCache } from "@/lib/tools/github";
 import { loadToolContext, recordToolCall, toolViewFor } from "@/lib/tools/status";
 import { parseViewer } from "@/lib/policy";
-import { ARTIFACT_INSTRUCTIONS } from "@/lib/artifacts/detect";
-import { RENDER_UI_SYSTEM } from "@/lib/genui/catalog";
+import { ARTIFACT_INSTRUCTIONS, RENDER_UI_SYSTEM } from "@/lib/genui/prompt";
 import { deleteMemory, getMemory, saveMemory } from "@/lib/memory/store";
 import { REMEMBER_INSTRUCTIONS } from "@/lib/memory/recall";
 import { embedPending } from "@/lib/memory/embed";
@@ -135,9 +134,14 @@ function answer(res: http.ServerResponse, body: OpenAiBody) {
     sse(res, [{ role: "assistant", content: "Done." }], "stop", model);
     return;
   }
+  // A view the admission gate passes and the catalog schema refuses, since an element needs children (an input error
+  // that names the key in its path), and a view the gate refuses (a dangling root), which execute returns as the
+  // tool's refusal with the view as `raw`.
   const call = prompt.includes("[github-call]")
     ? { name: "github_list_issues", arguments: JSON.stringify({ owner: "aduthekaddu", repo: "orbit" }) }
-    : { name: "render_ui", arguments: JSON.stringify({ root: "r", elements: { [TAVILY_KEY]: { type: "NotAComponent", props: {}, children: [] } } }) };
+    : prompt.includes("[refused-view]")
+      ? { name: "render_ui", arguments: JSON.stringify({ root: "r", elements: { [TAVILY_KEY]: { type: "NotAComponent", props: {}, children: [] } } }) }
+      : { name: "render_ui", arguments: JSON.stringify({ root: TAVILY_KEY, elements: { [TAVILY_KEY]: { type: "Metric", props: { label: "Key", value: "1" } } } }) };
   sse(res, [{ role: "assistant", content: "", tool_calls: [{ index: 0, id: "call-1", type: "function", function: call }] }], "tool_calls", model);
 }
 
@@ -385,6 +389,14 @@ test("a tool input error that names the Tavily key leaves it out of the stream e
   assert.match(errorTexts(streamed), /Invalid input for tool render_ui/);
   assert.match(saved, /Done\./);
   assertNoCredential("stream error", errorTexts(streamed));
+  assertNoCredential("saved reply", saved);
+  assertNoCredential("log", logged);
+});
+
+test("a refused view that names the Tavily key leaves it out of the saved reply and the log", async () => {
+  const { logged, saved } = await send("c-refused-view", "[refused-view] draw it");
+  assert.match(saved, /root: 'r' is not an element/);
+  assert.match(saved, /Done\./);
   assertNoCredential("saved reply", saved);
   assertNoCredential("log", logged);
 });

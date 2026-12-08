@@ -1,0 +1,119 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_button-callout",
+    "state": "output-available",
+    "input": {
+      "root": "card",
+      "elements": {
+        "card": {
+          "type": "Card",
+          "props": {
+            "title": "Notes",
+            "description": null
+          },
+          "children": [
+            "button",
+            "callout"
+          ]
+        },
+        "button": {
+          "type": "Button",
+          "props": {
+            "label": "Save note",
+            "action": "note",
+            "note": "Saved from the generated button."
+          },
+          "children": []
+        },
+        "callout": {
+          "type": "Callout",
+          "props": {
+            "tone": "info",
+            "title": "Heads up",
+            "text": "The note button writes to shared state.",
+            "statePath": "/note"
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "card",
+        "elements": {
+          "card": {
+            "type": "Card",
+            "props": {
+              "title": "Notes",
+              "description": null
+            },
+            "children": [
+              "button",
+              "callout"
+            ]
+          },
+          "button": {
+            "type": "Button",
+            "props": {
+              "label": "Save note",
+              "action": "note",
+              "note": "Saved from the generated button."
+            },
+            "children": []
+          },
+          "callout": {
+            "type": "Callout",
+            "props": {
+              "tone": "info",
+              "title": "Heads up",
+              "text": "The note button writes to shared state.",
+              "statePath": "/note"
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "card",
+      "elements": {
+        "card": {
+          "type": "Card",
+          "props": {
+            "title": "Notes",
+            "description": null
+          },
+          "children": [
+            "button",
+            "callout"
+          ]
+        },
+        "button": {
+          "type": "Button",
+          "props": {
+            "label": "Save note",
+            "action": "note",
+            "note": "Saved from the generated button."
+          },
+          "children": []
+        },
+        "callout": {
+          "type": "Callout",
+          "props": {
+            "tone": "info",
+            "title": "Heads up",
+            "text": "The note button writes to shared state.",
+            "statePath": "/note"
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Notes Save note Heads up The note button writes to shared state."
+}
