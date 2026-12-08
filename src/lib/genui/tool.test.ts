@@ -103,6 +103,21 @@ test("every list the model reads says what it holds", async () => {
   assert.deepEqual(empty, [], `lists advertised with no items: ${empty.join(", ")}`);
 });
 
+test("the system text names the length limits a real model overran: a caption's and a message's values", () => {
+  // The lean schema leaves string lengths to the strict parser, so the model reads these two in the text.
+  const sequence = FIGURES.Sequence.examples[0] as { root: string; elements: Record<string, { props: { caption?: string; messages: { values?: string }[] } }> };
+  const withText = (caption: number, values: number) => {
+    const spec = structuredClone(sequence);
+    spec.elements[spec.root].props.caption = "x".repeat(caption);
+    spec.elements[spec.root].props.messages[0].values = "x".repeat(values);
+    return parseRenderSpec(spec, "new").ok;
+  };
+  assert.equal(withText(160, 60), true, "a 160-character caption and 60-character values are accepted");
+  assert.equal(withText(161, 60) || withText(160, 61), false, "one character more is refused");
+  assert.match(RENDER_UI_SYSTEM, /caption under 160 characters/);
+  assert.match(RENDER_UI_SYSTEM, /values under 60 characters/);
+});
+
 test("the contract the model reads is at most 12,500 characters", async () => {
   const size = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised()), JSON.stringify(renderUiTool.inputExamples ?? [])].join("").length;
   console.log(`render_ui contract: ${size} characters`);
