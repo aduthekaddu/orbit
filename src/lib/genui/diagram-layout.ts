@@ -9,6 +9,14 @@
 // arrows that would cross a node run in a track between rows or columns, and a label with no free place is left out
 // (the figure says it when its state is picked). Every loop is bounded by the counts the schemas cap.
 
+/**
+ * The narrowest drawing a state machine or a flow is laid out in, in px. Asked for less, the layout is this wide and
+ * its `width` says so, for the caller to scroll it sideways. A state is at most 120 px wide in a narrow drawing, and
+ * the states keep 16 px from both sides when arrows need tracks outside them, so 152 px holds any state machine; a
+ * flow's nodes need less.
+ */
+export const MIN_DIAGRAM_WIDTH = 160;
+
 export type Point = readonly [number, number];
 export type Box = { x: number; y: number; w: number; h: number };
 export type Anchor = "start" | "middle" | "end";
@@ -84,7 +92,7 @@ export type MachineInput = {
 };
 
 export type MachineOptions = {
-  /** The drawing's width. */
+  /** The drawing's width: laid out at MIN_DIAGRAM_WIDTH when it is less. */
   width: number;
   /** Under 480 px: each lane state keeps to the right edge. */
   narrow: boolean;
@@ -103,6 +111,7 @@ export type StateBox = Box & { lines: string[] };
 export type MachineLayout = {
   /** `row`: the main path across, the other states in a row under it. `column`: the main path down the left. */
   mode: "row" | "column";
+  /** The width laid out: the width asked for, or MIN_DIAGRAM_WIDTH when that is more. */
   width: number;
   height: number;
   /** The main path from the initial state, in order. */
@@ -134,7 +143,8 @@ export function mainPath(input: MachineInput) {
   return main;
 }
 
-export function layoutMachine(input: MachineInput, o: MachineOptions): MachineLayout {
+export function layoutMachine(input: MachineInput, asked: MachineOptions): MachineLayout {
+  const o = { ...asked, width: Math.max(asked.width, MIN_DIAGRAM_WIDTH) };
   const W = o.width;
   const k = Math.max(1, o.nameSize / 13);
   const lineH = Math.round(16 * k);
@@ -671,6 +681,7 @@ export type FlowInput = {
 };
 
 export type FlowOptions = {
+  /** The drawing's width: laid out at MIN_DIAGRAM_WIDTH when it is less. */
   width: number;
   narrow: boolean;
   /** --fig-node-pad-x, --fig-node-pad-y and --fig-node-gap, in px. */
@@ -684,6 +695,7 @@ export type FlowOptions = {
 };
 
 export type FlowLayout = {
+  /** The width laid out: the width asked for, or MIN_DIAGRAM_WIDTH when that is more. */
   width: number;
   height: number;
   /** Every icon sits over its label: some label cannot sit beside its icon even on two lines. */
@@ -704,7 +716,8 @@ function halves(label: string) {
   return [words.slice(0, mid).join(" "), words.slice(mid).join(" ")].filter(Boolean);
 }
 
-export function layoutFlow(input: FlowInput, o: FlowOptions): FlowLayout {
+export function layoutFlow(input: FlowInput, asked: FlowOptions): FlowLayout {
+  const o = { ...asked, width: Math.max(asked.width, MIN_DIAGRAM_WIDTH) };
   const W = o.width;
   const k = Math.max(1, o.nameSize / 12.5);
   const icon = Math.round(22 * k);
