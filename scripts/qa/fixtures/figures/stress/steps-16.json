@@ -1,0 +1,346 @@
+{
+  "root": "longsteps",
+  "elements": {
+    "longsteps": {
+      "type": "Steps",
+      "props": {
+        "title": "A lesson with as many cells and steps as a lesson can have xxxxxxxxxxxxxxxxxxxxx",
+        "cells": [
+          "alpha1",
+          "bravo2",
+          "charl3",
+          "delta4",
+          "echo05",
+          "foxtr6",
+          "golf07",
+          "hotel8",
+          "india9",
+          "julie0",
+          "kilo11",
+          "lima12",
+          "mike13",
+          "novem4",
+          "oscar5",
+          "papa16"
+        ],
+        "steps": [
+          {
+            "text": "Step 1 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 0
+              },
+              {
+                "name": "highpnt",
+                "at": 15
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 0
+              }
+            ],
+            "window": [
+              0,
+              15
+            ],
+            "compare": false
+          },
+          {
+            "text": "Step 2 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 1
+              },
+              {
+                "name": "highpnt",
+                "at": 14
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 5
+              }
+            ],
+            "window": [
+              1,
+              14
+            ],
+            "compare": true
+          },
+          {
+            "text": "Step 3 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 2
+              },
+              {
+                "name": "highpnt",
+                "at": 13
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 10
+              }
+            ],
+            "window": [
+              2,
+              13
+            ],
+            "compare": false
+          },
+          {
+            "text": "Step 4 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 3
+              },
+              {
+                "name": "highpnt",
+                "at": 12
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 15
+              }
+            ],
+            "window": [
+              3,
+              12
+            ],
+            "compare": true
+          },
+          {
+            "text": "Step 5 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 4
+              },
+              {
+                "name": "highpnt",
+                "at": 11
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 4
+              }
+            ],
+            "window": [
+              4,
+              11
+            ],
+            "compare": false
+          },
+          {
+            "text": "Step 6 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 5
+              },
+              {
+                "name": "highpnt",
+                "at": 10
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 9
+              }
+            ],
+            "window": [
+              5,
+              10
+            ],
+            "compare": true
+          },
+          {
+            "text": "Step 7 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 6
+              },
+              {
+                "name": "highpnt",
+                "at": 9
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 14
+              }
+            ],
+            "window": [
+              6,
+              9
+            ],
+            "compare": false
+          },
+          {
+            "text": "Step 8 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 7
+              },
+              {
+                "name": "highpnt",
+                "at": 8
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 3
+              }
+            ],
+            "window": [
+              7,
+              8
+            ],
+            "compare": true
+          },
+          {
+            "text": "Step 9 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 7
+              },
+              {
+                "name": "highpnt",
+                "at": 8
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 8
+              }
+            ],
+            "window": [
+              7,
+              8
+            ],
+            "compare": false
+          },
+          {
+            "text": "Step 10 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 7
+              },
+              {
+                "name": "highpnt",
+                "at": 8
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 13
+              }
+            ],
+            "window": [
+              7,
+              8
+            ],
+            "compare": true
+          },
+          {
+            "text": "Step 11 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 7
+              },
+              {
+                "name": "highpnt",
+                "at": 8
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 2
+              }
+            ],
+            "window": [
+              7,
+              8
+            ],
+            "compare": false
+          },
+          {
+            "text": "Step 12 of a long walk through the row, saying in full what happens to each pointer and why the window narrows, so the sentence is as long as a step's sentence can be, which is two hundred and forty characters in all xxxxxxxxxxxxxxxxxxxxxxx",
+            "pointers": [
+              {
+                "name": "lowpoint",
+                "at": 7
+              },
+              {
+                "name": "highpnt",
+                "at": 8
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "probe",
+                "at": 7
+              }
+            ],
+            "window": [
+              7,
+              8
+            ],
+            "compare": true,
+            "found": 8
+          }
+        ],
+        "caption": "Sixteen cells of six characters xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "children": []
+    }
+  }
+}

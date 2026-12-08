@@ -35,7 +35,11 @@ function lean(node: unknown): unknown {
   for (const [key, value] of Object.entries(record)) {
     if (!KEPT.has(key)) continue;
     if (key === "properties") out[key] = Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, prop]) => [name, lean(prop)]));
-    else out[key] = lean(value);
+    // A nullable field written as a list of types (["boolean","null"]) reads as its one type, as a union does above.
+    else if (key === "type" && Array.isArray(value)) {
+      const types = value.filter((type) => type !== "null");
+      out[key] = types.length === 1 ? types[0] : types;
+    } else out[key] = lean(value);
   }
   return out;
 }

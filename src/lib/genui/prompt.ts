@@ -11,7 +11,7 @@ export const RENDER_UI_SYSTEM = [
   "Answer in plain text. Call render_ui once when a figure explains better than a paragraph or a markdown table, and not otherwise.",
   "One view per call, and one figure per answer unless the user asks for more.",
   "The tool argument is one object with root and elements; elements maps each key to an element with type, props and children. The root element is the figure, with children [].",
-  "Leave out an optional field you are not using. Pass numbers as numbers, never as text like \"$1,200\" or \"12%\".",
+  "Leave out unused optional fields, and keep a caption up to 160 characters. Pass numbers as numbers, never as text like \"$1,200\" or \"12%\".",
   "Use ids exactly as you defined them: x and y name column keys, not labels.",
   "A bar chart's y is a list of one key, and its category names are the cells of the x column.",
   "Rows hold as many cells as there are columns. Percent values are the number of percent: 12.5 with format {\"kind\":\"percent\",\"digits\":1}, not 0.125.",

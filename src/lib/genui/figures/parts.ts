@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { slackCents, toCents } from "../parts-math";
-import { caption, type FigureDef, format, id, label, listed, MAX_CELL, optional, pick, publicFormat } from "./common";
+import { caption, type FigureDef, format, id, label, listed, MAX_CELL, optional, pick, publicFormat, quoted } from "./common";
 
 // Parts: one total split into 2 to 12 parts, drawn as one bar, largest first. The shape, limits and messages are the
 // prototype's (proto/figures/shapes.md, js/parts.js), with every number finite and bounded.
@@ -23,11 +23,11 @@ function check(props: PartsProps, ctx: z.RefinementCtx) {
   const groups = props.groups ?? [];
   const ids = new Set<string>();
   for (const group of groups) {
-    if (ids.has(group.id)) fail(`Two groups share the id '${group.id}'.`, ["groups"]);
+    if (ids.has(group.id)) fail(`Two groups share the id ${quoted(group.id)}.`, ["groups"]);
     ids.add(group.id);
   }
   for (const [n, item] of props.items.entries()) {
-    if (item.group != null && !ids.has(item.group)) fail(`'${item.label}' points at '${item.group}', which is not a group. The groups are ${listed(ids)}.`, ["items", n, "group"]);
+    if (item.group != null && !ids.has(item.group)) fail(`${quoted(item.label)} points at ${quoted(item.group)}, which is not a group. The groups are ${listed(ids)}.`, ["items", n, "group"]);
   }
   const sum = props.items.reduce((total, item) => total + toCents(item.value), 0);
   if (props.total == null) {

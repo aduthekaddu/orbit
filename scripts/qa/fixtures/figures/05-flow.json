@@ -1,0 +1,126 @@
+{
+  "root": "flow",
+  "elements": {
+    "flow": {
+      "type": "Flow",
+      "props": {
+        "title": "Web app architecture",
+        "groups": [
+          {
+            "id": "edge",
+            "label": "Edge"
+          },
+          {
+            "id": "app",
+            "label": "App"
+          },
+          {
+            "id": "data",
+            "label": "Data"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "browser",
+            "label": "Browser",
+            "kind": "client",
+            "detail": "Asks for pages and data over HTTPS."
+          },
+          {
+            "id": "cdn",
+            "label": "CDN",
+            "kind": "cdn",
+            "group": "edge",
+            "detail": "Serves images, scripts and styles from a server near the user, and passes every other request on."
+          },
+          {
+            "id": "lb",
+            "label": "Load balancer",
+            "kind": "balancer",
+            "group": "edge",
+            "detail": "Spreads requests across the app servers and skips any server that stops answering."
+          },
+          {
+            "id": "app",
+            "label": "App servers",
+            "kind": "server",
+            "count": 2,
+            "group": "app",
+            "detail": "Run your code. There are two, so one can fail or update while the other keeps serving."
+          },
+          {
+            "id": "workers",
+            "label": "Workers",
+            "kind": "worker",
+            "group": "app",
+            "detail": "Take slow jobs off the queue, like sending email or resizing images, so no request waits on them."
+          },
+          {
+            "id": "cache",
+            "label": "Cache",
+            "kind": "cache",
+            "group": "data",
+            "detail": "Keeps recent answers in memory, so most reads never reach the database."
+          },
+          {
+            "id": "db",
+            "label": "Database",
+            "kind": "database",
+            "group": "data",
+            "detail": "The source of truth. Every write lands here and stays."
+          },
+          {
+            "id": "queue",
+            "label": "Queue",
+            "kind": "queue",
+            "group": "data",
+            "detail": "Holds jobs until a worker is free, so a burst of work never blocks a request."
+          }
+        ],
+        "edges": [
+          {
+            "from": "browser",
+            "to": "cdn"
+          },
+          {
+            "from": "cdn",
+            "to": "lb"
+          },
+          {
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "from": "app",
+            "to": "cache"
+          },
+          {
+            "from": "app",
+            "to": "db"
+          },
+          {
+            "from": "app",
+            "to": "queue"
+          },
+          {
+            "from": "queue",
+            "to": "workers"
+          }
+        ],
+        "path": {
+          "label": "Trace a request",
+          "nodes": [
+            "browser",
+            "cdn",
+            "lb",
+            "app",
+            "db"
+          ],
+          "back": true
+        },
+        "caption": "A common setup with background jobs"
+      },
+      "children": []
+    }
+  }
+}

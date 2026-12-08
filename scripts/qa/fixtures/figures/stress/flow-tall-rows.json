@@ -1,0 +1,57 @@
+{
+  "root": "tall",
+  "elements": {
+    "tall": {
+      "type": "Flow",
+      "props": {
+        "title": "Short and tall nodes in one lane",
+        "groups": [
+          {
+            "id": "app",
+            "label": "App"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "api",
+            "label": "API",
+            "group": "app"
+          },
+          {
+            "id": "hook",
+            "label": "Payment webhook receiver queue",
+            "kind": "queue",
+            "group": "app"
+          },
+          {
+            "id": "cron",
+            "label": "Cron",
+            "group": "app"
+          },
+          {
+            "id": "store",
+            "label": "Order event archive store",
+            "kind": "database",
+            "group": "app"
+          }
+        ],
+        "edges": [
+          {
+            "from": "api",
+            "to": "cron"
+          },
+          {
+            "from": "api",
+            "to": "store"
+          },
+          {
+            "from": "hook",
+            "to": "store"
+          }
+        ],
+        "caption": "The API's edge to the store passes the webhook queue"
+      },
+      "children": []
+    }
+  }
+}

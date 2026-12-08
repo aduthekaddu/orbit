@@ -168,3 +168,39 @@ test("text with a bad escape or a raw control character in a string never throws
     assert.equal(memo.stopped, true, "the read stops, and the tool's result decides");
   }
 });
+
+// The diagrams and the lesson stream like a chart: a frame from the head, nothing drawn from data until the whole call
+// is in, and a figure the tool accepted draws.
+for (const [file, type, title] of [["04-states.json", "StateMachine", "Order states"], ["05-flow.json", "Flow", "Web app architecture"], ["06-steps.json", "Steps", "Binary search for 23"], ["11-sequence.json", "Sequence", "TCP three-way handshake"]] as const) {
+  test(`a streaming ${type} waits, shows its frame from the head, holds it, then draws what the tool accepted`, async () => {
+    const spec = JSON.parse(readFileSync(`scripts/qa/fixtures/figures/${file}`, "utf8"));
+    const text = JSON.stringify(spec);
+    const memo = newFigureMemo();
+    const typed = text.indexOf(`"type":"${type}"`) + `"type":"${type}"`.length;
+    assert.deepEqual(figureState(running(text.slice(0, typed - 3)), memo), { kind: "waiting" });
+    const framed = figureState(running(text.slice(0, typed)), memo);
+    assert.deepEqual(framed, { kind: "frame", type, chart: null, title: null }, `expected frame, got ${framed.kind}`);
+    const titled = text.indexOf(`"title":"${title}"`) + `"title":"${title}"`.length;
+    const head = figureState(running(text.slice(0, titled + 1)), memo);
+    assert.deepEqual(head, { kind: "frame", type, chart: null, title });
+    for (let end = titled + 40; end < text.length; end += 40) assert.deepEqual(figureState(running(text.slice(0, end)), memo), head);
+    const output = await accepted(spec);
+    const done = figureState({ argsText: text, status: { type: "complete" }, result: output, toolName: "render_ui" }, memo);
+    assert.equal(done.kind, "ready", `expected ready, got ${done.kind}${done.kind === "refused" ? `: ${done.error}` : ""}`);
+  });
+}
+
+test("a diagram the tool refuses ends as the refused line under the frame's title", async () => {
+  const spec = JSON.parse(readFileSync("scripts/qa/fixtures/figures/04-states.json", "utf8"));
+  spec.elements.states.props.transitions[2].to = "shipd";
+  const text = JSON.stringify(spec);
+  const memo = newFigureMemo();
+  figureState(running(text.slice(0, text.indexOf('"initial"'))), memo);
+  const output = await accepted(spec);
+  const done = figureState({ argsText: text, status: { type: "complete" }, result: output, toolName: "render_ui" }, memo);
+  assert.equal(done.kind, "refused", `expected refused, got ${done.kind}`);
+  if (done.kind === "refused") {
+    assert.equal(done.title, "Order states");
+    assert.match(done.error, /Transition 3 points at 'shipd'/);
+  }
+});
