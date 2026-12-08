@@ -6,13 +6,34 @@ import { eventually } from "../../../../src/lib/eventually.mjs";
 
 const ACTIONS = ["Copy", "Edit", "Edit reply", "Regenerate", "Retry"];
 
+// Waits for every animation that has an end, as the page runs it.
+export const settleFinite = async () => {
+  const finite = () => document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+  // A tooltip that finishes closing removes its element and cancels its animation, which rejects `finished`. That is the only
+  // cancellation that means nothing: any other cancelled animation is a part that stopped short. A replacement animation
+  // (a tooltip that opens again) is picked up by the next pass, so sampling starts only when none is left.
+  for (let pass = 0; pass < 20; pass += 1) {
+    const running = finite();
+    if (running.length === 0) return;
+    await Promise.all(
+      running.map(async (animation) => {
+        const target = animation.effect?.target;
+        try {
+          await animation.finished;
+        } catch (error) {
+          const closedTooltip = target?.matches?.('[data-slot="tooltip-content"]') && target.dataset.state === "closed" && !target.isConnected;
+          if (!closedTooltip) throw new Error(`an animation on ${target?.tagName?.toLowerCase() ?? "nothing"} was cancelled: ${error?.name}`);
+        }
+      }),
+    );
+  }
+  throw new Error("animations kept starting for 20 passes");
+};
+
 // Each message's action buttons, with the opacity a user sees: the button's own times every ancestor's.
 // Messages fade in with animate-rise, so finite animations finish before the measure.
 async function actionsAtRest(page) {
-  await page.evaluate(() => Promise.all(document.getAnimations()
-    .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-    // A tooltip that finishes closing removes its element and cancels its animation, which rejects `finished`.
-    .map((animation) => animation.finished.catch(() => null))));
+  await page.evaluate(settleFinite);
   return page.evaluate((actions) => [...document.querySelectorAll("[data-message-id]")].map((message) =>
     [...message.querySelectorAll("button")]
       .map((button) => {

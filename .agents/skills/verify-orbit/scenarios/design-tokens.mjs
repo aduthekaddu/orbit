@@ -63,7 +63,7 @@ function compareTokens(expected, raw) {
       } else if (kind === "shadow") {
         // Slice 24b draws the segmented thumb's edge as its own border (--seg-thumb-edge), so the prototype's 0.5px ring layer
         // would double it and is left out of this one token.
-        const layers = name === "--seg-thumb-shadow" ? want.filter((layer) => !(layer.x === 0 && layer.y === 0 && layer.blur === 0 && layer.spread === 0.5)) : want;
+        const layers = name === "--seg-thumb-shadow" ? want.filter((layer) => !(!layer.inset && layer.x === 0 && layer.y === 0 && layer.blur === 0 && layer.spread === 0.5)) : want;
         if (!sameShadow(parseShadow(text), layers)) problems.push(`${app} ${text} against ${JSON.stringify(want)}`);
       } else if (kind === "easing") {
         const got = parseEasing(text);

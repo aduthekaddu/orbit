@@ -86,11 +86,13 @@ function normalizeTokens(specs, raw, where) {
   return out;
 }
 
-// Runs in the page: the transitions or animations that started on `selector` since `window.__known` was taken. It waits
-// until every effect in `pseudos` has one (null is the element itself, "::backdrop" a dialog's scrim), because the
-// panel's motion can start a frame before its backdrop's.
+// Runs in the page: the transitions or animations that started on `selector` since `window.__known` was taken. It keeps
+// every one it sees across frames, because an animation that ends before a later effect starts (the panel's before its
+// backdrop's) is gone from `document.getAnimations()` by then. It waits until every effect in `pseudos` (null is the
+// element itself, "::backdrop" a dialog's scrim) has one, and throws at the deadline if one never came.
 async function newMotion([selector, pseudos]) {
   const seen = new Set(window.__known ?? []);
+  const found = [];
   const deadline = performance.now() + 2000;
   const describe = (animation) => ({
     property: animation.transitionProperty ?? animation.animationName,
@@ -98,12 +100,17 @@ async function newMotion([selector, pseudos]) {
     duration: animation.effect.getTiming().duration,
     easing: animation.effect.getTiming().easing,
   });
+  const missing = () => pseudos.filter((pseudo) => !found.some((animation) => (animation.effect.pseudoElement ?? null) === pseudo));
   for (;;) {
     const target = document.querySelector(selector);
-    const found = document.getAnimations().filter((animation) => !seen.has(animation) && animation.effect?.target === target);
-    const complete = found.length > 0 && pseudos.every((pseudo) => found.some((animation) => (animation.effect.pseudoElement ?? null) === pseudo));
-    // At the deadline an effect that never came is left out, as for a part that has no backdrop.
-    if (complete || performance.now() > deadline) return found.map(describe);
+    for (const animation of document.getAnimations()) {
+      if (!seen.has(animation) && animation.effect?.target === target) {
+        seen.add(animation);
+        found.push(animation);
+      }
+    }
+    if (found.length > 0 && missing().length === 0) return found.map(describe);
+    if (performance.now() > deadline) throw new Error(`no animation on ${selector}${missing().map((pseudo) => pseudo ?? " itself").join(", ")} within 2s`);
     await new Promise(requestAnimationFrame);
   }
 }
