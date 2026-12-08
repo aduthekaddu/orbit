@@ -43,8 +43,9 @@ function flowInput(file: string): FlowInput {
   };
 }
 
-const machineOptions = (width: number) => ({ width, narrow: width < 480, padX: 12, gap: 24, labelGap: 12, nameSize: 13, eventSize: 12, measure });
-const flowOptions = (width: number) => ({ width, narrow: width < 480, padX: 12, padY: 8, gap: 24, nameSize: 12.5, countSize: 12, measure });
+// The drawings' sizes at a root text size (16 px is the default, 20 px the xl setting).
+const machineOptions = (width: number, root = 16) => ({ width, narrow: width < 480, padX: 0.75 * root, gap: 1.5 * root, labelGap: 0.75 * root, nameSize: Math.max(12, 0.8125 * root), eventSize: Math.max(12, 0.75 * root), measure });
+const flowOptions = (width: number, root = 16) => ({ width, narrow: width < 480, padX: 0.75 * root, padY: 0.5 * root, gap: 1.5 * root, nameSize: Math.max(12, 0.78125 * root), countSize: Math.max(12, 0.75 * root), measure });
 
 const center = (box: Box) => [box.x + box.w / 2, box.y + box.h / 2] as const;
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -167,21 +168,24 @@ test("a flow of twenty-four nodes in four lanes lays out in under 50 ms, every n
   for (const width of [880, 480, 280]) assertApart(layoutFlow(input, flowOptions(width)).nodes, `24 nodes at ${width}`, width, 24);
 });
 
-test("cyclic, unreachable and disconnected graphs lay out with every node placed and none overlapping", () => {
-  for (const width of [880, 640, 480, 360, 280]) {
-    for (const file of ["stress/states-cycle.json", "stress/states-unreachable.json", "stress/states-long-labels.json", "04-states.json"]) {
-      const input = machineInput(file);
-      const layout = layoutMachine(input, machineOptions(width));
-      assert.equal(Object.keys(layout.states).length, input.states.length, `${file} at ${width}: ${Object.keys(layout.states).length} of ${input.states.length} states placed`);
-      assertApart(layout.states, `${file} at ${width}`, width, input.states.length);
-      assert.equal(layout.transitions.length, input.transitions.length, `${file} at ${width}: a route for each transition`);
-    }
-    for (const file of ["stress/flow-disconnected.json", "stress/flow-long-labels.json", "05-flow.json"]) {
-      const input = flowInput(file);
-      const layout = layoutFlow(input, flowOptions(width));
-      assert.equal(Object.keys(layout.nodes).length, input.nodes.length, `${file} at ${width}: ${Object.keys(layout.nodes).length} of ${input.nodes.length} nodes placed`);
-      assertApart(layout.nodes, `${file} at ${width}`, width, input.nodes.length);
-      assert.equal(layout.edges.length, input.edges.length, `${file} at ${width}: a route for each edge`);
+test("cyclic, unreachable and disconnected graphs lay out with every node placed, inside the drawing and none overlapping", () => {
+  for (const root of [16, 20]) {
+    for (const width of [880, 640, 520, 480, 360, 280]) {
+      const where = `${width} with a ${root} px root`;
+      for (const file of ["stress/states-cycle.json", "stress/states-unreachable.json", "stress/states-long-labels.json", "04-states.json"]) {
+        const input = machineInput(file);
+        const layout = layoutMachine(input, machineOptions(width, root));
+        assert.equal(Object.keys(layout.states).length, input.states.length, `${file} at ${where}: ${Object.keys(layout.states).length} of ${input.states.length} states placed`);
+        assertApart(layout.states, `${file} at ${where}`, width, input.states.length);
+        assert.equal(layout.transitions.length, input.transitions.length, `${file} at ${where}: a route for each transition`);
+      }
+      for (const file of ["stress/flow-disconnected.json", "stress/flow-long-labels.json", "05-flow.json"]) {
+        const input = flowInput(file);
+        const layout = layoutFlow(input, flowOptions(width, root));
+        assert.equal(Object.keys(layout.nodes).length, input.nodes.length, `${file} at ${where}: ${Object.keys(layout.nodes).length} of ${input.nodes.length} nodes placed`);
+        assertApart(layout.nodes, `${file} at ${where}`, width, input.nodes.length);
+        assert.equal(layout.edges.length, input.edges.length, `${file} at ${where}: a route for each edge`);
+      }
     }
   }
 });
