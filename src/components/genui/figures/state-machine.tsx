@@ -46,8 +46,12 @@ export function StateMachineDrawing({ props, shared }: DrawingProps) {
     });
   }, [client, boxWidth, spec.initial, states, spec.transitions, text.root, text.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // What is picked changes only on Enter, Space, a click or Escape. The state that has focus is only previewed: its
+  // transitions take the status line, and the pick stays where it was.
   const [picked, setPicked] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [focus, setFocus] = useState(spec.initial);
+  const pointerDown = useRef(false);
   const reach = useMemo(() => {
     if (!picked) return null;
     const seen = new Set([picked]);
@@ -150,12 +154,12 @@ export function StateMachineDrawing({ props, shared }: DrawingProps) {
       return;
     } else if (event.key === "Escape") {
       setPicked(null);
+      setPreview(null);
       return;
     }
     if (!to) return;
     event.preventDefault();
     focusOn(to);
-    if (picked !== null) setPicked(to);
   };
 
   const title = spec.title ?? null;
@@ -178,6 +182,8 @@ export function StateMachineDrawing({ props, shared }: DrawingProps) {
   );
 
   const height = layout ? layout.height : 160;
+  // A drawing wider than its box (the layouts keep at least MIN_DIAGRAM_WIDTH) keeps its width and scrolls sideways.
+  const scrolls = layout !== null && layout.width > boxWidth + 0.5;
   const pre = Boolean(layout) && !shown && !prefersReducedMotion();
   return (
     <FigureFrame
@@ -186,10 +192,17 @@ export function StateMachineDrawing({ props, shared }: DrawingProps) {
       title={title}
       caption={spec.caption ?? null}
       figureRef={figureRef}
-      status={{ current: picked ? nextOf(picked) : null, every: states.map((state) => nextOf(state.id)) }}
+      status={{ current: preview ? nextOf(preview) : picked ? nextOf(picked) : null, every: states.map((state) => nextOf(state.id)) }}
       actions={<FigureActions actions={actionsOf("StateMachine", null, shared)} title={title} outline={outline} figureRef={figureRef} />}
     >
-      <div ref={boxRef} data-fig-wide data-fig-copy className="fig-wide" style={{ height }}>
+      <div
+        ref={boxRef}
+        data-fig-wide
+        data-fig-copy
+        className={cn("fig-wide", scrolls && "fig-hscroll")}
+        style={{ height: scrolls ? undefined : height }}
+        {...(scrolls ? { tabIndex: 0, role: "region", "aria-label": `State diagram, ${states.length} states. Scrolls sideways.` } : {})}
+      >
         {layout ? (
           <svg
             ref={svgRef}
@@ -197,8 +210,11 @@ export function StateMachineDrawing({ props, shared }: DrawingProps) {
             data-mode={layout.mode}
             className={cn("fig-svg sm-svg", picked && "has-sel", pre && "pre")}
             viewBox={`0 0 ${px(layout.width)} ${px(layout.height)}`}
-            style={{ height: layout.height }}
+            style={{ height: layout.height, ...(scrolls ? { width: layout.width, maxWidth: "none" } : {}) }}
             role="group"
+            onPointerDown={() => {
+              pointerDown.current = true;
+            }}
             aria-label={`State diagram with ${states.length} states, starting at ${initialLabel}.`}
           >
             <g className="sm-edges">
@@ -240,7 +256,17 @@ export function StateMachineDrawing({ props, shared }: DrawingProps) {
                     aria-label={`${state.label}, ${KIND_MARKS[state.kind].word}${state.final ? ", final" : ""}`}
                     aria-pressed={picked === state.id}
                     className={cn("sm-node", `k-${state.kind}`, state.final && "final", picked === state.id && "sel", faded && "faded")}
+                    onFocus={() => {
+                      setFocus(state.id);
+                      // A click focuses the state before it picks: the click decides, so the pointer shows no preview.
+                      setPreview(pointerDown.current ? null : state.id);
+                      pointerDown.current = false;
+                    }}
+                    onBlur={(event) => {
+                      if (!svgRef.current?.contains(event.relatedTarget as Node | null)) setPreview(null);
+                    }}
                     onClick={() => {
+                      pointerDown.current = false;
                       setFocus(state.id);
                       setPicked((current) => (current === state.id ? null : state.id));
                     }}
