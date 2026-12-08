@@ -12,6 +12,7 @@ const REFUSED = {
   "fig-diamond-wide": /Could not draw this view\..*[Mm]ore than the 500 a view can draw/,
   "fig-huge-text": /Could not draw this chart\..*100,000 characters/,
   "fig-big-over": /Could not draw this chart\..*500 rows/,
+  "fig-unused-loop": /Could not draw this view\..*ancestor of its own child/,
 };
 
 export default async function figuresFrame({ page, origin, step, shot }) {
@@ -99,6 +100,32 @@ export default async function figuresFrame({ page, origin, step, shot }) {
   await page.locator(`${PART} ${FIGURE}`).first().waitFor({ timeout: 20_000 });
   const reloaded = await page.locator(`${PART} ${FIGURE}[data-genui-state="ready"]`).count();
   step("reload draws the stored figure", reloaded === 1, `${reloaded} ready figures`);
+
+  // Copy image embeds only bytes from Orbit's own origin: a face whose URL redirects to another origin, which allows
+  // any reader, is not read, and the copy says Not copied. A new page load starts with no face read yet.
+  const foreign = new URL(origin);
+  foreign.hostname = foreign.hostname === "localhost" ? "127.0.0.1" : "localhost";
+  const crossed = [];
+  const watch = (request) => {
+    if (request.url().startsWith(foreign.origin) && request.resourceType() === "fetch") crossed.push(request.url());
+  };
+  const faces = (url) => url.pathname.endsWith(".woff2");
+  page.on("request", watch);
+  await page.context().route(faces, (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== foreign.origin) return route.fulfill({ status: 302, headers: { location: `${foreign.origin}${url.pathname}` } });
+    return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "font/woff2" }, body: "bytes from another origin" });
+  });
+  try {
+    const stored = page.locator(PART).locator(FIGURE).first();
+    await stored.hover();
+    await stored.getByRole("button", { name: "Copy image" }).click();
+    const said = await eventually(() => stored.locator("[data-fig-actions]").innerText(), (text) => /Copied|Not copied/.test(text), { timeoutMs: 15_000, what: "the copy's outcome" }).catch(() => "");
+    step("Copy image reads no font bytes from another origin after a redirect, and says Not copied", /Not copied/.test(said) && crossed.length === 0, `${JSON.stringify(said.replace(/\s+/g, " "))}; ${crossed.length} reads from ${foreign.origin}`);
+  } finally {
+    page.off("request", watch);
+    await page.context().unroute(faces);
+  }
   const { url: shareUrl } = await shareChat(page, origin, chatIdOf(lineUrl));
   const reader = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
   try {
@@ -108,6 +135,49 @@ export default async function figuresFrame({ page, origin, step, shot }) {
     await sharedFigure.first().waitFor({ timeout: 20_000 });
     const readOnly = await sharedFigure.first().evaluate((node) => ({ title: node.querySelector("[data-fig-title]")?.textContent, drawn: node.querySelectorAll("[data-mark]").length }));
     step("a share link draws the figure for a signed-out reader", readOnly.title === "Balance over 30 years" && readOnly.drawn === 3, JSON.stringify(readOnly));
+
+    // A figure that fails to draw on a share page, here because the browser cannot measure text, shows one sentence:
+    // no Show data, no runtime error and no spec.
+    const broken = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      await broken.addInitScript(() => {
+        CanvasRenderingContext2D.prototype.measureText = () => {
+          throw new Error("measureText is unavailable");
+        };
+      });
+      const failing = await broken.newPage();
+      await failing.goto(`${origin}${shareUrl}`);
+      const seen = await failing.locator("[data-genui-fallback]").first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+      const read = seen ? await failing.evaluate(() => ({
+        line: document.querySelector("[data-genui-fallback]")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        show: [...document.querySelectorAll("button")].filter((button) => button.textContent.trim() === "Show data").length,
+        error: document.body.textContent.includes("measureText"),
+        spec: document.body.textContent.includes("elements"),
+      })) : null;
+      step("a figure that fails to draw on a share page shows one sentence, with no Show data, error or spec", read !== null && read.line === "Could not draw this chart." && read.show === 0 && !read.error && !read.spec, JSON.stringify(read));
+    } finally {
+      await broken.close();
+    }
+
+    // The same failure in the chat shows the refused line with Show data, which holds the error.
+    const owner = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, storageState: await page.context().storageState() });
+    try {
+      await owner.addInitScript(() => {
+        CanvasRenderingContext2D.prototype.measureText = () => {
+          throw new Error("measureText is unavailable");
+        };
+      });
+      const chat = await owner.newPage();
+      await chat.goto(lineUrl);
+      const seen = await chat.locator(`${PART} [data-genui-fallback]`).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+      const read = seen ? await chat.locator(PART).first().evaluate((node) => ({
+        line: node.querySelector("[data-genui-fallback] p")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        show: [...node.querySelectorAll("button")].filter((button) => button.textContent.trim() === "Show data").length,
+      })) : null;
+      step("a figure that fails to draw in a chat shows the refused line with Show data", read !== null && /^Could not draw this chart\./.test(read.line) && read.show === 1, JSON.stringify(read));
+    } finally {
+      await owner.close();
+    }
   } finally {
     await reader.close();
     await stopSharing(page, origin, chatIdOf(lineUrl));
@@ -142,7 +212,7 @@ export default async function figuresFrame({ page, origin, step, shot }) {
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
     const part = page.locator(PART).first();
     const line = part.locator("[data-genui-fallback]");
-    await line.first().waitFor({ timeout: 20_000 });
+    await line.first().waitFor({ timeout: 20_000 }).catch(() => {});
     const read = await part.evaluate((node) => {
       const fallback = node.querySelector("[data-genui-fallback]");
       const probe = document.createElement("span");
@@ -174,4 +244,19 @@ export default async function figuresFrame({ page, origin, step, shot }) {
   await ask(page, origin, "[qa:fig-old] Show every catalog component.");
   const editable = await page.locator(`${PART} [contenteditable], ${PART} [role="textbox"]`).count();
   step("[qa:fig-old] has no editable text", editable === 0, `${editable} editable elements`);
+
+  // A log scale over a value above 0 that a double cannot halve is refused, never drawn: its axis would have no
+  // positive end and its tick loop no end. In a browser context of its own, so a drawing that never ends hangs only it.
+  const lone = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, storageState: await page.context().storageState() });
+  try {
+    const tab = await lone.newPage();
+    await openNewChat(tab, origin);
+    await send(tab, "[qa:fig-log-tiny] Draw it.");
+    const line = await tab.locator(`${PART} [data-genui-fallback]`).first().waitFor({ timeout: 30_000 })
+      .then(() => tab.locator(`${PART} [data-genui-fallback]`).first().textContent({ timeout: 5_000 }), () => null)
+      .catch(() => null);
+    step("[qa:fig-log-tiny] is refused with the log scale's limit, and the page goes on", line !== null && /Could not draw this chart\..*1e-12/.test(line.replace(/\s+/g, " ")), JSON.stringify(line));
+  } finally {
+    await lone.close();
+  }
 }

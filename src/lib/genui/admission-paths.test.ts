@@ -27,7 +27,7 @@ function diamond() {
   return { root: name(0, 0), elements };
 }
 
-/** A legacy stored reply: nested cards with text, deeper than 8. */
+/** Nested cards with text, deeper than the 8 a model's call may nest: the code before figures stored and drew it. */
 function deepCards() {
   const elements: Record<string, unknown> = {};
   for (let i = 0; i < 12; i++) elements[`c${i}`] = i === 11 ? { type: "Text", props: { content: "Deep text" }, children: [] } : { type: "Card", props: { title: `Card ${i}` }, children: [`c${i + 1}`] };
@@ -36,11 +36,12 @@ function deepCards() {
 
 const drawnTitles = /Layer 2|Card 3|Deep text|Leaf 0/;
 
-type Path = { name: string; admits: (spec: Record<string, unknown>) => Promise<string | null> };
+type Path = { name: string; stored: boolean; admits: (spec: Record<string, unknown>) => Promise<string | null> };
 
 const paths: Path[] = [
   {
     name: "tool execution",
+    stored: false,
     async admits(spec) {
       const checked = await asSchema(renderUiTool.inputSchema).validate?.(spec);
       const value = checked?.success ? checked.value : spec;
@@ -50,6 +51,7 @@ const paths: Path[] = [
   },
   {
     name: "parseRenderSpec",
+    stored: true,
     async admits(spec) {
       const result = parseRenderSpec(spec, "stored");
       return result.ok ? "accepted" : null;
@@ -57,12 +59,14 @@ const paths: Path[] = [
   },
   {
     name: "publicWidget",
+    stored: true,
     async admits(spec) {
       return publicWidget({ ok: true, spec }) ? "published" : null;
     },
   },
   {
     name: "the RenderUiPart parse",
+    stored: true,
     async admits(spec) {
       const html = renderToStaticMarkup(createElement(RenderUiPart, {
         type: "tool-call", toolCallId: "t", toolName: "render_ui", args: spec, argsText: "", status: { type: "complete" },
@@ -73,6 +77,7 @@ const paths: Path[] = [
   },
   {
     name: "ReadOnlyWidget",
+    stored: true,
     async admits(spec) {
       const html = renderToStaticMarkup(createElement(ReadOnlyWidget, { spec: spec as unknown as Spec }));
       return drawnTitles.test(html) || !/data-genui-state="refused"/.test(html) ? "drew it" : null;
@@ -86,8 +91,15 @@ for (const path of paths) {
     assert.equal(accepted, null, `entry path '${path.name}' accepted a decoded diamond of 3,280 drawn nodes (${accepted})`);
   });
 
-  test(`entry path '${path.name}' refuses a stored chain of cards deeper than 8`, async () => {
+  if (!path.stored) {
+    test(`entry path '${path.name}' refuses a model's chain of cards deeper than 8`, async () => {
+      const accepted = await path.admits(deepCards());
+      assert.equal(accepted, null, `entry path '${path.name}' accepted a chain of 12 cards (${accepted})`);
+    });
+    continue;
+  }
+  test(`entry path '${path.name}' keeps a stored chain of 12 cards, which the code before figures drew`, async () => {
     const accepted = await path.admits(deepCards());
-    assert.equal(accepted, null, `entry path '${path.name}' accepted a chain of 12 cards (${accepted})`);
+    assert.notEqual(accepted, null, `entry path '${path.name}' refused a stored chain of 12 cards`);
   });
 }

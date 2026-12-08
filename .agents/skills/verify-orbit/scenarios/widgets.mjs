@@ -1,4 +1,8 @@
-import { ask, PART, setTheme, settled } from "../figure-kit.mjs";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { eventually } from "../../../../src/lib/eventually.mjs";
+import { ask, PART, setTheme, settled, shareChat, stopSharing } from "../figure-kit.mjs";
 
 // The original eight in the figure style (slice 25): no card surface, a Card is a titled section, a Table has rules
 // only, a Callout a 2 px rule, Text is read-only. A view that cannot be drawn is one quiet line with Show data.
@@ -170,4 +174,69 @@ export default async function widgets({ page, origin, step, shot }) {
     }
   }
   await setTheme(page, origin, "dark");
+  await storedBeforeFigures({ page, origin, step });
+}
+
+/** Runs in the page: the words of a node as server markup reads them (the legacy fixtures' visibleText). */
+function wordsOf(node) {
+  const words = [];
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    if (text.parentElement?.closest(".sr-only")) continue;
+    const button = text.parentElement?.closest("button");
+    if (button && button.textContent.trim() === "Copy") continue;
+    words.push(text.textContent);
+  }
+  return words.join(" ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Replies stored by the code from before figures (src/lib/genui/fixtures/legacy, written on 9b173e7) draw the words
+ * that code drew, after a reload, and a share of them shows what that code's share showed, read signed out.
+ */
+async function storedBeforeFigures({ page, origin, step }) {
+  const dir = "src/lib/genui/fixtures/legacy";
+  const fixtures = fs.readdirSync(dir).filter((file) => file.endsWith(".json")).sort().map((file) => ({ file, ...JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) }));
+  const sandbox = path.join(process.cwd(), ".verify", "sandbox");
+  const chatId = execFileSync(process.execPath, ["--import", "tsx", "scripts/qa/seed-figure-thread.ts", "--legacy"], { env: { ...process.env, ORBIT_DATA_DIR: path.join(sandbox, "data") }, encoding: "utf8" }).trim().split("\n").pop();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${origin}/c/${chatId}`);
+  const replies = page.locator('[data-message-role="assistant"]');
+  await replies.first().waitFor({ timeout: 30_000 });
+  // A reloaded chat mounts its latest messages; Earlier messages mounts the rest (message-window.tsx).
+  const earlier = page.getByRole("button", { name: "Earlier messages" });
+  while (await earlier.count()) {
+    const mounted = await page.locator("[data-message-id]").count();
+    await earlier.evaluate((button) => button.click());
+    await eventually(() => page.locator("[data-message-id]").count(), (count) => count > mounted, { timeoutMs: 10_000, what: "earlier messages" });
+  }
+  const settledAll = await eventually(() => page.evaluate((part) => [...document.querySelectorAll(part)].map((node) => node.querySelector("[data-genui-state], [data-genui]")?.getAttribute("data-genui-state") ?? "ready"), PART), (states) => states.length === fixtures.length && states.every((state) => state !== "waiting" && state !== "frame"), { timeoutMs: 30_000, what: "every stored reply to settle" }).then(() => true, () => false);
+  step(`a saved chat of the ${fixtures.length} stored replies shows each of them`, settledAll, `${await page.locator(PART).count()} replies drawn`);
+  const drawn = await page.evaluate(({ part, source }) => {
+    const words = new Function(`return (${source})`)();
+    return [...document.querySelectorAll(part)].map((node) => ({ text: words(node), refused: node.querySelectorAll("[data-genui-fallback]").length }));
+  }, { part: PART, source: wordsOf.toString() });
+  for (const [index, fixture] of fixtures.entries()) {
+    const seen = drawn[index];
+    step(`stored ${fixture.file} draws the words it drew before figures, after a reload`, seen?.text === fixture.text && seen.refused === 0, seen?.text === fixture.text ? "" : `${JSON.stringify(seen?.text?.slice(0, 160))}, recorded ${JSON.stringify(fixture.text.slice(0, 160))}`);
+  }
+
+  const { url } = await shareChat(page, origin, chatId);
+  const reader = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const shared = await reader.newPage();
+    await shared.goto(`${origin}${url}`);
+    await shared.locator("[data-genui], [data-figure]").first().waitFor({ timeout: 20_000 });
+    const texts = await shared.evaluate((source) => {
+      const words = new Function(`return (${source})`)();
+      return [...document.querySelectorAll('[data-message-role="assistant"]')].map((node) => words(node));
+    }, wordsOf.toString());
+    for (const fixture of fixtures.filter((entry) => entry.share)) {
+      const found = texts.some((text) => text.includes(fixture.share.text));
+      step(`a share of stored ${fixture.file} shows what the share before figures showed, signed out`, found, found ? "" : `recorded ${JSON.stringify(fixture.share.text.slice(0, 160))}`);
+    }
+  } finally {
+    await reader.close();
+    await stopSharing(page, origin, chatId);
+  }
 }

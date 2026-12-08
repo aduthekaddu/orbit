@@ -85,6 +85,13 @@ export function figureArgs(scenario) {
       right: { type: "Card", props: { title: "Right" }, children: ["shared"] },
       shared: FIGURE_FIXTURES.bar.elements.bar,
     } },
+    // A Metric root and a Card no element reaches that lists itself: a model's call is refused for the loop.
+    "fig-unused-loop": { root: "m", elements: {
+      m: { type: "Metric", props: { label: "Shipped", value: 7 }, children: [] },
+      loop: { type: "Card", props: { title: "Never drawn" }, children: ["loop"] },
+    } },
+    // A log scale over a value above 0 that a double cannot halve: the axis would have no positive end.
+    "fig-log-tiny": chart({ kind: "line", title: "Too small for a log axis", columns: [{ key: "x", label: "X" }, { key: "y", label: "Y" }], x: "x", y: ["y"], scales: ["log"], rows: [[0, 5e-324], [1, 5e-324]] }),
     "fig-huge-text": chart({ kind: "line", title: "Too long", caption: "x".repeat(100_001), columns: [{ key: "x", label: "X" }, { key: "y", label: "Y" }], x: "x", y: ["y"], rows: [[0, 1], [1, 2]] }),
     "fig-big": bigLine(500),
     "fig-big-over": bigLine(501),

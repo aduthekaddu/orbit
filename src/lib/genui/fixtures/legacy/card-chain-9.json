@@ -1,0 +1,389 @@
+{
+  "part": {
+    "type": "tool-render_ui",
+    "toolCallId": "call_legacy_card-chain-9",
+    "state": "output-available",
+    "input": {
+      "root": "c1",
+      "elements": {
+        "c1": {
+          "type": "Card",
+          "props": {
+            "title": "Level 1",
+            "description": null
+          },
+          "children": [
+            "c2"
+          ]
+        },
+        "c2": {
+          "type": "Card",
+          "props": {
+            "title": "Level 2",
+            "description": null
+          },
+          "children": [
+            "c3"
+          ]
+        },
+        "c3": {
+          "type": "Card",
+          "props": {
+            "title": "Level 3",
+            "description": null
+          },
+          "children": [
+            "c4"
+          ]
+        },
+        "c4": {
+          "type": "Card",
+          "props": {
+            "title": "Level 4",
+            "description": null
+          },
+          "children": [
+            "c5"
+          ]
+        },
+        "c5": {
+          "type": "Card",
+          "props": {
+            "title": "Level 5",
+            "description": null
+          },
+          "children": [
+            "c6"
+          ]
+        },
+        "c6": {
+          "type": "Card",
+          "props": {
+            "title": "Level 6",
+            "description": null
+          },
+          "children": [
+            "c7"
+          ]
+        },
+        "c7": {
+          "type": "Card",
+          "props": {
+            "title": "Level 7",
+            "description": null
+          },
+          "children": [
+            "c8"
+          ]
+        },
+        "c8": {
+          "type": "Card",
+          "props": {
+            "title": "Level 8",
+            "description": null
+          },
+          "children": [
+            "c9"
+          ]
+        },
+        "c9": {
+          "type": "Card",
+          "props": {
+            "title": "Level 9",
+            "description": null
+          },
+          "children": []
+        }
+      }
+    },
+    "output": {
+      "ok": true,
+      "spec": {
+        "root": "c1",
+        "elements": {
+          "c1": {
+            "type": "Card",
+            "props": {
+              "title": "Level 1",
+              "description": null
+            },
+            "children": [
+              "c2"
+            ]
+          },
+          "c2": {
+            "type": "Card",
+            "props": {
+              "title": "Level 2",
+              "description": null
+            },
+            "children": [
+              "c3"
+            ]
+          },
+          "c3": {
+            "type": "Card",
+            "props": {
+              "title": "Level 3",
+              "description": null
+            },
+            "children": [
+              "c4"
+            ]
+          },
+          "c4": {
+            "type": "Card",
+            "props": {
+              "title": "Level 4",
+              "description": null
+            },
+            "children": [
+              "c5"
+            ]
+          },
+          "c5": {
+            "type": "Card",
+            "props": {
+              "title": "Level 5",
+              "description": null
+            },
+            "children": [
+              "c6"
+            ]
+          },
+          "c6": {
+            "type": "Card",
+            "props": {
+              "title": "Level 6",
+              "description": null
+            },
+            "children": [
+              "c7"
+            ]
+          },
+          "c7": {
+            "type": "Card",
+            "props": {
+              "title": "Level 7",
+              "description": null
+            },
+            "children": [
+              "c8"
+            ]
+          },
+          "c8": {
+            "type": "Card",
+            "props": {
+              "title": "Level 8",
+              "description": null
+            },
+            "children": [
+              "c9"
+            ]
+          },
+          "c9": {
+            "type": "Card",
+            "props": {
+              "title": "Level 9",
+              "description": null
+            },
+            "children": []
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "spec": {
+      "root": "c1",
+      "elements": {
+        "c1": {
+          "type": "Card",
+          "props": {
+            "title": "Level 1",
+            "description": null
+          },
+          "children": [
+            "c2"
+          ]
+        },
+        "c2": {
+          "type": "Card",
+          "props": {
+            "title": "Level 2",
+            "description": null
+          },
+          "children": [
+            "c3"
+          ]
+        },
+        "c3": {
+          "type": "Card",
+          "props": {
+            "title": "Level 3",
+            "description": null
+          },
+          "children": [
+            "c4"
+          ]
+        },
+        "c4": {
+          "type": "Card",
+          "props": {
+            "title": "Level 4",
+            "description": null
+          },
+          "children": [
+            "c5"
+          ]
+        },
+        "c5": {
+          "type": "Card",
+          "props": {
+            "title": "Level 5",
+            "description": null
+          },
+          "children": [
+            "c6"
+          ]
+        },
+        "c6": {
+          "type": "Card",
+          "props": {
+            "title": "Level 6",
+            "description": null
+          },
+          "children": [
+            "c7"
+          ]
+        },
+        "c7": {
+          "type": "Card",
+          "props": {
+            "title": "Level 7",
+            "description": null
+          },
+          "children": [
+            "c8"
+          ]
+        },
+        "c8": {
+          "type": "Card",
+          "props": {
+            "title": "Level 8",
+            "description": null
+          },
+          "children": [
+            "c9"
+          ]
+        },
+        "c9": {
+          "type": "Card",
+          "props": {
+            "title": "Level 9",
+            "description": null
+          },
+          "children": []
+        }
+      }
+    }
+  },
+  "text": "Level 1 Level 2 Level 3 Level 4 Level 5 Level 6 Level 7 Level 8 Level 9",
+  "share": {
+    "spec": {
+      "root": "e0",
+      "elements": {
+        "e0": {
+          "type": "Card",
+          "props": {
+            "title": "Level 1",
+            "description": null
+          },
+          "children": [
+            "e1"
+          ]
+        },
+        "e1": {
+          "type": "Card",
+          "props": {
+            "title": "Level 2",
+            "description": null
+          },
+          "children": [
+            "e2"
+          ]
+        },
+        "e2": {
+          "type": "Card",
+          "props": {
+            "title": "Level 3",
+            "description": null
+          },
+          "children": [
+            "e3"
+          ]
+        },
+        "e3": {
+          "type": "Card",
+          "props": {
+            "title": "Level 4",
+            "description": null
+          },
+          "children": [
+            "e4"
+          ]
+        },
+        "e4": {
+          "type": "Card",
+          "props": {
+            "title": "Level 5",
+            "description": null
+          },
+          "children": [
+            "e5"
+          ]
+        },
+        "e5": {
+          "type": "Card",
+          "props": {
+            "title": "Level 6",
+            "description": null
+          },
+          "children": [
+            "e6"
+          ]
+        },
+        "e6": {
+          "type": "Card",
+          "props": {
+            "title": "Level 7",
+            "description": null
+          },
+          "children": [
+            "e7"
+          ]
+        },
+        "e7": {
+          "type": "Card",
+          "props": {
+            "title": "Level 8",
+            "description": null
+          },
+          "children": [
+            "e8"
+          ]
+        },
+        "e8": {
+          "type": "Card",
+          "props": {
+            "title": "Level 9",
+            "description": null
+          },
+          "children": []
+        }
+      }
+    },
+    "text": "Level 1 Level 2 Level 3 Level 4 Level 5 Level 6 Level 7 Level 8 Level 9"
+  }
+}

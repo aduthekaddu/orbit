@@ -8,6 +8,7 @@ import { STATIC_DRAWINGS } from "./figures/static";
 import { RenderUiPart, SpecView } from "./render-ui";
 import { parseRenderSpec } from "../../lib/genui/spec";
 import { renderUiTool } from "../../lib/genui/tool";
+import { visibleText } from "../../lib/genui/fixtures/visible-text";
 
 const line = JSON.parse(readFileSync("scripts/qa/fixtures/figures/01-line.json", "utf8"));
 const lineText = JSON.stringify(line);
@@ -23,16 +24,6 @@ function renderPart(overrides: Partial<ToolCallMessagePartProps>) {
 
 async function accepted(input: unknown) {
   return (renderUiTool.execute as (input: unknown, options: unknown) => Promise<unknown>)(input, { toolCallId: "t", messages: [], context: {} });
-}
-
-/** The text a reader sees: no tags, no visually hidden words. */
-function visibleText(html: string) {
-  return html
-    .replace(/<span class="sr-only"[^>]*>[^<]*<\/span>/g, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 test("waiting: a run with no figure head yet is a hidden Building view status and nothing else", () => {
@@ -133,8 +124,8 @@ for (const file of readdirSync("src/lib/genui/fixtures/legacy")) {
   test(`legacy ${file} draws the text it drew before, in the new look`, () => {
     const { part, text } = JSON.parse(readFileSync(`src/lib/genui/fixtures/legacy/${file}`, "utf8"));
     const html = renderPart({ toolCallId: part.toolCallId, args: part.input, argsText: JSON.stringify(part.input), status: { type: "complete" }, result: part.output });
-    // A code block gains a Copy action in the new look; every other word is the one stored replies drew before.
-    assert.equal(visibleText(html.replace(/<button[^>]*>Copy<\/button>/g, "")), text);
+    // Every word is the one stored replies drew before; visibleText leaves out the Copy action a code block gains.
+    assert.equal(visibleText(html), text);
     assert.doesNotMatch(html, /contenteditable/);
   });
 }

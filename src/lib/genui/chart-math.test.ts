@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { scaleLinear } from "d3-scale";
 import { barDomain, changeReadout, distinctTicks, formatShort, formatValue, lineDomain, spreadLabels } from "./chart-math";
@@ -87,4 +88,12 @@ test("labels on one vertical run never overlap, keep their order, and end by the
   // Three labels wanted at the bottom edge are lifted together until the last one ends there.
   const tops = spreadLabels([{ top: 290, height: 20 }, { top: 295, height: 20 }, { top: 10, height: 20 }], 300);
   assert.deepEqual(tops, [260, 280, 10]);
+});
+
+test("the log tick loop ends on bounds that are not positive and finite, instead of appending zero ticks forever", () => {
+  // In a child process with a time limit, so a loop that never ends fails this test instead of stopping the run.
+  const script = 'const { logTicks } = await import("./src/lib/genui/chart-math.ts"); console.log(JSON.stringify([[0, 10], [-1, 10], [1, Infinity], [Number.NaN, 1], [10, 1]].map((bounds) => logTicks(bounds))));';
+  const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", script], { encoding: "utf8", timeout: 20_000 });
+  assert.equal(run.signal, null, "logTicks([0, 10]) did not end within 20 seconds");
+  assert.deepEqual(JSON.parse(run.stdout), [[], [], [], [], []]);
 });

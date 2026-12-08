@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { figureState, newFigureMemo, type FigurePart } from "./figure-state";
+import { parsePartialJson } from "ai";
+import { MAX_SPEC_CHARS } from "./admission";
+import { figureState, newFigureMemo, type FigurePart, type FigureState } from "./figure-state";
 import { renderUiTool } from "./tool";
 
 const fixture = JSON.parse(readFileSync("scripts/qa/fixtures/figures/01-line.json", "utf8"));
@@ -11,6 +13,23 @@ const running = (argsText: string): FigurePart => ({ argsText, status: { type: "
 
 async function accepted(input: unknown) {
   return (renderUiTool.execute as (input: unknown, options: unknown) => Promise<unknown>)(input, { toolCallId: "t", messages: [], context: {} });
+}
+
+/**
+ * The argsText a tool card is handed while a call's raw text streams: the AI SDK decodes each prefix, where the last of
+ * two equal keys wins, and assistant-ui writes the value back as JSON without its closing quotes and brackets
+ * (stripClosingDelimiters in @assistant-ui/ai-sdk's convertMessage).
+ */
+async function clientTexts(raw: string, step: number) {
+  const texts: string[] = [];
+  for (let end = step; end < raw.length + step; end += step) {
+    const { value } = await parsePartialJson(raw.slice(0, Math.min(end, raw.length)));
+    const text = JSON.stringify(value ?? {});
+    let cut = text.length;
+    while (cut > 0 && '}]"'.includes(text[cut - 1])) cut -= 1;
+    texts.push(text.slice(0, cut));
+  }
+  return texts;
 }
 
 test("a streaming line chart waits, then shows its frame once the head is known", () => {
@@ -31,16 +50,55 @@ test("after the head closes, more chunks read nothing and change nothing until t
   assert.equal(memo.reads, reads, "the head was read again after it closed");
 });
 
-test("a chunk that cannot be read refuses the part: a duplicate key", () => {
-  const state = figureState(running('{"root":"a","root":"b"'), newFigureMemo());
-  assert.equal(state.kind, "refused");
-  assert.match(state.kind === "refused" ? state.error : "", /duplicate key 'root'/);
+test("text the reader cannot read stops the read; the stream itself never refuses, the run's result decides", () => {
+  assert.deepEqual(figureState(running('{"root":"a","root":"b"'), newFigureMemo()), { kind: "waiting" });
+  assert.deepEqual(figureState(running('{"root":"a","elements":}'), newFigureMemo()), { kind: "waiting" });
 });
 
-test("arguments over 100,000 characters refuse the part at once", () => {
-  const state = figureState(running(`${line.slice(0, at('"columns":['))}${"1,".repeat(50_001)}`), newFigureMemo());
-  assert.equal(state.kind, "refused");
-  assert.match(state.kind === "refused" ? state.error : "", /100,000 characters/);
+test("arguments over 100,000 characters stop the read: the frame stays until the result says what the tool decided", () => {
+  const memo = newFigureMemo();
+  const long = `${line.slice(0, at('"kind":"line"'))},"title":"${"x".repeat(MAX_SPEC_CHARS)}`;
+  assert.deepEqual(figureState(running(long), memo), { kind: "frame", type: "Chart", chart: "line", title: null });
+  const refusal = { ok: false, error: "spec: more than 100,000 characters", raw: {} };
+  const ended = figureState({ argsText: long, status: { type: "complete" }, result: refusal, toolName: "render_ui" }, memo);
+  assert.deepEqual([ended.kind, ended.kind === "refused" && ended.error], ["refused", refusal.error]);
+});
+
+test("the stream never refuses a call the tool accepts: its text passes 100,000 characters and its spec does not", async () => {
+  const columns = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  // Elements before root, so the head stays open while the whole table streams.
+  const spec = { elements: { t: { type: "Table", props: { columns, rows: Array.from({ length: 3_000 }, () => columns) }, children: [] } }, root: "t" };
+  const raw = JSON.stringify(spec);
+  assert.ok(raw.length > MAX_SPEC_CHARS, `the text is ${raw.length} characters`);
+  const result = await accepted(spec);
+  assert.equal((result as { ok?: unknown }).ok, true, "the tool accepts the call");
+  const memo = newFigureMemo();
+  for (const argsText of await clientTexts(raw, 2_000)) {
+    const state = figureState(running(argsText), memo);
+    assert.notEqual(state.kind, "refused", `refused at ${argsText.length} characters, while the tool accepts the call`);
+  }
+  assert.equal(figureState({ argsText: raw, status: { type: "complete" }, result, toolName: "render_ui" }, memo).kind, "ready");
+});
+
+test("a later second root moves the frame to the figure the decoded call draws", async () => {
+  const parts = JSON.parse(readFileSync("scripts/qa/fixtures/figures/03-parts.json", "utf8"));
+  // The model streams root a (a line chart) and its element, then a second root naming the Parts figure.
+  const raw = `{"root":"a","elements":{"a":${JSON.stringify(fixture.elements.line)},"b":${JSON.stringify(parts.elements[parts.root])}},"root":"b"}`;
+  const memo = newFigureMemo();
+  let last: FigureState = { kind: "waiting" };
+  for (const argsText of await clientTexts(raw, 40)) last = figureState(running(argsText), memo);
+  assert.equal(last.kind === "frame" ? last.type : last.kind, "Parts", `the frame shows ${JSON.stringify(last)}, not the figure the call draws`);
+  const decoded = JSON.parse(raw);
+  const result = await accepted(decoded);
+  const ended = figureState({ argsText: JSON.stringify(decoded), status: { type: "complete" }, result, toolName: "render_ui" }, memo);
+  assert.equal(ended.kind === "ready" ? ended.spec.root : ended.kind, "b");
+});
+
+test("a finished call whose result is not the tool's outcome is refused, and never drawn from its arguments", () => {
+  // A table over the 100,000 characters a model may send: a stored reply may hold that much, a model's call may not.
+  const args = { root: "t", elements: { t: { type: "Table", props: { columns: ["a"], rows: [["x".repeat(MAX_SPEC_CHARS + 500)]] }, children: [] } } };
+  const state = figureState({ argsText: JSON.stringify(args), args, status: { type: "complete" }, result: { done: true }, toolName: "render_ui" }, newFigureMemo());
+  assert.equal(state.kind, "refused", `a call with no outcome drew from its arguments: ${state.kind}`);
 });
 
 test("a root that cannot name an element never shows a frame, and its refusal names a view", () => {

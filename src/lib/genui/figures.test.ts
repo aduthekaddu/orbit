@@ -81,6 +81,9 @@ test("Chart line: each cross-field rule refuses with the prototype's message", (
   refused(edit(line, (props) => { (props.rows as unknown[][])[2][2] = "11,449"; }), "Row 3: 'r7' must be a number.");
   refused(edit(line, (props) => { (props.rows as unknown[][])[3][0] = 1; }), "Row 4: 'year' must be larger than in the row before.");
   refused(edit(line, (props) => { (props.rows as unknown[][])[0][3] = 0; }), "A log scale needs every value above 0.");
+  // Above 0 but too small for a double to halve: the axis would have no positive end, and its tick loop would not end.
+  refused(edit(line, (props) => { (props.rows as unknown[][])[0][3] = 5e-324; }), "A log scale needs every value from 1e-12 up.");
+  refused(edit(line, (props) => { (props.rows as unknown[][])[0][3] = 1e-13; }), "A log scale needs every value from 1e-12 up.");
   refused(edit(line, (props) => { props.rows = [[0, 1, 2, 3]]; }), /rows/);
   refused(edit(line, (props) => { props.y = ["r10", "r10"]; }), /y/);
 });
