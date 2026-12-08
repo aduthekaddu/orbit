@@ -3,6 +3,12 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["better-sqlite3", "dockerode", "sqlite-vec"],
+  turbopack: {
+    resolveAlias: {
+      // `ai` imports the gateway for server-side model lookup, and the chat page never runs it. Remove with https://github.com/aduthekaddu/orbit/issues/480.
+      "@ai-sdk/gateway": { browser: "./src/lib/browser-stubs/ai-gateway.ts" },
+    },
+  },
   experimental: {
     // The proxy buffers at most this much of a request body and passes on a truncated body above it. The headroom
     // sits above the 10 MiB upload and 32 MiB chat caps, so the route always sees enough bytes to refuse an oversize one.
