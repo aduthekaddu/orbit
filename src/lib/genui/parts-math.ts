@@ -35,3 +35,8 @@ export function partsModel(items: PartsItem[], total?: number | null): { parts: 
   }));
   return { parts, total: totalCents / 100 };
 }
+
+/** The drawn width of each part of a bar `avail` wide, as the part's value over the declared total. */
+export function partWidths(parts: Part[], total: number, avail: number): number[] {
+  return parts.map((part) => (part.value / total) * avail);
+}
