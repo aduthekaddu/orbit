@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatValue, type NumberFormat } from "@/lib/genui/chart-math";
-import { partsModel } from "@/lib/genui/parts-math";
+import { partsModel, partWidths } from "@/lib/genui/parts-math";
 import { cn } from "@/lib/utils";
 import { actionsOf, FigureActions, FigureFrame, partsDrawingHeight, type FigureTable } from "../figure-frame";
 import { prefersReducedMotion, useClient, useFigureEnter, useMotionStop } from "../use-figure-enter";
@@ -130,11 +130,12 @@ export function PartsDrawing({ props, shared }: DrawingProps) {
     const barH = Math.round(44 * k), barY = 4, gap = 1.5, padX = 10;
     const drawn = parts.map((part, index) => ({ part, index })).filter(({ part }) => part.drawn);
     const avail = width - gap * Math.max(0, drawn.length - 1);
+    const widths = partWidths(parts, avail);
     let x = 0;
     const geo = new Map<number, { x: number; w: number; inside: boolean; insideName: boolean }>();
     const widest = (index: number) => Math.max(textWidth(parts[index].label, size, 600), textWidth(money(parts[index].value), size, 450), textWidth(parts[index].shareText, size, 450));
     for (const { part, index } of drawn) {
-      const w = (part.value / model.total) * avail;
+      const w = widths[index];
       geo.set(index, { x, w, inside: widest(index) + 2 * padX <= w, insideName: false });
       x += w + gap;
     }

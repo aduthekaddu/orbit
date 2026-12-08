@@ -35,3 +35,9 @@ export function partsModel(items: PartsItem[], total?: number | null): { parts: 
   }));
   return { parts, total: totalCents / 100 };
 }
+
+/** The drawn width of each part of a bar `avail` wide. A part is its value's share of what the parts add up to, the unassigned part included, so they fill the bar when they miss the total within the slack. */
+export function partWidths(parts: Part[], avail: number): number[] {
+  const whole = parts.reduce((sum, part) => sum + part.value, 0);
+  return parts.map((part) => (whole > 0 ? (part.value / whole) * avail : 0));
+}

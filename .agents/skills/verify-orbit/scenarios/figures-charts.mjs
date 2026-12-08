@@ -92,6 +92,29 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   const note = await bar.evaluate((node) => [...node.querySelectorAll("[data-note] tspan")].map((t) => t.textContent));
   step("the Q3 note splits into its head and body", JSON.stringify(note) === JSON.stringify(["Lowest quarter", "27% below Q2"]), JSON.stringify(note));
 
+  // Copy image: the hatched bar keeps its pattern fill and stroke in the exported drawing, and no URL leaves the page.
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await page.evaluate(() => {
+    const own = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+    window.__exported = [];
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      configurable: true,
+      get() { return own.get.call(this); },
+      set(value) {
+        if (String(value).startsWith("data:image/svg+xml")) window.__exported.push(decodeURIComponent(String(value).split(",").slice(1).join(",")));
+        own.set.call(this, value);
+      },
+    });
+  });
+  await bar.hover();
+  await bar.getByRole("button", { name: "Copy image" }).click();
+  const exported = await eventually(() => page.evaluate(() => window.__exported.at(-1) ?? null), (value) => value !== null, { timeoutMs: 10_000, what: "an exported drawing" }).catch(() => null);
+  const ids = exported ? [...exported.matchAll(/<pattern[^>]* id="([^"]+)"/g)].map((match) => match[1]) : [];
+  const hatchStyle = exported && ids.length === 1 ? await page.evaluate(({ svg, id }) => new DOMParser().parseFromString(svg, "image/svg+xml").querySelector(`[fill="url(#${id})"]`)?.getAttribute("style") ?? "", { svg: exported, id: ids[0] }) : "";
+  step("the exported hatched bar keeps its pattern fill and its stroke", ids.length === 1 && hatchStyle.includes(`fill:url(#${ids[0]})`) && /stroke:/.test(hatchStyle), JSON.stringify({ ids, hatchStyle }));
+  const bare = exported?.replace(' xmlns="http://www.w3.org/2000/svg"', "") ?? "";
+  step("the exported drawing holds no URL but the pattern and the embedded font", exported !== null && !/https?:|url\((?!#|data:font\/woff2)/.test(bare), JSON.stringify(bare.match(/.{0,30}(https?:|url\((?!#|data:font\/woff2)).{0,60}/)?.[0]));
+
   // Parts: hover lifts a part 2 px and dims the rest; Amount and Share switch the numbers.
   await ask(page, origin, "[qa:fig-parts] Monthly budget.");
   const parts = page.locator(`${PART} ${FIGURE}[data-figure="parts"]`).first();

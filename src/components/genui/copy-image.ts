@@ -19,10 +19,29 @@ const ATTRS = new Set([
 const escapeText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeValue = (text: string) => escapeText(text).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+/** A computed `url("<this page>#id")` is a reference to the document itself; it is written as `url(#id)`. */
+export function localFragments(css: string, page: string): string {
+  const here = new URL(page);
+  here.hash = "";
+  return css.replace(/url\(\s*(["']?)([^"')]*)\1\s*\)/gi, (whole, _quote, target: string) => {
+    try {
+      const url = new URL(target, page);
+      const hash = url.hash;
+      url.hash = "";
+      return hash.length > 1 && url.href === here.href ? `url(${hash})` : whole;
+    } catch {
+      return whole;
+    }
+  });
+}
+
+const LEAVES = /url\(\s*["']?(?!#)/i;
+
 function write(node: SvgNode, root: boolean): string {
   if (!TAGS.has(node.tag)) return "";
   const attrs = Object.entries(node.attrs)
-    .filter(([name, value]) => ATTRS.has(name) && !/^\s*(javascript|data):/i.test(value) && !/url\(\s*["']?(?!#)/i.test(value))
+    .map(([name, value]) => [name, name === "style" ? value.split(";").filter((declaration) => !LEAVES.test(declaration)).join(";") : value] as const)
+    .filter(([name, value]) => ATTRS.has(name) && !/^\s*(javascript|data):/i.test(value) && !LEAVES.test(value))
     .map(([name, value]) => ` ${name}="${escapeValue(value)}"`)
     .join("");
   const ns = root ? ` xmlns="${SVG_NS}"` : "";
@@ -46,7 +65,7 @@ function treeOf(element: Element): SvgNode {
   const style = getComputedStyle(element);
   const css = STYLE_PROPS.map((name) => [name, style.getPropertyValue(name)] as const)
     .filter(([name, value]) => value && !(value === "none" && (name === "transform" || name === "translate")))
-    .map(([name, value]) => `${name}:${value}`)
+    .map(([name, value]) => `${name}:${localFragments(value, location.href)}`)
     .join(";");
   const attrs: Record<string, string> = {};
   for (const { name, value } of element.attributes) if (ATTRS.has(name) && name !== "style") attrs[name] = value;

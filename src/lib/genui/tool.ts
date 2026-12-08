@@ -24,8 +24,10 @@ function lean(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(lean);
   if (!node || typeof node !== "object") return node;
   const record = node as Schema;
-  if (Array.isArray(record.anyOf)) {
-    const options = record.anyOf.filter((option) => (option as Schema).type !== "null");
+  // zod writes a plain union as `anyOf` and a discriminated one as `oneOf`. The model reads both as "one of these".
+  const union = Array.isArray(record.anyOf) ? record.anyOf : Array.isArray(record.oneOf) ? record.oneOf : null;
+  if (union) {
+    const options = union.filter((option) => (option as Schema).type !== "null");
     if (options.length === 1) return lean(options[0]);
     return { anyOf: options.map(lean) };
   }

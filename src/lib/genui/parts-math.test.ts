@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { partsModel } from "./parts-math";
+import { partsModel, partWidths } from "./parts-math";
 
 function seeded(seed: number) {
   let state = seed;
@@ -74,4 +74,15 @@ test("a remainder too small to show leaves the parts as the whole, and their sha
 test("a part too small for a cent still shows <1%", () => {
   const model = partsModel([{ label: "Big", value: 100 }, { label: "Speck", value: 0.001 }]);
   assert.equal(model.parts.find((part) => part.label === "Speck")?.shareText, "<1%");
+});
+
+test("the drawn parts fill the bar whether the parts sum to the total or miss it within the slack", () => {
+  for (const sum of [100, 99.6, 100.4]) {
+    const model = partsModel([{ label: "A", value: sum - 50 }, { label: "B", value: 30 }, { label: "C", value: 20 }], 100);
+    const avail = 600;
+    const widths = partWidths(model.parts, avail);
+    const drawn = widths.reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(drawn - avail) <= 0.5, `sum ${sum}: drawn ${drawn} of ${avail}`);
+    assert.ok(widths.every((w) => w <= avail), `sum ${sum}: a part is wider than the bar`);
+  }
 });
