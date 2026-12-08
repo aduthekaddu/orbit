@@ -64,6 +64,8 @@ export const { registry } = defineRegistry(catalog, {
     Text: ({ props }) => <EditableText {...props} />,
     Callout: ({ props }) => <CalloutView {...props} />,
     Button: ({ props }) => <ButtonView {...props} />,
+    Chart: () => null,
+    Parts: () => null,
   },
 });
 

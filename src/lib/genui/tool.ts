@@ -49,6 +49,6 @@ export const renderUiTool = tool({
   ],
   execute: async (input) => {
     const issue = admissionIssue(input);
-    return issue ? { ok: false as const, error: issue, raw: input } : parseRenderSpec(input);
+    return issue ? { ok: false as const, error: issue, raw: input } : parseRenderSpec(input, "new");
   },
 });

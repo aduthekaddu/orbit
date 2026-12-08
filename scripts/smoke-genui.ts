@@ -151,7 +151,7 @@ async function main() {
   if (!fromApi) {
     fail(`reload has no render_ui spec messages=${reloadedBody.messages?.length ?? 0} roles=${reloadedMessages.map((message) => message.role).join(",")}`);
   }
-  const checked = parseRenderSpec(fromApi);
+  const checked = parseRenderSpec(fromApi, "stored");
   if (!checked.ok) fail(`saved spec failed validation ${checked.error}`);
   const elementCount = Object.keys(checked.spec.elements).length;
   console.log(`reload spec root=${checked.spec.root} elements=${elementCount}`);
@@ -166,7 +166,7 @@ async function main() {
     .map((row) => savedSpec(JSON.parse(row.parts) as unknown))
     .find((spec) => spec != null);
   if (!fromDb) fail("db row has no render_ui spec");
-  const dbChecked = parseRenderSpec(fromDb);
+  const dbChecked = parseRenderSpec(fromDb, "stored");
   if (!dbChecked.ok) fail(`db spec failed validation ${dbChecked.error}`);
   console.log(`db spec root=${dbChecked.spec.root} elements=${Object.keys(dbChecked.spec.elements).length}`);
   console.log("genui smoke passed");

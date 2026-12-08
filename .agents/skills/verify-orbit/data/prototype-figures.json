@@ -1,0 +1,811 @@
+{
+  "prototype": "proto",
+  "files": {
+    "core/css/base.css": "d32dc5806b1cc7a80dd0dfb25eb65e21e427bebd90b290cce0fb40fc8e50f999",
+    "core/css/figure.css": "5fe798c5a799d3cad9e12e7c06cd19a9dc7b9bbbe1cf6ad1e1f4246f08b5b17b",
+    "core/css/message.css": "bf61cd5a3dce08ac050e763a3080c57399f6f73be0e1cc98f9ce4fcbafbf6eac",
+    "core/css/overlays.css": "0f16f0b298775b365b3701a3e1c64c9b22f3916f1a9892c39760afd20ff6c8c3",
+    "core/css/table.css": "e08c75e4e30daa03fae3864a74818df92dc7f4a28a90e78ee5e8c74b15de6cba",
+    "core/fonts/schibsted-grotesk-latin-wght-italic.woff2": "4c72510c1a185a7b7ae2c9e402fbe531a58b74c95f4d2450f4d58482213c65f7",
+    "core/fonts/schibsted-grotesk-latin-wght-normal.woff2": "4c8b93f431d462c696e12b9d6a033feb3394d36e66e781357c496b95d8a75e05",
+    "core/js/chart.js": "46a0a354ac1481518b22f23559d2bcb15a77bcb9d2cb9b5142e1a9b164a96c7d",
+    "core/js/copy.js": "d6fd5e73b0b9b481121e6d9f7cd9429777963b0e4b39694b3d707015bb158b71",
+    "core/js/dialog.js": "9d0f3503419451aea784c4dd7144b8558f11df88b6862d48161ca40270631b77",
+    "core/js/table.js": "16d370ff453e49acb7e339a584dfeef2e94eecd4e1cb8ec6cc900b65d84b8131",
+    "core/tokens.css": "2a3356955d062780dab951cd5cca1992bbc5bfbdafa2fd87cfd598eb94bb4fa4",
+    "core/vendor/d3.min.js": "57f892d3fd3c718db9babae1899a8fa27681cb947d8e0138dd6faf3d2658e772",
+    "figures/css/bar.css": "803872d0338dd856ff973a149201c21fc933c03fc22c95ff37ced383d77bcf96",
+    "figures/css/cards.css": "da1cd5d6a8f91a4b521fe7443e5d00f952b29c9b2a8ae090dd5ff026e5784b47",
+    "figures/css/compare.css": "56549a41a32fe390d1f28b5c4b990384cbff9df05e1b944a5a78bd67157135f3",
+    "figures/css/figure-tokens.css": "91a3900704dba837f9b2ed74e40a4e27ecd79b48ef375bfe78e8083fcc9a5ac9",
+    "figures/css/figure.css": "6d2984f9022060a973975d129f78eed24a2f46e8a5d0e3f9a3fdfa7f916a8e8f",
+    "figures/css/flow.css": "45322f6f60e0524eb8eea8fdba5888064240181b8615cd2a039f78a41f35e61f",
+    "figures/css/gallery.css": "6b0553c378cd64861a5c7d9984b590f5b841a8e37dd05da932134f79fb6b91ef",
+    "figures/css/line.css": "809612a14373306541ec4d864875fb1c8002771abc40922addf16cb9a9701876",
+    "figures/css/parts.css": "6a6011f10238d50b80f087392e2bd2a7a8371d9a9673196cd82ee4fee6bc91bf",
+    "figures/css/plot.css": "f9d70bf90a2b351236411a4862b2c0d1fcbda4da7b28948bcc1268ef8c030b77",
+    "figures/css/quiz.css": "eae2574535615ecf536955fd01eda32945e3f2f0febff00fd0b51421af82a8ca",
+    "figures/css/sequence.css": "165a68eb9d66fb31df8fa4b4d4e100feaf5a4b20a6266b6f5125d529ed52b08d",
+    "figures/css/states.css": "3763aec9d54f1fa0eee61b6f7e4a8290a37be83b463890981a36d2371b782574",
+    "figures/css/steps.css": "386f08b483b8715749bd644adbb866e9f2690f2eeaa461f58d510cfe1ea156e4",
+    "figures/css/timeline.css": "5bc4b6261af0ab765f8eb145db7cdaa2abb53cb0a2eec3aa4aaa0fca36b8c8ec",
+    "figures/figures.html": "4739c94543be06c7ab3cbd01f45c2845713b8edb40c802363137ad48752aa8b7",
+    "figures/js/bar.js": "d98058453ea6775fdb20de59279aa465347b684de1ce21eb49786eb30e7e945c",
+    "figures/js/cards.js": "bbd71cbc99fd4213c764020df111623754ba34b8ea215929dc58774e6321acca",
+    "figures/js/compare.js": "22b2ec1e1656a4d69b3cf0bf6c18b7f804f57b6f7cdb31e4d918becf01d03921",
+    "figures/js/figure.js": "8c608c25b616ad50b2d7d42e31c1e7432f71314df616f36d49e20b2dd222f210",
+    "figures/js/flow.js": "f39bbb7c52375d318fc1e19816a36a649f0bc86a7e43a910b0383e7000ad83cf",
+    "figures/js/gallery.js": "909a643a050b9cc6fd00d020cd22242990892fd3727929775b505635bbfec6a8",
+    "figures/js/icons.js": "aa2b0d09f40ac341b43daef8a33eca8543953b1f134ee0edb1def93410750756",
+    "figures/js/line.js": "0d603d9509e22b75f5f77d27730393911da3402fcc4f5ac305824df699d48c54",
+    "figures/js/parts.js": "16b98b6c470f45184ed6e63240d9936c1fcd585b038757f00b94975ec6969ad8",
+    "figures/js/plot.js": "17d6fdaa3afeb0ac925872245d805f75a5edd2f2e76715d31142a9dc32f5263d",
+    "figures/js/quiz.js": "abf6ac2bc3124aa26dfeb1ec14ae5529c2dad919a6330a4bc9da594116c43f41",
+    "figures/js/sequence.js": "e558e9ba7d9e76e52dece81ea9b3a18f976124feb00441fe9cba89d2310a4c9c",
+    "figures/js/states.js": "11665c95f13aeae425feb986a4cd69b5603a3cb383a0c41b63dc8772768cde81",
+    "figures/js/steps.js": "e893cf4e890b2a2bd65dc4438babd3ac7c2d4a376b36ee37002bf703ba279808",
+    "figures/js/stream.js": "4615907253f56da68b03a4b0b877ceb348702ba6f318a7d6e36860d6f65dccf6",
+    "figures/js/timeline.js": "851577a9c3f52d618597f0c797a769fd52981bd08b0a2f1c7f9d28f80e5af98f",
+    "figures/vendor/d3.js": "5251b435652bdc41eabde329e7a94da18316bbb022d90f56440468ba26ef3cf5"
+  },
+  "views": {
+    "1440-dark": {
+      "line": {
+        "figureWidth": 736,
+        "drawingWidth": 880,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Balance over 30 years"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "10,000 dollars, interest added once a year · Source: computed"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Expand",
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 340,
+        "minDrawingText": 12,
+        "plotHeight": 300,
+        "series": [
+          {
+            "stroke": "rgb(57, 135, 229)",
+            "width": 2.25,
+            "cap": "round"
+          },
+          {
+            "stroke": "rgb(217, 89, 38)",
+            "width": 2.25,
+            "cap": "round"
+          },
+          {
+            "stroke": "rgb(25, 158, 112)",
+            "width": 2.25,
+            "cap": "round"
+          }
+        ],
+        "gridLines": 5,
+        "tickFontSize": 12,
+        "tickNumeric": "tabular-nums",
+        "xTicks": [
+          "0",
+          "5",
+          "10",
+          "15",
+          "20",
+          "25",
+          "30"
+        ],
+        "endLabels": [
+          "10%$174,494",
+          "7%$76,123",
+          "4%$32,434"
+        ],
+        "morphMs": 80,
+        "tipTransitionMs": 0,
+        "hover": {
+          "tip": "Year 15$41,77210%$27,5907%$18,0094%"
+        }
+      },
+      "bar": {
+        "figureWidth": 736,
+        "drawingWidth": 880,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Sales by quarter"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "US dollars, 2026 · Source: your numbers"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 302,
+        "minDrawingText": 12,
+        "bars": 4,
+        "barFill": "rgb(57, 135, 229)",
+        "barToBand": 0.56,
+        "barRadius": 4,
+        "values": [
+          "$120K",
+          "$135K",
+          "$98K",
+          "$160K"
+        ],
+        "mean": {
+          "dash": "3px, 3px",
+          "value": "$128K",
+          "name": "Mean"
+        },
+        "marked": {
+          "hatch": true,
+          "edge": true,
+          "note": [
+            "Lowest quarter",
+            "27% below Q2"
+          ]
+        },
+        "hover": {
+          "dimmed": [
+            0.4,
+            0.4,
+            0.4
+          ],
+          "readout": "Q3 −$37,000 (−27%) from Q2"
+        }
+      },
+      "parts": {
+        "figureWidth": 736,
+        "drawingWidth": 736,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Monthly budget"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "Largest part first · Source: your numbers"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 104,
+        "minDrawingText": 12.5,
+        "segments": [
+          "Rent",
+          "Savings",
+          "Other",
+          "Food",
+          "Fun",
+          "Transport",
+          "Utilities"
+        ],
+        "inside": [
+          "Rent",
+          "Savings",
+          "Other",
+          "Food",
+          "Fun"
+        ],
+        "leaders": [
+          "Transport",
+          "Utilities"
+        ],
+        "readout": "$3,200",
+        "toggle": [
+          "Amount",
+          "Share"
+        ],
+        "listRows": [],
+        "hover": {
+          "lift": "0px -2px",
+          "others": [
+            0.45,
+            0.45,
+            0.45,
+            0.45,
+            0.45,
+            0.45
+          ],
+          "readout": "37.5%"
+        }
+      },
+      "motion": {
+        "trace": 520,
+        "stagger": 60,
+        "morph": 320,
+        "barStagger": 30
+      }
+    },
+    "1440-light": {
+      "line": {
+        "figureWidth": 736,
+        "drawingWidth": 880,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Balance over 30 years"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "10,000 dollars, interest added once a year · Source: computed"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Expand",
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 340,
+        "minDrawingText": 12,
+        "plotHeight": 300,
+        "series": [
+          {
+            "stroke": "rgb(42, 120, 214)",
+            "width": 2.25,
+            "cap": "round"
+          },
+          {
+            "stroke": "rgb(235, 104, 52)",
+            "width": 2.25,
+            "cap": "round"
+          },
+          {
+            "stroke": "rgb(27, 175, 122)",
+            "width": 2.25,
+            "cap": "round"
+          }
+        ],
+        "gridLines": 5,
+        "tickFontSize": 12,
+        "tickNumeric": "tabular-nums",
+        "xTicks": [
+          "0",
+          "5",
+          "10",
+          "15",
+          "20",
+          "25",
+          "30"
+        ],
+        "endLabels": [
+          "10%$174,494",
+          "7%$76,123",
+          "4%$32,434"
+        ],
+        "morphMs": 80,
+        "tipTransitionMs": 0,
+        "hover": {
+          "tip": "Year 15$41,77210%$27,5907%$18,0094%"
+        }
+      },
+      "bar": {
+        "figureWidth": 736,
+        "drawingWidth": 880,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Sales by quarter"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "US dollars, 2026 · Source: your numbers"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 302,
+        "minDrawingText": 12,
+        "bars": 4,
+        "barFill": "rgb(42, 120, 214)",
+        "barToBand": 0.56,
+        "barRadius": 4,
+        "values": [
+          "$120K",
+          "$135K",
+          "$98K",
+          "$160K"
+        ],
+        "mean": {
+          "dash": "3px, 3px",
+          "value": "$128K",
+          "name": "Mean"
+        },
+        "marked": {
+          "hatch": true,
+          "edge": true,
+          "note": [
+            "Lowest quarter",
+            "27% below Q2"
+          ]
+        },
+        "hover": {
+          "dimmed": [
+            0.4,
+            0.4,
+            0.4
+          ],
+          "readout": "Q3 −$37,000 (−27%) from Q2"
+        }
+      },
+      "parts": {
+        "figureWidth": 736,
+        "drawingWidth": 736,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Monthly budget"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "Largest part first · Source: your numbers"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0,
+        "svgHeight": 104,
+        "minDrawingText": 12.5,
+        "segments": [
+          "Rent",
+          "Savings",
+          "Other",
+          "Food",
+          "Fun",
+          "Transport",
+          "Utilities"
+        ],
+        "inside": [
+          "Rent",
+          "Savings",
+          "Other",
+          "Food",
+          "Fun"
+        ],
+        "leaders": [
+          "Transport",
+          "Utilities"
+        ],
+        "readout": "$3,200",
+        "toggle": [
+          "Amount",
+          "Share"
+        ],
+        "listRows": [],
+        "hover": {
+          "lift": "0px -2px",
+          "others": [
+            0.45,
+            0.45,
+            0.45,
+            0.45,
+            0.45,
+            0.45
+          ],
+          "readout": "37.5%"
+        }
+      }
+    },
+    "375-dark": {
+      "line": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Balance over 30 years"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "10,000 dollars, interest added once a year · Source: computed"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Expand",
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 260,
+        "minDrawingText": 12,
+        "plotHeight": 220,
+        "series": [
+          {
+            "stroke": "rgb(57, 135, 229)",
+            "width": 2.25,
+            "cap": "round"
+          },
+          {
+            "stroke": "rgb(217, 89, 38)",
+            "width": 2.25,
+            "cap": "round"
+          },
+          {
+            "stroke": "rgb(25, 158, 112)",
+            "width": 2.25,
+            "cap": "round"
+          }
+        ],
+        "gridLines": 5,
+        "tickFontSize": 12,
+        "tickNumeric": "tabular-nums",
+        "xTicks": [
+          "0",
+          "5",
+          "10",
+          "15",
+          "20",
+          "25",
+          "30"
+        ],
+        "endLabels": [
+          "10%$174K",
+          "7%$76K",
+          "4%$32K"
+        ],
+        "morphMs": 80,
+        "tipTransitionMs": 0
+      },
+      "bar": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Sales by quarter"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "US dollars, 2026 · Source: your numbers"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 268,
+        "minDrawingText": 12,
+        "bars": 4,
+        "barFill": "rgb(57, 135, 229)",
+        "barToBand": 0.56,
+        "barRadius": 4,
+        "values": [
+          "$120K",
+          "$135K",
+          "$98K",
+          "$160K"
+        ],
+        "mean": {
+          "dash": "3px, 3px",
+          "value": "$128K",
+          "name": "Mean"
+        },
+        "marked": {
+          "hatch": true,
+          "edge": true,
+          "note": [
+            "Lowest quarter",
+            "27% below Q2"
+          ]
+        }
+      },
+      "parts": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(238, 236, 230)",
+          "text": "Monthly budget"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(141, 139, 130)",
+          "text": "Largest part first · Source: your numbers"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 52,
+        "minDrawingText": 12.5,
+        "segments": [
+          "Rent",
+          "Savings",
+          "Other",
+          "Food",
+          "Fun",
+          "Transport",
+          "Utilities"
+        ],
+        "inside": [
+          "Rent"
+        ],
+        "leaders": [],
+        "readout": "$3,200",
+        "toggle": [
+          "Amount",
+          "Share"
+        ],
+        "listRows": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      }
+    },
+    "375-light": {
+      "line": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Balance over 30 years"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "10,000 dollars, interest added once a year · Source: computed"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Expand",
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 260,
+        "minDrawingText": 12,
+        "plotHeight": 220,
+        "series": [
+          {
+            "stroke": "rgb(42, 120, 214)",
+            "width": 2.25,
+            "cap": "round"
+          },
+          {
+            "stroke": "rgb(235, 104, 52)",
+            "width": 2.25,
+            "cap": "round"
+          },
+          {
+            "stroke": "rgb(27, 175, 122)",
+            "width": 2.25,
+            "cap": "round"
+          }
+        ],
+        "gridLines": 5,
+        "tickFontSize": 12,
+        "tickNumeric": "tabular-nums",
+        "xTicks": [
+          "0",
+          "5",
+          "10",
+          "15",
+          "20",
+          "25",
+          "30"
+        ],
+        "endLabels": [
+          "10%$174K",
+          "7%$76K",
+          "4%$32K"
+        ],
+        "morphMs": 80,
+        "tipTransitionMs": 0
+      },
+      "bar": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Sales by quarter"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "US dollars, 2026 · Source: your numbers"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 268,
+        "minDrawingText": 12,
+        "bars": 4,
+        "barFill": "rgb(42, 120, 214)",
+        "barToBand": 0.56,
+        "barRadius": 4,
+        "values": [
+          "$120K",
+          "$135K",
+          "$98K",
+          "$160K"
+        ],
+        "mean": {
+          "dash": "3px, 3px",
+          "value": "$128K",
+          "name": "Mean"
+        },
+        "marked": {
+          "hatch": true,
+          "edge": true,
+          "note": [
+            "Lowest quarter",
+            "27% below Q2"
+          ]
+        }
+      },
+      "parts": {
+        "figureWidth": 343,
+        "drawingWidth": 343,
+        "figure": {
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "0px",
+          "shadow": "none"
+        },
+        "title": {
+          "fontSize": 14,
+          "fontWeight": 600,
+          "color": "rgb(32, 31, 28)",
+          "text": "Monthly budget"
+        },
+        "caption": {
+          "fontSize": 12.5,
+          "color": "rgb(110, 107, 100)",
+          "text": "Largest part first · Source: your numbers"
+        },
+        "gapTitle": 16,
+        "gapCaption": 16,
+        "actions": [
+          "Data",
+          "Copy image"
+        ],
+        "actionsRestOpacity": 0.6,
+        "svgHeight": 52,
+        "minDrawingText": 12.5,
+        "segments": [
+          "Rent",
+          "Savings",
+          "Other",
+          "Food",
+          "Fun",
+          "Transport",
+          "Utilities"
+        ],
+        "inside": [
+          "Rent"
+        ],
+        "leaders": [],
+        "readout": "$3,200",
+        "toggle": [
+          "Amount",
+          "Share"
+        ],
+        "listRows": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      }
+    }
+  }
+}

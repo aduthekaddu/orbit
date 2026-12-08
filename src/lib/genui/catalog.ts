@@ -1,6 +1,8 @@
 import { defineCatalog } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
+import { FIGURES } from "./figures";
+import { tableProps } from "./figures/table";
 
 const text = () => z.string();
 const shown = () => z.union([z.string(), z.number()]);
@@ -35,10 +37,7 @@ export const catalog = defineCatalog(schema, {
       description: "Pairs of labels and values. No chart.",
     },
     Table: {
-      props: z.object({
-        columns: z.array(text()),
-        rows: z.array(z.array(shown())),
-      }),
+      props: tableProps,
       description: "A table. Each row is an array of strings or numbers in column order.",
     },
     List: {
@@ -71,6 +70,14 @@ export const catalog = defineCatalog(schema, {
         note: text(),
       }),
       description: "A button. action is note. A click stores note and shows it under the button.",
+    },
+    Chart: {
+      props: FIGURES.Chart.schema,
+      description: "A line or bar chart.",
+    },
+    Parts: {
+      props: FIGURES.Parts.schema,
+      description: "Parts of a whole.",
     },
   },
   actions: {},

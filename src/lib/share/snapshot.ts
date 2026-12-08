@@ -47,7 +47,7 @@ const MAX_DRAWN = 500;
 function drawnChildren(element: WidgetElement): string[] {
   const { components } = catalog.data;
   const component = Object.hasOwn(components, element.type) ? components[element.type as keyof typeof components] : undefined;
-  return component && "slots" in component && component.slots.length > 0 ? element.children ?? [] : [];
+  return component && "slots" in component && Array.isArray(component.slots) && component.slots.length > 0 ? element.children ?? [] : [];
 }
 
 /**
@@ -94,10 +94,10 @@ function shownWhen(notes: string[]): PublicRule {
  * are renamed by position, since a key is text no reader sees. A widget whose Button sets a note nothing ever shows is
  * left out, so every string in the copy is one the owner can see while trying it.
  */
-function publicWidget(output: unknown): SharePart | null {
+export function publicWidget(output: unknown): SharePart | null {
   const result = widgetOutput.safeParse(output);
   if (!result.success || admissionIssue(result.data.spec)) return null;
-  const parsed = parseRenderSpec(result.data.spec);
+  const parsed = parseRenderSpec(result.data.spec, "stored");
   if (!parsed.ok) return null;
   const { spec } = parsed;
   const seen = new Map<string, { element: WidgetElement; reached: string[]; shown: string[] }>();

@@ -1,6 +1,7 @@
 import { formatSpecIssues, validateSpec, type Spec } from "@json-render/core";
 import type { z } from "zod";
 import { STOP_MARKERS } from "../tools/run-status";
+import type { AdmissionProfile } from "./admission";
 import { catalog } from "./catalog";
 import { NOTE_PATH } from "./note";
 
@@ -96,7 +97,7 @@ function tightenProps(spec: Spec): { ok: true; spec: Spec } | { ok: false; error
     if (element.type === "Table") {
       lines.push(...tableWidthIssues(key, parsed.data as { columns: string[]; rows: (string | number)[][] }));
     }
-    elements[key] = { ...element, props: parsed.data, ...(element.repeat === undefined ? {} : { repeat: NO_ROWS }) };
+    elements[key] = { ...element, props: parsed.data as Record<string, unknown>, ...(element.repeat === undefined ? {} : { repeat: NO_ROWS }) };
   }
   if (lines.length > 0) return { ok: false, error: lines.slice(0, 8).join("\n") };
   return { ok: true, spec: { ...spec, elements } };
@@ -128,7 +129,7 @@ function childrenLoop(spec: Spec): string | null {
   return walk(spec.root);
 }
 
-export function parseRenderSpec(input: unknown): RenderOutcome {
+export function parseRenderSpec(input: unknown, _profile?: AdmissionProfile): RenderOutcome {
   try {
     const parsed = catalog.zodSchema().safeParse(input);
     if (!parsed.success) {

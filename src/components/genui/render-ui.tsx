@@ -141,7 +141,7 @@ function View({ props, end }: { props: ToolCallMessagePartProps; end: ToolRunEnd
 
   const candidate = outcome?.ok ? outcome.spec : status.type === "complete" ? args : null;
   if (candidate) {
-    const checked = parseRenderSpec(candidate);
+    const checked = parseRenderSpec(candidate, "stored");
     if (checked.ok) {
       return (
         <RenderBoundary key={toolCallId} fallback={(error) => <Fallback error={error} raw={checked.spec} />}>
