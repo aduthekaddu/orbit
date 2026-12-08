@@ -1,0 +1,74 @@
+{
+  "root": "timeline",
+  "elements": {
+    "timeline": {
+      "type": "Timeline",
+      "props": {
+        "title": "The Apollo program",
+        "range": [
+          "1961",
+          "1972"
+        ],
+        "kinds": [
+          {
+            "id": "landing",
+            "label": "Landing"
+          },
+          {
+            "id": "setback",
+            "label": "Setback"
+          }
+        ],
+        "events": [
+          {
+            "date": "1961-05-25",
+            "title": "Kennedy's Moon speech",
+            "detail": "President Kennedy asks Congress to land a man on the Moon before the decade is out."
+          },
+          {
+            "date": "1967-01-27",
+            "title": "Apollo 1 fire",
+            "kind": "setback",
+            "detail": "A cabin fire during a launch rehearsal kills Gus Grissom, Ed White and Roger Chaffee."
+          },
+          {
+            "date": "1968-12-24",
+            "title": "Apollo 8 orbits the Moon",
+            "detail": "Borman, Lovell and Anders become the first people to orbit the Moon, and photograph Earthrise."
+          },
+          {
+            "date": "1969-07-20",
+            "title": "Apollo 11 lands",
+            "kind": "landing",
+            "detail": "Neil Armstrong and Buzz Aldrin walk on the Sea of Tranquility while Michael Collins circles above."
+          },
+          {
+            "date": "1970-04-13",
+            "title": "Apollo 13 aborts",
+            "kind": "setback",
+            "detail": "An oxygen tank bursts on the way out; the crew swings around the Moon and gets home safely."
+          },
+          {
+            "date": "1971-07-31",
+            "title": "Apollo 15 rover",
+            "kind": "landing",
+            "detail": "Dave Scott and Jim Irwin drive the first Lunar Roving Vehicle across the Hadley plain."
+          },
+          {
+            "date": "1972-12-11",
+            "title": "Apollo 17, last landing",
+            "kind": "landing",
+            "detail": "Gene Cernan and Harrison Schmitt make the last crewed landing; Schmitt is the first scientist on the Moon."
+          },
+          {
+            "date": "1972-12-19",
+            "title": "Program ends",
+            "detail": "Apollo 17 splashes down in the Pacific, and the program closes after six landings."
+          }
+        ],
+        "caption": "Eight moments, 1961 to 1972 · Source: NASA history office"
+      },
+      "children": []
+    }
+  }
+}

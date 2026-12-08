@@ -19,7 +19,10 @@ import { stepOf } from "./use-figure-size";
 export type FrameState = "frame" | "ready" | "refused" | "stopped" | "load-failed";
 
 /** The value of `data-figure` for each figure type: the name the prototype and the scenarios use. */
-const FIGURE_NAMES: Record<FigureType, string> = { Chart: "chart", Parts: "parts", StateMachine: "states", Flow: "flow", Steps: "steps", Sequence: "sequence" };
+const FIGURE_NAMES: Record<FigureType, string> = {
+  Chart: "chart", Parts: "parts", StateMachine: "states", Flow: "flow", Steps: "steps", Sequence: "sequence",
+  Quiz: "quiz", Flashcards: "cards", Compare: "compare", Timeline: "timeline", Plot: "plot",
+};
 
 /** Where figures draw: the chat loads each drawing on first use; a share page draws them from its own code. */
 export const FigureHost = createContext<{ drawings: DrawingMap; shared: boolean }>({ drawings: LAZY_DRAWINGS, shared: false });
@@ -34,6 +37,11 @@ const ACTIONS: Record<FigureType, readonly FigureAction[]> = {
   Flow: ["outline", "copy-image"],
   Steps: ["all-steps"],
   Sequence: ["outline", "copy-image"],
+  Quiz: [],
+  Flashcards: [],
+  Compare: [],
+  Timeline: [],
+  Plot: [],
 };
 /** The text alternatives, which a share keeps; it copies no image and opens no larger view. */
 const TEXT_ACTIONS: readonly FigureAction[] = ["data", "outline", "all-steps"];

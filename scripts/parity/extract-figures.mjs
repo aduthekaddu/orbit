@@ -18,7 +18,7 @@ import { sourceFiles } from "./source-files.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.join(REPO, ".agents/skills/verify-orbit/data/prototype-figures.json");
-const FIGURES = ["line", "bar", "parts", "states", "flow", "steps", "sequence"];
+const FIGURES = ["line", "bar", "parts", "states", "flow", "steps", "sequence", "quiz", "cards", "compare", "timeline", "plot"];
 // The two graph diagrams whose node positions the layout gate holds the app's layout to, at 880 px of drawing.
 const LAYOUT_WIDTH = 880;
 const VIEWS = [
@@ -67,9 +67,12 @@ function measure(id) {
   const head = fig.querySelector(".fig-head"), body = fig.querySelector(".fig-body"), foot = fig.querySelector(".fig-foot");
   const title = fig.querySelector(".fig-title"), caption = fig.querySelector(".fig-caption");
   const svg = fig.querySelector("svg.plot, svg.fig-svg");
-  // Steps draws in HTML: its smallest text is a cell's index.
-  const texts = svg ? [...svg.querySelectorAll("text")].filter((t) => t.textContent.trim() && cs(t).display !== "none" && cs(t).visibility !== "hidden") : [...fig.querySelectorAll(".st-i")];
+  // Steps draws in HTML: its smallest text is a cell's index. The quiz, the deck and the comparison draw in HTML too:
+  // their smallest text is the smallest of every element in the body that shows text of its own.
+  const shows = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()) && cs(el).display !== "none" && cs(el).visibility !== "hidden" && !el.closest('[aria-hidden="true"]') && box(el).width > 1 && box(el).height > 1;
+  const texts = svg ? [...svg.querySelectorAll("text")].filter((t) => t.textContent.trim() && cs(t).display !== "none" && cs(t).visibility !== "hidden") : id === "steps" ? [...fig.querySelectorAll(".st-i")] : [...body.querySelectorAll("*")].filter(shows);
   const wide = fig.querySelector(".wide");
+  const firstAction = fig.querySelector(".fig-actions .text-btn");
   const out = {
     figureWidth: box(fig).width,
     drawingWidth: box(wide ?? svg ?? body).width,
@@ -78,9 +81,10 @@ function measure(id) {
     caption: { fontSize: parseFloat(cs(caption).fontSize), color: cs(caption).color, text: caption.textContent },
     headRow: Math.round(box(head).height * 2) / 2,
     gapTitle: Math.round((box(body).top - box(head).bottom) * 2) / 2,
-    gapCaption: Math.round((box(foot).top - box(body).bottom) * 2) / 2,
+    // A figure with no caption, action or status line has no foot to measure from.
+    gapCaption: cs(foot).display === "none" ? null : Math.round((box(foot).top - box(body).bottom) * 2) / 2,
     actions: [...fig.querySelectorAll(".fig-actions .text-btn")].map((b) => (b.querySelector(".when-idle") ?? b).textContent.trim()),
-    actionsRestOpacity: Number(cs(fig.querySelector(".fig-actions .text-btn")).opacity),
+    actionsRestOpacity: firstAction ? Number(cs(firstAction).opacity) : null,
     svgHeight: svg ? box(svg).height : 0,
     minDrawingText: Math.min(...texts.map((t) => parseFloat(cs(t).fontSize))),
   };
@@ -202,6 +206,87 @@ function measure(id) {
       arrowMs: token("--dur-5"),
     });
   }
+  if (id === "quiz") {
+    const rows = [...fig.querySelectorAll(".qz-stage .qz-opt")];
+    Object.assign(out, {
+      prompt: fig.querySelector(".qz-stage .qz-q").textContent,
+      promptSize: parseFloat(cs(fig.querySelector(".qz-stage .qz-q")).fontSize),
+      rows: rows.length,
+      rowHeights: rows.map((row) => Math.round(box(row).height * 2) / 2),
+      letters: rows.map((row) => row.querySelector(".kbd").textContent),
+      choices: rows.map((row) => row.querySelector(".qz-text").textContent),
+      optionSize: parseFloat(cs(rows[0]).fontSize),
+      count: fig.querySelector(".qz-count").textContent.replace(/\s+/g, " ").trim(),
+      segments: fig.querySelectorAll(".qz-bar > span").length,
+      // Next waits unseen, its place kept, until there is an answer.
+      nextShown: cs(fig.querySelector(".qz-next")).visibility !== "hidden",
+    });
+  }
+  if (id === "cards") {
+    const deck = fig.querySelector(".fc-deck");
+    const top = fig.querySelector('.fc-card[data-slot="0"]');
+    Object.assign(out, {
+      deckHeight: box(deck).height,
+      deckWidth: box(deck).width,
+      label: top.querySelector(".fc-front .fc-label").textContent,
+      word: top.querySelector(".fc-word").textContent,
+      wordSize: parseFloat(cs(top.querySelector(".fc-word")).fontSize),
+      behind: [...fig.querySelectorAll(".fc-card")].filter((card) => card !== top && !card.classList.contains("empty") && Number(cs(card).opacity) > 0).map((card) => Math.round(Number(cs(card).opacity) * 100) / 100),
+      buttons: [...fig.querySelectorAll(".fc-ctrl .fig-btn")].map((b) => b.textContent.trim()),
+      count: fig.querySelector(".fc-count").textContent.replace(/\s+/g, " ").trim(),
+      piles: [...fig.querySelectorAll(".fc-pile")].map((pile) => pile.textContent.replace(/\s+/g, " ").trim()),
+      segments: fig.querySelectorAll(".fc-bar > span").length,
+    });
+  }
+  if (id === "compare") {
+    const table = fig.querySelector(".cmp-table");
+    const bodyRows = [...table.querySelectorAll("tbody tr")];
+    const scroller = fig.querySelector(".cmp-scroll");
+    Object.assign(out, {
+      verdict: fig.querySelector(".cmp-verdict").textContent.replace(/\s+/g, " ").trim(),
+      tag: fig.querySelector(".cmp-tag").textContent.trim(),
+      options: [...table.querySelectorAll("thead th .cmp-name")].map((t) => t.textContent),
+      criteria: bodyRows.map((row) => row.querySelector("th").textContent),
+      rowHeights: bodyRows.map((row) => Math.round(box(row).height * 2) / 2),
+      criterionWidth: Math.round(box(table.querySelector("tbody th")).width * 2) / 2,
+      winners: [...table.querySelectorAll("td.win")].map((td) => td.textContent.replace(/^Best: /, "").trim()),
+      winWeight: Number(cs(table.querySelector("td.win")).fontWeight),
+      checks: table.querySelectorAll("td.win .ico").length,
+      recFill: cs(table.querySelector("td.rec")).backgroundColor,
+      scrolls: scroller.scrollWidth > scroller.clientWidth + 1,
+    });
+  }
+  if (id === "timeline") {
+    const axis = svg.querySelector(".tl-line");
+    const across = axis.getAttribute("y1") === axis.getAttribute("y2");
+    const axisY = Number(axis.getAttribute("y1"));
+    const events = [...svg.querySelectorAll(".tl-ev")];
+    Object.assign(out, {
+      mode: across ? "across" : "down",
+      events: events.length,
+      titles: events.map((g) => g.querySelector(".tl-title").textContent),
+      dates: events.map((g) => g.querySelector(".tl-date").textContent),
+      sides: across ? events.map((g) => (Number(g.querySelector(".tl-title").getAttribute("y")) < axisY ? "up" : "down")) : [],
+      shapes: events.map((g) => (g.querySelector(".tl-mark").classList.contains("ring") ? "ring" : g.querySelector(".tl-mark").tagName === "circle" ? "circle" : "diamond")),
+      titleSize: parseFloat(cs(svg.querySelector(".tl-title")).fontSize),
+      years: [...svg.querySelectorAll(".tl-ticks text")].map((t) => t.textContent),
+    });
+  }
+  if (id === "plot") {
+    const curves = [...svg.querySelectorAll(".pl-curve")];
+    Object.assign(out, {
+      curves: curves.length,
+      // One move and 360 lines: 361 points per curve.
+      points: curves.map((p) => (p.getAttribute("d").match(/[ML]/g) ?? []).length),
+      strokes: curves.map((p) => ({ width: parseFloat(cs(p).strokeWidth), cap: cs(p).strokeLinecap })),
+      labels: [...svg.querySelectorAll(".pl-flabel")].map((t) => t.textContent),
+      xTicks: [...svg.querySelectorAll("text.tick")].filter((t) => t.getAttribute("text-anchor") === "middle").map((t) => t.textContent),
+      yTicks: [...svg.querySelectorAll("text.tick")].filter((t) => t.getAttribute("text-anchor") === "end").map((t) => t.textContent),
+      slider: [...fig.querySelectorAll(".pl-slider")].map((label) => ({ name: label.querySelector(".pl-name").textContent, value: label.querySelector(".pl-val").textContent, min: label.querySelector("input").min, max: label.querySelector("input").max, step: label.querySelector("input").step })),
+      equation: fig.querySelector(".pl-eq").textContent.replace(/\s+/g, " ").trim(),
+      reset: fig.querySelector(".pl-reset").textContent.trim(),
+    });
+  }
   return out;
 }
 
@@ -275,6 +360,25 @@ function hovered(id) {
     return { count: fig.querySelector(".st-count").textContent.replace(/\s+/g, " ").trim(), found: cells.findIndex((c) => c.classList.contains("found")), out: cells.filter((c) => c.classList.contains("out")).length, say: fig.querySelector(".st-say").textContent };
   }
   if (id === "sequence") return { count: fig.querySelector(".st-count").textContent.trim(), say: fig.querySelector(".sq-say").textContent, now: [...fig.querySelectorAll(".sq-msg.now .sq-label")].map((t) => t.textContent) };
+  if (id === "quiz") {
+    const rows = [...fig.querySelectorAll(".qz-stage .qz-opt")];
+    return {
+      rest: rows.filter((row) => row.classList.contains("rest")).map((row) => Number(cs(row).opacity)),
+      marks: rows.map((row) => row.querySelector(".qz-mark-in")?.textContent.trim() ?? null),
+      why: fig.querySelector(".qz-why").textContent,
+      next: cs(fig.querySelector(".qz-next")).visibility !== "hidden" ? fig.querySelector(".qz-next").textContent.trim() : null,
+      strip: [...fig.querySelectorAll(".qz-bar > span")].map((seg) => seg.className || "rest"),
+    };
+  }
+  if (id === "cards") {
+    const top = fig.querySelector('.fc-card[data-slot="0"]');
+    return { flipped: top.classList.contains("flipped"), label: top.querySelector(".fc-back .fc-label").textContent, meaning: top.querySelector(".fc-meaning").textContent, example: top.querySelector(".fc-example")?.textContent ?? null };
+  }
+  if (id === "timeline") {
+    const on = fig.querySelector(".tl-ev.on");
+    return { on: on?.querySelector(".tl-title").textContent ?? null, others: [...fig.querySelectorAll(".tl-ev:not(.on)")].map((g) => Number(cs(g).opacity)), status: fig.querySelector(".fig-status").textContent.replace(/\s+/g, " ").trim() };
+  }
+  if (id === "plot") return { tip: fig.querySelector(".pl-tip").textContent.replace(/\s+/g, " ").trim(), dots: [...fig.querySelectorAll(".pl-dot")].length };
   return {};
 }
 
@@ -293,6 +397,22 @@ async function handle(page, id) {
     await page.locator("#sequence .sq-controls .fig-btn").first().click();
     return;
   }
+  // The quiz: a wrong pick (C), so the chosen row, the right row and the rest all show.
+  if (id === "quiz") {
+    await page.locator("#quiz .qz-stage .qz-opt").nth(2).click();
+    return;
+  }
+  if (id === "cards") {
+    await page.locator("#cards .fc-deck").click();
+    return;
+  }
+  // The timeline and the plot by key: the second event, and the plot's last x.
+  if (id === "timeline" || id === "plot") {
+    await page.locator(`#${id} svg.fig-svg`).focus();
+    await page.keyboard.press(id === "timeline" ? "ArrowRight" : "End");
+    return;
+  }
+  if (id === "compare") return;
   const svg = page.locator(id === "flow" ? '#flow .flow-node[data-id="app"]' : `#${id} svg.plot, #${id} svg.fig-svg`).first();
   const box = await svg.boundingBox();
   if (id === "flow") await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -304,6 +424,8 @@ async function release(page, id) {
   if (id === "states") await page.locator('#states .sm-node[data-id="delivered"]').click();
   else if (id === "steps") await page.keyboard.press("Home");
   else if (id === "sequence") await page.locator("#sequence .sq-controls .fig-btn").nth(1).click();
+  else if (id === "cards") await page.locator("#cards .fc-deck").click();
+  else if (id === "timeline" || id === "plot") await page.keyboard.press("Escape");
   await page.mouse.move(0, 0);
 }
 
@@ -345,6 +467,19 @@ try {
         const v = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
         const ms = (text) => (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000);
         return { trace: ms(v("--dur-6")), stagger: ms(v("--stagger-trace")), morph: ms(v("--dur-5")), barStagger: ms(v("--stagger")), traceRequest: ms(v("--dur-trace-request")), autoplayStep: ms(v("--dur-autoplay-step")) };
+      });
+      // The card's flip and the quiz's press, with motion on: their duration and curve.
+      result.lessonMotion = await mp.evaluate(() => {
+        const inner = document.querySelector('#cards .fc-card[data-slot="0"] .fc-inner');
+        const option = document.querySelector("#quiz .qz-stage .qz-opt");
+        const ms = (text) => (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000);
+        const transition = (el, property) => {
+          const style = getComputedStyle(el);
+          const properties = style.transitionProperty.split(",").map((p) => p.trim());
+          const i = Math.max(0, properties.indexOf(property));
+          return { durationMs: ms(style.transitionDuration.split(",")[i].trim()), easing: style.transitionTimingFunction.split(/,(?![^(]*\))/)[i].trim() };
+        };
+        return { flip: transition(inner, "transform"), press: transition(option, "scale") };
       });
       await motion.close();
     }

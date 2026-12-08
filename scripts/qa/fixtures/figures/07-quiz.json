@@ -1,0 +1,69 @@
+{
+  "root": "quiz",
+  "elements": {
+    "quiz": {
+      "type": "Quiz",
+      "props": {
+        "title": "Causes of World War I",
+        "questions": [
+          {
+            "prompt": "Which event in June 1914 set off the crisis that became the First World War?",
+            "choices": [
+              "The sinking of the Lusitania",
+              "The assassination of Archduke Franz Ferdinand in Sarajevo",
+              "Germany's invasion of Belgium",
+              "The Russian Revolution"
+            ],
+            "answer": 1,
+            "explain": "Gavrilo Princip shot the heir to Austria-Hungary's throne on 28 June 1914, and Austria-Hungary's ultimatum to Serbia followed."
+          },
+          {
+            "prompt": "Why did a quarrel between Austria-Hungary and Serbia spread across Europe within weeks?",
+            "choices": [
+              "A single treaty forced every country to fight",
+              "Alliances pulled each side's partners in",
+              "Trade between the powers had stopped",
+              "The Balkans held most of Europe's coal"
+            ],
+            "answer": 1,
+            "explain": "Russia backed Serbia, Germany backed Austria-Hungary and France was allied to Russia, so each call-up set off the next."
+          },
+          {
+            "prompt": "Which rivalry drove the naval arms race before 1914?",
+            "choices": [
+              "France and Italy over submarines",
+              "Russia and Japan over aircraft carriers",
+              "Britain and Germany over battleships",
+              "Spain and the United States over cruisers"
+            ],
+            "answer": 2,
+            "explain": "Britain launched HMS Dreadnought in 1906, and Germany raced to build a fleet to match it."
+          },
+          {
+            "prompt": "What brought Britain into the war in August 1914?",
+            "choices": [
+              "Austria-Hungary attacked a British port",
+              "Russia asked Britain for war loans",
+              "Serbia declared war on Britain",
+              "Germany marched through neutral Belgium"
+            ],
+            "answer": 3,
+            "explain": "Britain had promised in 1839 to protect Belgium's neutrality, and Germany's route to France ran through Belgium."
+          },
+          {
+            "prompt": "Historians sum up the long-term causes as MAIN. What does it stand for?",
+            "choices": [
+              "Militarism, Alliances, Imperialism, Nationalism",
+              "Monarchy, Armies, Industry, Navies",
+              "Mobilization, Austria, Italy, Nicholas",
+              "Money, Arms, Influence, Nations"
+            ],
+            "answer": 0,
+            "explain": "Armies grew, alliances bound countries together, empires competed for colonies and nationalism ran high, above all in the Balkans."
+          }
+        ]
+      },
+      "children": []
+    }
+  }
+}

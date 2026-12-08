@@ -1,0 +1,74 @@
+{
+  "root": "polesplot",
+  "elements": {
+    "polesplot": {
+      "type": "Plot",
+      "props": {
+        "title": "Three functions, four sliders and the poles of tan xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "x": [
+          -6.283185307,
+          6.283185307
+        ],
+        "xTicks": "pi",
+        "y": [
+          -4,
+          4
+        ],
+        "functions": [
+          {
+            "expr": "tan(x)",
+            "label": "tan x, which has a pole every pi xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "expr": "a*sin(b*x+c)+d",
+            "label": "A sine with its amplitude, frequency, phase and shift xxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "expr": "a*sin(b*x+c)+d*cos(x)/(1+abs(x))-sqrt(abs(x))*exp(-abs(x)/4)+ln(1+x^2)/log(10+x^2)+tan(x/8)",
+            "label": "A long expression"
+          }
+        ],
+        "params": [
+          {
+            "name": "a",
+            "label": "Amplitude, the height of the sine wave xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "min": 0,
+            "max": 3,
+            "step": 0.1,
+            "value": 1
+          },
+          {
+            "name": "b",
+            "label": "Frequency xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "min": 0.5,
+            "max": 4,
+            "step": 0.05,
+            "value": 1
+          },
+          {
+            "name": "c",
+            "label": "Phase xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "min": -3.14,
+            "max": 3.14,
+            "step": 0.01,
+            "value": 0
+          },
+          {
+            "name": "d",
+            "label": "Shift xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "min": -2,
+            "max": 2,
+            "step": 0.1,
+            "value": 0
+          }
+        ],
+        "readout": {
+          "label": "Period of the sine xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "expr": "2*pi/b"
+        },
+        "caption": "tan(x) breaks at each pole instead of joining across it xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "children": []
+    }
+  }
+}

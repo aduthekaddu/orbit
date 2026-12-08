@@ -1314,8 +1314,9 @@ const server = http.createServer((req, res) => {
       const messages = Array.isArray(body.messages) ? body.messages : [];
       const latestUser = messages.findLastIndex((message) => message.role === "user");
       const results = messages.slice(latestUser + 1).filter((message) => message.role === "tool").length;
+      const after = BELOW_AFTER[scenario];
       if (results === 0) figureResponse(res, scenario, figureArgs(scenario));
-      else if (results === 1) figureResponse(res, scenario, JSON.stringify(BELOW_AFTER[scenario]), { before: BELOW_TEXT });
+      else if (results <= after.length) figureResponse(res, scenario, JSON.stringify(after[results - 1]), { before: BELOW_TEXT });
       else textResponse(res, "Done.");
       return;
     }
