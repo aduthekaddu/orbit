@@ -247,10 +247,10 @@ export default async function figuresFrame({ page, origin, step, shot }) {
     step(`[qa:${tag}] draws`, drawn >= 1, `${drawn} figures`);
   }
 
-  // [qa:fig-old]: the original eight, none of it editable.
+  // [qa:fig-old]: the original eight, its one generated text editable in place.
   await ask(page, origin, "[qa:fig-old] Show every catalog component.");
   const editable = await page.locator(`${PART} [contenteditable], ${PART} [role="textbox"]`).count();
-  step("[qa:fig-old] has no editable text", editable === 0, `${editable} editable elements`);
+  step("[qa:fig-old] has its one text editable in place", editable === 1, `${editable} editable elements`);
 
   // What Copy image draws, read where the exporter writes it: the SVG of each drawing, and the text laid over it.
   const copier = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, storageState: await page.context().storageState() });
