@@ -418,8 +418,7 @@ function BarChart({ chart, shared, expanded }: { chart: ChartProps; shared: bool
     const place = (extraTop: number) => {
       const bleed = Math.max(0, (boxWidth - figureWidth) / 2);
       const roomy = expanded ? stepOf(boxWidth) === "wide" : bleed >= 64;
-      // A note that needs room above the plot takes it from the plot, so the drawing keeps the height its frame held.
-      const plotHeight = (expanded ? 340 : roomy ? 260 : narrow ? 200 : 220) - extraTop;
+      const plotHeight = expanded ? 340 : roomy ? 260 : narrow ? 200 : 220;
       const domain = barDomain([...values, ...lines.map((note) => note.at)]);
       const ticks = distinctTicks((count) => scaleLinear().domain(domain).nice(4).ticks(count), fmt);
       const tickWidth = Math.max(...ticks.map((tick) => numWidth(fmt(tick), text.tick, 450)));
