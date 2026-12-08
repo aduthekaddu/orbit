@@ -129,6 +129,16 @@ export default async function figuresBytes({ page, origin, step }) {
     await thread.goto(`${origin}/c/${chatId}`);
     await thread.locator(`${FIGURE}[data-genui-state="ready"]`).first().waitFor({ timeout: 60_000 });
     const firstFigure = Date.now() - started;
+    // Scrolling up mounts earlier messages, here as in any long chat (long-chat-window.mjs): the thread waits for its
+    // views' code before it shows the messages, and the button that starts the mounting appears only then.
+    const opened = await thread.locator("[data-message-id]").count();
+    await thread.locator("[data-message-id]").first().evaluate((element) => {
+      for (let node = element.parentElement; node; node = node.parentElement) {
+        if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node.scrollTo({ top: 0 });
+      }
+    });
+    const grew = await eventually(() => thread.locator("[data-message-id]").count(), (count) => count > opened, { timeoutMs: 10_000, what: "earlier messages to mount when the reader scrolls up" }).then(() => true, () => false);
+    step("scrolling up a saved thread of figures mounts its earlier messages", grew, `${opened} messages mounted at open`);
     const earlier = thread.getByRole("button", { name: "Earlier messages" });
     while (await earlier.count()) {
       const mounted = await thread.locator("[data-message-id]").count();
