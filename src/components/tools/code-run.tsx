@@ -79,7 +79,7 @@ export function CodeRun({ input, output }: { input: unknown; output: unknown }) 
       {parsedInput.success && <CodeText text={parsedInput.data.code} kind="source" />}
       {error.success ? (
         <ScrollFade axis="y" fade="var(--bg-raised)" className="min-w-0" scrollerClassName="max-h-tool-content" scrollerLabel="Code error">
-          <p className="whitespace-pre-wrap break-words text-sm text-destructive">{typeof error.data === "string" ? error.data : error.data.error}</p>
+          <p data-code-error className="whitespace-pre-wrap break-words text-sm text-destructive">{typeof error.data === "string" ? error.data : error.data.error}</p>
         </ScrollFade>
       ) : parsedOutput.success && run ? (
         <>

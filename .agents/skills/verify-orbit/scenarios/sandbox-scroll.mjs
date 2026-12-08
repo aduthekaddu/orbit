@@ -91,7 +91,7 @@ export default async function sandboxScroll({ page, origin, step, shot }) {
       return false;
     });
     step(`${name} long source lines still scroll sideways`, horizontal);
-    const error = cards.last().locator("p.text-destructive");
+    const error = cards.last().locator("[data-code-error]");
     const errorScrolls = await error.evaluate((element) => {
       const card = element.closest('[data-tool-name]');
       for (let node = element.parentElement; node && node !== card; node = node.parentElement) {

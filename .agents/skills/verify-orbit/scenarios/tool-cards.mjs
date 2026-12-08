@@ -10,7 +10,7 @@ const RAW_NAMES = new Set(["remember", "forget", "web_search", "render_ui", "run
 const SAFE_REL = "noopener noreferrer nofollow";
 
 // The line as a reader meets it: its root, the status element and its words, the saved text on the line and in the
-// body that opens, the tiles, and the height of the part that takes a tap.
+// body that opens, the visible tiles, and the height of the part that takes a tap.
 function readLine(root) {
   const clean = (text) => (text ?? "").replace(/\s+/g, " ").trim();
   const details = root.matches("details");
@@ -105,7 +105,7 @@ export default async function toolCards({ page, origin, step, shot }) {
     const searches = page.locator('[data-tool-name="web_search"]');
     const lines = page.locator("[data-tool-name]");
 
-    // 1. A search runs, finishes, and settles into a closed line with colored tiles.
+    // 1. A search runs, finishes, and settles into a closed line; its open list holds the colored tiles.
     await send("[qa:search] orbit");
     const search = searches.nth(0);
     await search.locator('[data-tool-status="running"]').waitFor({ timeout: 15_000 });
@@ -118,10 +118,12 @@ export default async function toolCards({ page, origin, step, shot }) {
     const done = await search.evaluate(readLine);
     step("a finished search line reads Searched the web, 3 sources", done.text === "Searched the web, 3 sources" && done.status === "succeeded" && done.role === "status", describe(done));
     step("a finished search line starts closed", done.tag === "details" && done.open === false, describe(done));
-    step("the search line shows three tiles in its summary, hidden from screen readers", done.tiles.length === 3 && done.tiles.every((tile) => tile.inSummary && tile.hidden), JSON.stringify(done.tiles));
-    step("at least two search tiles have different colors", new Set(done.tiles.map((tile) => tile.background)).size >= 2, JSON.stringify(done.tiles.map((tile) => tile.background)));
+    step("the closed search line holds no tile in its summary", !done.tiles.some((tile) => tile.inSummary), JSON.stringify(done.tiles));
     await shot("search-closed-1440");
     await openLine(search);
+    const listed = await search.evaluate(readLine);
+    step("the open search list holds one tile per result, hidden from screen readers", listed.tiles.length === 3 && listed.tiles.every((tile) => !tile.inSummary && tile.hidden), JSON.stringify(listed.tiles));
+    step("at least two search tiles have different colors", new Set(listed.tiles.map((tile) => tile.background)).size >= 2, JSON.stringify(listed.tiles.map((tile) => tile.background)));
     const opened = await links(search);
     step("opening the search line shows three links that open safely", opened.length === 3 && opened.every((link) => link.target === "_blank" && link.rel === SAFE_REL), JSON.stringify(opened));
     await shot("search-open-1440");
@@ -186,7 +188,7 @@ export default async function toolCards({ page, origin, step, shot }) {
       const all = await phone.locator("[data-tool-name]").evaluateAll((roots, source) => roots.map((root) => new Function(`return (${source})`)()(root)), readLine.toString());
       step(`${view.name} touch: every tool line is at least 44px tall`, all.length === 3 && all.every((line) => line.height >= 44), `${all.map((line) => `${line.tag} ${line.height}px`).join(", ")}; pointer coarse ${all[0]?.coarse}`);
       const first = all[0];
-      step(`${view.name} touch: the search line shows three tiles`, first !== undefined && first.tiles.length === 3, JSON.stringify(first?.tiles ?? []));
+      step(`${view.name} touch: the closed search line holds no tile in its summary`, first !== undefined && !first.tiles.some((tile) => tile.inSummary), JSON.stringify(first?.tiles ?? []));
       step(`${view.name} touch: the page does not scroll sideways`, (await phone.evaluate(pageWidth)).scrollWidth <= view.width, JSON.stringify(await phone.evaluate(pageWidth)));
       await phoneSearch.scrollIntoViewIfNeeded();
       await shot(`search-closed-${view.name}`, phone);
