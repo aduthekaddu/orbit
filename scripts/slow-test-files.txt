@@ -18,3 +18,4 @@ src/lib/mask-saved-credentials.test.ts
 src/lib/tools/search.test.ts
 src/lib/memory/embed.test.ts
 src/lib/secrets.test.ts
+src/lib/genui/diagram-layout.test.ts

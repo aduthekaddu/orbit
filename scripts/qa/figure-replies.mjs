@@ -12,8 +12,19 @@ export const FIGURE_FIXTURES = {
   line: read("01-line.json"),
   bar: read("02-bar.json"),
   parts: read("03-parts.json"),
+  states: read("04-states.json"),
+  flow: read("05-flow.json"),
+  steps: read("06-steps.json"),
+  sequence: read("11-sequence.json"),
   invalid: read("14-invalid.json"),
 };
+
+/** Model text that looks like markup: every renderer must show it as text. */
+export const HOSTILE = ["<img src=x onerror=alert(1)>", '"><svg onload=x>', "javascript:alert(1)", "</text><script>"];
+
+/** The diagrams and the lesson: each has an instant tag, a slow one, one that stalls after the head and one that drops. */
+const DIAGRAMS = ["states", "flow", "steps", "sequence"];
+const diagramTags = Object.fromEntries(DIAGRAMS.flatMap((name) => ["", "-slow", "-stall", "-cut"].map((suffix) => [`fig-${name}${suffix}`, FIGURE_FIXTURES[name]])));
 export const STRESS_FIXTURES = Object.fromEntries(
   fs.readdirSync(path.join(dir, "stress")).filter((file) => file.endsWith(".json")).sort().map((file) => [file.slice(0, -5), read(path.join("stress", file))]),
 );
@@ -111,9 +122,36 @@ export function figureArgs(scenario) {
     "fig-max": maxLine(),
     "fig-share": FIGURE_FIXTURES.line,
     "fig-below": FIGURE_FIXTURES.line,
-    "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts }),
+    // A state machine, a paragraph, then a flow: content below a diagram whose height its data decides.
+    "fig-below-diagrams": FIGURE_FIXTURES.states,
+    // A sequence, a paragraph, then a lesson: the other two figures whose height their data decides.
+    "fig-below-lessons": FIGURE_FIXTURES.sequence,
+    // A five-step lesson, and after an edit the same call id with two steps, as a provider that numbers its calls sends.
+    "fig-replace": FIGURE_FIXTURES.steps,
+    "fig-replace-short": shorterLesson(2),
+    // Three actors, two messages in the middle that say nothing, and states that change: the app goes from Idle to Ready.
+    "fig-sequence-quiet": { root: "q", elements: { q: { type: "Sequence", props: {
+      title: "Pairing a lamp",
+      intro: "The app is idle and the lamp is off.",
+      actors: [{ id: "app", label: "App", state: "Idle" }, { id: "hub", label: "Hub" }, { id: "lamp", label: "Lamp", state: "Off" }],
+      messages: [
+        { from: "app", to: "hub", label: "pair", states: [{ actor: "app", state: "Ready" }], say: "The app asks the hub to pair and is ready." },
+        { from: "hub", to: "lamp", label: "wake", states: [{ actor: "lamp", state: "On" }] },
+        { from: "lamp", to: "hub", label: "ack" },
+        { from: "hub", to: "app", label: "done", say: "The hub tells the app that the lamp is on." },
+      ],
+    }, children: [] } } },
+    ...diagramTags,
+    // Each diagram and the lesson with model text that looks like markup in every label they draw.
+    "fig-diagrams-hostile": cardOf("Hostile labels", {
+      states: { root: "s", elements: { s: { type: "StateMachine", props: { title: HOSTILE[0], initial: "a", states: [{ id: "a", label: HOSTILE[1] }, { id: "b", label: HOSTILE[2], kind: "done", final: true }], transitions: [{ from: "a", to: "b", event: HOSTILE[3] }] }, children: [] } } },
+      flow: { root: "f", elements: { f: { type: "Flow", props: { title: HOSTILE[1], groups: [{ id: "g", label: HOSTILE[3] }], nodes: [{ id: "a", label: HOSTILE[0].slice(0, 40), group: "g", detail: HOSTILE[2] }, { id: "b", label: HOSTILE[1].slice(0, 40), kind: "server" }], edges: [{ from: "a", to: "b" }], path: { label: HOSTILE[2], nodes: ["a", "b"] } }, children: [] } } },
+      steps: { root: "t", elements: { t: { type: "Steps", props: { title: HOSTILE[2], cells: ["<b>", "</p>", 3], steps: [{ text: HOSTILE[0], pointers: [{ name: "<i>", at: 0 }] }, { text: HOSTILE[3], found: 1 }] }, children: [] } } },
+      sequence: { root: "q", elements: { q: { type: "Sequence", props: { title: HOSTILE[3], intro: HOSTILE[1], actors: [{ id: "a", label: HOSTILE[0].slice(0, 24), state: "<s>" }, { id: "b", label: "B" }], messages: [{ from: "a", to: "b", label: HOSTILE[2].slice(0, 24), values: HOSTILE[1], say: HOSTILE[3] }] }, children: [] } } },
+    }),
+    "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts, ...Object.fromEntries(DIAGRAMS.map((name) => [name, FIGURE_FIXTURES[name]])) }),
     "fig-stress": cardOf("Stress", STRESS_FIXTURES),
-    "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts"].map((name) => {
+    "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts", ...DIAGRAMS].map((name) => {
       const spec = structuredClone(FIGURE_FIXTURES[name]);
       delete spec.elements[spec.root].props.title;
       return [name, spec];
@@ -155,3 +193,17 @@ export function figurePacing(scenario, args) {
 /** The second figure of `[qa:fig-below]`, after the first figure's result and a paragraph. */
 export const BELOW_TEXT = "The balance grows faster each decade, because each year adds interest on the interest before it.";
 export const BELOW_SECOND = FIGURE_FIXTURES.bar;
+
+/** The second figure after the paragraph, by tag. */
+export const BELOW_AFTER = { "fig-below": BELOW_SECOND, "fig-below-diagrams": FIGURE_FIXTURES.flow, "fig-below-lessons": FIGURE_FIXTURES.steps };
+
+/** The tags whose replies share one call id, so a reply on another branch reuses it. */
+export const SHARED_CALL_ID = { "fig-replace": "call_fig_replace", "fig-replace-short": "call_fig_replace" };
+
+function shorterLesson(count) {
+  const spec = structuredClone(FIGURE_FIXTURES.steps);
+  const props = spec.elements[spec.root].props;
+  props.title = `${props.title}, in ${count} steps`;
+  props.steps = props.steps.slice(0, count);
+  return spec;
+}

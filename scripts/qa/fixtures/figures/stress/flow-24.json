@@ -1,0 +1,341 @@
+{
+  "root": "many",
+  "elements": {
+    "many": {
+      "type": "Flow",
+      "props": {
+        "title": "A larger system in four lanes",
+        "groups": [
+          {
+            "id": "edge",
+            "label": "Edge"
+          },
+          {
+            "id": "app",
+            "label": "App"
+          },
+          {
+            "id": "data",
+            "label": "Data"
+          },
+          {
+            "id": "ops",
+            "label": "Operations"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "n1",
+            "label": "Browser",
+            "kind": "client",
+            "group": "edge",
+            "detail": "Browser does its part of the work."
+          },
+          {
+            "id": "n2",
+            "label": "Mobile app",
+            "kind": "cdn",
+            "group": "edge",
+            "detail": "Mobile app does its part of the work."
+          },
+          {
+            "id": "n3",
+            "label": "CDN",
+            "kind": "balancer",
+            "group": "edge",
+            "detail": "CDN does its part of the work."
+          },
+          {
+            "id": "n4",
+            "label": "Edge cache",
+            "kind": "server",
+            "group": "edge",
+            "count": 3,
+            "detail": "Edge cache does its part of the work."
+          },
+          {
+            "id": "n5",
+            "label": "Load balancer",
+            "kind": "worker",
+            "group": "edge",
+            "detail": "Load balancer does its part of the work."
+          },
+          {
+            "id": "n6",
+            "label": "Gateway",
+            "kind": "cache",
+            "group": "edge",
+            "detail": "Gateway does its part of the work."
+          },
+          {
+            "id": "n7",
+            "label": "Auth service",
+            "kind": "database",
+            "group": "app",
+            "detail": "Auth service does its part of the work."
+          },
+          {
+            "id": "n8",
+            "label": "Orders",
+            "kind": "queue",
+            "group": "app",
+            "detail": "Orders does its part of the work."
+          },
+          {
+            "id": "n9",
+            "label": "Payments",
+            "kind": "client",
+            "group": "app",
+            "count": 3,
+            "detail": "Payments does its part of the work."
+          },
+          {
+            "id": "n10",
+            "label": "Search",
+            "kind": "cdn",
+            "group": "app",
+            "detail": "Search does its part of the work."
+          },
+          {
+            "id": "n11",
+            "label": "Recommendations",
+            "kind": "balancer",
+            "group": "app",
+            "detail": "Recommendations does its part of the work."
+          },
+          {
+            "id": "n12",
+            "label": "Notifications",
+            "kind": "server",
+            "group": "app",
+            "detail": "Notifications does its part of the work."
+          },
+          {
+            "id": "n13",
+            "label": "Primary DB",
+            "kind": "worker",
+            "group": "data",
+            "detail": "Primary DB does its part of the work."
+          },
+          {
+            "id": "n14",
+            "label": "Replica",
+            "kind": "cache",
+            "group": "data",
+            "count": 3,
+            "detail": "Replica does its part of the work."
+          },
+          {
+            "id": "n15",
+            "label": "Cache",
+            "kind": "database",
+            "group": "data",
+            "detail": "Cache does its part of the work."
+          },
+          {
+            "id": "n16",
+            "label": "Search index",
+            "kind": "queue",
+            "group": "data",
+            "detail": "Search index does its part of the work."
+          },
+          {
+            "id": "n17",
+            "label": "Event log",
+            "kind": "client",
+            "group": "data",
+            "detail": "Event log does its part of the work."
+          },
+          {
+            "id": "n18",
+            "label": "Object store",
+            "kind": "cdn",
+            "group": "data",
+            "detail": "Object store does its part of the work."
+          },
+          {
+            "id": "n19",
+            "label": "Metrics",
+            "kind": "balancer",
+            "group": "ops",
+            "count": 3,
+            "detail": "Metrics does its part of the work."
+          },
+          {
+            "id": "n20",
+            "label": "Logs",
+            "kind": "server",
+            "group": "ops",
+            "detail": "Logs does its part of the work."
+          },
+          {
+            "id": "n21",
+            "label": "Alerts",
+            "kind": "worker",
+            "group": "ops",
+            "detail": "Alerts does its part of the work."
+          },
+          {
+            "id": "n22",
+            "label": "Backups",
+            "kind": "cache",
+            "group": "ops",
+            "detail": "Backups does its part of the work."
+          },
+          {
+            "id": "n23",
+            "label": "Scheduler",
+            "kind": "database",
+            "group": "ops",
+            "detail": "Scheduler does its part of the work."
+          },
+          {
+            "id": "n24",
+            "label": "Workers",
+            "kind": "queue",
+            "group": "ops",
+            "count": 3,
+            "detail": "Workers does its part of the work."
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n3"
+          },
+          {
+            "from": "n2",
+            "to": "n3"
+          },
+          {
+            "from": "n3",
+            "to": "n5"
+          },
+          {
+            "from": "n4",
+            "to": "n5"
+          },
+          {
+            "from": "n5",
+            "to": "n6"
+          },
+          {
+            "from": "n6",
+            "to": "n7"
+          },
+          {
+            "from": "n6",
+            "to": "n8"
+          },
+          {
+            "from": "n6",
+            "to": "n9"
+          },
+          {
+            "from": "n6",
+            "to": "n10"
+          },
+          {
+            "from": "n6",
+            "to": "n11"
+          },
+          {
+            "from": "n6",
+            "to": "n12"
+          },
+          {
+            "from": "n8",
+            "to": "n13"
+          },
+          {
+            "from": "n9",
+            "to": "n13"
+          },
+          {
+            "from": "n13",
+            "to": "n14"
+          },
+          {
+            "from": "n10",
+            "to": "n16"
+          },
+          {
+            "from": "n8",
+            "to": "n15"
+          },
+          {
+            "from": "n11",
+            "to": "n15"
+          },
+          {
+            "from": "n12",
+            "to": "n23"
+          },
+          {
+            "from": "n23",
+            "to": "n24"
+          },
+          {
+            "from": "n24",
+            "to": "n18"
+          },
+          {
+            "from": "n13",
+            "to": "n17"
+          },
+          {
+            "from": "n17",
+            "to": "n19"
+          },
+          {
+            "from": "n19",
+            "to": "n21"
+          },
+          {
+            "from": "n20",
+            "to": "n21"
+          },
+          {
+            "from": "n14",
+            "to": "n22"
+          },
+          {
+            "from": "n18",
+            "to": "n22"
+          },
+          {
+            "from": "n7",
+            "to": "n15"
+          },
+          {
+            "from": "n9",
+            "to": "n17"
+          },
+          {
+            "from": "n24",
+            "to": "n20"
+          },
+          {
+            "from": "n8",
+            "to": "n17"
+          }
+        ],
+        "path": {
+          "label": "Follow an order",
+          "nodes": [
+            "n1",
+            "n3",
+            "n5",
+            "n6",
+            "n8",
+            "n13",
+            "n14"
+          ],
+          "back": true
+        },
+        "caption": "Twenty-four parts"
+      },
+      "children": []
+    }
+  }
+}

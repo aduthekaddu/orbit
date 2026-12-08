@@ -1,0 +1,63 @@
+{
+  "root": "pair",
+  "elements": {
+    "pair": {
+      "type": "StateMachine",
+      "props": {
+        "title": "A post that can be flagged",
+        "initial": "draft",
+        "states": [
+          {
+            "id": "draft",
+            "label": "Draft"
+          },
+          {
+            "id": "live",
+            "label": "Live",
+            "kind": "done",
+            "final": true
+          },
+          {
+            "id": "flagged",
+            "label": "Flagged"
+          },
+          {
+            "id": "removed",
+            "label": "Removed",
+            "kind": "exit",
+            "final": true
+          }
+        ],
+        "transitions": [
+          {
+            "from": "draft",
+            "to": "live",
+            "event": "publish"
+          },
+          {
+            "from": "draft",
+            "to": "flagged",
+            "event": "report"
+          },
+          {
+            "from": "flagged",
+            "to": "removed",
+            "event": "remove"
+          },
+          {
+            "from": "flagged",
+            "to": "removed",
+            "event": "expire"
+          },
+          {
+            "from": "removed",
+            "to": "flagged",
+            "event": "restore"
+          }
+        ],
+        "caption": "Three transitions between the two states of the lower row"
+      },
+      "children": []
+    }
+  }
+}

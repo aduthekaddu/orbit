@@ -777,11 +777,34 @@ test("a figure share copies only its allowlisted fields, from finished figures o
     title: "Monthly budget", total: 3200, secret: "PRIVATE-NESTED",
     items: [{ label: "Rent", value: 1200, PRIVATE: "PRIVATE-NESTED" }, { label: "Food", value: 450 }], v: 1,
   };
+  const statesProps = {
+    title: "Order states", initial: "cart", PRIVATE: "PRIVATE-NESTED",
+    states: [{ id: "cart", label: "Cart", PRIVATE: "PRIVATE-NESTED" }, { id: "awaiting", label: "Awaiting payment", kind: "exit", final: true }],
+    transitions: [{ from: "cart", to: "awaiting", event: "check out", note: "PRIVATE-NESTED" }], caption: "A typical online shop", v: 1,
+  };
+  const flowProps = {
+    title: "Web app architecture", secret: "PRIVATE-NESTED", groups: [{ id: "edge", label: "Edge", PRIVATE: "PRIVATE-NESTED" }],
+    nodes: [{ id: "browser", label: "Browser", kind: "client", detail: "Asks for pages.", PRIVATE: "PRIVATE-NESTED" }, { id: "lb", label: "Load balancer", group: "edge", count: 2 }],
+    edges: [{ from: "browser", to: "lb", PRIVATE: "PRIVATE-NESTED" }], path: { label: "Trace a request", nodes: ["browser", "lb"], back: true, PRIVATE: "PRIVATE-NESTED" }, v: 1,
+  };
+  const stepsProps = {
+    title: "Binary search for 23", cells: [2, 5, "x"], PRIVATE: "PRIVATE-NESTED",
+    steps: [{ text: "Start with the whole list.", pointers: [{ name: "low", at: 0, PRIVATE: "PRIVATE-NESTED" }], window: [0, 2], PRIVATE: "PRIVATE-NESTED" }, { text: "Found it.", found: 1, compare: true }], v: 1,
+  };
+  const sequenceProps = {
+    title: "TCP three-way handshake", intro: "The server is listening.", PRIVATE: "PRIVATE-NESTED",
+    actors: [{ id: "client", label: "Client", state: "CLOSED", PRIVATE: "PRIVATE-NESTED" }, { id: "server", label: "Server" }],
+    messages: [{ from: "client", to: "server", label: "SYN-ACK", values: "seq = 100", states: [{ actor: "client", state: "ESTABLISHED", PRIVATE: "PRIVATE-NESTED" }], say: "The client sends SYN.", PRIVATE: "PRIVATE-NESTED" }], v: 1,
+  };
   db.update(messages).set({ parts: JSON.stringify([
     { type: "text", text: "Here are the figures." },
     figurePart("privateKeyLine", "Chart", lineProps),
     figurePart("privateKeyBar", "Chart", barProps),
     figurePart("privateKeyParts", "Parts", partsProps),
+    figurePart("privateKeyStates", "StateMachine", statesProps),
+    figurePart("privateKeyFlow", "Flow", flowProps),
+    figurePart("privateKeySteps", "Steps", stepsProps),
+    figurePart("privateKeySequence", "Sequence", sequenceProps),
     { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-refused", state: "output-available", input: { title: "PRIVATE-REFUSED" }, output: { ok: false, error: "PRIVATE-REFUSED", raw: { title: "PRIVATE-REFUSED" } } },
     { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-error", state: "output-error", input: { title: "PRIVATE-REFUSED" }, errorText: "PRIVATE-REFUSED" },
     { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-running", state: "input-streaming", input: { title: "PRIVATE-RUNNING" } },
@@ -799,13 +822,21 @@ test("a figure share copies only its allowlisted fields, from finished figures o
   const page = renderToStaticMarkup(createElement(SharedPage, { snapshot: shared.snapshot, artifacts: { token }, heading: "h1", meta: "Read-only copy" }));
 
   for (const [where, body] of [["the stored bytes", stored], ["the page body", page]] as const) {
-    for (const text of ["Balance over 30 years", "Sales by quarter", "Monthly budget"]) assert.ok(body.includes(text), `expected the figure's title in ${where}: ${text}`);
+    for (const text of ["Balance over 30 years", "Sales by quarter", "Monthly budget", "Order states", "Web app architecture", "Binary search for 23", "TCP three-way handshake"]) assert.ok(body.includes(text), `expected the figure's title in ${where}: ${text}`);
     for (const marker of ["PRIVATE-NESTED", "PRIVATE-REFUSED", "PRIVATE-RUNNING", "PRIVATE-BRANCH-B", "PRIVATE-NEWER", "PRIVATE-CALL", "privateKey", "argsText", "data-widget-answer"]) {
       assert.equal(body.includes(marker), false, `${where} holds ${marker}`);
     }
   }
+  // What a reader of each diagram and the lesson needs crosses: names, events, details, steps, states.
+  for (const text of ["Awaiting payment", "check out", "Asks for pages.", "Trace a request", "Start with the whole list.", "SYN-ACK", "seq = 100", "ESTABLISHED", "The server is listening."]) {
+    assert.ok(stored.includes(text), `expected '${text}' in the stored bytes`);
+  }
   const widgets = result.snapshot.messages[1].parts.filter((part) => part.type === "widget");
-  assert.equal(widgets.length, 3);
+  assert.equal(widgets.length, 7);
+  // The lesson's last step marks the cell it found; without `found` a shared lesson ends with nothing marked.
+  const lesson = widgets.find((widget) => widget.type === "widget" && widget.spec.elements.e0.type === "Steps");
+  const lastStep = lesson?.type === "widget" ? (lesson.spec.elements.e0.props.steps as Record<string, unknown>[])[1] : null;
+  assert.deepEqual(lastStep, { text: "Found it.", compare: true, found: 1 });
   for (const widget of widgets) {
     if (widget.type !== "widget") continue;
     assert.deepEqual(Object.keys(widget.spec.elements), ["e0"]);

@@ -1,0 +1,74 @@
+{
+  "root": "unreachable",
+  "elements": {
+    "unreachable": {
+      "type": "StateMachine",
+      "props": {
+        "title": "A post with an old import path",
+        "initial": "draft",
+        "states": [
+          {
+            "id": "draft",
+            "label": "Draft"
+          },
+          {
+            "id": "review",
+            "label": "In review"
+          },
+          {
+            "id": "published",
+            "label": "Published",
+            "kind": "done"
+          },
+          {
+            "id": "archived",
+            "label": "Archived",
+            "kind": "exit",
+            "final": true
+          },
+          {
+            "id": "legacy",
+            "label": "Legacy import"
+          },
+          {
+            "id": "migrated",
+            "label": "Migrated"
+          }
+        ],
+        "transitions": [
+          {
+            "from": "draft",
+            "to": "review",
+            "event": "submit"
+          },
+          {
+            "from": "review",
+            "to": "published",
+            "event": "approve"
+          },
+          {
+            "from": "review",
+            "to": "draft",
+            "event": "reject"
+          },
+          {
+            "from": "published",
+            "to": "archived",
+            "event": "archive"
+          },
+          {
+            "from": "legacy",
+            "to": "migrated",
+            "event": "migrate"
+          },
+          {
+            "from": "migrated",
+            "to": "published",
+            "event": "restore"
+          }
+        ]
+      },
+      "children": []
+    }
+  }
+}

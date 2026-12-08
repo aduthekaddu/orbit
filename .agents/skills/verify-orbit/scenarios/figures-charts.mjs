@@ -1,5 +1,5 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { ask, FIGURE, instrument, openNewChat, PART, send, settled } from "../figure-kit.mjs";
+import { ask, drawAll, FIGURE, instrument, openNewChat, PART, send, settled } from "../figure-kit.mjs";
 
 // Every hover, focus, tap and key path the prototype's line chart, bar chart and parts figure have.
 export default async function figuresCharts({ page, origin, step, shot }) {
@@ -201,14 +201,8 @@ export default async function figuresCharts({ page, origin, step, shot }) {
   // on screen with long series names.
   await page.setViewportSize({ width: 320, height: 800 });
   await ask(page, origin, "[qa:fig-stress] Every stress figure.");
-  // Each figure mounts its drawing near the viewport: bring each one into view, a frame apart.
-  await page.evaluate(async (selector) => {
-    for (const node of document.querySelectorAll(selector)) {
-      node.scrollIntoView({ block: "center" });
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    }
-  }, `${PART} ${FIGURE}`);
-  await settled(page);
+  // Each figure mounts its drawing near the viewport: bring each one into view, then wait until all have drawn.
+  await drawAll(page);
   const bars = await page.evaluate((selector) => {
     const figure = [...document.querySelectorAll(selector)].find((node) => node.querySelectorAll("[data-bar]").length === 24);
     if (!figure) return null;
@@ -218,14 +212,21 @@ export default async function figuresCharts({ page, origin, step, shot }) {
     return { overlaps, negative: hits.filter((width) => width < 0).length, widths: columns.slice(0, 3).map(([left, right]) => Math.round(right - left)) };
   }, `${PART} ${FIGURE}[data-chart="bar"]`);
   step("24 bars at 320 px stay inside their bands, with no negative hit area", bars !== null && bars.overlaps === 0 && bars.negative === 0, JSON.stringify(bars));
-  // End labels are cut to fit; the label's accessible name holds the whole series name.
-  const long = page.locator(`${PART} ${FIGURE}[data-chart="line"]`).filter({ has: page.locator('[data-end-label][aria-label^="First series with a"]') }).first();
+  // End labels are cut to fit; the label's accessible name holds the whole series name. A chart draws only once it is
+  // near the view, and the pass above can leave one in a long card undrawn, so the chart is found by the title its frame
+  // always shows and brought into view before its drawing is read.
+  const long = page.locator(`${PART} ${FIGURE}[data-chart="line"]`).filter({ has: page.getByRole("heading", { name: /^A title of eighty characters/ }) }).first();
   await long.scrollIntoViewIfNeeded();
-  await long.locator("svg[data-fig-drawing]").focus();
-  await page.keyboard.press("Home");
-  const tip = await long.locator("[data-fig-tip]").boundingBox();
+  const labelled = await long.locator('[data-end-label][aria-label^="First series with a"]').first().waitFor({ state: "attached", timeout: 15_000 }).then(() => true, () => false);
+  step("a line chart's cut end label keeps the whole series name as its accessible name", labelled, "no end label named for the first series");
+  let tip = null;
+  if (labelled) {
+    await long.locator("svg[data-fig-drawing]").focus();
+    await page.keyboard.press("Home");
+    tip = await long.locator("[data-fig-tip]").boundingBox();
+    await page.keyboard.press("Escape");
+  }
   step("the tooltip at the first point of a narrow line chart stays on screen", tip !== null && tip.x >= 0 && tip.x + tip.width <= 320, JSON.stringify(tip));
-  await page.keyboard.press("Escape");
 
   // The draw-in traces each line once, and the end labels show when it ends, even while the hand moves over the chart.
   await page.setViewportSize({ width: 1440, height: 900 });

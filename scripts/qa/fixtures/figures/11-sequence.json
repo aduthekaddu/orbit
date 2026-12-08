@@ -1,0 +1,70 @@
+{
+  "root": "sequence",
+  "elements": {
+    "sequence": {
+      "type": "Sequence",
+      "props": {
+        "title": "TCP three-way handshake",
+        "actors": [
+          {
+            "id": "client",
+            "label": "Client",
+            "state": "CLOSED"
+          },
+          {
+            "id": "server",
+            "label": "Server",
+            "state": "LISTEN"
+          }
+        ],
+        "intro": "The server is listening on a port. The client has no connection yet.",
+        "messages": [
+          {
+            "from": "client",
+            "to": "server",
+            "label": "SYN",
+            "values": "seq = 100",
+            "states": [
+              {
+                "actor": "client",
+                "state": "SYN-SENT"
+              },
+              {
+                "actor": "server",
+                "state": "SYN-RCVD"
+              }
+            ],
+            "say": "The client picks a starting number, 100, and sends SYN. The server notes it and moves to SYN-RCVD."
+          },
+          {
+            "from": "server",
+            "to": "client",
+            "label": "SYN-ACK",
+            "values": "seq = 300, ack = 101",
+            "states": [
+              {
+                "actor": "client",
+                "state": "ESTABLISHED"
+              }
+            ],
+            "say": "The server sends its own starting number, 300, and acknowledges 101, the next byte it expects. The client is now connected."
+          },
+          {
+            "from": "client",
+            "to": "server",
+            "label": "ACK",
+            "values": "seq = 101, ack = 301",
+            "states": [
+              {
+                "actor": "server",
+                "state": "ESTABLISHED"
+              }
+            ],
+            "say": "The client acknowledges 301. Each side knows the other's numbers, so data can flow both ways."
+          }
+        ]
+      },
+      "children": []
+    }
+  }
+}

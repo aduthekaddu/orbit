@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { settled } from "../figure-kit.mjs";
 
-// A real model against the figure contract: each figure 25a ships, on its fixed prompt from the real-model baseline,
-// three runs each. Not run in CI. Needs ORBIT_BASE_URL, ORBIT_API_KEY and ORBIT_MODEL in the environment, loaded inside
+// A real model against the figure contract: each built figure, on its fixed prompt from the real-model baseline, three
+// runs each. FIGURES_REAL_ONLY (a comma list such as StateMachine,Flow) runs some of them. Not run in CI. Needs ORBIT_BASE_URL, ORBIT_API_KEY and ORBIT_MODEL in the environment, loaded inside
 // the one command that runs it; nothing here prints them.
 // Gates (set before scoring): each figure accepted on the first call in at least 2 of 3 runs; first-call refusals in all
 // runs at most 3 of 17 of the baseline's rate (18%); no shipped figure drawn as an artifact in 2 of 3 runs.
@@ -11,7 +11,11 @@ const PROMPTS = [
   { figure: "Chart line", n: 2, text: "Show me how compound interest grows 10,000 dollars over 30 years at 4%, 7% and 10%." },
   { figure: "Chart bar", n: 14, text: "I have these quarterly sales: Q1 120k, Q2 135k, Q3 98k, Q4 160k. What stands out?" },
   { figure: "Parts", n: 6, text: "Break down a monthly budget of 3,200 dollars: rent 1,200, food 450, transport 180, savings 500, fun 250, utilities 160, other 460." },
-];
+  { figure: "StateMachine", n: 5, text: "What are the states of an order in an online shop, from cart to delivered or refunded? Draw it." },
+  { figure: "Flow", n: 10, text: "Show the architecture of a typical web app: browser, CDN, load balancer, app servers, cache, database, queue, workers." },
+  { figure: "Sequence", n: 3, text: "Explain how the TCP three-way handshake works, visually." },
+  { figure: "Steps", n: 4, text: "Teach me binary search step by step. I learn best by seeing it happen." },
+].filter((prompt) => !process.env.FIGURES_REAL_ONLY || process.env.FIGURES_REAL_ONLY.split(",").includes(prompt.figure));
 const RUNS = Number(process.env.FIGURES_REAL_RUNS ?? 3);
 
 function rootType(spec) {

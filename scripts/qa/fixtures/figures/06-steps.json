@@ -1,0 +1,124 @@
+{
+  "root": "steps",
+  "elements": {
+    "steps": {
+      "type": "Steps",
+      "props": {
+        "title": "Binary search for 23",
+        "cells": [
+          2,
+          5,
+          8,
+          12,
+          16,
+          23,
+          38,
+          56,
+          72,
+          91
+        ],
+        "steps": [
+          {
+            "text": "The list is sorted, so we can skip half of it at every look. Start with the whole list: low at 0, high at 9.",
+            "pointers": [
+              {
+                "name": "low",
+                "at": 0
+              },
+              {
+                "name": "high",
+                "at": 9
+              }
+            ],
+            "window": [
+              0,
+              9
+            ]
+          },
+          {
+            "text": "The middle of 0 to 9 is index 4, which holds 16. 16 is less than 23, so 23 can only be to the right.",
+            "pointers": [
+              {
+                "name": "low",
+                "at": 0
+              },
+              {
+                "name": "mid",
+                "at": 4
+              },
+              {
+                "name": "high",
+                "at": 9
+              }
+            ],
+            "window": [
+              0,
+              9
+            ],
+            "compare": true
+          },
+          {
+            "text": "Move low to 5. The middle of 5 to 9 is index 7, which holds 56. 56 is more than 23, so look left.",
+            "pointers": [
+              {
+                "name": "low",
+                "at": 5
+              },
+              {
+                "name": "mid",
+                "at": 7
+              },
+              {
+                "name": "high",
+                "at": 9
+              }
+            ],
+            "window": [
+              5,
+              9
+            ],
+            "compare": true
+          },
+          {
+            "text": "Move high to 6. The middle of 5 to 6 is index 5, which holds 23.",
+            "pointers": [
+              {
+                "name": "low",
+                "at": 5
+              },
+              {
+                "name": "mid",
+                "at": 5
+              },
+              {
+                "name": "high",
+                "at": 6
+              }
+            ],
+            "window": [
+              5,
+              6
+            ],
+            "compare": true
+          },
+          {
+            "text": "Found 23 at index 5 after 3 comparisons. Checking each number in turn would have taken 6.",
+            "pointers": [
+              {
+                "name": "mid",
+                "at": 5
+              }
+            ],
+            "window": [
+              5,
+              5
+            ],
+            "found": 5
+          }
+        ],
+        "caption": "Ten numbers, sorted"
+      },
+      "children": []
+    }
+  }
+}
