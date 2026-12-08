@@ -204,6 +204,22 @@ const timed = (record) => (record ? { duration: record.duration, easing: parseEa
 const pathOf = (target, selector) => target.evaluate((selector) => document.querySelector(selector)?.querySelector("path")?.getAttribute("d") ?? null, selector);
 const overlaps = (a, b) => Boolean(a && b) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 
+// The per-frame left edges of the composer, the first message and the title across a toggle. Two frames are the least
+// that can show a step, and at least two must see the title between its two places.
+const largestStep = (frames, name) => (frames.length < 2 ? Infinity : Math.max(...frames.slice(1).map((frame, i) => Math.abs(frame[name] - frames[i][name]))));
+export function frameProblems(frames, limit) {
+  const titles = frames.map((frame) => frame.title);
+  const [lowest, highest] = [Math.min(...titles), Math.max(...titles)];
+  const between = titles.filter((left) => left > lowest + 0.5 && left < highest - 0.5).length;
+  const problems = [];
+  if (frames.length < 2 || between < 2) problems.push(`${frames.length} frames were sampled and ${between} show the title mid-slide, at least 2 of each are needed to read a step`);
+  for (const name of ["composer", "message", "title"]) {
+    const step = largestStep(frames, name);
+    if (!(step < limit)) problems.push(`the ${name} jumps ${step}px between two frames`);
+  }
+  return problems;
+}
+
 const S = {
   sidebar: "aside",
   panel: 'aside [data-slot="sidebar-panel"]',
@@ -347,7 +363,9 @@ export default async function designShell({ page, origin, step, shot, useProvide
         r.len("shortcut on hover", (await read(desk, S.hint))?.opacity, P.rowHover.hintOpacity, 0.01);
         await desk.mouse.down();
         await settled(desk);
-        r.color("row press fill", (await read(desk, S.search, "::before"))?.background ?? null, P.rowPress.fill.background);
+        // The prototype draws its press on a rule its own hover rule overrides, so its measured press is the hover fill; the
+        // token it meant is --fill-press.
+        r.color("row press fill", (await read(desk, S.search, "::before"))?.background ?? null, TOKENS["--fill-press"]);
         await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
         await desk.mouse.up();
         await desk.keyboard.press("Escape");
@@ -540,13 +558,9 @@ export default async function designShell({ page, origin, step, shot, useProvide
       console.log(`collapse layout shifts: ${shifts.length}${said ? ` (${said})` : ""}`);
       // A part that is moved by transform and then snapped to its new place shows no jump between two frames: the
       // largest step is the motion's own, well under the 104px a snap without the motion would take.
-      // Two frames are the least that can show a step, and the title must be seen between its two places.
-      const [lowest, highest] = [Math.min(...frames.map((frame) => frame.title)), Math.max(...frames.map((frame) => frame.title))];
-      const between = frames.filter((frame) => frame.title > lowest + 0.5 && frame.title < highest - 0.5).length;
-      c.ok(`${frames.length} frames were sampled and ${between} show the title mid-slide, at least 2 of each are needed to read a step`, frames.length >= 2 && between >= 2);
-      const steps = Object.fromEntries(["composer", "message", "title"].map((name) => [name, frames.length < 2 ? Infinity : Math.max(...frames.slice(1).map((frame, i) => Math.abs(frame[name] - frames[i][name])))]));
+      const steps = Object.fromEntries(["composer", "message", "title"].map((name) => [name, largestStep(frames, name)]));
       console.log(`collapse largest step between frames: ${JSON.stringify(steps)} over ${frames.length} frames`);
-      for (const [name, step] of Object.entries(steps)) c.ok(`the ${name} jumps ${step}px between two frames`, step < Math.abs(P.paneMove[0].dx) / 2);
+      for (const problem of frameProblems(frames, Math.abs(P.paneMove[0].dx) / 2)) c.ok(problem, false);
       // Every shift Chromium reports must come from a part whose drawn place did not change: the composer inside the
       // thread's sticky footer is reported at its layout place under the moved page, not where it is drawn.
       const unexplained = shifts.filter((shift) => shift.sources.some((source) => !/^form /.test(source)));
@@ -957,7 +971,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
         await desk.mouse.down();
         await settled(desk);
         const pressed = (await read(desk, selector, "::before"))?.background;
-        c.color(`${what} pressed fill`, pressed ?? null, P.rowPress.fill.background);
+        c.color(`${what} pressed fill`, pressed ?? null, TOKENS["--fill-press"]);
         c.ok(`${what} shows the hover fill ${hover?.join(",")} while pressed`, !hover || !pressed || !closeColor(hover, pressed));
         await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
         await desk.mouse.up();
@@ -1116,7 +1130,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
 // Runs in the page: in the shell (the sidebar or `scope`, and the header), a page that scrolls sideways, a control
 // that runs past the window, text that clips without an ellipsis, the header title over its buttons, a touch target
 // under `touch` px, and a focus ring that would fall outside the window.
-function auditShell({ touch, scope }) {
+export function auditShell({ touch, scope }) {
   const problems = [];
   const width = innerWidth;
   if (document.documentElement.scrollWidth > width + 0.5) problems.push(`the page scrolls sideways (${document.documentElement.scrollWidth} in ${width})`);
@@ -1127,8 +1141,9 @@ function auditShell({ touch, scope }) {
     if (!shown(root)) continue;
     const rootBox = root.getBoundingClientRect();
     for (const node of root.querySelectorAll("a, button, h1, h2, [data-slot='header-model'], [data-slot='account-email']")) {
-      // A control with no opacity is not seen, but a tap on it still counts: nothing it covers may reach it.
-      if ((node.tagName === "A" || node.tagName === "BUTTON") && !node.closest("[inert]") && node.getClientRects().length > 0 && getComputedStyle(node).opacity === "0") {
+      // On touch a control with no opacity is not seen and must not take a tap meant for the row under it. A mouse reaches
+      // the same control only by hovering the row, which shows it.
+      if (touch && (node.tagName === "A" || node.tagName === "BUTTON") && !node.closest("[inert]") && node.getClientRects().length > 0 && getComputedStyle(node).opacity === "0") {
         const hidden = node.getBoundingClientRect();
         const taken = [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.15], [0.5, 0.85]].some(([x, y]) => {
           const hit = document.elementFromPoint(hidden.left + hidden.width * x, hidden.top + hidden.height * y);
