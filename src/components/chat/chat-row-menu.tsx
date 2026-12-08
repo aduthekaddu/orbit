@@ -3,12 +3,14 @@
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import Link, { type LinkProps } from "next/link";
 import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { afterPaint } from "@/lib/after-paint";
 import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { menuSeparator } from "@/components/ui/menu-surface";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger, useSheetClose } from "@/components/ui/sheet";
+import { useLeaving } from "@/components/shell/leaving";
 import { useCoarsePointer } from "@/components/use-coarse-pointer";
 
 export type ChatSummary = ReturnType<typeof listChats>[number];
@@ -97,12 +99,11 @@ function SheetActions({ label, active, onChoose, choose, run, noteInput }: {
   );
 }
 
-// Memoized, so a tap that marks one row pending re-renders that row and not the whole list. The handlers take the
-// chat, so the sidebar can pass the same functions to every row.
+// Memoized, and each row reads its own pending state, so a tap re-renders that row and not the whole list. The handlers
+// take the chat, so the sidebar can pass the same functions to every row.
 export const ChatRow = memo(function ChatRow({
   chat,
   active,
-  pending = false,
   writing = false,
   onNavigate,
   onRename,
@@ -110,8 +111,6 @@ export const ChatRow = memo(function ChatRow({
 }: {
   chat: ChatSummary;
   active: boolean;
-  /** The chat is on its way after a tap on this row. */
-  pending?: boolean;
   /** A reply is being written in this chat. */
   writing?: boolean;
   onNavigate?: (href: string, event: NavigateEvent) => void;
@@ -142,6 +141,8 @@ export const ChatRow = memo(function ChatRow({
   const refocusLink = useRef(false);
   const label = chatLabel(chat.title);
   const href = `/c/${chat.id}`;
+  // The chat is on its way after a tap on this row.
+  const pending = useLeaving(href);
 
   // The menu traps focus while open, so the field takes it once the menu has closed.
   useEffect(() => {
@@ -158,8 +159,10 @@ export const ChatRow = memo(function ChatRow({
 
   function choose(action: ChatAction) {
     chosen.current = action;
-    setMenuOpen(false);
     run(action);
+    // Deleting the open chat shows its wait first. The menu closes, and the row with it, after that frame.
+    if (action === "delete" && active) afterPaint(() => setMenuOpen(false));
+    else setMenuOpen(false);
   }
 
   function run(action: ChatAction) {
@@ -264,7 +267,14 @@ export const ChatRow = memo(function ChatRow({
             {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon }) => (
               <Fragment key={action}>
                 {action === "delete" ? <div role="separator" className={menuSeparator} /> : null}
-                <DropdownMenuItem onSelect={() => choose(action)} variant={action === "delete" ? "destructive" : "default"}>
+                <DropdownMenuItem
+                  onSelect={(event) => {
+                    // Radix closes the menu when an item is selected. Deleting the open chat shows its wait first, and `choose` closes the menu after that frame.
+                    if (action === "delete" && active) event.preventDefault();
+                    choose(action);
+                  }}
+                  variant={action === "delete" ? "destructive" : "default"}
+                >
                   <Icon weight="bold" className="size-4" />
                   {actionLabel}
                 </DropdownMenuItem>

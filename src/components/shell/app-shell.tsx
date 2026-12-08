@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ListIcon, NotePencilIcon } from "@phosphor-icons/react";
 import { z } from "zod";
+import { afterPaint } from "@/lib/after-paint";
 import { forgetOtherAccounts } from "@/lib/composer-drafts";
 import { requestJson } from "@/lib/request-json";
 import { LIMITS } from "@/lib/route-schema";
@@ -20,6 +21,7 @@ import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, type ChatDeleteEvent } from "./chat-delete";
 import { CommandPalette } from "./command-palette";
 import { ChatShellContext, headerButton, headerIcon, HeaderSlotContext, type ChatShell } from "./header-slot";
+import { createLeaving, LeavingContext } from "./leaving";
 import { ShortcutKbd, useShortcuts } from "./shortcuts";
 import type { Today } from "./chat-groups";
 import { saveSidebarCookie, SIDEBAR_COOKIE, TIME_ZONE_COOKIE } from "./sidebar-cookie";
@@ -123,7 +125,8 @@ export function AppShell({
   const shell = useRef<HTMLDivElement>(null);
   const paneMove = useRef<PaneMove | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [leaving, setLeaving] = useState<string | null>(null);
+  // The control whose page is on its way. The controls that show it subscribe, so a tap does not render the shell.
+  const [leaving] = useState(createLeaving);
   // Counts the navigations `leave` started, so their commit ends the wait even when the path stays the same.
   const [navigations, setNavigations] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -146,10 +149,21 @@ export function AppShell({
   // Browser departure can happen in the same event as a delete or Undo, before React renders again.
   const liveDeletes = useRef(initialChatDelete);
   const draftLeavesUndoFocus = useRef(false);
-  const dispatchDelete = useCallback((event: ChatDeleteEvent) => {
+  // `later` records the event now and shows it after the next frame, for a delete whose wait must be on that frame.
+  // Until that frame has run, no other event shows the state, or it would show this delete's row removal early.
+  const shownLater = useRef(0);
+  const dispatchDelete = useCallback((event: ChatDeleteEvent, when: "now" | "later" = "now") => {
     const next = chatDeleteReducer(liveDeletes.current, event);
     liveDeletes.current = next;
-    setDeletes(next);
+    if (when === "now") {
+      if (shownLater.current === 0) setDeletes(next);
+      return;
+    }
+    shownLater.current += 1;
+    afterPaint(() => {
+      shownLater.current -= 1;
+      flushSync(() => setDeletes(liveDeletes.current));
+    });
   }, []);
   // Deleted on the server, but still in `chats` until the refresh lands.
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -166,8 +180,8 @@ export function AppShell({
   useLayoutEffect(() => {
     if (pathname === "/new") return;
     setDrawerOpen(false);
-    setLeaving(null);
-  }, [pathname, navigations]);
+    leaving.write(null);
+  }, [leaving, pathname, navigations]);
 
   // CSS hides the drawer on desktop, but an open modal would still block every click.
   useEffect(() => {
@@ -253,8 +267,8 @@ export function AppShell({
 
   // `leaving` marks the control whose page is on its way.
   function leave(href: string) {
-    if (href === leaving) return;
-    setLeaving(href);
+    if (href === leaving.read()) return;
+    leaving.write(href);
     startTransition(() => {
       router.push(href);
       setNavigations((count) => count + 1);
@@ -435,18 +449,23 @@ export function AppShell({
   function deleteChat(chat: ChatSummary, input: DeleteInput) {
     if (removedIds.has(chat.id) || hiddenChatIds(liveDeletes.current).has(chat.id)) return;
     const wasOpen = pathname === `/c/${chat.id}`;
-    dispatchDelete({ type: "delete", chat, wasOpen });
+    // Deleting the open chat leaves for a draft, and the wait for it is what the next frame must show. The row's
+    // removal, the toast and the closing menu follow that frame. The delete is recorded and queued now either way.
+    if (wasOpen) leave("/new");
+    dispatchDelete({ type: "delete", chat, wasOpen }, wasOpen ? "later" : "now");
     commitDeletes();
     if (input === "keyboard") {
       draftLeavesUndoFocus.current = wasOpen;
-      window.setTimeout(focusUndo, 0);
+      // The toast is this chat's, so a later delete's toast takes no focus from the one that was asked for.
+      if (wasOpen) afterPaint(() => window.setTimeout(() => focusUndo(chat.id), 0));
+      else window.setTimeout(() => focusUndo(chat.id), 0);
     }
-    if (wasOpen) leave("/new");
   }
 
-  function undoDelete() {
+  // A toast undoes the chat it was shown for. A newer delete has taken the one Undo, and the older toast does nothing.
+  function undoDelete(id: string) {
     const pending = liveDeletes.current.pending;
-    if (!pending) return;
+    if (pending?.chat.id !== id) return;
     draftLeavesUndoFocus.current = false;
     dispatchDelete({ type: "undo" });
     if (undoReopensChat(pending, window.location.href)) router.push(`/c/${pending.chat.id}`);
@@ -470,7 +489,7 @@ export function AppShell({
   const notices =
     deletes.pending || deletes.failed || renameFailure ? (
       <Notices>
-        {deletes.pending ? <UndoToast key={deletes.pending.chat.id} id={`undo:${deletes.pending.chat.id}`} onUndo={undoDelete} onPausedChange={setUndoPaused} /> : null}
+        {deletes.pending ? <UndoToast key={deletes.pending.chat.id} chatId={deletes.pending.chat.id} onUndo={undoDelete} onPausedChange={setUndoPaused} /> : null}
         {deletes.failed ? (
           <TimedAlert key={`delete:${deletes.failed.id}`} id={`delete:${deletes.failed.id}`} onDone={() => dispatchDelete({ type: "dismiss" })}>
             Could not delete
@@ -494,7 +513,6 @@ export function AppShell({
     onRename: renameChat,
     onDelete: deleteChat,
     beforeSignOut: settleDeletes,
-    leaving,
     writing,
     onNavigate: followLink,
   };
@@ -526,91 +544,93 @@ export function AppShell({
 
   const isChat = pathname.startsWith("/c/");
   return (
-    <HeaderSlotContext.Provider value={headerSlot}>
-      <ChatShellContext.Provider value={chatShell}>
-      <div ref={shell} data-slot="app-shell" data-sidebar={collapsed ? "collapsed" : "open"} data-pane={pane} className="fixed inset-0 overflow-hidden bg-background">
-        <a
-          href="#content"
-          onClick={skipToContent}
-          className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-md focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:text-foreground focus:shadow-float"
-        >
-          {isChat ? "Skip to chat" : "Skip to content"}
-        </a>
-        {/* The panel slides to the rail by translate; the 264px column stays and lets the pane take the events. */}
-        <aside className="pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-(--sidebar-w) overflow-hidden md:block">
-          <div data-slot="sidebar-panel" className="pointer-events-auto absolute inset-0 overflow-hidden bg-sidebar shadow-[inset_-1px_0_0_var(--line)]">
-            <Sidebar {...sidebarProps} rail={collapsed} onToggle={() => setCollapsed(!collapsed)} />
-          </div>
-        </aside>
-
-        <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
-          <DialogPortal>
-            <DialogOverlay className="md:hidden" />
-            <DialogPrimitive.Content
-              aria-describedby={undefined}
-              data-slot="sidebar-drawer"
-              onOpenAutoFocus={(event) => {
-                // Focusing the first button would pop its tooltip over the drawer.
-                event.preventDefault();
-                (event.currentTarget as HTMLElement).focus();
-              }}
-              onEscapeKeyDown={(event) => {
-                // Escape in a rename field cancels the rename and keeps the drawer open.
-                if (event.target instanceof HTMLElement && event.target.closest("[data-chat-rename]")) event.preventDefault();
-              }}
-              className="fixed inset-y-0 left-0 z-50 w-[min(19rem,86vw)] bg-sidebar pb-[env(safe-area-inset-bottom)] shadow-float outline-none duration-(--dur-5) ease-out-strong data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=closed]:duration-(--dur-4) data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
-            >
-              <DialogTitle className="sr-only">Chats</DialogTitle>
-              <Sidebar {...sidebarProps} />
-              {drawerOpen ? notices : null}
-            </DialogPrimitive.Content>
-          </DialogPortal>
-        </Dialog>
-
-        <div data-slot="pane" className="absolute inset-0 flex flex-col">
-          <header ref={header} data-slot="chat-header" className="relative z-10 flex h-12 shrink-0 items-center gap-0.5 bg-background px-1 md:h-(--header-h) md:pr-3 md:pl-4">
-            <Button variant="ghost" size="icon" onClick={openSidebar} aria-label="Open sidebar" className={cn(headerButton, "md:hidden")}>
-              <ListIcon weight="bold" className={headerIcon} />
-            </Button>
-            {/* The title keeps its place when another page changes the buttons beside it, so a page arriving shifts
-                nothing; the prototype's phone title is centered. */}
-            <div data-slot="header-left" data-pane-move="full" className="flex min-w-0 flex-1 flex-col items-start px-1 md:px-0">
-              {/* A page that is not a chat holds its own heading on desktop, so its title shows here only on a phone. */}
-              <h1 data-slot="header-title" className={cn("max-w-full truncate text-title font-title text-foreground max-md:text-[0.9375rem]", !isChat && "md:hidden")}>
-                {title}
-              </h1>
-              <div ref={setModelSlot} data-slot="header-model" className="hidden max-w-full truncate text-meta text-tertiary empty:hidden md:block" />
+    <LeavingContext.Provider value={leaving}>
+      <HeaderSlotContext.Provider value={headerSlot}>
+        <ChatShellContext.Provider value={chatShell}>
+        <div ref={shell} data-slot="app-shell" data-sidebar={collapsed ? "collapsed" : "open"} data-pane={pane} className="fixed inset-0 overflow-hidden bg-background">
+          <a
+            href="#content"
+            onClick={skipToContent}
+            className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-md focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:text-foreground focus:shadow-float"
+          >
+            {isChat ? "Skip to chat" : "Skip to content"}
+          </a>
+          {/* The panel slides to the rail by translate; the 264px column stays and lets the pane take the events. */}
+          <aside className="pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-(--sidebar-w) overflow-hidden md:block">
+            <div data-slot="sidebar-panel" className="pointer-events-auto absolute inset-0 overflow-hidden bg-sidebar shadow-[inset_-1px_0_0_var(--line)]">
+              <Sidebar {...sidebarProps} rail={collapsed} onToggle={() => setCollapsed(!collapsed)} />
             </div>
-            {/* Page actions, such as the chat's Share and Files and the thread's Prompts button, render here. */}
-            <div ref={setHeaderSlot} className="contents" />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={newChat} aria-label="New chat" className={cn(headerButton, "md:hidden")}>
-                  <NotePencilIcon weight="bold" className={headerIcon} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="flex items-center gap-2">
-                New chat <ShortcutKbd name="newChat" />
-              </TooltipContent>
-            </Tooltip>
-          </header>
-          <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-            <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>{children}</DraftLeavesUndoFocus.Provider>
-          </main>
+          </aside>
+
+          <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
+            <DialogPortal>
+              <DialogOverlay className="md:hidden" />
+              <DialogPrimitive.Content
+                aria-describedby={undefined}
+                data-slot="sidebar-drawer"
+                onOpenAutoFocus={(event) => {
+                  // Focusing the first button would pop its tooltip over the drawer.
+                  event.preventDefault();
+                  (event.currentTarget as HTMLElement).focus();
+                }}
+                onEscapeKeyDown={(event) => {
+                  // Escape in a rename field cancels the rename and keeps the drawer open.
+                  if (event.target instanceof HTMLElement && event.target.closest("[data-chat-rename]")) event.preventDefault();
+                }}
+                className="fixed inset-y-0 left-0 z-50 w-[min(19rem,86vw)] bg-sidebar pb-[env(safe-area-inset-bottom)] shadow-float outline-none duration-(--dur-5) ease-out-strong data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=closed]:duration-(--dur-4) data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
+              >
+                <DialogTitle className="sr-only">Chats</DialogTitle>
+                <Sidebar {...sidebarProps} />
+                {drawerOpen ? notices : null}
+              </DialogPrimitive.Content>
+            </DialogPortal>
+          </Dialog>
+
+          <div data-slot="pane" className="absolute inset-0 flex flex-col">
+            <header ref={header} data-slot="chat-header" className="relative z-10 flex h-12 shrink-0 items-center gap-0.5 bg-background px-1 md:h-(--header-h) md:pr-3 md:pl-4">
+              <Button variant="ghost" size="icon" onClick={openSidebar} aria-label="Open sidebar" className={cn(headerButton, "md:hidden")}>
+                <ListIcon weight="bold" className={headerIcon} />
+              </Button>
+              {/* The title keeps its place when another page changes the buttons beside it, so a page arriving shifts
+                  nothing; the prototype's phone title is centered. */}
+              <div data-slot="header-left" data-pane-move="full" className="flex min-w-0 flex-1 flex-col items-start px-1 md:px-0">
+                {/* A page that is not a chat holds its own heading on desktop, so its title shows here only on a phone. */}
+                <h1 data-slot="header-title" className={cn("max-w-full truncate text-title font-title text-foreground max-md:text-[0.9375rem]", !isChat && "md:hidden")}>
+                  {title}
+                </h1>
+                <div ref={setModelSlot} data-slot="header-model" className="hidden max-w-full truncate text-meta text-tertiary empty:hidden md:block" />
+              </div>
+              {/* Page actions, such as the chat's Share and Files and the thread's Prompts button, render here. */}
+              <div ref={setHeaderSlot} className="contents" />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" onClick={newChat} aria-label="New chat" className={cn(headerButton, "md:hidden")}>
+                    <NotePencilIcon weight="bold" className={headerIcon} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="flex items-center gap-2">
+                  New chat <ShortcutKbd name="newChat" />
+                </TooltipContent>
+              </Tooltip>
+            </header>
+            <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+              <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>{children}</DraftLeavesUndoFocus.Provider>
+            </main>
+          </div>
+
+          <CommandPalette
+            open={paletteOpen}
+            onOpenChange={setPaletteOpen}
+            chats={visibleChats}
+            role={role}
+            hiddenChatIds={removedIds}
+            onPick={pick}
+          />
+
+          {drawerOpen ? null : notices}
         </div>
-
-        <CommandPalette
-          open={paletteOpen}
-          onOpenChange={setPaletteOpen}
-          chats={visibleChats}
-          role={role}
-          hiddenChatIds={removedIds}
-          onPick={pick}
-        />
-
-        {drawerOpen ? null : notices}
-      </div>
-      </ChatShellContext.Provider>
-    </HeaderSlotContext.Provider>
+        </ChatShellContext.Provider>
+      </HeaderSlotContext.Provider>
+    </LeavingContext.Provider>
   );
 }

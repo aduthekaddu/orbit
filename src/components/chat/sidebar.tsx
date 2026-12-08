@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
 import { subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd, type ShortcutName } from "@/components/shell/shortcuts";
+import { useAnyLeaving, useLeaving } from "@/components/shell/leaving";
 import { preloadPalette } from "@/components/shell/command-palette";
 import { ChatRow, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "./chat-row-menu";
 
@@ -60,6 +61,48 @@ const DESTINATIONS = [
   { href: "/settings", label: "Settings", Icon: GearSixIcon },
 ] as const;
 
+function HomeLink({ href, rail, onNavigate }: { href: string; rail: boolean; onNavigate: (href: string, event: NavigateEvent) => void }) {
+  const leaving = useLeaving(href);
+  const anyLeaving = useAnyLeaving();
+  // While any page opened from here is on its way the wordmark shimmers, and the home link is busy.
+  return (
+    <Link
+      href={href}
+      data-home-link=""
+      onNavigate={(event) => onNavigate(href, event)}
+      aria-busy={anyLeaving || undefined}
+      tabIndex={rail ? -1 : undefined}
+      className={cn("-mx-1 rounded-md px-1 text-wordmark font-heading tracking-[-0.01em] text-foreground", leaving && "bg-fill-selected")}
+    >
+      <span data-slot="sidebar-wordmark" className={cn(anyLeaving && "shimmer-text")}>Orbit</span>
+    </Link>
+  );
+}
+
+function NewChatRow({ onClick }: { onClick: () => void }) {
+  const leaving = useLeaving("/new");
+  return (
+    <button type="button" data-slot="sidebar-row" data-rail-item="" onClick={onClick} aria-label="New chat" aria-busy={leaving || undefined}>
+      <NotePencilIcon weight="bold" className="size-4 shrink-0" />
+      <span data-slot="row-label" className="min-w-0 flex-1 truncate text-left">New chat</span>
+      <ShortcutKbd name="newChat" className={rowKbd} />
+    </button>
+  );
+}
+
+function DestinationLink({ href, label, Icon, onNavigate }: { href: string; label: string; Icon: typeof BrainIcon; onNavigate: (href: string, event: NavigateEvent) => void }) {
+  const pathname = usePathname();
+  const leaving = useLeaving(href);
+  return (
+    <Link href={href} data-slot="sidebar-row" data-rail-item="" onNavigate={(event) => onNavigate(href, event)} aria-current={pathname === href ? "page" : undefined} aria-busy={leaving || undefined}>
+      <Icon weight="bold" className="size-4 shrink-0" />
+      <span data-slot="row-label" className="min-w-0 flex-1 truncate">
+        {label}
+      </span>
+    </Link>
+  );
+}
+
 export function Sidebar({
   chats,
   serverToday,
@@ -73,7 +116,6 @@ export function Sidebar({
   onToggle,
   rail = false,
   writing = null,
-  leaving,
   onNavigate,
 }: {
   chats: ChatSummary[];
@@ -93,8 +135,6 @@ export function Sidebar({
   rail?: boolean;
   /** The chat whose reply is being written, which shows a dot on its row. */
   writing?: string | null;
-  /** The link whose page is on its way. Its row looks pressed until that page arrives. */
-  leaving: string | null;
   /** Called when a link is followed, including the current page's. `event.preventDefault()` takes the navigation over. */
   onNavigate: (href: string, event: NavigateEvent) => void;
 }) {
@@ -131,17 +171,7 @@ export function Sidebar({
   return (
     <div data-slot="sidebar-body" className="flex h-full flex-col px-(--sidebar-pad)">
       <div data-slot="sidebar-top" className="flex h-(--header-h) shrink-0 items-center justify-between pl-(--row-pad) max-md:h-14">
-        {/* While any page opened from here is on its way the wordmark shimmers, and the home link is busy. */}
-        <Link
-          href={homeHref}
-          data-home-link=""
-          onNavigate={(event) => onNavigate(homeHref, event)}
-          aria-busy={leaving !== null || undefined}
-          tabIndex={rail ? -1 : undefined}
-          className={cn("-mx-1 rounded-md px-1 text-wordmark font-heading tracking-[-0.01em] text-foreground", leaving === homeHref && "bg-fill-selected")}
-        >
-          <span data-slot="sidebar-wordmark" className={cn(leaving !== null && "shimmer-text")}>Orbit</span>
-        </Link>
+        <HomeLink href={homeHref} rail={rail} onNavigate={onNavigate} />
         {onToggle && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -167,18 +197,7 @@ export function Sidebar({
 
       <div className="flex shrink-0 flex-col">
         <RailTip rail={rail} label="New chat" shortcut="newChat">
-          <button
-            type="button"
-            data-slot="sidebar-row"
-            data-rail-item=""
-            onClick={onNewChat}
-            aria-label="New chat"
-            aria-busy={leaving === "/new" || undefined}
-          >
-            <NotePencilIcon weight="bold" className="size-4 shrink-0" />
-            <span data-slot="row-label" className="min-w-0 flex-1 truncate text-left">New chat</span>
-            <ShortcutKbd name="newChat" className={rowKbd} />
-          </button>
+          <NewChatRow onClick={onNewChat} />
         </RailTip>
         <RailTip rail={rail} label="Search" shortcut="palette">
           <button
@@ -215,7 +234,6 @@ export function Sidebar({
                 key={chat.id}
                 chat={chat}
                 active={active}
-                pending={leaving === href}
                 writing={writing === chat.id}
                 onNavigate={rowHandlers.navigate}
                 onRename={rowHandlers.rename}
@@ -229,19 +247,7 @@ export function Sidebar({
       <div data-slot="sidebar-foot" className="-mx-(--sidebar-pad) flex shrink-0 flex-col px-(--sidebar-pad) pt-3 pb-2">
         {[...DESTINATIONS, ...(role === "admin" ? [{ href: "/admin", label: "Admin", Icon: ShieldCheckIcon } as const] : [])].map(({ href, label, Icon }) => (
           <RailTip key={href} rail={rail} label={label}>
-            <Link
-              href={href}
-              data-slot="sidebar-row"
-              data-rail-item=""
-              onNavigate={(event) => onNavigate(href, event)}
-              aria-current={pathname === href ? "page" : undefined}
-              aria-busy={leaving === href || undefined}
-            >
-              <Icon weight="bold" className="size-4 shrink-0" />
-              <span data-slot="row-label" className="min-w-0 flex-1 truncate">
-                {label}
-              </span>
-            </Link>
+            <DestinationLink href={href} label={label} Icon={Icon} onNavigate={onNavigate} />
           </RailTip>
         ))}
         <div data-slot="sidebar-account" className="relative mt-1 flex h-11 items-center gap-2.5 pr-0 pl-(--row-pad) pointer-coarse:h-12 max-md:h-12">

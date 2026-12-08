@@ -124,18 +124,19 @@ export function useUndoCountdown<T extends object>(subject: T | null, onExpire: 
   return setPaused;
 }
 
-export function focusUndo() {
-  document.querySelector<HTMLElement>("[data-undo-toast] button")?.focus();
+/** Focuses the Undo button of the toast that was shown for chat `id`, if that toast is still on screen. */
+export function focusUndo(id: string) {
+  document.querySelector<HTMLElement>(`[data-undo-toast="${CSS.escape(id)}"] button`)?.focus();
 }
 
 export const DraftLeavesUndoFocus = createContext<RefObject<boolean> | null>(null);
 
-export function UndoToast({ id, onUndo, onPausedChange }: { id: string; onUndo: () => void; onPausedChange: (paused: boolean) => void }) {
+export function UndoToast({ chatId, onUndo, onPausedChange }: { chatId: string; onUndo: (id: string) => void; onPausedChange: (paused: boolean) => void }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const report = useRef(onPausedChange);
   const self = useRef<HTMLDivElement>(null);
-  useLeavingCopy(self, id);
+  useLeavingCopy(self, `undo:${chatId}`);
   useEffect(() => {
     report.current = onPausedChange;
   });
@@ -149,9 +150,9 @@ export function UndoToast({ id, onUndo, onPausedChange }: { id: string; onUndo: 
     <div
       ref={self}
       role="status"
-      data-undo-toast=""
+      data-undo-toast={chatId}
       data-toast=""
-      data-toast-id={id}
+      data-toast-id={`undo:${chatId}`}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -161,7 +162,7 @@ export function UndoToast({ id, onUndo, onPausedChange }: { id: string; onUndo: 
       className={surface}
     >
       <span className="flex-1">Chat deleted</span>
-      <Button variant="ghost" size="xs" onClick={onUndo} className="text-foreground max-md:h-10 pointer-coarse:h-10">
+      <Button variant="ghost" size="xs" onClick={() => onUndo(chatId)} className="text-foreground max-md:h-10 pointer-coarse:h-10">
         Undo
       </Button>
     </div>
