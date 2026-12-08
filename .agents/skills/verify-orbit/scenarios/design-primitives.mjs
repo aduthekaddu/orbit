@@ -602,7 +602,14 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       const l = checker().len("size", label.fontSize, PARTS.label.fontSize).len("line", label.lineHeight, PARTS.label.lineHeight).len("weight", label.fontWeight, PARTS.label.fontWeight, 0).color("color", label.color, PARTS.label.color);
       step("label: a settings row label is the prototype's row label (14/20, weight 450, ink)", l.problems.length === 0, l.text());
 
-      const kbd = await read(page.locator('[data-slot="kbd"]').first());
+      // The palette's Esc key is the prototype's .pal-input kbd. The sidebar rows' shortcuts are plain text (slice 26).
+      await page.keyboard.press("Control+k");
+      const paletteKbd = page.locator('[data-slot="palette-search"] [data-slot="kbd"]');
+      await paletteKbd.waitFor({ timeout: 10_000 });
+      await settled(page);
+      const kbd = await read(paletteKbd);
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "detached", timeout: 5_000 });
       const k = checker()
         .len("size", kbd.fontSize, PARTS.palette.kbd.fontSize)
         .lens("padding", kbd.padding, PARTS.palette.kbd.padding)
@@ -611,7 +618,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         .equal("fill", kbd.background[3], 0)
         .shadow("ring", kbd.boxShadow, PARTS.palette.kbd.boxShadow)
         .ok(`mono face: ${kbd.fontFamily}`, !/mono/i.test(kbd.fontFamily.split(",")[0]));
-      step("kbd: the search shortcut is the prototype's kbd (12.5px, 1 6 padding, radius 6, a hairline ring, no fill, no mono)", k.problems.length === 0, k.text());
+      step("kbd: the palette's Esc key is the prototype's kbd (12.5px, 1 6 padding, radius 6, a hairline ring, no fill, no mono)", k.problems.length === 0, k.text());
 
       // The models list is held, so its skeleton stays on screen.
       let release;

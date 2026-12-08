@@ -531,7 +531,8 @@ async function checkPromptsWidths(page, { step, shot }) {
     step("1024 with the sidebar open: the Prompts button opens the sheet and a pick focuses the prompt", opened && rows >= 5 && Boolean(landed), `sheet ${opened}, rows ${rows}, landed ${JSON.stringify(landed)}`);
 
     await sidebarToggle("Close sidebar");
-    const closed = await settledControls(page, (controls) => controls.sidebar <= RAIL);
+    // The panel reaches the rail as the pane's own move ends, and the thread takes its new width a frame later.
+    const closed = await settledControls(page, (controls) => controls.sidebar <= RAIL && controls.rail);
     step("1024 with the sidebar closed: the thread fits the rail and no Prompts button shows", closed.sidebar <= RAIL && closed.rail && closed.buttons.length === 0, JSON.stringify(closed));
     await page.setViewportSize({ width: 800, height: 1024 });
     const narrow = await settledControls(page, (controls) => !controls.rail);

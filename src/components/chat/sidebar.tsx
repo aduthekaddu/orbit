@@ -203,7 +203,7 @@ export function Sidebar({
       <nav inert={rail} className="-mx-(--sidebar-pad) flex min-h-0 flex-1 scroll-py-2 flex-col overflow-x-hidden overflow-y-auto px-(--sidebar-pad) pb-3 scrollbar-thin">
         {groups.flatMap((group) => [
           group.label && (
-            <h2 key={group.label} className="shrink-0 px-(--row-pad) pt-5 pb-1.5 text-xs font-label text-tertiary">
+            <h2 key={group.label} className="shrink-0 px-(--row-pad) pt-5 pb-1.5 text-[length:max(0.75rem,12px)] leading-4 font-label text-tertiary">
               {group.label}
             </h2>
           ),
@@ -245,7 +245,7 @@ export function Sidebar({
           </RailTip>
         ))}
         <div data-slot="sidebar-account" className="relative mt-1 flex h-11 items-center gap-2.5 pr-0 pl-(--row-pad) pointer-coarse:h-12 max-md:h-12">
-          <span aria-hidden data-slot="avatar" className="-ml-[0.1875rem] grid size-[1.375rem] shrink-0 place-items-center rounded-full bg-foreground/14 text-[0.71875rem] leading-none font-title text-foreground uppercase transition-opacity duration-(--dur-2)">
+          <span aria-hidden data-slot="avatar" className="-ml-[0.1875rem] grid size-[1.375rem] shrink-0 place-items-center rounded-full bg-foreground/14 text-[length:max(0.71875rem,12px)] leading-none font-title text-foreground uppercase transition-opacity duration-(--dur-2)">
             {email.charAt(0)}
           </span>
           <span data-slot="account-email" className="min-w-0 flex-1 truncate text-foreground">

@@ -19,7 +19,7 @@ const keyboardMark = "in-data-[input=keyboard]:data-[selected=true]:outline-2 in
 // proto/core/css/overlays.css .pal-row and .pal-label: 40px rows (44 on touch) in ink with secondary icons, 12/16 labels.
 const itemClass =
   "flex h-10 cursor-pointer items-center gap-3 rounded-md px-2.5 text-sm text-foreground select-none pointer-coarse:h-11 data-[selected=true]:bg-fill-selected [&_svg]:text-muted-foreground " + keyboardMark;
-const groupClass = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-label [&_[cmdk-group-heading]]:text-tertiary";
+const groupClass = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[length:max(0.75rem,12px)] [&_[cmdk-group-heading]]:leading-4 [&_[cmdk-group-heading]]:font-label [&_[cmdk-group-heading]]:text-tertiary";
 
 // Chat items use the id as their cmdk value so duplicate titles stay distinct; match on the title alone.
 function filter(value: string, search: string, keywords?: string[]) {

@@ -318,14 +318,14 @@ export default async function appearance({ page, origin, step, shot }) {
         await page.goto(settingsUrl);
         await pick(name);
         await page.goto(chatUrl);
-        // The marker is the active row's ::before, so it stays beside the row's link and its Actions button.
-        const activeRow = page.locator('aside nav [data-chat-row]:has(a[aria-current="page"])');
-        await activeRow.waitFor({ timeout: 10_000 });
-        markers.push(`${name} ${await activeRow.evaluate((row) => getComputedStyle(row, "::before").backgroundColor)}`);
+        // Slice 26 took the accent bar off the active row; the accent stays on the focus outline every element carries.
+        const activeLink = page.locator('aside nav [data-chat-row] a[aria-current="page"]');
+        await activeLink.waitFor({ timeout: 10_000 });
+        markers.push(`${name} ${await activeLink.evaluate((link) => getComputedStyle(link).outlineColor)}`);
       }
-      step("each accent gives the active chat marker its own color", new Set(markers.map((marker) => marker.split(" ").slice(1).join(" "))).size === 3, markers.join(", "));
+      step("each accent gives the active chat row's focus outline its own color", new Set(markers.map((marker) => marker.split(" ").slice(1).join(" "))).size === 3, markers.join(", "));
     } else {
-      for (const name of ["Dim is dark and differs from Dark", ...Object.entries(ROOT_SIZES).map(([name, px]) => `${name} sets the root font size to ${px}px`), "Serif sets the reply in a serif and keeps the user message sans", "the chat column is 736px, and Wide makes it 840px, at 1440", "each accent gives the active chat marker its own color"]) {
+      for (const name of ["Dim is dark and differs from Dark", ...Object.entries(ROOT_SIZES).map(([name, px]) => `${name} sets the root font size to ${px}px`), "Serif sets the reply in a serif and keeps the user message sans", "the chat column is 736px, and Wide makes it 840px, at 1440", "each accent gives the active chat row's focus outline its own color"]) {
         step(name, false, "no Appearance section");
       }
     }
