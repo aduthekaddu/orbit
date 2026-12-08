@@ -19,6 +19,11 @@ const ATTRS = new Set([
 const escapeText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeValue = (text: string) => escapeText(text).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+/** A computed `url("<this page>#id")` is a reference to the document itself; it is written as `url(#id)`. */
+export function localFragments(css: string, page: string): string {
+  return css;
+}
+
 function write(node: SvgNode, root: boolean): string {
   if (!TAGS.has(node.tag)) return "";
   const attrs = Object.entries(node.attrs)

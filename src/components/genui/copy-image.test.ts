@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { svgMarkup, type SvgNode } from "./copy-image";
+import { localFragments, svgMarkup, type SvgNode } from "./copy-image";
 
 const HOSTILE = ["<img src=x onerror=alert(1)>", '"><svg onload=x>', "javascript:alert(1)", "</text><script>"];
 const decode = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
@@ -46,4 +46,22 @@ test("text and the elements inside it keep their order: 1<tspan>,</tspan>234 rea
   const number: SvgNode = { tag: "text", attrs: {}, children: ["1", { tag: "tspan", attrs: {}, children: [","] }, "234"] };
   const markup = svgMarkup({ tag: "svg", attrs: {}, children: [number] });
   assert.match(markup, /<text>1<tspan>,<\/tspan>234<\/text>/);
+});
+
+test("a style keeps its other declarations when one holds a URL that leaves the drawing", () => {
+  const style = "fill:url(https://example.com/x.svg#a);stroke:rgb(1, 2, 3);stroke-width:2px;fill-opacity:0.5";
+  const markup = svgMarkup({ tag: "svg", attrs: {}, children: [{ tag: "path", attrs: { d: "M0,0", style }, children: [] }] });
+  assert.doesNotMatch(markup, /example\.com/);
+  assert.match(markup, /style="[^"]*stroke:rgb\(1, 2, 3\);stroke-width:2px;fill-opacity:0\.5/);
+});
+
+test("a pattern fill that points into the drawing stays, however the browser spells the URL", () => {
+  const page = "http://127.0.0.1:3248/c/abc?new#top";
+  const computed = 'fill:url("http://127.0.0.1:3248/c/abc?new#bar-hatch-x1");stroke:rgb(1, 2, 3)';
+  const local = localFragments(computed, page);
+  assert.equal(local, 'fill:url(#bar-hatch-x1);stroke:rgb(1, 2, 3)');
+  const markup = svgMarkup({ tag: "svg", attrs: {}, children: [{ tag: "path", attrs: { d: "M0,0", style: local }, children: [] }] });
+  assert.match(markup, /style="fill:url\(#bar-hatch-x1\);stroke:rgb\(1, 2, 3\)"/);
+  const foreign = 'fill:url("https://example.com/c/abc?new#bar-hatch-x1")';
+  assert.equal(localFragments(foreign, page), foreign);
 });
