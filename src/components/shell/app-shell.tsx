@@ -123,11 +123,20 @@ export function AppShell({
   const liveDeletes = useRef(initialChatDelete);
   const draftLeavesUndoFocus = useRef(false);
   // `later` records the event now and shows it after the next frame, for a delete whose wait must be on that frame.
+  // Until that frame has run, no other event shows the state, or it would show this delete's row removal early.
+  const shownLater = useRef(0);
   const dispatchDelete = useCallback((event: ChatDeleteEvent, when: "now" | "later" = "now") => {
     const next = chatDeleteReducer(liveDeletes.current, event);
     liveDeletes.current = next;
-    if (when === "now") setDeletes(next);
-    else afterPaint(() => flushSync(() => setDeletes(liveDeletes.current)));
+    if (when === "now") {
+      if (shownLater.current === 0) setDeletes(next);
+      return;
+    }
+    shownLater.current += 1;
+    afterPaint(() => {
+      shownLater.current -= 1;
+      flushSync(() => setDeletes(liveDeletes.current));
+    });
   }, []);
   // Deleted on the server, but still in `chats` until the refresh lands.
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -370,14 +379,16 @@ export function AppShell({
     commitDeletes();
     if (input === "keyboard") {
       draftLeavesUndoFocus.current = wasOpen;
-      if (wasOpen) afterPaint(() => window.setTimeout(focusUndo, 0));
-      else window.setTimeout(focusUndo, 0);
+      // The toast is this chat's, so a later delete's toast takes no focus from the one that was asked for.
+      if (wasOpen) afterPaint(() => window.setTimeout(() => focusUndo(chat.id), 0));
+      else window.setTimeout(() => focusUndo(chat.id), 0);
     }
   }
 
-  function undoDelete() {
+  // A toast undoes the chat it was shown for. A newer delete has taken the one Undo, and the older toast does nothing.
+  function undoDelete(id: string) {
     const pending = liveDeletes.current.pending;
-    if (!pending) return;
+    if (pending?.chat.id !== id) return;
     draftLeavesUndoFocus.current = false;
     dispatchDelete({ type: "undo" });
     if (undoReopensChat(pending, window.location.href)) router.push(`/c/${pending.chat.id}`);
@@ -401,7 +412,7 @@ export function AppShell({
   const notices =
     deletes.pending || deletes.failed || renameFailure ? (
       <Notices>
-        {deletes.pending ? <UndoToast key={deletes.pending.chat.id} onUndo={undoDelete} onPausedChange={setUndoPaused} /> : null}
+        {deletes.pending ? <UndoToast key={deletes.pending.chat.id} chatId={deletes.pending.chat.id} onUndo={undoDelete} onPausedChange={setUndoPaused} /> : null}
         {deletes.failed ? (
           <TimedAlert key={`delete:${deletes.failed.id}`} onDone={() => dispatchDelete({ type: "dismiss" })}>
             Could not delete
