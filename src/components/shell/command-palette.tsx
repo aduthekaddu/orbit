@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ChatSummary } from "@/components/chat/chat-row-menu";
@@ -68,10 +68,25 @@ export function CommandPalette({
     latest.current = { onOpenChange, onPick };
   });
   // The pick's wait is what the next frame must show. Closing the palette restyles its whole list and runs the
-  // dialog's teardown, so it waits for that frame.
+  // dialog's teardown, so it waits for that frame. An opening takes one pick, and a close that has not run yet is
+  // cancelled when the palette closes or opens again, or goes away, so it never closes a later opening.
+  const picked = useRef(false);
+  const cancelClose = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    picked.current = false;
+    return () => {
+      cancelClose.current?.();
+      cancelClose.current = null;
+    };
+  }, [open]);
   const [run] = useState(() => (href: string) => {
+    if (picked.current) return;
+    picked.current = true;
     latest.current.onPick(href);
-    afterPaint(() => latest.current.onOpenChange(false));
+    cancelClose.current = afterPaint(() => {
+      cancelClose.current = null;
+      latest.current.onOpenChange(false);
+    });
   });
 
   const loading = (
