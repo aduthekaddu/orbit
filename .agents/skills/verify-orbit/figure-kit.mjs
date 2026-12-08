@@ -105,6 +105,25 @@ export function instrument() {
       if (w.__fig.titleAt === undefined && node.querySelector("[data-fig-title]")) w.__fig.titleAt = performance.now();
     }
   };
+  // Each figure's size every time it changes: its state, its height and its top relative to its message, read once a
+  // frame, so a second jump after the drawing replaced the frame (a late row, a font) shows as its own sample.
+  w.__fig.sizes = [];
+  const sized = new WeakMap();
+  const sample = () => {
+    for (const node of document.querySelectorAll("[data-genui-state]")) {
+      const box = node.getBoundingClientRect();
+      const message = node.closest("[data-message-role]")?.getBoundingClientRect();
+      const state = node.getAttribute("data-genui-state");
+      const top = message ? box.top - message.top : box.top;
+      const before = sized.get(node);
+      if (before && before.state === state && Math.abs(before.height - box.height) < 0.25 && Math.abs(before.top - top) < 0.25) continue;
+      const entry = { state, height: box.height, top, at: performance.now() };
+      sized.set(node, entry);
+      w.__fig.sizes.push(entry);
+    }
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
   // The document itself, not its root element: a root React renders again would leave an observer behind.
   new MutationObserver(record).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-genui-state", "aria-busy"] });
   const fetch = w.fetch.bind(w);

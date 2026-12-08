@@ -1,5 +1,6 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { ask, chatIdOf, FIGURE, instrument, openNewChat, PART, send, settled, shareChat, stopSharing } from "../figure-kit.mjs";
+import { shiftProblems } from "../figure-shift.mjs";
 
 // Streaming is frame first, draw on completion: the title and a frame at the reserved height from the head, nothing
 // drawn from data until the spec is complete and admitted, then one draw-in. One row per end state of the plan's table.
@@ -27,6 +28,7 @@ async function fresh(page, origin) {
     window.__fig.earlyMarks = 0;
     window.__fig.titleAt = undefined;
     window.__fig.shifts = [];
+    window.__fig.sizes = [];
     window.__fig.longTasks = [];
   }, [...Object.values(HEADS), ...Object.values(TITLES)]);
 }
@@ -37,9 +39,12 @@ export default async function figuresStream({ page, origin, step, shot }) {
   await page.addInitScript(instrument);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Complete: the frame within 300 ms of the head, nothing drawn until the end, the same height before and after. Wide
-  // and on a phone, where the actions take a row of their own.
-  for (const [tag, kind, marks, width] of [1440, 375].flatMap((wide) => [["fig-line-slow", "line", 3, wide], ["fig-bar-slow", "bar", 4, wide], ["fig-bar-note-slow", "bar", 4, wide], ["fig-parts-slow", "parts", 7, wide]])) {
+  // Complete: the frame within 300 ms of the head, nothing drawn until the end, then one drawing. Its height is the
+  // frame's, except by what the data decides (a bar chart's note, each extra line of a caption that wraps, the narrow
+  // Parts list), once, at the swap; its top edge never moves. Wide and on a phone, where the actions take a row of
+  // their own. The `-short` and `-plain` tags have nothing in their data that decides a height: strict at both widths.
+  const TAGS = [["fig-line-short-slow", "line", 3], ["fig-bar-plain-slow", "bar", 4], ["fig-line-slow", "line", 3], ["fig-bar-slow", "bar", 4], ["fig-bar-note-slow", "bar", 4], ["fig-parts-slow", "parts", 7]];
+  for (const [tag, kind, marks, width] of [1440, 375].flatMap((wide) => TAGS.map((entry) => [...entry, wide]))) {
     await page.setViewportSize({ width, height: width < 480 ? 812 : 900 });
     const at = width < 480 ? " at 375" : "";
     await fresh(page, origin);
@@ -49,9 +54,15 @@ export default async function figuresStream({ page, origin, step, shot }) {
       step(`[qa:${tag}]${at} shows its frame within 300 ms of the head`, false, "no frame within 300 ms of the head: no frame at all");
       continue;
     }
-    await shot(`${kind}-frame${width < 480 ? "-375" : ""}`);
+    await shot(`${tag}${width < 480 ? "-375" : ""}-frame`);
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
     await settled(page);
+    // A late row, a font or an action that arrives after the draw-in still counts: sixty frames more, then read.
+    await page.evaluate(() => new Promise((resolve) => {
+      let frames = 0;
+      const next = () => (++frames < 60 ? requestAnimationFrame(next) : resolve(undefined));
+      requestAnimationFrame(next);
+    }));
     const fig = await record(page);
     const head = fig.marks[HEADS[kind]];
     const frame = fig.states.find((entry) => entry.state === "frame");
@@ -65,9 +76,33 @@ export default async function figuresStream({ page, origin, step, shot }) {
     step(`[qa:${tag}]${at} draws no mark before the spec is complete`, (fig.earlyMarks ?? 0) === 0, `${fig.earlyMarks} marks drawn in the frame`);
     const drawn = await page.locator(`${PART} ${FIGURE} [data-mark]`).count();
     step(`[qa:${tag}]${at} draws ${marks} marks once complete`, drawn === marks, `${drawn} marks`);
-    const height = await page.locator(`${PART} ${FIGURE}`).first().evaluate((node) => node.getBoundingClientRect().height);
-    // The figure's top never moves (the next step), so a drawing as tall as its frame moves nothing below it either.
-    step(`[qa:${tag}]${at} keeps its height from frame to drawing, so nothing below it moves`, Math.abs(height - frame.height) <= 0.5, `frame ${frame.height}, drawn ${height}`);
+    // What the drawn figure says its height may add: the caption's lines, the note's height, the list's height.
+    const facts = await page.locator(`${PART} ${FIGURE}`).first().evaluate((node, figureKind) => {
+      const caption = node.querySelector("[data-fig-caption]");
+      const captionLineHeight = parseFloat(getComputedStyle(caption).lineHeight);
+      const captionLines = caption.textContent.trim() ? Math.max(1, Math.round(caption.getBoundingClientRect().height / captionLineHeight)) : 1;
+      const list = node.querySelector(".fig-parts-list");
+      const listed = list && getComputedStyle(list).display !== "none";
+      return {
+        kind: figureKind,
+        captionLines,
+        captionLineHeight,
+        noteHeight: node.querySelector("[data-note]")?.getBoundingClientRect().height ?? 0,
+        listHeight: listed ? list.getBoundingClientRect().height : 0,
+        listMargin: listed ? parseFloat(getComputedStyle(list).marginTop) : 0,
+      };
+    }, kind);
+    const found = shiftProblems({ samples: fig.sizes, facts });
+    const sizes = fig.sizes.map((entry) => `${entry.state} ${Math.round(entry.height * 10) / 10} at ${Math.round(entry.top * 10) / 10}`).join(", ");
+    console.log(`shift ${tag} ${width}: ${sizes}; extra ${found.extra} px, allowed ${found.least} to ${found.most}`);
+    step(`[qa:${tag}]${at} keeps its top edge where it was from frame to drawing`, found.top.length === 0, found.top.join("; ") || sizes);
+    step(`[qa:${tag}]${at} changes height at most once, at the swap`, found.once.length === 0, found.once.join("; ") || sizes);
+    const strict = found.most === 0;
+    step(
+      strict ? `[qa:${tag}]${at} keeps its height from frame to drawing, so nothing below it moves` : `[qa:${tag}]${at} changes height only by what its data decides`,
+      found.amount.length === 0 && (!strict || Math.abs(found.extra) <= 0.5),
+      found.amount.join("; ") || `${found.extra} px, allowed ${found.least} to ${found.most} (${JSON.stringify(facts)})`,
+    );
     step(`[qa:${tag}]${at} shifts nothing in the figure or above it`, ofFigure(fig.shifts).length === 0, JSON.stringify(fig.shifts).slice(0, 300));
   }
 

@@ -74,6 +74,10 @@ export function figureArgs(scenario) {
     "fig-bar-slow": FIGURE_FIXTURES.bar,
     "fig-parts-slow": FIGURE_FIXTURES.parts,
     "fig-line-stall": FIGURE_FIXTURES.line,
+    // A line chart whose caption fits one line at every width, and a bar chart with no note: nothing in their data
+    // decides their height, so the drawing is as tall as the frame.
+    "fig-line-short-slow": chart({ ...FIGURE_FIXTURES.line.elements.line.props, caption: "US dollars" }),
+    "fig-bar-plain-slow": chart({ ...FIGURE_FIXTURES.bar.elements.bar.props, caption: "US dollars", annotations: [{ kind: "mean" }] }),
     // A line chart with no scales field: its one scale is the default.
     "fig-line-one-scale": chart({ ...FIGURE_FIXTURES.line.elements.line.props, scales: null }),
     // The note on the tallest bar, so it needs room above the plot.
