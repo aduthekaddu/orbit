@@ -4,13 +4,18 @@ import { useEffect, useState } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import type { ReasoningMessagePartComponent } from "@assistant-ui/react";
 import { CaretRightIcon, LightbulbIcon } from "@phosphor-icons/react";
-import { OrbitMark } from "@/components/orbit-mark";
 import { cn } from "@/lib/utils";
 import { readOrbitTiming, thinkingLabel, thoughtLabel } from "@/lib/thought-time";
 import { LazyMarkdownText } from "./message-parts";
 import { useReplyLink } from "./reply-link";
-import { disclosureBody, disclosureTrigger } from "./disclosure";
 
+/** The Thought line's 14px icon (proto/core's i-thought is Phosphor's lightbulb). */
+export function ThoughtIcon() {
+  return <LightbulbIcon aria-hidden weight="bold" className="size-3.5" />;
+}
+
+// One activity line (proto/core/css/activity.css): tertiary text with an icon and a caret, no box. While it thinks the
+// label is secondary ink under the accent sweep; when it ends it settles to tertiary. The body opens in place.
 export const Reasoning: ReasoningMessagePartComponent = ({ status, providerMetadata }) => {
   const { clockOffsetMs } = useReplyLink();
   const timing = readOrbitTiming(providerMetadata);
@@ -29,24 +34,21 @@ export const Reasoning: ReasoningMessagePartComponent = ({ status, providerMetad
 
   const duration = thoughtMs !== undefined ? thoughtLabel(thoughtMs) : running && startedAt !== undefined ? thinkingLabel(elapsedMs) : null;
   return (
-    <Collapsible.Root className="group/reasoning my-3 first:mt-0">
-      <Collapsible.Trigger className={cn(disclosureTrigger, "w-fit group-data-[state=open]/reasoning:text-foreground")}>
-        {running ? (
-          <OrbitMark busy tone="mono" className="size-3.5 shrink-0" />
-        ) : (
-          <LightbulbIcon weight="regular" className="size-3.5" />
-        )}
-        <span>
+    <Collapsible.Root className="act">
+      <Collapsible.Trigger data-running={running || undefined} className={cn("act-line select-none", !running && "cursor-pointer")}>
+        <ThoughtIcon />
+        <span className={cn("act-label", running && "shimmer-text")}>
           {running ? "Thinking" : duration ? "Thought for" : "Thought"}
           {duration && <> <span className="tabular-nums">{duration}</span></>}
         </span>
-        <CaretRightIcon
-          weight="regular"
-          className="size-3 transition-transform duration-200 ease-out group-data-[state=open]/reasoning:rotate-90"
-        />
+        <CaretRightIcon aria-hidden weight="bold" className="act-caret size-3" />
       </Collapsible.Trigger>
-      <Collapsible.Content className={cn(disclosureBody, "mt-3 text-muted-foreground")}>
-        <LazyMarkdownText className="text-sm leading-6" />
+      <Collapsible.Content className="act-body">
+        <div className="act-inner">
+          <div className="act-content">
+            <LazyMarkdownText className="font-sans text-activity text-muted-foreground" />
+          </div>
+        </div>
       </Collapsible.Content>
     </Collapsible.Root>
   );

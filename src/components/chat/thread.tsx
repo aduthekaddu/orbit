@@ -1,25 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ThreadPrimitive, useAui, useAuiState } from "@assistant-ui/react";
+import { ThreadPrimitive, useAuiState } from "@assistant-ui/react";
 import { ArrowDownIcon } from "@phosphor-icons/react";
-import { LazyFigure } from "@/components/lazy-figure";
 import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
 import { MIN_TURNS, turnsFromKey, turnsKey } from "@/lib/thread-map";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Composer } from "./composer";
 import { BranchFocus } from "./branch-picker";
 import { useSavedPartsReady, type SavedParts } from "./message-parts";
 import { MessageList, useMessageWindow } from "./message-window";
-
-const STARTERS = [
-  { label: "Make a table", prompt: "Make a table comparing " },
-  { label: "Explain code", prompt: "Explain this code:\n\n" },
-  { label: "Summarize", prompt: "Summarize this in five bullets:\n\n" },
-  { label: "Brainstorm", prompt: "Give me ten ideas for " },
-];
+import { RecentChats } from "./recent-chats";
 
 // turnAnchor="top" scrolls a prompt taller than `tallerThan` so only its last `visibleHeight` stays in view, and it
 // measures the whole user message. On touch that holds the 44px Copy and Edit row and its 6px gap under the bubble,
@@ -88,9 +82,9 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
       if (!(el instanceof HTMLElement)) return;
       observer.disconnect();
       el.scrollIntoView({ block: "center" });
-      el.style.boxShadow = "0 0 0 2px var(--accent)";
+      el.dataset.flash = "";
       ring = window.setTimeout(() => {
-        el.style.boxShadow = "";
+        delete el.dataset.flash;
       }, 1600);
     };
     const observer = new MutationObserver(focus);
@@ -111,13 +105,13 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
           turnAnchor="top"
           topAnchorMessageClamp={clamp}
           scrollToBottomOnInitialize={scrollToBottomOnLoad}
-          className="@container flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-8 scrollbar-thin"
+          className="thread-scroll flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin"
         >
           {view === "empty" ? (
             <EmptyState />
           ) : (
             <>
-              <div className="flex flex-col gap-6">
+              <div data-pane-move="half" className="thread-column thread">
                 {view === "loading" ? (
                   <MessagesSkeleton />
                 ) : (
@@ -135,15 +129,18 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
                     {view === "messages" && (
                       <ThreadPrimitive.ScrollToBottom
                         data-scroll-to-bottom
-                        className="flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-meta text-muted-foreground transition-opacity duration-200 ease-out hover:text-foreground disabled:pointer-events-none disabled:opacity-0"
+                        className={cn(
+                          buttonVariants({ variant: "default", size: "xs" }),
+                          "bg-card text-muted-foreground shadow-float inset-ring-0 [transition:opacity_var(--dur-3)_var(--ease-out),color_var(--dur-1)_var(--ease-out),scale_var(--dur-2)_var(--ease-out)] hover:text-foreground disabled:pointer-events-none disabled:opacity-0 pointer-coarse:h-10",
+                        )}
                       >
-                        <ArrowDownIcon weight="regular" className="size-3.5" />
+                        <ArrowDownIcon weight="bold" className="size-3.5" />
                         Jump to latest
                       </ThreadPrimitive.ScrollToBottom>
                     )}
                     <div ref={setPromptsSlot} className="absolute inset-y-0 right-0 flex items-center" />
                   </div>
-                  <div className="mx-auto w-full max-w-chat">
+                  <div className="thread-column max-w-chat">
                     <Composer ready={ready} needsOwnConnection={needsOwnConnection} />
                   </div>
                 </div>
@@ -158,13 +155,14 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
   );
 }
 
+// The shapes of a prompt and a reply while a saved chat's code arrives; Skeleton stops its sweep under reduced motion.
 function MessagesSkeleton() {
   return (
     <>
-      <div className="mx-auto flex w-full max-w-chat justify-end">
-        <Skeleton className="h-10 w-2/5 rounded-2xl" />
+      <div className="msg-person flex w-full justify-end">
+        <Skeleton className="h-11 w-2/5 rounded-[var(--r-16)_var(--r-16)_var(--r-tail)_var(--r-16)]" />
       </div>
-      <div className="mx-auto flex w-full max-w-chat flex-col gap-2.5">
+      <div className="msg-reply flex w-full flex-col gap-2.5 pt-1">
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-11/12" />
         <Skeleton className="h-4 w-3/5" />
@@ -173,37 +171,18 @@ function MessagesSkeleton() {
   );
 }
 
-// An empty chat centers the figure and the composer as one group; the composer drops to the bottom on the first send.
+// An empty chat: the composer in the middle of the pane and the three most recent chats under it. On a short pane the
+// composer rises so the chats end 16px above the edge. The first send swaps this for the thread.
 function EmptyState() {
-  const aui = useAui();
-  const input = useRef<HTMLTextAreaElement>(null);
-
-  function start(prompt: string) {
-    input.current?.focus();
-    aui.composer.setText(prompt);
-    requestAnimationFrame(() => input.current?.setSelectionRange(prompt.length, prompt.length));
-  }
-
   return (
-    <div className="flex flex-1 flex-col items-center justify-center pb-[12vh]">
-      <div className="w-64 max-w-[70%]">
-        <LazyFigure name="dish" />
+    <div data-empty-chat className="flex flex-1 flex-col">
+      {/* Zero bases, not 0%: the pane's height is not definite here, and 0% would count the recent chats. */}
+      <div className="min-h-4 flex-1 basis-0" />
+      <div className="thread-column max-w-chat">
+        <Composer ready />
       </div>
-      <div className="mt-8 w-full max-w-chat animate-rise">
-        <Composer ready inputRef={input} />
-        <div className="mt-3 flex flex-wrap justify-center gap-2">
-          {STARTERS.map((starter) => (
-            <Button
-              key={starter.label}
-              variant="outline"
-              size="sm"
-              onClick={() => start(starter.prompt)}
-              className="rounded-full font-normal text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:px-4"
-            >
-              {starter.label}
-            </Button>
-          ))}
-        </div>
+      <div className="flex min-h-[calc(0.625rem+3*var(--row-h)+1rem)] flex-1 basis-0 flex-col">
+        <RecentChats className="thread-column max-w-chat" />
       </div>
     </div>
   );

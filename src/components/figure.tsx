@@ -1,12 +1,12 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { dish, padlock, plug, stack } from "@lucasmarkes/hairline";
+import { padlock, plug, stack } from "@lucasmarkes/hairline";
 import { cn } from "@/lib/utils";
 
 // @lucasmarkes/hairline/react defines all 33 figures when it loads, so importing one component ships every figure.
-// The plain figures are separate exports, so only these four reach the browser.
-const figures = { dish, padlock, plug, stack };
+// The plain figures are separate exports, so only these three reach the browser.
+const figures = { padlock, plug, stack };
 
 export type FigureName = keyof typeof figures;
 

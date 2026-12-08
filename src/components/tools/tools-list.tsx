@@ -10,6 +10,7 @@ import { RowControls, RowShell } from "@/components/page/row";
 import { Section } from "@/components/page/section";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { noClock, readClock, relativeTime, subscribeClock } from "@/lib/relative-time";
 import { nextReload, requestJson, type Loaded, type RequestFailure } from "@/lib/request-json";
 import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
 import type { ToolInspection, ToolView } from "@/lib/tools/status";
@@ -167,42 +168,8 @@ export function createToolsList(initial: ToolView[], onTested?: () => void) {
   };
 }
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/** How long ago `iso` was. A server clock a little ahead of the reader's still reads `now`. */
-export function relativeTime(iso: string, nowMs: number) {
-  const elapsed = nowMs - Date.parse(iso);
-  if (elapsed < MINUTE) return "now";
-  if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)} min ago`;
-  if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)} hr ago`;
-  return `${Math.floor(elapsed / DAY)} d ago`;
-}
-
-// The reader's clock, read only in the browser so the server never prints its own. It ticks while the page is
-// open, so `now` turns into `1 min ago`.
-let clock: number | null = null;
-let ticker: ReturnType<typeof setInterval> | undefined;
-const clockListeners = new Set<() => void>();
-
-export function subscribeClock(listener: () => void) {
-  clockListeners.add(listener);
-  ticker ??= setInterval(() => {
-    clock = Date.now();
-    for (const notify of clockListeners) notify();
-  }, 30_000);
-  return () => {
-    clockListeners.delete(listener);
-    if (clockListeners.size > 0) return;
-    clearInterval(ticker);
-    ticker = undefined;
-    clock = null;
-  };
-}
-
-export const readClock = () => (clock ??= Date.now());
-export const noClock = () => null;
+// The relative time and the reader's clock live in src/lib/relative-time.ts, so the empty chat can use them without this file.
+export { noClock, readClock, relativeTime, subscribeClock };
 
 export function formatMs(ms: number) {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
