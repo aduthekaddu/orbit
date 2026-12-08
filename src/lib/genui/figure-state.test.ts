@@ -160,3 +160,11 @@ test("while the head is open, a chunk reads only what arrived since the last one
   const took = performance.now() - started;
   assert.ok(took < 500, `reading ${text.length.toLocaleString("en-US")} characters in 600 chunks took ${Math.round(took)} ms`);
 });
+
+test("text with a bad escape or a raw control character in a string never throws out of the state function", () => {
+  for (const text of ['{"root":"a\\x"}', '{"\\u12":1}', '{"root":"a\nb"}']) {
+    const memo = newFigureMemo();
+    assert.deepEqual(figureState(running(text), memo), { kind: "waiting" }, JSON.stringify(text));
+    assert.equal(memo.stopped, true, "the read stops, and the tool's result decides");
+  }
+});

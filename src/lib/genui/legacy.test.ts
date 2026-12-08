@@ -26,7 +26,7 @@ for (const file of readdirSync(LEGACY).filter((name) => name.endsWith(".json")))
     const widget = publicWidget(part.output);
     if (share === null) return assert.equal(widget, null);
     assert.notEqual(widget, null, "the share leaves out a widget the share before figures kept");
-    if (widget?.type !== "widget") return;
+    assert.ok(widget?.type === "widget", "the share keeps a widget part");
     assert.equal(visibleText(renderToStaticMarkup(createElement(ReadOnlyWidget, { spec: widget.spec }))), share.text);
   });
 }

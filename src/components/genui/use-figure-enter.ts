@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 const noop = () => () => {};
 
@@ -55,6 +55,11 @@ export function prefersReducedMotion() {
  * and `onStop` shows what waited for its end.
  */
 export function useMotionStop(ref: RefObject<HTMLElement | null>, onStop?: () => void) {
+  // The caller's callback is a new function each render; the listener reads the latest, so it is added once.
+  const stop = useRef(onStop);
+  useEffect(() => {
+    stop.current = onStop;
+  });
   useEffect(() => {
     if (typeof matchMedia !== "function") return;
     const query = matchMedia("(prefers-reduced-motion: reduce)");
@@ -67,9 +72,9 @@ export function useMotionStop(ref: RefObject<HTMLElement | null>, onStop?: () =>
           // An endless animation has no end to finish at.
         }
       }
-      onStop?.();
+      stop.current?.();
     };
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
-  }, [ref, onStop]);
+  }, [ref]);
 }

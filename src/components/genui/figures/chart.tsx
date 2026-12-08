@@ -125,6 +125,7 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
   const tracing = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (tracing.current) clearTimeout(tracing.current);
+    tracing.current = null;
   }, []);
   useMotionStop(figureRef, () => setTraced(true));
   useEffect(() => {
@@ -266,7 +267,7 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
                 else touch.current = setTimeout(() => setAt(null), 1500);
               }}
               onFocus={(event) => {
-                if (event.currentTarget.matches(":focus-visible")) setAt((current) => current ?? last);
+                if (event.currentTarget.matches(":focus-visible")) keyTo(at ?? last);
               }}
               onBlur={() => {
                 setAt(null);
