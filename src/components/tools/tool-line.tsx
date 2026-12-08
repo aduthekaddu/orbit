@@ -2,16 +2,15 @@
 
 import type { ReactNode } from "react";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
-import { BookmarkSimpleIcon, CaretRightIcon, GithubLogoIcon, MagnifyingGlassIcon, WarningCircleIcon, WrenchIcon, type Icon } from "@phosphor-icons/react";
-import { disclosureBody, disclosureTrigger } from "@/components/chat/disclosure";
-import { OrbitMark } from "@/components/orbit-mark";
+import { BookmarkSimpleIcon, CaretRightIcon, GithubLogoIcon, GlobeIcon, WarningCircleIcon, WrenchIcon, type Icon } from "@phosphor-icons/react";
+import { ActivityLabel, activityBody, activityCaret, activityLine, activityMark, activityOpen, activityRunning, activityStill, activityText, splitCount } from "@/components/chat/activity-line";
 import { summaryFor, type LineKind } from "@/lib/tools/metadata";
 import type { ToolRunEnd } from "@/lib/tools/run-status";
 import { parseSearchRun, type SearchRun } from "@/lib/tools/search-output";
 import { cn } from "@/lib/utils";
 import { FeatureBoundary, lazyFeature, PartLoading } from "@/components/lazy-feature";
 import { GenericOutput } from "./generic-output";
-import { DomainTile, SearchResults } from "./search-results";
+import { SearchResults } from "./search-results";
 
 // The body of a GitHub line, with its link reading, loads when a GitHub tool first runs. The line, its status and its
 // summary are drawn without it, and the body sits closed under the line.
@@ -19,13 +18,11 @@ const githubOutput = lazyFeature(() => import("./github-output").then((module) =
 export const preloadGithubOutput = githubOutput.preload;
 
 const icons: Record<LineKind, Icon> = {
-  search: MagnifyingGlassIcon,
+  search: GlobeIcon,
   github: GithubLogoIcon,
   memory: BookmarkSimpleIcon,
   generic: WrenchIcon,
 };
-
-const MAX_TILES = 5;
 
 function textField(value: unknown, key: string): string {
   if (!value || typeof value !== "object" || !(key in value)) return "";
@@ -34,7 +31,7 @@ function textField(value: unknown, key: string): string {
 }
 
 function Failure({ text }: { text: string }) {
-  return <p className="text-sm break-words text-destructive">{text}</p>;
+  return <p className="text-activity break-words text-destructive">{text}</p>;
 }
 
 function bodyFor(kind: LineKind, props: ToolCallMessagePartProps, end: ToolRunEnd, search: SearchRun): ReactNode {
@@ -52,7 +49,7 @@ function bodyFor(kind: LineKind, props: ToolCallMessagePartProps, end: ToolRunEn
     case "memory": {
       if (end.status === "failed") return <Failure text={textField(props.result, "error") || "The memory was not changed"} />;
       const saved = savedText(props, end);
-      return saved ? <p className="text-sm break-words whitespace-pre-wrap text-muted-foreground">{saved}</p> : null;
+      return saved ? <p className={`${activityText} break-words whitespace-pre-wrap`}>{saved}</p> : null;
     }
     case "generic":
       return <GenericOutput output={props.result} />;
@@ -68,51 +65,46 @@ function savedText(props: ToolCallMessagePartProps, end: ToolRunEnd) {
 /** A tool call as one line that says what happened. It opens on tap when there is more to read, and a failure starts open. */
 export function ToolLine({ kind, props, end }: { kind: LineKind; props: ToolCallMessagePartProps; end: ToolRunEnd }) {
   const summary = summaryFor(props.toolName, { status: end.status, input: props.args, output: props.result });
+  const { label, count } = splitCount(summary);
+  const running = end.status === "running";
   const failed = end.status === "failed";
   const search = parseSearchRun(kind === "search" ? props.result : undefined);
   const body = bodyFor(kind, props, end, search);
   const detail = savedText(props, end);
-  const sources = end.status === "succeeded" && search.state === "found" ? search.results.slice(0, MAX_TILES) : [];
   const KindIcon = failed ? WarningCircleIcon : icons[kind];
 
   const line = (
     <>
-      {end.status === "running" ? (
-        <OrbitMark busy tone="mono" className="size-3.5 shrink-0" />
-      ) : (
-        <KindIcon weight="regular" className="size-3.5 shrink-0" />
-      )}
-      <span role="status" data-tool-status={end.status} className="min-w-0 shrink truncate">
-        {summary}
+      <KindIcon weight="bold" className="size-3.5 shrink-0" />
+      <span role="status" data-tool-status={end.status} className="flex min-w-0 shrink items-center gap-2">
+        <ActivityLabel text={label} running={running} />
+        {count && (
+          <>
+            <span className="sr-only">, </span>
+            <span data-tool-count="" className={activityMark}>{count}</span>
+          </>
+        )}
       </span>
       {detail && (
-        <span data-tool-detail className="min-w-0 max-w-[24ch] shrink-[2] truncate text-foreground group-open/line:hidden sm:max-w-[40ch]">
+        <span data-tool-detail className={`${activityMark} min-w-0 max-w-[24ch] shrink-[2] truncate group-open/line:hidden sm:max-w-[40ch]`}>
           {detail}
         </span>
       )}
-      {sources.length > 0 && (
-        <span className="ml-0.5 flex shrink-0 -space-x-1.5 max-sm:[&>:nth-child(n+4)]:hidden">
-          {sources.map((source) => (
-            <DomainTile key={source.url} url={source.url} className="size-5 rounded-full text-meta leading-none ring-2 ring-sunken" />
-          ))}
-        </span>
-      )}
-      {body && <CaretRightIcon weight="regular" className="size-3 shrink-0 transition-transform duration-200 ease-out group-open/line:rotate-90" />}
+      {body && <CaretRightIcon weight="bold" className={`${activityCaret} group-open/line:rotate-90`} />}
     </>
   );
-  const pill = cn(disclosureTrigger, "w-fit", failed && "text-destructive hover:text-destructive");
 
   if (!body) {
     return (
-      <div data-tool-name={props.toolName} className="my-2 min-w-0 first:mt-0">
-        <div className={cn(pill, "cursor-default hover:border-border hover:text-muted-foreground", failed && "hover:text-destructive")}>{line}</div>
+      <div data-tool-name={props.toolName} className="my-2 -ml-0.5 min-w-0 first:mt-0">
+        <div className={cn(activityLine, activityStill, running && activityRunning, failed && "text-destructive hover:text-destructive")}>{line}</div>
       </div>
     );
   }
   return (
-    <details data-tool-name={props.toolName} open={failed} className="group/line my-2 min-w-0 first:mt-0">
-      <summary className={cn(pill, "group-open/line:text-foreground", failed && "group-open/line:text-destructive")}>{line}</summary>
-      <div className={disclosureBody}>{body}</div>
+    <details data-tool-name={props.toolName} open={failed} className="group/line my-2 -ml-0.5 min-w-0 first:mt-0">
+      <summary className={cn(activityLine, activityOpen, failed && "text-destructive hover:text-destructive group-open/line:text-destructive")}>{line}</summary>
+      <div className={activityBody}>{body}</div>
     </details>
   );
 }

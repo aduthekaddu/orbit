@@ -915,6 +915,53 @@
 }
 
 
+/* An activity line's body opens in place (docs/slices/29.md). A tool line is a <details>: its content takes its height from 0
+   over --dur-4, where the browser can animate to `auto`, and fades in. Elsewhere it opens at once. Reasoning is a Radix
+   collapsible and grows with act-open. Under reduced motion neither moves. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    details[data-tool-name]::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size var(--dur-4) var(--ease-out),
+        content-visibility var(--dur-4) allow-discrete;
+    }
+    details[data-tool-name][open]::details-content {
+      block-size: auto;
+    }
+    details[data-tool-name] > div {
+      opacity: 0;
+      transition: opacity var(--dur-4) var(--ease-out);
+    }
+    details[data-tool-name][open] > div {
+      opacity: 1;
+    }
+  }
+}
+
+@keyframes act-open {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes act-close {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

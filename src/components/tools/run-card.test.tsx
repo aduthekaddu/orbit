@@ -29,7 +29,8 @@ function render(overrides: Record<string, unknown>) {
 }
 
 function line(html: string) {
-  const match = /<span([^>]*role="status"[^>]*)>(.*?)<\/span>/s.exec(html);
+  // The status span holds the label span, a hidden ", " and the count span.
+  const match = /<span([^>]*role="status"[^>]*)>((?:<span[^>]*>.*?<\/span>)+)<\/span>/s.exec(html);
   assert.ok(match, "the line has a status");
   const status = /data-tool-status="([a-z]+)"/.exec(match[1])?.[1];
   return `${match[2].replace(/<[^>]+>/g, "")}|${status}`;
@@ -276,8 +277,8 @@ test("a GitHub list line links rows that have no html_url through the tool input
     status: { type: "complete" },
   });
   assert.equal(line(html), "List issues on GitHub, 2 results|succeeded");
-  assert.match(html, /href="https:\/\/github.com\/aduthekaddu\/orbit\/issues\/12"[^>]*>Queue lock</);
-  assert.match(html, /href="https:\/\/github.com\/aduthekaddu\/orbit\/issues\/13"[^>]*>Retry budget</);
+  assert.match(html, /href="https:\/\/github.com\/aduthekaddu\/orbit\/issues\/12"[^>]*>(?:<span[^>]*>)?Queue lock</);
+  assert.match(html, /href="https:\/\/github.com\/aduthekaddu\/orbit\/issues\/13"[^>]*>(?:<span[^>]*>)?Retry budget</);
   assert.doesNotMatch(html, /base64/);
 });
 
