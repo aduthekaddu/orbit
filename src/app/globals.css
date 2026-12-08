@@ -981,11 +981,9 @@
     color: var(--ink);
     transition: none;
   }
-  /* The wordmark shimmers while a page is on its way. With no motion it dims instead, so the wait still shows. */
-  @media (prefers-reduced-motion: reduce) {
-    [data-home-link][aria-busy="true"] [data-slot="sidebar-wordmark"] {
-      color: var(--ink-3);
-    }
+  /* The wordmark shimmers while a page is on its way. With no motion it dims instead (shimmer-text reads --shimmer-rest), so the wait still shows. */
+  [data-home-link][aria-busy="true"] {
+    --shimmer-rest: var(--ink-3);
   }
   [data-slot="sidebar-row"][aria-busy="true"]::before,
   [data-chat-row] > [data-slot="sidebar-row"][aria-busy="true"]::before {
@@ -1233,9 +1231,10 @@
   background-clip: text;
   animation: var(--animate-shimmer-text);
 
-  /* The light is gone, so the label is plain ink, never transparent text over a gradient that does not move. */
+  /* The light is gone, so the label is plain text, never transparent text over a gradient that does not move. A label
+     that must still show it is waiting sets --shimmer-rest (the wordmark dims). */
   @media (prefers-reduced-motion: reduce) {
-    color: var(--ink);
+    color: var(--shimmer-rest, var(--ink));
     background: none;
   }
 }
