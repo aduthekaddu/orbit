@@ -164,6 +164,17 @@ function fitIn({ minLine }) {
 
 export default async function designToolRows({ page, origin, useProvider, step, shot }) {
   const browser = page.context().browser();
+  // ORBIT_CPU_THROTTLE=6 slows every page of the run six times, as a slow CI runner does, to prove the waits are real.
+  const rate = Number(process.env.ORBIT_CPU_THROTTLE ?? 0);
+  const slow = (context) => {
+    if (!(rate > 1)) return context;
+    const apply = async (target) => (await context.newCDPSession(target)).send("Emulation.setCPUThrottlingRate", { rate });
+    context.on("page", (target) => void apply(target));
+    return context;
+  };
+  const makeContext = async (options) => slow(await browser.newContext(options));
+  slow(page.context());
+  if (rate > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate });
   const prefs = (data) => page.request.patch(`${origin}/api/preferences`, { data });
   const saved = await (await page.request.get(`${origin}/api/preferences`)).json();
   const contexts = [];
@@ -231,7 +242,7 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     storageState = await page.context().storageState();
 
     // --- 1. The running and stopped states, in a chat of their own --------------------------------------------------
-    const running = await browser.newContext({ storageState, viewport: { width: 1440, height: 900 } });
+    const running = await makeContext({ storageState, viewport: { width: 1440, height: 900 } });
     contexts.push(running);
     const live = await running.newPage();
     await newChat(live);
@@ -297,7 +308,8 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       c.ok("a running line has no caret and does not open", (await slowSearch.locator("summary").count()) === 0 && (await slowSearch.locator("svg").count()) === 1);
       step("a running search line shimmers, opens nothing and shows no caret", c.problems.length === 0, c.text());
     });
-    await part("the sweep of the running line", async () => sweep(live, "running", step, { touch: false }));
+    // The search gives up after 8 seconds, so the running line is swept at three sizes; the finished lines get the full sweep.
+    await part("the sweep of the running line", async () => sweep(live, "running", step, { touch: false, quick: true }));
     await live.getByRole("button", { name: "Stop", exact: true }).click();
     await slowSearch.locator('[data-tool-status="cancelled"]').waitFor({ timeout: 15_000 });
     await done(live, 15_000);
@@ -729,7 +741,7 @@ export default async function designToolRows({ page, origin, useProvider, step, 
 
     // Touch: every line takes a 44px tap, and the open lines fit.
     for (const view of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
-      const context = await browser.newContext({ storageState, viewport: view, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      const context = await makeContext({ storageState, viewport: view, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       contexts.push(context);
       const phone = await context.newPage();
       await phone.goto(page.url());
@@ -766,7 +778,7 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     }
     await part("the touch shots in Light", async () => {
       await prefs({ theme: "light" });
-      const context = await browser.newContext({ storageState, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      const context = await makeContext({ storageState, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       contexts.push(context);
       const phone = await context.newPage();
       await phone.goto(page.url());
@@ -826,9 +838,9 @@ function lineOf_(root) {
 }
 
 // Resizes `target` through the sizes and reports what does not fit. The page loads once.
-async function sweep(target, what, step, { touch, largest = false }) {
+async function sweep(target, what, step, { touch, largest = false, quick = false }) {
   const failures = [];
-  const sizes = largest ? WIDTHS.map((width) => [width, 812]) : WIDTHS.flatMap((width) => HEIGHTS.map((height) => [width, height]));
+  const sizes = quick ? [[320, 375], [768, 812], [2560, 812]] : largest ? WIDTHS.map((width) => [width, 812]) : WIDTHS.flatMap((width) => HEIGHTS.map((height) => [width, height]));
   for (const [width, height] of sizes) {
     await target.setViewportSize({ width, height });
     const problems = await target.evaluate(fitIn, { minLine: touch ? 44 : 0 });
