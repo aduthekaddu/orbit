@@ -364,12 +364,9 @@
   .code-head {
     gap: 0.5rem;
   }
-  /* A collapsed block shows whole lines: the cap is its line count times the line height the code is drawn at. */
+  /* A collapsed block shows whole lines: HighlightedCode caps it at its line count times this line height. */
   .code-body {
     --code-lh: var(--text-code--line-height);
-  }
-  .code-capped {
-    max-height: calc(var(--code-cap) * var(--code-lh));
   }
   .code-body pre {
     padding: 0 1rem 1rem;

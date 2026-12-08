@@ -8,7 +8,7 @@ const code = Array.from({ length: 30 }, (_, i) => `// line ${i + 1}`).join("\n")
 
 test("a standalone block, as on /tools, keeps its own look and not the thread's", () => {
   const html = renderToStaticMarkup(<HighlightedCode standalone language="json" code={code} />);
-  assert.doesNotMatch(html, /code-body|code-alone|code-capped/);
+  assert.doesNotMatch(html, /code-body|code-alone/);
   assert.match(html, /rounded-lg/);
   assert.match(html, /font-mono text-code/);
 });

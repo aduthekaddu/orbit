@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { Highlight } from "prism-react-renderer";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
@@ -38,9 +38,9 @@ export function HighlightedCode({ code, language, wrapped = false, standalone = 
           axis="x"
           fade="var(--bg-sunken)"
           // Capped, the scroller itself shrinks to the cap, so its inside focus outline is not cut off at the fold.
-          className={cn(capped && "flex flex-col overflow-hidden", capped && !standalone && "code-capped")}
+          className={cn(capped && "flex flex-col overflow-hidden")}
           scrollerClassName={cn(capped && "overflow-y-hidden")}
-          style={capped ? (standalone ? { maxHeight: `calc(${COLLAPSED_LINES} * var(--text-code--line-height) + 0.75rem)` } : ({ "--code-cap": COLLAPSED_LINES } as CSSProperties)) : undefined}
+          style={capped ? { maxHeight: standalone ? `calc(${COLLAPSED_LINES} * var(--text-code--line-height) + 0.75rem)` : `calc(${COLLAPSED_LINES} * var(--code-lh))` } : undefined}
         >
           <Highlight code={source} language={language} theme={standalone ? orbitCodeTheme : threadCodeTheme}>
             {({ tokens, getLineProps, getTokenProps }) => (
