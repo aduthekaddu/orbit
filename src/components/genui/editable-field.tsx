@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type RefObject } from "react";
 
 export type EditMode = "plaintext-only" | "true";
 
@@ -70,6 +70,16 @@ export function EditableField({
     if (el && !touched.current && el.textContent !== content) el.textContent = content;
   }, [content, fieldRef]);
   const plain = mode === "plaintext-only";
+  // The native event carries `inputType`; React's own beforeinput event, built from keypress and text input, does not.
+  useEffect(() => {
+    const el = fieldRef.current;
+    if (!el || plain) return;
+    const refuseFormat = (event: InputEvent) => {
+      if (event.inputType.startsWith("format")) event.preventDefault();
+    };
+    el.addEventListener("beforeinput", refuseFormat);
+    return () => el.removeEventListener("beforeinput", refuseFormat);
+  }, [plain, fieldRef]);
   const props = {
     ref: fieldRef as RefObject<never>,
     role: "textbox",
@@ -91,9 +101,6 @@ export function EditableField({
       onDrop: (event: DragEvent<HTMLElement>) => {
         event.preventDefault();
         insertPlain(event.currentTarget, event.dataTransfer.getData("text/plain"));
-      },
-      onBeforeInput: (event: FormEvent<HTMLElement>) => {
-        if ((event.nativeEvent as InputEvent).inputType.startsWith("format")) event.preventDefault();
       },
     }),
     ...fieldProps,
