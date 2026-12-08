@@ -10,9 +10,14 @@ export function pickEditMode(probe: () => boolean): EditMode {
 }
 
 function browserKnowsPlaintextOnly() {
-  const el = document.createElement("div");
-  el.contentEditable = "plaintext-only";
-  return el.contentEditable === "plaintext-only";
+  // The setter throws a SyntaxError for a value the browser does not know.
+  try {
+    const el = document.createElement("div");
+    el.contentEditable = "plaintext-only";
+    return el.contentEditable === "plaintext-only";
+  } catch {
+    return false;
+  }
 }
 
 let detected: EditMode | undefined;
