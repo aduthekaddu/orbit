@@ -1,0 +1,350 @@
+{
+  "root": "fan",
+  "elements": {
+    "fan": {
+      "type": "Flow",
+      "props": {
+        "title": "One gateway, twenty-three services",
+        "groups": [
+          {
+            "id": "svc",
+            "label": "Services"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "gw",
+            "label": "Gateway",
+            "kind": "balancer"
+          },
+          {
+            "id": "s1",
+            "label": "Accounts",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s2",
+            "label": "Billing",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s3",
+            "label": "Search",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s4",
+            "label": "Mail",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s5",
+            "label": "Files",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s6",
+            "label": "Images",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s7",
+            "label": "Video",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s8",
+            "label": "Chat",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s9",
+            "label": "Maps",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s10",
+            "label": "Reports",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s11",
+            "label": "Audit",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s12",
+            "label": "Export",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s13",
+            "label": "Import",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s14",
+            "label": "Alerts",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s15",
+            "label": "Jobs",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s16",
+            "label": "Cache",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s17",
+            "label": "Tags",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s18",
+            "label": "Users",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s19",
+            "label": "Teams",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s20",
+            "label": "Plans",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s21",
+            "label": "Rates",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s22",
+            "label": "Notes",
+            "kind": "server",
+            "group": "svc"
+          },
+          {
+            "id": "s23",
+            "label": "Feeds",
+            "kind": "server",
+            "group": "svc"
+          }
+        ],
+        "edges": [
+          {
+            "from": "gw",
+            "to": "s1"
+          },
+          {
+            "from": "gw",
+            "to": "s2"
+          },
+          {
+            "from": "gw",
+            "to": "s3"
+          },
+          {
+            "from": "gw",
+            "to": "s4"
+          },
+          {
+            "from": "gw",
+            "to": "s5"
+          },
+          {
+            "from": "gw",
+            "to": "s6"
+          },
+          {
+            "from": "gw",
+            "to": "s7"
+          },
+          {
+            "from": "gw",
+            "to": "s8"
+          },
+          {
+            "from": "gw",
+            "to": "s9"
+          },
+          {
+            "from": "gw",
+            "to": "s10"
+          },
+          {
+            "from": "gw",
+            "to": "s11"
+          },
+          {
+            "from": "gw",
+            "to": "s12"
+          },
+          {
+            "from": "gw",
+            "to": "s13"
+          },
+          {
+            "from": "gw",
+            "to": "s14"
+          },
+          {
+            "from": "gw",
+            "to": "s15"
+          },
+          {
+            "from": "gw",
+            "to": "s16"
+          },
+          {
+            "from": "gw",
+            "to": "s17"
+          },
+          {
+            "from": "gw",
+            "to": "s18"
+          },
+          {
+            "from": "gw",
+            "to": "s19"
+          },
+          {
+            "from": "gw",
+            "to": "s20"
+          },
+          {
+            "from": "gw",
+            "to": "s21"
+          },
+          {
+            "from": "gw",
+            "to": "s22"
+          },
+          {
+            "from": "gw",
+            "to": "s23"
+          },
+          {
+            "from": "s1",
+            "to": "gw"
+          },
+          {
+            "from": "s2",
+            "to": "gw"
+          },
+          {
+            "from": "s3",
+            "to": "gw"
+          },
+          {
+            "from": "s4",
+            "to": "gw"
+          },
+          {
+            "from": "s5",
+            "to": "gw"
+          },
+          {
+            "from": "s6",
+            "to": "gw"
+          },
+          {
+            "from": "s7",
+            "to": "gw"
+          },
+          {
+            "from": "s8",
+            "to": "gw"
+          },
+          {
+            "from": "s9",
+            "to": "gw"
+          },
+          {
+            "from": "s10",
+            "to": "gw"
+          },
+          {
+            "from": "s11",
+            "to": "gw"
+          },
+          {
+            "from": "s12",
+            "to": "gw"
+          },
+          {
+            "from": "s13",
+            "to": "gw"
+          },
+          {
+            "from": "s14",
+            "to": "gw"
+          },
+          {
+            "from": "s15",
+            "to": "gw"
+          },
+          {
+            "from": "s16",
+            "to": "gw"
+          },
+          {
+            "from": "s17",
+            "to": "gw"
+          },
+          {
+            "from": "s18",
+            "to": "gw"
+          },
+          {
+            "from": "s19",
+            "to": "gw"
+          },
+          {
+            "from": "s20",
+            "to": "gw"
+          },
+          {
+            "from": "s21",
+            "to": "gw"
+          },
+          {
+            "from": "s22",
+            "to": "gw"
+          },
+          {
+            "from": "s23",
+            "to": "gw"
+          }
+        ],
+        "caption": "Forty-six edges on one side of the gateway"
+      },
+      "children": []
+    }
+  }
+}

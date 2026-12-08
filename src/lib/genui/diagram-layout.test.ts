@@ -95,6 +95,35 @@ function assertApart(nodes: Record<string, Box>, what: string, width: number, co
   }
 }
 
+/** How far a point is from the outline of a box grown by `grow` px on every side. */
+function offBorder([x, y]: Point, box: Box, grow: number) {
+  const x0 = box.x - grow;
+  const x1 = box.x + box.w + grow;
+  const y0 = box.y - grow;
+  const y1 = box.y + box.h + grow;
+  if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return Math.min(x - x0, x1 - x, y - y0, y1 - y);
+  return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+}
+
+/** A route ends 1 px short of its target, where its arrowhead's tip meets the border. */
+const ARROW_GAP = 1;
+
+/** Every point of every route inside the drawing; each route leaves its source on the border and reaches its target. */
+function assertEnds(boxes: Record<string, Box>, routes: { points: Point[] }[], ends: readonly { from: string; to: string }[], drawing: { width: number; height: number }, what: string) {
+  for (const [n, route] of routes.entries()) {
+    for (const [x, y] of route.points) {
+      assert.ok(x >= 0 && x <= drawing.width && y >= 0 && y <= drawing.height, `${what}: route ${n + 1} runs off the ${drawing.width} x ${drawing.height} drawing at (${x}, ${y})`);
+    }
+    const { from, to } = ends[n];
+    const first = route.points[0];
+    const last = route.points[route.points.length - 1];
+    const leaves = offBorder(first, boxes[from], 0);
+    const reaches = offBorder(last, boxes[to], ARROW_GAP);
+    assert.ok(leaves <= 0.5, `${what}: route ${n + 1} leaves '${from}' ${leaves.toFixed(1)} px off its border, at (${first.join(", ")})`);
+    assert.ok(reaches <= 0.5, `${what}: route ${n + 1} reaches '${to}' ${reaches.toFixed(1)} px off its border, at (${last.join(", ")})`);
+  }
+}
+
 test("layout gate: the prototype's state machine at 880 px, every state within 16 px of the prototype", () => {
   const layout = layoutMachine(machineInput("04-states.json"), machineOptions(GATE.width));
   assertNear(layout.states, GATE.states.nodes);
@@ -206,6 +235,26 @@ test("a transition's label sits clear of every state and of every other label", 
         for (const [id, state] of Object.entries(layout.states)) assert.ok(!overlaps(box, state), `${file} at ${width}: '${input.transitions[n].event}' sits on '${id}'`);
         for (const other of boxes) if (other.n > n) assert.ok(!overlaps(box, other.box), `${file} at ${width}: '${input.transitions[n].event}' sits on '${input.transitions[other.n].event}'`);
       }
+    }
+  }
+});
+
+test("twenty transitions from one state to the next each leave and reach a state on its border, inside the drawing", () => {
+  const input = machineInput("stress/states-fan-20.json");
+  for (const root of [16, 20]) {
+    for (const width of [880, 1440, 640, 480, 360, 280]) {
+      const layout = layoutMachine(input, machineOptions(width, root));
+      assertEnds(layout.states, layout.transitions, input.transitions, layout, `${layout.mode} at ${width} with a ${root} px root`);
+    }
+  }
+});
+
+test("forty-six edges on one side of a node each leave and reach a node on its border, inside the drawing", () => {
+  const input = flowInput("stress/flow-fan-23.json");
+  for (const root of [16, 20]) {
+    for (const width of [880, 1440, 640, 480, 360, 280]) {
+      const layout = layoutFlow(input, flowOptions(width, root));
+      assertEnds(layout.nodes, layout.edges, input.edges, layout, `${width} with a ${root} px root`);
     }
   }
 });
