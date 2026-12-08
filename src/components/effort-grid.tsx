@@ -26,7 +26,7 @@ export function EffortGrid({
       onValueChange={(next) => {
         if (isEffort(next)) onChange(next);
       }}
-      className={cn("w-full", className)}
+      className={cn("w-full [--seg-row-gap:4px]", className)}
       {...labelling}
     >
       {EFFORTS.map((level) => (
