@@ -3,7 +3,7 @@ import test from "node:test";
 import { readUIMessageStream, simulateReadableStream, type UIMessage, type UIMessageChunk } from "ai";
 import { REDACTED, Redactor } from "./chat-errors";
 import { eventually } from "./eventually.mjs";
-import { assertLinearGrowth } from "./measure-growth";
+import { assertLinearWork } from "./measure-growth";
 import { redactUIMessageStream } from "./chat-stream-redactor";
 import { redactPartsCrossBoundary } from "./messages";
 
@@ -629,31 +629,34 @@ test("a key that the held-text cap meets between two parts is masked even when t
   }
 });
 
-test("many text parts open at once are replayed in time that grows with the chunks, not with parts times chunks", async () => {
+test("many text parts open at once are replayed with chunk reads that grow with the chunks, not with parts times chunks", { timeout: 60_000 }, async () => {
   const redactor = new Redactor({ apiKey: PROVIDER_KEY });
-  const readsAt = new Map<number, number>();
   const run = async (size: number) => {
-    let reads = 0;
-    const counted = (chunk: UIMessageChunk) => new Proxy(chunk, { get: (target, key, receiver) => (reads++, Reflect.get(target, key, receiver)) });
+    // Every access to a chunk is one operation. A replay that visits each waiting chunk once reads each one a fixed
+    // number of times, and one that visits every part for every chunk reads them parts times chunks times.
+    let operations = 0;
+    const count = () => operations++;
+    const counted = (chunk: UIMessageChunk) =>
+      new Proxy(chunk, {
+        get: (target, key, receiver) => (count(), Reflect.get(target, key, receiver)),
+        has: (target, key) => (count(), Reflect.has(target, key)),
+        ownKeys: (target) => (count(), Reflect.ownKeys(target)),
+        getOwnPropertyDescriptor: (target, key) => (count(), Reflect.getOwnPropertyDescriptor(target, key)),
+      });
     const chunks: UIMessageChunk[] = [{ type: "start" }];
     for (let i = 0; i < size; i++) chunks.push({ type: "text-start", id: `t${i}` });
     for (let i = 0; i < size; i++) chunks.push({ type: "text-delta", id: `t${size - 1}`, delta: "word " });
     for (let i = 0; i < size; i++) chunks.push({ type: "text-end", id: `t${i}` });
     chunks.push({ type: "finish" });
     const stream = await openStream(redactor, { maxHeldChars: Infinity });
-    const started = performance.now();
     await stream.push(chunks.map(counted));
     await stream.close();
-    const elapsed = performance.now() - started;
     assert.equal(textOf(stream.seen, `t${size - 1}`), "word ".repeat(size));
-    readsAt.set(size, reads);
-    return elapsed;
+    return operations;
   };
   // Sizes stay under about 12,000 queued chunks: past roughly 16,000, Node 22's own stream queue takes time that grows
-  // with the square of its length, whatever the redactor does. The count of reads does not depend on the machine.
-  const size = 2000;
-  await assertLinearGrowth("replaying parts that wait", size, run);
-  assert.ok(readsAt.get(size * 2)! < 3 * readsAt.get(size)!, `${readsAt.get(size)} reads of the chunks at ${size} parts and ${readsAt.get(size * 2)} at ${size * 2}`);
+  // with the square of its length, whatever the redactor does.
+  await assertLinearWork("replaying parts that wait", 2000, run);
 });
 
 // What the browser reads: each delta alone and its metadata, the deltas of a kind joined in the order they were sent and
