@@ -219,6 +219,10 @@ async function motion(page, selectors, act, until = (records) => records.length 
 // Lets `count` frames paint, so a handler that runs after an event has had its turn.
 const frames = (page, count) => page.evaluate((n) => new Promise((resolve) => { const next = (left) => (left === 0 ? resolve(true) : requestAnimationFrame(() => next(left - 1))); next(n); }), count);
 
+// Radix returns focus in a task after the overlay has left the document, so focus is on the body when the overlay detaches.
+const focusLands = (locator, what) =>
+  eventually(() => locator.evaluate((node) => node === document.activeElement), Boolean, { timeoutMs: 5_000, what }).then(() => true, () => false);
+
 // Waits for every animation that has an end. A loop never finishes, so it is left out.
 const settled = (page) =>
   page.evaluate(() =>
@@ -1048,7 +1052,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       c.ok("ArrowDown highlights a row", (await menu.locator("[data-highlighted]").count()) === 1);
       await narrow.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
-      c.ok("Escape returns focus to the trigger", await trigger.evaluate((node) => node === document.activeElement));
+      c.ok("Escape returns focus to the trigger", await focusLands(trigger, "focus back on the menu's trigger"));
       step("narrow: at 375 by 812 and the largest text the menu stays 12px inside the window, rows are whole, arrows move, Escape returns focus", c.problems.length === 0, c.text());
     });
     await part("narrow confirm, segmented control and hit areas", async () => {
@@ -1072,7 +1076,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       }
       await touch.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
-      c.ok("Escape returns focus to the Delete control", await deleteControl.evaluate((node) => node === document.activeElement));
+      c.ok("Escape returns focus to the Delete control", await focusLands(deleteControl, "focus back on the Delete control"));
       step("narrow: the confirm fits a 375px window at the largest text, Cancel takes first focus, Escape returns to Delete", c.problems.length === 0, c.text());
 
       const group = touch.getByRole("radiogroup", { name: "Theme" });
