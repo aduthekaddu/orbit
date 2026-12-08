@@ -124,6 +124,11 @@ export function figureArgs(scenario) {
     "fig-below": FIGURE_FIXTURES.line,
     // A state machine, a paragraph, then a flow: content below a diagram whose height its data decides.
     "fig-below-diagrams": FIGURE_FIXTURES.states,
+    // A sequence, a paragraph, then a lesson: the other two figures whose height their data decides.
+    "fig-below-lessons": FIGURE_FIXTURES.sequence,
+    // A five-step lesson, and after an edit the same call id with two steps, as a provider that numbers its calls sends.
+    "fig-replace": FIGURE_FIXTURES.steps,
+    "fig-replace-short": shorterLesson(2),
     ...diagramTags,
     // Each diagram and the lesson with model text that looks like markup in every label they draw.
     "fig-diagrams-hostile": cardOf("Hostile labels", {
@@ -176,3 +181,17 @@ export function figurePacing(scenario, args) {
 /** The second figure of `[qa:fig-below]`, after the first figure's result and a paragraph. */
 export const BELOW_TEXT = "The balance grows faster each decade, because each year adds interest on the interest before it.";
 export const BELOW_SECOND = FIGURE_FIXTURES.bar;
+
+/** The second figure after the paragraph, by tag. */
+export const BELOW_AFTER = { "fig-below": BELOW_SECOND, "fig-below-diagrams": FIGURE_FIXTURES.flow, "fig-below-lessons": FIGURE_FIXTURES.steps };
+
+/** The tags whose replies share one call id, so a reply on another branch reuses it. */
+export const SHARED_CALL_ID = { "fig-replace": "call_fig_replace", "fig-replace-short": "call_fig_replace" };
+
+function shorterLesson(count) {
+  const spec = structuredClone(FIGURE_FIXTURES.steps);
+  const props = spec.elements[spec.root].props;
+  props.title = `${props.title}, in ${count} steps`;
+  props.steps = props.steps.slice(0, count);
+  return spec;
+}

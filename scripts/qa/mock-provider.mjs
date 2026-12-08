@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { BELOW_SECOND, BELOW_TEXT, FIGURE_FIXTURES, figureArgs, figurePacing } from "./figure-replies.mjs";
+import { BELOW_AFTER, BELOW_TEXT, figureArgs, figurePacing, SHARED_CALL_ID } from "./figure-replies.mjs";
 import { SHARE_PRIVATE, shareMixReply, shareWidgetSpec } from "./share-fixture.mjs";
 
 const MODEL = process.env.MOCK_MODEL ?? "mock-genui";
@@ -794,7 +794,7 @@ function toolResponse(res, scenario, spec, toolName = "render_ui") {
 // `before` is text the reply writes ahead of the call.
 function figureResponse(res, scenario, args, { before = "", finish = true } = {}) {
   const pacing = figurePacing(scenario, args);
-  const id = `call_${scenario}_${Date.now()}`;
+  const id = SHARED_CALL_ID[scenario] ?? `call_${scenario}_${Date.now()}`;
   start(res);
   if (before) send(res, chunk([{ index: 0, delta: { content: before }, finish_reason: null }]));
   send(res, chunk([{ index: 0, delta: { tool_calls: [{ index: 0, id, type: "function", function: { name: "render_ui", arguments: "" } }] }, finish_reason: null }]));
@@ -1310,12 +1310,12 @@ const server = http.createServer((req, res) => {
       shareMixResponse(res, body);
       return;
     }
-    if (scenario === "fig-below" || scenario === "fig-below-diagrams") {
+    if (Object.hasOwn(BELOW_AFTER, scenario)) {
       const messages = Array.isArray(body.messages) ? body.messages : [];
       const latestUser = messages.findLastIndex((message) => message.role === "user");
       const results = messages.slice(latestUser + 1).filter((message) => message.role === "tool").length;
       if (results === 0) figureResponse(res, scenario, figureArgs(scenario));
-      else if (results === 1) figureResponse(res, scenario, JSON.stringify(scenario === "fig-below" ? BELOW_SECOND : FIGURE_FIXTURES.flow), { before: BELOW_TEXT });
+      else if (results === 1) figureResponse(res, scenario, JSON.stringify(BELOW_AFTER[scenario]), { before: BELOW_TEXT });
       else textResponse(res, "Done.");
       return;
     }

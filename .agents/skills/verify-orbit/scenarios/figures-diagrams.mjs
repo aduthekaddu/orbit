@@ -380,39 +380,80 @@ async function hostile(page, origin, step) {
 }
 
 async function below(page, origin, step) {
-  // A saved and a shared chat of a state machine, a paragraph and a flow: the diagrams take their data's height, so a
-  // reload or a share must paint them at that height from the first paint, and the paragraph never moves.
-  const url = await ask(page, origin, "[qa:fig-below-diagrams] Two diagrams and a paragraph.").catch(() => null);
-  if (!url) return step("[qa:fig-below-diagrams] draws", false, "the reply did not settle");
-  for (const label of ["reload", "share"]) {
-    const shared = label === "share" ? await shareChat(page, origin, chatIdOf(url)) : null;
-    const context = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ...(shared ? {} : { storageState: await page.context().storageState() }) });
-    try {
-      await context.addInitScript(instrument);
-      await context.addInitScript(() => {
-        window.__belowTops = [];
-        // From the paragraph's first paint: a copy the page holds unseen until the diagrams above it are laid out is not
-        // on screen yet.
-        const look = () => {
-          const text = [...document.querySelectorAll("p")].find((node) => node.textContent.startsWith("The balance grows faster"));
-          const message = text?.closest("[data-message-role]");
-          if (text && message && text.checkVisibility({ visibilityProperty: true })) window.__belowTops.push(Math.round((text.getBoundingClientRect().top - message.getBoundingClientRect().top) * 10) / 10);
-          if (window.__belowTops.length < 120) requestAnimationFrame(look);
-        };
-        requestAnimationFrame(look);
-      });
-      const reader = await context.newPage();
-      await reader.goto(shared ? `${origin}${shared.url}` : url);
-      const drawn = await reader.locator(`${FIGURE}[data-figure="flow"][data-genui-state="ready"]`).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
-      await settled(reader);
-      const read = await reader.evaluate(() => ({ shifts: window.__fig.shifts.filter((shift) => shift.inThread), tops: [...new Set(window.__belowTops)] }));
-      step(`[qa:fig-below-diagrams] ${label}: both diagrams draw with zero layout shift in the thread`, drawn && read.shifts.length === 0, JSON.stringify({ drawn, shifts: read.shifts }).slice(0, 300));
-      step(`[qa:fig-below-diagrams] ${label}: the paragraph below keeps its place from first paint`, drawn && read.tops.length === 1, JSON.stringify(read.tops));
-    } finally {
-      await context.close();
-      if (shared) await stopSharing(page, origin, chatIdOf(url));
+  // A saved and a shared chat of a diagram, a paragraph and a second diagram, then the reply's closing line: each
+  // diagram takes its data's height, so a reload or a share must paint it at that height from the first paint, and the
+  // text under each never moves. The reader's context starts with an empty cache, so each drawing's code downloads.
+  for (const [tag, last] of [["fig-below-diagrams", "flow"], ["fig-below-lessons", "steps"]]) {
+    const url = await ask(page, origin, `[qa:${tag}] Two figures and a paragraph.`).catch(() => null);
+    if (!url) {
+      step(`[qa:${tag}] draws`, false, "the reply did not settle");
+      continue;
+    }
+    for (const label of ["reload", "share"]) {
+      const shared = label === "share" ? await shareChat(page, origin, chatIdOf(url)) : null;
+      const context = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ...(shared ? {} : { storageState: await page.context().storageState() }) });
+      try {
+        await context.addInitScript(instrument);
+        await context.addInitScript(() => {
+          window.__belowTops = { between: [], after: [] };
+          // From each line's first paint: a copy the page holds unseen until the figures above it are laid out is not
+          // on screen yet.
+          const look = () => {
+            const lines = [...document.querySelectorAll("p")];
+            for (const [key, start] of [["between", "The balance grows faster"], ["after", "Done."]]) {
+              const text = lines.find((node) => node.textContent.startsWith(start));
+              const message = text?.closest("[data-message-role]");
+              if (text && message && text.checkVisibility({ visibilityProperty: true })) window.__belowTops[key].push(Math.round((text.getBoundingClientRect().top - message.getBoundingClientRect().top) * 10) / 10);
+            }
+            if (window.__belowTops.after.length < 120) requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        });
+        const reader = await context.newPage();
+        await reader.goto(shared ? `${origin}${shared.url}` : url);
+        const drawn = await reader.locator(`${FIGURE}[data-figure="${last}"][data-genui-state="ready"]`).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+        await settled(reader);
+        const read = await reader.evaluate(() => ({ shifts: window.__fig.shifts.filter((shift) => shift.inThread), between: [...new Set(window.__belowTops.between)], after: [...new Set(window.__belowTops.after)] }));
+        step(`[qa:${tag}] ${label}: both figures draw with zero layout shift in the thread`, drawn && read.shifts.length === 0, JSON.stringify({ drawn, shifts: read.shifts }).slice(0, 300));
+        step(`[qa:${tag}] ${label}: the text under each figure keeps its place from first paint`, drawn && read.between.length === 1 && read.after.length === 1, JSON.stringify({ between: read.between, after: read.after }));
+      } finally {
+        await context.close();
+        if (shared) await stopSharing(page, origin, chatIdOf(url));
+      }
     }
   }
+}
+
+async function replace(page, origin, step) {
+  // A provider that numbers its calls can send one call id on two branches. Moving between the branches must draw
+  // each lesson from its own first step: a lesson left on step five must not carry that step into a two-step lesson.
+  const url = await ask(page, origin, "[qa:fig-replace] Draw it.").catch(() => null);
+  if (!url) return step("[qa:fig-replace] draws", false, "the reply did not settle");
+  const lesson = () => page.locator(`${PART} ${FIGURE}[data-figure="steps"]`).first();
+  const count = () => lesson().locator("[data-steps-count]").evaluate((node) => node.textContent.replace(/\s+/g, " ").trim()).catch(() => null);
+  const promptPicker = page.locator("[data-turn-id] [data-branch-picker]").first();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await lesson().locator("[data-steps-stage]").focus();
+  await page.keyboard.press("End");
+  const atEnd = await eventually(count, (value) => value?.startsWith("Step 5 of 5"), { timeoutMs: 5_000, what: "the five-step lesson at its last step" }).catch(() => null);
+  const prompt = page.locator("[data-turn-id]").first();
+  await prompt.hover();
+  await prompt.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Edit message" }).fill("[qa:fig-replace-short] Draw it.");
+  await page.getByRole("button", { name: "Send", exact: true }).first().click();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 60_000 });
+  await promptPicker.getByText("2 / 2", { exact: true }).waitFor({ timeout: 10_000 }).catch(() => {});
+  await promptPicker.getByRole("button", { name: "Previous", exact: true }).click();
+  await eventually(count, (value) => value?.startsWith("Step 1 of 5"), { timeoutMs: 10_000, what: "the five-step lesson" }).catch(() => null);
+  await lesson().locator("[data-steps-stage]").focus();
+  await page.keyboard.press("End");
+  const again = await eventually(count, (value) => value?.startsWith("Step 5 of 5"), { timeoutMs: 5_000, what: "the five-step lesson at its last step again" }).catch(() => null);
+  await promptPicker.getByRole("button", { name: "Next", exact: true }).click();
+  const short = await eventually(count, (value) => value?.startsWith("Step 1 of 2"), { timeoutMs: 10_000, what: "the two-step lesson at its first step" }).catch(() => null);
+  await settled(page);
+  const state = await lesson().getAttribute("data-genui-state").catch(() => null);
+  step("[qa:fig-replace] a lesson on another branch under the same call id draws from its own first step", atEnd !== null && again !== null && short !== null && state === "ready" && errors.length === 0, JSON.stringify({ atEnd, again, short, state, errors: errors.slice(0, 2) }));
 }
 
 /** A lesson of 16 six-letter cells at 360 px: the values stay whole inside their cells, the row scrolls sideways and
@@ -463,14 +504,11 @@ export default async function figuresDiagrams({ page, origin, step, shot }) {
     };
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await stateMachine(page, origin, step, shot);
-  await flow(page, origin, step, shot);
-  await steps(page, origin, step, shot);
-  await wideLesson(page, origin, step);
-  await sequence(page, origin, step, shot);
-  await touch(page, origin, step);
-  await copyImage(page, origin, step);
-  await hostile(page, origin, step);
-  await below(page, origin, step);
+  // FIGURES_DIAGRAMS_ONLY=below,replace runs those parts alone, for a quick rerun of one fix.
+  const only = process.env.FIGURES_DIAGRAMS_ONLY?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
+  const parts = { stateMachine, flow, steps, wideLesson, sequence, touch, copyImage, hostile, below, replace };
+  for (const [name, part] of Object.entries(parts)) {
+    if (only.length === 0 || only.includes(name)) await part(page, origin, step, shot);
+  }
   console.log(`figures-diagrams: ${text("done")}`);
 }
