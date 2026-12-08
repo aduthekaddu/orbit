@@ -81,8 +81,8 @@ function seedOlderChats(owner) {
 }
 
 // Starts a per-frame record at the next pointerdown or keydown. `link` is the tapped link inside `scope`. It shows the wait
-// while it has `aria-busy` and a fill it did not have before the tap, or, with `cue: "mark"`, while an orbit mark in
-// `scope` is busy. The page has arrived once the URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an
+// while it has `aria-busy` and a fill it did not have before the tap, or, with `cue: "mark"`, while the home link in
+// `scope` is busy (the wordmark's shimmer) or, before slice 26, an orbit mark there is. The page has arrived once the URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an
 // `arrive.selector` match, or, with `arrive.closed`, once the drawer is off screen. With `arrive.draft` the URL is a
 // new draft's instead, whose id is not known before the tap.
 function arm(page, { scope, link, arrive, cue = "link" }) {
@@ -114,8 +114,9 @@ function arm(page, { scope, link, arrive, cue = "link" }) {
       if (arrive.heading) return [...main.querySelectorAll("h1")].some((h1) => h1.textContent.trim() === arrive.heading);
       return main.querySelector(arrive.selector) !== null;
     };
-    // A chat row draws its fill on the row around the link, so the link's parent counts too.
-    const fills = (node) => (node ? [node, node.parentElement].map((part) => getComputedStyle(part).backgroundColor).join() : "");
+    // A row may draw its fill on the row around the link, or on a layer under its text (`::before`), so the link's
+    // parent and both layers count.
+    const fills = (node) => (node ? [node, node.parentElement].flatMap((part) => [getComputedStyle(part).backgroundColor, getComputedStyle(part, "::before").backgroundColor]).join() : "");
     const idleFill = fills(document.querySelector(scope)?.querySelector(link));
     let last = null;
     const tick = () => {
@@ -126,7 +127,7 @@ function arm(page, { scope, link, arrive, cue = "link" }) {
       if (probe.t0 !== null) {
         const t = performance.now() - probe.t0;
         const tapped = document.querySelector(scope)?.querySelector(link);
-        const mark = document.querySelector(scope)?.querySelector('[class*="animate-orbit-x"]');
+        const mark = document.querySelector(scope)?.querySelector('a[data-home-link][aria-busy="true"], [class*="animate-orbit-x"]');
         const frame = {
           t: Math.round(t),
           dt: last === null ? 0 : t - last,
@@ -245,7 +246,7 @@ async function paletteTap(page, { item, linkSelector, arrive, label, step }) {
   return check(await settle(page), { label, step });
 }
 
-// Issue 334. Delete in the open chat's row menu opens a draft. The row leaves at once, so the drawer's orbit mark is
+// Issue 334. Delete in the open chat's row menu opens a draft. The row leaves at once, so the drawer's busy home link is
 // the cue, and the rows under it move up.
 async function deleteOpenChat(page, { chat, label, step }) {
   const drawer = await openDrawer(page);
