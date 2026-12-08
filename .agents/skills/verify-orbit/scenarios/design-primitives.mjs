@@ -636,7 +636,17 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         .ok(`first open after ${round(delay)}ms, prototype ${TOKENS["--delay-tooltip"]}ms`, delay >= TOKENS["--delay-tooltip"] - 5 && delay <= TOKENS["--delay-tooltip"] + 300);
       const fade = records.find((record) => record.name === "enter");
       c.ok(`first open fades over ${fade ? `${fade.duration}ms on ${fade.easing} from scale ${scaleOf(fade.first?.transform)}` : "nothing"}, prototype ${want.transitions.opacity.duration}ms with no scale`, fade && Math.abs(fade.duration - want.transitions.opacity.duration) <= 5 && isCurve(parseEasing(fade.easing)) && !moves(fade.first?.transform) && scaleOf(fade.first?.transform) === 1);
-      const warm = await motion(page, ['[data-slot="tooltip-content"]'], () => triggers.nth(1).hover(), () => false);
+      // A person's pointer sends many moves. Radix lets the pointer cross to a tooltip it may enter, so a single jump from
+      // one trigger to the next, which no pointer makes, is not read as arriving.
+      const warm = await motion(
+        page,
+        ['[data-slot="tooltip-content"]'],
+        async () => {
+          const next = await triggers.nth(1).boundingBox();
+          await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2, { steps: 8 });
+        },
+        () => false,
+      );
       c.equal("warm open", await page.locator('[data-slot="tooltip-content"]').last().getAttribute("data-state"), "instant-open").ok(`warm open fades over ${warm.filter((record) => record.name === "enter").map((record) => `${record.duration}ms`).join(", ")}`, !warm.some((record) => record.name === "enter" && record.state === "instant-open" && record.duration > 0));
       step("tooltip: the first opens after 400ms with a 120ms fade on the raised surface, the next opens at once while warm", c.problems.length === 0, c.text());
       await page.mouse.move(720, 450);
@@ -1069,7 +1079,8 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         await settled(sharp);
         const tipBox = await tip.boundingBox();
         await shot(`tooltip-1440-${theme}`, sharp, { clip: { x: Math.max(0, tipBox.x - 120), y: Math.max(0, tipBox.y - 30), width: 280, height: 110 } });
-        await sharp.mouse.move(720, 450);
+        // A tooltip the pointer may enter closes as the pointer leaves its way, which takes more than one move.
+        await sharp.mouse.move(720, 450, { steps: 8 });
         await sharp.locator('[data-slot="tooltip-content"]').waitFor({ state: "detached" });
         await shot(`settings-1440-${theme}`, sharp);
         await sharp.locator("#connections").getByRole("button", { name: /^Delete / }).first().click();
@@ -1109,6 +1120,19 @@ function auditPrimitives() {
     if (["button", "toggle-group-item", "label", "kbd", "select-trigger"].includes(node.dataset.slot)) {
       const ellipsis = [node, ...node.querySelectorAll("*")].some((child) => getComputedStyle(child).textOverflow === "ellipsis");
       if (!ellipsis && node.scrollWidth > node.clientWidth + 1) problems.push(`${name(node)} clips its text (${node.scrollWidth} in ${node.clientWidth})`);
+    }
+  }
+  // A settings row keeps its label and its control inside it and apart: beside each other when they fit, stacked when not.
+  if (!dialog) {
+    for (const label of document.querySelectorAll('[data-slot="label"][id$="-label"]')) {
+      const row = label.parentElement;
+      if (!row || !label.checkVisibility()) continue;
+      const control = label.nextElementSibling;
+      if (row.scrollWidth > row.clientWidth + 1) problems.push(`the row "${label.textContent.trim()}" overflows (${row.scrollWidth} in ${row.clientWidth})`);
+      if (!control) continue;
+      const [a, b] = [label.getBoundingClientRect(), control.getBoundingClientRect()];
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) problems.push(`the row "${label.textContent.trim()}" lays its label over its control`);
+      if (b.left < row.getBoundingClientRect().left - 0.5 || b.right > row.getBoundingClientRect().right + 0.5) problems.push(`the row "${label.textContent.trim()}" runs its control out of the row (${Math.round(b.left)} to ${Math.round(b.right)})`);
     }
   }
   const controls = nodes.filter((node) => ["button", "toggle-group", "switch", "select-trigger", "input"].includes(node.dataset.slot));
