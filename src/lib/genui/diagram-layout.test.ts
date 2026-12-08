@@ -347,3 +347,51 @@ test("transitions between two states of the lower row never run along the same l
     }
   }
 });
+
+// Every width a figure can be given, the extremes too.
+const WIDTHS = [0, 1, 120, 200, 280, 320, 360, 479, 480, 640, 720, 880, 1440];
+/** Rounding error in a sum of floats, far under a pixel. */
+const FLOAT = 1e-6;
+
+/** Every box placed, inside the drawing and apart from the others; every route inside it and on its ends' borders. */
+function assertDrawing(boxes: Record<string, Box>, routes: { points: Point[] }[], ends: readonly { from: string; to: string }[], drawing: { width: number; height: number }, asked: number, where: string) {
+  const { width, height } = drawing;
+  assert.ok(Number.isFinite(width) && Number.isFinite(height) && width >= asked && height > 0, `${where}: a ${width} x ${height} drawing`);
+  const list = Object.entries(boxes);
+  for (const [id, box] of list) {
+    assert.ok([box.x, box.y, box.w, box.h].every(Number.isFinite) && box.w > 0 && box.h > 0, `${where}: '${id}' is ${box.w} x ${box.h} at (${box.x}, ${box.y})`);
+    assert.ok(box.x >= -FLOAT && box.y >= -FLOAT && box.x + box.w <= width + FLOAT && box.y + box.h <= height + FLOAT, `${where}: '${id}' runs off the ${width} x ${height} drawing, ${box.w} x ${box.h} at (${box.x}, ${box.y})`);
+  }
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) assert.ok(!overlaps(list[i][1], list[j][1]), `${where}: '${list[i][0]}' and '${list[j][0]}' overlap`);
+  }
+  assertEnds(boxes, routes, ends, drawing, where);
+}
+
+test("every graph lays out inside its drawing at any width from 0 px, at least as wide as asked", () => {
+  for (const root of [16, 20]) {
+    for (const width of WIDTHS) {
+      for (const file of graphFiles("Flow")) {
+        const input = flowInput(file);
+        const layout = layoutFlow(input, flowOptions(width, root));
+        const where = `${file} at ${width} with a ${root} px root`;
+        assertDrawing(layout.nodes, layout.edges, input.edges, layout, width, where);
+        for (const lane of layout.lanes) {
+          assert.ok(lane.w > 0 && lane.h > 0 && lane.x >= -FLOAT && lane.y >= -FLOAT && lane.x + lane.w <= layout.width + FLOAT && lane.y + lane.h <= layout.height + FLOAT, `${where}: lane '${lane.id}' is ${lane.w} x ${lane.h} at (${lane.x}, ${lane.y})`);
+        }
+        // Asked for less than it can be drawn in, a graph is laid out as at the width it returns.
+        if (layout.width > width) assert.deepEqual(layout, layoutFlow(input, flowOptions(layout.width, root)), `${where}: not the layout at ${layout.width}`);
+      }
+      for (const file of graphFiles("StateMachine")) {
+        const input = machineInput(file);
+        const layout = layoutMachine(input, machineOptions(width, root));
+        const where = `${file} at ${width} with a ${root} px root`;
+        assertDrawing(layout.states, layout.transitions, input.transitions, layout, width, where);
+        for (const [n, { label }] of layout.transitions.entries()) {
+          if (label) assert.ok(label.x >= -FLOAT && label.x <= layout.width + FLOAT && label.y >= -FLOAT && label.y <= layout.height + FLOAT, `${where}: label ${n + 1} at (${label.x}, ${label.y})`);
+        }
+        if (layout.width > width) assert.deepEqual(layout, layoutMachine(input, machineOptions(layout.width, root)), `${where}: not the layout at ${layout.width}`);
+      }
+    }
+  }
+});
