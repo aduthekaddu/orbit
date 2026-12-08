@@ -429,6 +429,7 @@ export default async function widgets({ page, origin, step, shot }) {
         { timeoutMs: 2_000, what: "the focused editable text to draw a solid border" },
       ).catch((error) => error.message.slice(-60));
       step(`${label}: the editable text border turns solid on focus`, Array.isArray(focused), `border ${focused}`);
+      if (!view.touch) await checkFocusOwnColor(view, label, textbox, null, "editable text");
       if (!view.touch) {
         await view.page.keyboard.press("Tab");
         const ring = await eventually(
@@ -580,10 +581,32 @@ export default async function widgets({ page, origin, step, shot }) {
     step(`${label}: opening Details names the element with the repeat`, opened !== null, `text ${JSON.stringify((opened ?? read).text.slice(0, 160))}`);
   }
 
+  // Focus must show a color that hover alone does not. Hover the field, read the border color of `frame`, focus the field
+  // with the pointer still on it, read again: the colors must differ, or a keyboard user over the pointer sees no cue.
+  async function checkFocusOwnColor(view, label, textbox, frame, what) {
+    const colorOf = async () => {
+      await textbox.evaluate((el, selector) => {
+        const box = selector ? el.closest(selector) : el;
+        return Promise.all(box.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      }, frame);
+      return textbox.evaluate((el, selector) => getComputedStyle(selector ? el.closest(selector) : el).borderTopColor, frame);
+    };
+    await view.page.evaluate(() => document.activeElement?.blur());
+    await textbox.hover();
+    const hover = await colorOf();
+    await textbox.focus();
+    const focus = await colorOf();
+    step(`${label}: the ${what} border takes its own color on focus, apart from hover`, hover !== focus, `hover ${hover}, focus ${focus}`);
+    await view.page.evaluate(() => document.activeElement?.blur());
+    await view.page.mouse.move(0, 0);
+  }
+
   async function checkLong(view, label) {
     await rootOf(view).waitFor({ timeout: 20_000 });
     const page = await view.page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, bodyWidth: document.body.scrollWidth, width: document.documentElement.clientWidth }));
     step(`${label}: long does not scroll the page sideways`, page.scrollWidth <= page.width && page.bodyWidth <= page.width, JSON.stringify(page));
+    const code = rootOf(view).locator('[role="textbox"]').first();
+    if (!view.touch && (await code.count())) await checkFocusOwnColor(view, label, code, '[class*="has-focus:border"]', "editable code");
   }
 
   async function measureSmall(view) {

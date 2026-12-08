@@ -199,7 +199,7 @@ function EditableText({
         "outline-none",
         code
           ? "w-max min-w-full p-3 pr-9 font-mono text-code whitespace-pre"
-          : "rounded-md border border-dashed border-border-strong px-2.5 py-1.5 pr-9 text-prose whitespace-pre-wrap break-words transition-colors duration-150 ease-out hover:border-solid focus:border-solid",
+          : "rounded-md border border-dashed border-border-strong px-2.5 py-1.5 pr-9 text-prose whitespace-pre-wrap break-words transition-colors duration-150 ease-out hover:border-solid focus:border-solid focus:border-brand",
       )}
       contentEditable
       role="textbox"
@@ -221,7 +221,7 @@ function EditableText({
           <ScrollFade
             axis="x"
             fade="var(--bg-sunken)"
-            className="rounded-md border border-dashed border-border-strong bg-sunken transition-colors duration-150 ease-out hover:border-solid has-focus:border-solid"
+            className="rounded-md border border-dashed border-border-strong bg-sunken transition-colors duration-150 ease-out hover:border-solid has-focus:border-solid has-focus:border-brand"
           >
             {editable}
           </ScrollFade>
