@@ -14,6 +14,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { sourceFiles } from "./source-files.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.join(REPO, ".agents/skills/verify-orbit/data/prototype-figures.json");
@@ -179,6 +180,6 @@ try {
   server.close();
 }
 
-const files = Object.fromEntries([...read].sort(([a], [b]) => a.localeCompare(b)));
-fs.writeFileSync(OUT, `${JSON.stringify({ prototype: path.basename(root), files, views }, null, 2)}\n`);
-console.log(`wrote ${path.relative(REPO, OUT)}: ${Object.keys(views).length} views, ${Object.keys(files).length} files read`);
+const files = sourceFiles(read);
+fs.writeFileSync(OUT, `${JSON.stringify({ prototype: path.basename(root), source: { files }, views }, null, 2)}\n`);
+console.log(`wrote ${path.relative(REPO, OUT)}: ${Object.keys(views).length} views, ${files.length} files read`);
