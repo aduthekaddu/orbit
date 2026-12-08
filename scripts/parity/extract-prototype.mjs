@@ -414,6 +414,7 @@ async function shell(browser) {
     itemPlace: await rectOf(page, '.sb-bottom .sb-rail-item[href="settings.html"]'),
     listOpacity: await page.evaluate(() => Number(getComputedStyle(document.querySelector(".sb-list")).opacity)),
     titleLeft: (await rectOf(page, ".hd-title")).left,
+    tooltipGap: railTooltipGap(),
   };
   await context.close();
 
@@ -678,4 +679,12 @@ try {
 } finally {
   await browser.close();
   server.close();
+}
+
+// The space between a rail row's icon and its tooltip, as js/tooltip.js sets it: `left = r.right + <gap>`, where r is the icon.
+function railTooltipGap() {
+  const source = fs.readFileSync(path.join(protoDir, "js/tooltip.js"), "utf8");
+  const gap = /side === 'right'\)\s*\{\s*left = r\.right \+ (\d+)/.exec(source)?.[1];
+  if (gap === undefined) throw new Error("js/tooltip.js no longer places a rail tooltip as `left = r.right + <gap>`");
+  return Number(gap);
 }

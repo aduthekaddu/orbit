@@ -8827,7 +8827,8 @@
         }
       },
       "listOpacity": 0,
-      "titleLeft": 72
+      "titleLeft": 72,
+      "tooltipGap": 18
     },
     "paletteEmpty": {
       "width": 623.9995727539062,

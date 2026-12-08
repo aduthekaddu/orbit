@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
@@ -15,12 +16,14 @@ const TOKENS = FIXTURE.tokens.dark.pear;
 const CURVES = ["--ease-out", "--ease-out-strong", "--ease-move", "--ease-standard", "--ease-pop", "--spring-snap"].map((name) => TOKENS[name]);
 const CSS_EASE = { kind: "cubic-bezier", points: [0.25, 0.1, 0.25, 1] };
 const BASE = { theme: "dark", accent: "pear", textSize: "md", chatWidth: "normal", replyFont: "sans" };
-const WIDTHS = [320, 375, 390, 480, 768, 1024, 1440, 1920, 2560];
+// 720 and 721 are the two sides of the phone step.
+const WIDTHS = [320, 375, 390, 480, 720, 721, 768, 1024, 1440, 1920, 2560];
 const HEIGHTS = [375, 812];
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 375, height: 812 };
-// The prototype's touch target. The app keeps 44px (docs/design.md, Touch), which passes this too.
-const TOUCH_TARGET = 40;
+// The app's touch target (docs/design.md, Touch). The prototype draws 40px rows; a smaller target is not accepted.
+const TOUCH_TARGET = 44;
+const PARTS = ["sidebar", "rail", "palette", "toast", "phone", "live dot", "sizes", "screenshots", "touch rows", "breakpoint", "first run", "rail expand", "press", "header line", "drawer toast"];
 
 const round = (value) => Math.round(value * 100) / 100;
 const sameEasing = (a, b) => Boolean(a && b) && a.kind === b.kind && a.points.length === b.points.length && a.points.every((point, i) => Math.abs(point - b.points[i]) <= 0.001);
@@ -227,7 +230,7 @@ const S = {
   palette: '[role="dialog"][data-slot="dialog-content"]:has([cmdk-input]), [role="dialog"][data-slot="dialog-content"]:has(input[placeholder="Search"])',
 };
 
-export default async function designShell({ page, origin, step, shot, useProvider }) {
+export default async function designShell({ page, origin, step, shot, useProvider, signInMember }) {
   const browser = page.context().browser();
   const prefs = (data) => page.request.patch(`${origin}/api/preferences`, { data });
   const saved = await (await page.request.get(`${origin}/api/preferences`)).json();
@@ -241,6 +244,11 @@ export default async function designShell({ page, origin, step, shot, useProvide
   };
   // DESIGN_SHELL_PARTS=rail,toast runs only those parts, for a quick check while restyling.
   const only = process.env.DESIGN_SHELL_PARTS?.split(",").map((name) => name.trim());
+  const unknown = only?.filter((name) => !PARTS.includes(name)) ?? [];
+  if (unknown.length > 0) {
+    step(`DESIGN_SHELL_PARTS names only known parts (${PARTS.join(", ")})`, false, `unknown: ${unknown.join(", ")}`);
+    return;
+  }
   const part = async (name, run) => {
     if (only && !only.includes(name)) return;
     try {
@@ -278,9 +286,9 @@ export default async function designShell({ page, origin, step, shot, useProvide
     // Two chats: the open one, and one more for a row at rest, its menu button and the toast.
     for (const marker of ["Shell other row", "Shell open row"]) {
       const { id } = await (await page.request.post(`${origin}/api/chats`)).json();
+      ids.push(id);
       await page.goto(`${origin}/c/${id}`);
       await send(page, `[qa:plain] ${marker}`);
-      ids.push(new URL(page.url()).pathname.split("/").pop());
     }
     const [otherId, openId] = ids;
     storageState = await page.context().storageState();
@@ -532,7 +540,11 @@ export default async function designShell({ page, origin, step, shot, useProvide
       console.log(`collapse layout shifts: ${shifts.length}${said ? ` (${said})` : ""}`);
       // A part that is moved by transform and then snapped to its new place shows no jump between two frames: the
       // largest step is the motion's own, well under the 104px a snap without the motion would take.
-      const steps = Object.fromEntries(["composer", "message", "title"].map((name) => [name, Math.max(0, ...frames.slice(1).map((frame, i) => Math.abs(frame[name] - frames[i][name])))]));
+      // Two frames are the least that can show a step, and the title must be seen between its two places.
+      const [lowest, highest] = [Math.min(...frames.map((frame) => frame.title)), Math.max(...frames.map((frame) => frame.title))];
+      const between = frames.filter((frame) => frame.title > lowest + 0.5 && frame.title < highest - 0.5).length;
+      c.ok(`${frames.length} frames were sampled and ${between} show the title mid-slide, at least 2 of each are needed to read a step`, frames.length >= 2 && between >= 2);
+      const steps = Object.fromEntries(["composer", "message", "title"].map((name) => [name, frames.length < 2 ? Infinity : Math.max(...frames.slice(1).map((frame, i) => Math.abs(frame[name] - frames[i][name])))]));
       console.log(`collapse largest step between frames: ${JSON.stringify(steps)} over ${frames.length} frames`);
       for (const [name, step] of Object.entries(steps)) c.ok(`the ${name} jumps ${step}px between two frames`, step < Math.abs(P.paneMove[0].dx) / 2);
       // Every shift Chromium reports must come from a part whose drawn place did not change: the composer inside the
@@ -556,8 +568,8 @@ export default async function designShell({ page, origin, step, shot, useProvide
       const tip = desk.locator('[data-slot="tooltip-content"][data-state$="open"]').first();
       if (await tip.waitFor({ timeout: 3_000 }).then(() => true, () => false)) {
         const [tipBox, searchBox, icon] = [await tip.boundingBox(), await desk.locator(S.search).boundingBox(), await desk.locator(`${S.newChat} svg`).boundingBox()];
-        // The prototype opens a rail tooltip 18px right of the row's icon (js/tooltip.js).
-        c.len("rail New chat tooltip from its icon", tipBox.x - (icon.x + icon.width), 18, 1);
+        // The prototype opens a rail tooltip beside the row's icon (js/tooltip.js), by the gap the fixture holds.
+        c.len("rail New chat tooltip from its icon", tipBox.x - (icon.x + icon.width), P.rail.tooltipGap, 1);
         c.ok("the rail New chat tooltip covers Search", !overlaps({ left: tipBox.x, right: tipBox.x + tipBox.width, top: tipBox.y, bottom: tipBox.y + tipBox.height }, searchBox && { left: searchBox.x, right: P.rail.width, top: searchBox.y, bottom: searchBox.y + searchBox.height }));
       } else c.ok("no tooltip on the rail's New chat", false);
       await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
@@ -709,6 +721,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
     await part("live dot", async () => {
       const desk = await open();
       const { id } = await (await desk.request.post(`${origin}/api/chats`)).json();
+      ids.push(id);
       await goto(desk, `/c/${id}`);
       const composer = desk.getByPlaceholder("Ask anything");
       await eventually(() => composer.isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer" });
@@ -716,7 +729,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
       await composer.press("Enter");
       await desk.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 15_000 });
       const live = new URL(desk.url()).pathname.split("/").pop();
-      ids.push(live);
+      if (!ids.includes(live)) ids.push(live);
       const c = checker();
       const dot = `aside [data-chat-row="${live}"] [data-slot="live-dot"]`;
       const shown = await desk.locator(dot).waitFor({ timeout: 15_000 }).then(() => true, () => false);
@@ -774,6 +787,269 @@ export default async function designShell({ page, origin, step, shot, useProvide
         console.log(`sizes ${label}: ${problems.length ? problems.join("; ") : "ok"}`);
       }
       step(`sizes: the shell scrolls nowhere sideways, overlaps and clips nothing, keeps ${TOUCH_TARGET}px touch targets and its focus rings inside the window, and opens the palette and the row menu inside it, at ${sizes.length} sizes`, failures.length === 0, failures.slice(0, 6).join(" | "));
+    });
+
+    // 9. Touch: a row's menu button that is not shown takes no tap, so a tap at the row's right end opens the chat.
+    await part("touch rows", async () => {
+      const phone = await open({ viewport: PHONE, hasTouch: true, isMobile: true });
+      await goto(phone, `/c/${openId}`);
+      const c = checker();
+      let drawer = await openDrawer(phone);
+      const rightEnd = async (id) => {
+        const box = await drawer.locator(`[data-chat-row="${id}"]`).boundingBox();
+        return { x: box.x + box.width - 10, y: box.y + box.height / 2 };
+      };
+      // The open chat shows its menu button, 44px to the tap, so the same tap opens its menu.
+      const openEnd = await rightEnd(openId);
+      await phone.touchscreen.tap(openEnd.x, openEnd.y);
+      const sheet = phone.locator('[data-slot="sheet-content"]');
+      c.ok("a tap at the right end of the open chat's row opens its menu", await sheet.waitFor({ timeout: 5_000 }).then(() => true, () => false));
+      await phone.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+      await settled(phone);
+      // A row that is not open shows no button there, and the tap goes through to its chat link.
+      drawer = phone.getByRole("dialog", { name: "Chats" });
+      const end = await rightEnd(otherId);
+      await phone.touchscreen.tap(end.x, end.y);
+      const landed = await eventually(() => phone.evaluate(() => location.pathname), (path) => path === `/c/${otherId}`, { timeoutMs: 10_000, what: "the tap to open the chat" }).then(() => true, () => false);
+      c.ok("a tap at the right end of a row that is not open opens that chat", landed);
+      c.ok("that tap opened no row menu", (await sheet.count()) === 0);
+      step("touch rows: a tap at the right end of a row opens the chat, or the row's menu where the button is shown", c.problems.length === 0, c.text());
+    });
+
+    // 10. One phone step: the sidebar, the open button, the pane's offset and the page's margin agree at 720 and 721 at
+    //     the default text size, and at 800 with a 20px browser default text size, where rem media queries move.
+    await part("breakpoint", async () => {
+      const layout = (target) =>
+        target.evaluate(() => {
+          const shown = (node) => Boolean(node) && getComputedStyle(node).display !== "none";
+          const shell = document.querySelector('[data-slot="app-shell"]');
+          const content = document.querySelector("#content > :not([data-pane-frame])");
+          return {
+            sidebar: shown(document.querySelector("aside")),
+            opener: shown(document.querySelector('[data-slot="chat-header"] button[aria-label="Open sidebar"]')),
+            offset: getComputedStyle(shell).getPropertyValue("--offset").trim(),
+            margin: parseFloat(getComputedStyle(content).marginInlineStart),
+          };
+        });
+      const cases = [
+        { width: 720, defaultSize: 16, phone: true },
+        { width: 721, defaultSize: 16, phone: false },
+        { width: 800, defaultSize: 20, phone: true },
+        { width: 902, defaultSize: 20, phone: false },
+      ];
+      const c = checker();
+      for (const { width, defaultSize, phone } of cases) {
+        const target = await open({ viewport: { width, height: 900 } });
+        const cdp = await target.context().newCDPSession(target);
+        await cdp.send("Page.setFontSizes", { fontSizes: { standard: defaultSize, fixed: defaultSize } });
+        await goto(target, `/c/${openId}`);
+        const got = await layout(target);
+        const what = `${width}px wide, default text ${defaultSize}px`;
+        c.ok(`${what}: ${phone ? "phone" : "desktop"} layout expected, got sidebar ${got.sidebar ? "shown" : "hidden"}, open button ${got.opener ? "shown" : "hidden"}, offset ${got.offset}, page margin ${got.margin}px`, got.sidebar === !phone && got.opener === phone && (got.offset === "0px") === phone && (got.margin === 0) === phone);
+        await target.context().close();
+      }
+      // Resizing across the step with the drawer open leaves no modal over the desktop layout.
+      const resized = await open({ viewport: { width: 720, height: 900 } });
+      await goto(resized, `/c/${openId}`);
+      await openDrawer(resized);
+      await resized.setViewportSize({ width: 721, height: 900 });
+      const closed = await resized.getByRole("dialog", { name: "Chats" }).waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
+      c.ok("resizing from 720 to 721 with the drawer open closes the drawer", closed);
+      const covered = await resized.evaluate(() => {
+        const hit = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+        return Boolean(hit?.closest('[data-slot="dialog-overlay"], [data-radix-dialog-overlay]')) || getComputedStyle(document.body).pointerEvents === "none";
+      });
+      c.ok("nothing covers or blocks the page after the resize", !covered);
+      step("breakpoint: the sidebar, the open button, the offset and the page margin switch together at 721px, also at a 20px browser text size", c.problems.length === 0, c.text());
+    });
+
+    // 11. The first run keeps its own page: only the pane's positioning is the shell's.
+    await part("first run", async () => {
+      const memberContext = await signInMember();
+      contexts.push(memberContext);
+      const member = await memberContext.newPage();
+      await goto(member, `/c/${randomUUID()}?new`);
+      const c = checker();
+      const main = member.locator("main");
+      const heading = main.getByRole("heading", { level: 1 });
+      const text = await heading.first().innerText({ timeout: 10_000 }).catch(() => "");
+      c.ok(`the first-run page has its heading (got "${text}")`, /Connect a provider|Choose a model|Provider unavailable/.test(text));
+      const figure = await main.locator("svg").first().boundingBox().catch(() => null);
+      c.ok("the provider setup drawing is on the page", Boolean(figure) && figure.width >= 100);
+      const style = await heading.first().evaluate((node) => ({ size: parseFloat(getComputedStyle(node).fontSize), weight: Number(getComputedStyle(node).fontWeight) })).catch(() => null);
+      c.ok(`the heading keeps its 20px size at weight 600 (got ${style?.size}px at ${style?.weight})`, style?.size === 20 && style?.weight === 600);
+      step("first run: the setup page keeps its drawing, heading and form while the shell offsets it", c.problems.length === 0, c.text());
+    });
+
+    // 12. Expanding from the rail: a long title stays clear of Share and Files, and a reversal starts where the title is.
+    await part("rail expand", async () => {
+      const { id: longId } = await (await page.request.post(`${origin}/api/chats`)).json();
+      ids.push(longId);
+      await page.goto(`${origin}/c/${longId}`);
+      await send(page, "[qa:plain] Shell long title");
+      await page.request.patch(`${origin}/api/chats/${longId}`, { data: { title: "A chat title that runs on across the whole header and then some more words past that ".repeat(2).slice(0, 120) } });
+      const desk = await open({ viewport: { width: 1024, height: 800 } });
+      await goto(desk, `/c/${longId}`);
+      const c = checker();
+      const toggle = '(document.querySelector(\'aside button[aria-label="Open sidebar"]\') ?? document.querySelector(\'aside button[aria-label="Close sidebar"]\'))';
+      await desk.locator('aside button[aria-label="Close sidebar"]').click();
+      await settled(desk);
+      await eventually(() => desk.locator("[data-slot='app-shell']").getAttribute("data-pane"), (pane) => pane === "rail", { timeoutMs: 5_000, what: "the rail" });
+      const frames = await desk.evaluate(
+        (toggleSource) =>
+          new Promise((resolve) => {
+            const title = document.querySelector('[data-slot="header-left"]');
+            const bar = document.querySelector('[role="toolbar"][aria-label="Chat actions"]');
+            const out = [];
+            // eslint-disable-next-line no-eval
+            eval(toggleSource).click();
+            const tick = () => {
+              out.push({ right: title.getBoundingClientRect().right, bar: bar.getBoundingClientRect().left });
+              const running = document.getAnimations().some((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity);
+              if (running && out.length < 120) requestAnimationFrame(tick);
+              else resolve(out);
+            };
+            requestAnimationFrame(tick);
+          }),
+        toggle,
+      );
+      const worst = Math.max(...frames.map((frame) => frame.right - frame.bar));
+      c.ok(`the title's box passes ${round(worst)}px under Share and Files while the sidebar opens (${frames.length} frames)`, frames.length >= 2 && worst <= 0.5);
+      await settled(desk);
+      await eventually(() => desk.locator("[data-slot='app-shell']").getAttribute("data-pane"), (pane) => pane === "full", { timeoutMs: 5_000, what: "the full pane" });
+      // A reversal part of the way through the slide: the title does not move in the click, from either pane.
+      for (const start of ["full", "rail"]) {
+        const pane = () => desk.locator("[data-slot='app-shell']").getAttribute("data-pane");
+        if ((await pane()) !== start) {
+          await desk.evaluate((source) => eval(source).click(), toggle);
+          await settled(desk);
+          await eventually(pane, (value) => value === start, { timeoutMs: 5_000, what: `the ${start} pane` });
+        }
+        const before = await desk.evaluate(() => document.querySelector('[data-slot="header-left"]').getBoundingClientRect().left);
+        await desk.evaluate((source) => eval(source).click(), toggle);
+        const moved = await eventually(() => desk.evaluate(() => document.querySelector('[data-slot="header-left"]').getBoundingClientRect().left), (left) => Math.abs(left - before) > 30, { timeoutMs: 3_000, what: "the slide to get going" }).then(() => true, () => false);
+        // React applies the click in a microtask, so the title is read after two, still before the next frame.
+        const jump = await desk.evaluate(async (source) => {
+          const left = () => document.querySelector('[data-slot="header-left"]').getBoundingClientRect().left;
+          const drawn = left();
+          eval(source).click();
+          await Promise.resolve();
+          await Promise.resolve();
+          return Math.abs(left() - drawn);
+        }, toggle);
+        c.ok(`reversing the slide from the ${start} pane midway (${moved ? "after the title moved" : "the title never moved"}) moves the title ${round(jump)}px at once`, moved && jump <= 1);
+        await settled(desk);
+        await eventually(pane, (value) => value === start, { timeoutMs: 5_000, what: `the ${start} pane back` });
+      }
+      step("rail expand: the title stays clear of Share and Files while the sidebar opens, and a reversal midway starts from where the title is", c.problems.length === 0, c.text());
+    });
+
+    // 13. A row pressed while hovered shows the pressed fill, not the hover fill.
+    await part("press", async () => {
+      const desk = await open();
+      await goto(desk, `/c/${openId}`);
+      const c = checker();
+      for (const [what, selector] of [["New chat", S.newChat], ["Search", S.search], ["a chat row", `aside a[data-chat-link="${otherId}"]`]]) {
+        await desk.locator(selector).hover();
+        await settled(desk);
+        const hover = (await read(desk, selector, "::before"))?.background;
+        await desk.mouse.down();
+        await settled(desk);
+        const pressed = (await read(desk, selector, "::before"))?.background;
+        c.color(`${what} pressed fill`, pressed ?? null, P.rowPress.fill.background);
+        c.ok(`${what} shows the hover fill ${hover?.join(",")} while pressed`, !hover || !pressed || !closeColor(hover, pressed));
+        await desk.mouse.move(DESKTOP.width - 20, DESKTOP.height / 2);
+        await desk.mouse.up();
+      }
+      step("press: New chat, Search and a chat row show the pressed fill over the hover fill", c.problems.length === 0, c.text());
+    });
+
+    // 14. The header's hairline follows the thread's own vertical scroll, not a code block's sideways scroll, and the
+    //     scroll handler reads no computed style.
+    await part("header line", async () => {
+      const desk = await open();
+      await goto(desk, `/c/${openId}`);
+      const result = await desk.evaluate(async () => {
+        const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const header = document.querySelector('[data-slot="chat-header"]');
+        const line = () => Number(getComputedStyle(header, "::after").opacity);
+        const scroller = [...document.querySelectorAll("#content *")].find((node) => ["auto", "scroll"].includes(getComputedStyle(node).overflowY) && node.clientHeight > 100);
+        if (!scroller) return { error: "no vertical scroller in the page" };
+        const spacer = document.createElement("div");
+        spacer.style.cssText = "height:3000px;flex:none";
+        scroller.append(spacer);
+        scroller.scrollTop = 60;
+        await frame();
+        const scrolled = line();
+        const wide = document.createElement("div");
+        wide.style.cssText = "overflow-x:auto;width:80px;flex:none";
+        wide.innerHTML = '<div style="width:2000px;height:10px"></div>';
+        scroller.append(wide);
+        wide.scrollLeft = 300;
+        await frame();
+        const afterSideways = line();
+        const original = window.getComputedStyle;
+        let rootReads = 0;
+        window.getComputedStyle = (node, ...rest) => {
+          if (node === document.documentElement) rootReads += 1;
+          return original(node, ...rest);
+        };
+        scroller.scrollTop = 20;
+        await frame();
+        window.getComputedStyle = original;
+        spacer.remove();
+        wide.remove();
+        return { scrolled, afterSideways, rootReads };
+      });
+      const c = checker();
+      c.ok(`${result.error ?? "the hairline shows once the thread scrolls"} (opacity ${result.scrolled})`, !result.error && result.scrolled > 0.99);
+      c.ok(`a code block's sideways scroll cleared the hairline (opacity ${result.afterSideways})`, result.afterSideways > 0.99);
+      c.ok(`the scroll handler read the root's computed style ${result.rootReads} times`, result.rootReads === 0);
+      step("header line: it tracks the thread's vertical scroll alone and the scroll handler reads no computed style", c.problems.length === 0, c.text());
+    });
+
+    // 15. A toast inside the drawer: inside the drawer's width at 320px, and no fading copy when it moves in or out.
+    await part("drawer toast", async () => {
+      const { id: rowId } = await (await page.request.post(`${origin}/api/chats`)).json();
+      ids.push(rowId);
+      await page.goto(`${origin}/c/${rowId}`);
+      await send(page, "[qa:plain] Shell toast row");
+      const phone = await open({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+      await goto(phone, `/c/${rowId}`);
+      const c = checker();
+      await phone.evaluate(() => {
+        window.__exits = 0;
+        new MutationObserver((records) => {
+          for (const record of records) for (const node of record.addedNodes) if (node.nodeType === 1 && node.matches("[data-toast-exit]")) window.__exits += 1;
+        }).observe(document.body, { childList: true });
+      });
+      let drawer = await openDrawer(phone);
+      await drawer.locator(`[data-chat-row="${rowId}"] button[aria-label^="Actions for"]`).tap();
+      await phone.getByRole("menuitem", { name: "Delete" }).tap();
+      // Deleting the open chat opens a draft and closes the drawer; the toast stays for Undo.
+      const toast = phone.locator("[data-undo-toast]");
+      await toast.waitFor({ timeout: 10_000 });
+      await eventually(() => phone.evaluate(() => location.search), (search) => search === "?new", { timeoutMs: 15_000, what: "the draft" });
+      await eventually(() => phone.getByRole("dialog", { name: "Chats" }).count(), (count) => count === 0, { timeoutMs: 10_000, what: "the drawer to close" });
+      await settled(phone);
+      const exitsBefore = await phone.evaluate(() => window.__exits);
+      drawer = await openDrawer(phone);
+      await settled(phone);
+      const inside = await phone.evaluate(() => {
+        const toastBox = document.querySelector("[data-undo-toast]")?.getBoundingClientRect();
+        const drawerBox = document.querySelector('[role="dialog"]')?.getBoundingClientRect();
+        return toastBox && drawerBox ? { left: toastBox.left - drawerBox.left, right: drawerBox.right - toastBox.right, drawer: drawerBox.width } : null;
+      });
+      c.ok(`the toast sits inside the ${inside ? Math.round(inside.drawer) : "?"}px drawer (${inside ? `${round(inside.left)}px from its left, ${round(inside.right)}px from its right` : "no toast in the drawer"})`, Boolean(inside) && inside.left >= -0.5 && inside.right >= -0.5);
+      await phone.keyboard.press("Escape");
+      await drawer.waitFor({ state: "detached", timeout: 5_000 });
+      await settled(phone);
+      const exits = (await phone.evaluate(() => window.__exits)) - exitsBefore;
+      c.ok(`opening and closing the drawer left ${exits} fading copies of the toast`, exits === 0);
+      c.ok("the toast is still there to Undo", (await toast.count()) === 1);
+      await toast.getByRole("button", { name: "Undo" }).tap();
+      step("drawer toast: the toast sits inside the drawer at 320px and leaves no fading copy when the drawer opens or closes", c.problems.length === 0, c.text());
     });
 
     // 8. Screenshots for the side-by-side with the prototype's shots, in Dark and Light.
@@ -851,6 +1127,15 @@ function auditShell({ touch, scope }) {
     if (!shown(root)) continue;
     const rootBox = root.getBoundingClientRect();
     for (const node of root.querySelectorAll("a, button, h1, h2, [data-slot='header-model'], [data-slot='account-email']")) {
+      // A control with no opacity is not seen, but a tap on it still counts: nothing it covers may reach it.
+      if ((node.tagName === "A" || node.tagName === "BUTTON") && !node.closest("[inert]") && node.getClientRects().length > 0 && getComputedStyle(node).opacity === "0") {
+        const hidden = node.getBoundingClientRect();
+        const taken = [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.15], [0.5, 0.85]].some(([x, y]) => {
+          const hit = document.elementFromPoint(hidden.left + hidden.width * x, hidden.top + hidden.height * y);
+          return hit !== null && node.contains(hit);
+        });
+        if (taken) problems.push(`${name(node)} is not drawn but takes taps`);
+      }
       if (!shown(node)) continue;
       const box = node.getBoundingClientRect();
       // A row the list scrolls past is not on screen, and a screen reader's heading has no box.

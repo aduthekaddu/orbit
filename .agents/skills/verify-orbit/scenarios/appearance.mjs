@@ -321,9 +321,19 @@ export default async function appearance({ page, origin, step, shot }) {
         // Slice 26 took the accent bar off the active row; the accent stays on the focus outline every element carries.
         const activeLink = page.locator('aside nav [data-chat-row] a[aria-current="page"]');
         await activeLink.waitFor({ timeout: 10_000 });
-        markers.push(`${name} ${await activeLink.evaluate((link) => getComputedStyle(link).outlineColor)}`);
+        // The ring is drawn only while the link has keyboard focus, so Tab to it before reading it.
+        let focused = false;
+        for (let tabs = 0; tabs < 80 && !focused; tabs += 1) {
+          await page.keyboard.press("Tab");
+          focused = await activeLink.evaluate((link) => link === document.activeElement && link.matches(":focus-visible"));
+        }
+        const ring = await activeLink.evaluate((link) => {
+          const style = getComputedStyle(link);
+          return { color: style.outlineColor, drawn: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 };
+        });
+        markers.push(`${name} ${focused && ring.drawn ? ring.color : `no ring (focused ${focused}, outline drawn ${ring.drawn})`}`);
       }
-      step("each accent gives the active chat row's focus outline its own color", new Set(markers.map((marker) => marker.split(" ").slice(1).join(" "))).size === 3, markers.join(", "));
+      step("each accent gives the active chat row's focus outline its own color", !markers.some((marker) => marker.includes("no ring")) && new Set(markers.map((marker) => marker.split(" ").slice(1).join(" "))).size === 3, markers.join(", "));
     } else {
       for (const name of ["Dim is dark and differs from Dark", ...Object.entries(ROOT_SIZES).map(([name, px]) => `${name} sets the root font size to ${px}px`), "Serif sets the reply in a serif and keeps the user message sans", "the chat column is 736px, and Wide makes it 840px, at 1440", "each accent gives the active chat row's focus outline its own color"]) {
         step(name, false, "no Appearance section");
