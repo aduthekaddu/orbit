@@ -94,7 +94,7 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
 
         if (view.reduced) {
           // The reader must catch a 500 ms fade that ends before it reads.
-          await tab.goto(`${origin}/login`);
+          await tab.goto("about:blank");
           const probe = await tab.evaluateHandle(() => { const el = document.createElement("div"); document.body.append(el); el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 }); return el; });
           const read = await probe.evaluate(readStatus);
           step("the reduced-motion reader catches a 500 ms fade", read.early.some((r) => r.active === 500), JSON.stringify(read.early));

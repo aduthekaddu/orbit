@@ -27,7 +27,8 @@ function hitArea(el) {
     const found = document.elementFromPoint(x, y);
     return found !== null && (found === el || el.contains(found));
   };
-  const inside = [[L + 1, T + 1], [R - 1, T + 1], [L + 1, B - 1], [R - 1, B - 1], [cx, T + 1], [cx, B - 1], [L + 1, cy], [R - 1, cy]];
+  // The corners are sampled 3px in, because a rounded corner does not answer a touch at its very edge.
+  const inside = [[L + 3, T + 3], [R - 3, T + 3], [L + 3, B - 3], [R - 3, B - 3], [cx, T + 1], [cx, B - 1], [L + 1, cy], [R - 1, cy]];
   const outside = [[L - 3, cy], [R + 3, cy], [cx, T - 3], [cx, B + 3]];
   return { box: `${Math.round(r.width)}x${Math.round(r.height)}`, missed: inside.filter((point) => !hits(point)).length, leaks: outside.filter(hits).length };
 }
@@ -118,12 +119,23 @@ export default async function designPagesReview({ page, origin, mockUrl, useProv
       const kind = target.getByRole("combobox", { name: "Kind", exact: true });
       await kind.focus();
       const before = (await kind.textContent())?.trim();
+      const seen = [];
+      const look = async (label) => seen.push(`${label}: ${await target.evaluate(() => `${document.activeElement?.getAttribute("role")}:${document.activeElement?.textContent}/${[...document.querySelectorAll('[role=option]')].map((o) => o.textContent + (o.hasAttribute("data-highlighted") ? "*" : "")).join(",")}`)}`);
       await target.keyboard.press("Enter");
       await target.getByRole("option").first().waitFor({ timeout: 5_000 });
-      await target.keyboard.press("ArrowUp");
+      await eventually(() => target.evaluate(() => document.activeElement?.getAttribute("role")), (role) => role === "option", { timeoutMs: 5_000, what: "focus to enter the list" });
+      await target.locator('[role="option"][data-highlighted]').waitFor({ timeout: 5_000 });
+      await look("open");
+      // The list takes arrow keys once it has settled, so the key is pressed until the highlight moves.
+      await eventually(async () => {
+        await target.keyboard.press("ArrowUp");
+        return target.evaluate(() => document.activeElement?.textContent);
+      }, (text) => text !== before, { timeoutMs: 5_000, what: "the highlight to move up" });
+      await look("up");
+
       await target.keyboard.press("Enter");
-      await eventually(async () => (await kind.textContent())?.trim(), (text) => text !== before, { timeoutMs: 5_000, what: "Kind to change by keyboard" });
-      step("the memory editor's Kind is a named combobox that changes by keyboard", true, `${before} to ${(await kind.textContent())?.trim()}`);
+      const after = await eventually(async () => (await kind.textContent())?.trim(), (text) => text !== before, { timeoutMs: 3_000, what: "Kind to change by keyboard" }).catch(() => before);
+      step("the memory editor's Kind is a named combobox that changes by keyboard", after !== before, `${before} to ${after}; ${seen.join("; ")}`);
     });
     await part("MCP Auth", async () => {
       const target = await (await open({ width: 1440, height: 900 })).newPage();
@@ -310,7 +322,7 @@ export default async function designPagesReview({ page, origin, mockUrl, useProv
           tests: [...el.querySelectorAll("[data-test-button]")].map((button) => Math.round(button.getBoundingClientRect().height)),
         }));
         await shot(`tools-panel-${width}`, target);
-        step(`the chat's tools panel at ${width}: no sideways scroll, 6px dots, Test buttons drawn`, !read.sideways && read.dots.length > 0 && read.dots.every((w) => w === 6), JSON.stringify(read));
+        step(`the chat's tools panel at ${width}: no sideways scroll, 6px dots, Test buttons drawn`, !read.sideways && read.dots.length > 0 && read.dots.every((w) => Math.abs(w - 6) < 0.1), JSON.stringify(read));
       }
     });
   } finally {
