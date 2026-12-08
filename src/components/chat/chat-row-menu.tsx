@@ -93,7 +93,7 @@ function SheetActions({ label, active, onChoose, choose, run, noteInput }: {
             className,
           )}
         >
-          <Icon weight="light" className="size-[18px] shrink-0" />
+          <Icon weight="bold" className="size-[18px] shrink-0" />
           {actionLabel}
         </button>
       ))}
@@ -258,9 +258,9 @@ export const ChatRow = memo(function ChatRow({
         <DropdownMenu open={menuOpen} onOpenChange={setMenu}>
           <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
           <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus} {...noteInput}>
-            {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon, className }) => (
-              <DropdownMenuItem key={action} onSelect={() => choose(action)} className={className}>
-                <Icon weight="light" className="size-4" />
+            {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon }) => (
+              <DropdownMenuItem key={action} onSelect={() => choose(action)} variant={action === "delete" ? "destructive" : "default"}>
+                <Icon weight="bold" className="size-4" />
                 {actionLabel}
               </DropdownMenuItem>
             ))}

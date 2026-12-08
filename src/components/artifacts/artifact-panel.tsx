@@ -213,7 +213,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col bg-card">
       <div className="flex shrink-0 items-center gap-1 border-b p-2">
         {onBack ? (
-          <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={onBack} className="lg:hidden pointer-coarse:size-11"><ArrowLeftIcon /></Button>
+          <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className="lg:hidden pointer-coarse:size-11"><ArrowLeftIcon /></Button>
         ) : null}
         {rename.status === "editing" ? (
           <input
@@ -263,7 +263,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
           </Button>
         ) : null}
         {onClose ? (
-          <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
+          <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
         ) : null}
       </div>
       {rename.status === "failed" ? (

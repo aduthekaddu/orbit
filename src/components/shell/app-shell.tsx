@@ -468,7 +468,7 @@ export function AppShell({
           <header className={cn("flex h-11 shrink-0 items-center gap-1.5 border-b px-2", !sidebar.collapsed && "md:hidden")}>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" onClick={openSidebar} aria-label="Open sidebar" className="text-muted-foreground hover:text-foreground">
+                <Button variant="ghost" size="icon" onClick={openSidebar} aria-label="Open sidebar" className="text-muted-foreground hover:text-foreground">
                   <SidebarSimpleIcon weight="light" className="size-[18px]" />
                 </Button>
               </TooltipTrigger>
@@ -481,7 +481,7 @@ export function AppShell({
             <div ref={setHeaderSlot} className="contents" />
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" onClick={newChat} aria-label="New chat" className="text-muted-foreground hover:text-foreground">
+                <Button variant="ghost" size="icon" onClick={newChat} aria-label="New chat" className="text-muted-foreground hover:text-foreground">
                   <NotePencilIcon weight="light" className="size-[18px]" />
                 </Button>
               </TooltipTrigger>

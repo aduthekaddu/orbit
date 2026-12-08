@@ -87,7 +87,7 @@ function ServerDialog({ pending, ...props }: React.ComponentProps<typeof DialogC
     <DialogContent
       {...props}
       aria-describedby={undefined}
-      showCloseButton={!pending}
+      showCloseButton={!pending && props.variant !== "calm"}
       onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}
       onInteractOutside={(event) => { if (pending) event.preventDefault(); }}
     />
@@ -205,13 +205,13 @@ function Disconnect({ server, onCancel, onDone }: { server: McpServerView; onCan
     });
   }
   return (
-    <ServerDialog pending={pending} className="sm:max-w-sm">
+    <ServerDialog pending={pending} variant="calm">
       <DialogHeader>
         <DialogTitle className="leading-snug wrap-anywhere">Disconnect {server.label}?</DialogTitle>
       </DialogHeader>
       {state.status === "failed" ? <FormError error={state.error} /> : null}
       <DialogFooter>
-        <Button data-autofocus variant="ghost" onClick={onCancel} disabled={pending}>Cancel</Button>
+        <Button data-autofocus onClick={onCancel} disabled={pending}>Cancel</Button>
         <Button variant="destructive" aria-disabled={pending || undefined} aria-busy={pending || undefined} className="aria-disabled:opacity-50" onClick={remove}>
           Disconnect
         </Button>
@@ -426,18 +426,16 @@ function Permissions({ row, store }: { row: ServerRow; store: McpServersStore })
                 <ToolHead tool={tool} />
                 <ToggleGroup
                   type="single"
-                  variant="pill"
-                  size="sm"
                   value={mode}
                   // Radix sends "" when the chosen item is pressed again.
                   onValueChange={(value) => { if (value) void store.setMode(server.id, tool.name, value as McpToolMode); }}
                   aria-label={`${tool.name} permission`}
                   aria-describedby={sentenceId}
                   aria-busy={saving.has(tool.name) || undefined}
-                  className="w-full shrink-0 rounded-full border bg-sunken p-0.5 sm:w-fit"
+                  className="w-full shrink-0 sm:w-fit"
                 >
                   {MCP_TOOL_MODES.map((option) => (
-                    <ToggleGroupItem key={option} value={option} className="flex-1 px-3 sm:flex-initial pointer-coarse:h-11 pointer-coarse:min-w-11">
+                    <ToggleGroupItem key={option} value={option}>
                       {MODE_LABELS[option]}
                     </ToggleGroupItem>
                   ))}

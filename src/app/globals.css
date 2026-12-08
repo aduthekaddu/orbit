@@ -184,6 +184,8 @@
   --switch-knob-off: light-dark(#ffffff, color-mix(in srgb, var(--ink) 72%, var(--bg-raised)));
   --seg-track: color-mix(in srgb, var(--ink) 6%, transparent);
   --seg-thumb: light-dark(#ffffff, color-mix(in srgb, var(--ink) 13%, var(--bg-page)));
+  /* The quietest ink-hue line that reads at least 3.1:1 on the page, the raised surface and the track over each (WCAG 1.4.11 for the checked state). */
+  --seg-thumb-edge: light-dark(#84837f, #7e7c77);
 
   /* Accent: Pear by default. A preset keeps its name so a swatch shows it whatever the chosen accent is. */
   --accent-preset-pear: light-dark(#566f12, #c8dc6c);
@@ -280,6 +282,7 @@
   --scrim: rgb(14 13 12 / 0.5);
   --ink-2: #aba79e;
   --ink-3: #97958c;
+  --seg-thumb-edge: #888682;
 }
 
 :root[data-theme="light"] {
@@ -287,7 +290,7 @@
   --smoothing: auto;
   --shadow-float: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 6px -2px rgb(32 31 28 / 0.1), 0 16px 32px -10px rgb(32 31 28 / 0.18);
   --shadow-tooltip: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 5px -1px rgb(32 31 28 / 0.1), 0 8px 16px -6px rgb(32 31 28 / 0.14);
-  --seg-thumb-shadow: 0 0 0 0.5px rgb(32 31 28 / 0.14), 0 1px 2px rgb(32 31 28 / 0.12);
+  --seg-thumb-shadow: 0 1px 2px rgb(32 31 28 / 0.12);
 }
 
 @media (prefers-color-scheme: light) {
@@ -296,7 +299,7 @@
     --smoothing: auto;
     --shadow-float: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 6px -2px rgb(32 31 28 / 0.1), 0 16px 32px -10px rgb(32 31 28 / 0.18);
     --shadow-tooltip: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 5px -1px rgb(32 31 28 / 0.1), 0 8px 16px -6px rgb(32 31 28 / 0.14);
-    --seg-thumb-shadow: 0 0 0 0.5px rgb(32 31 28 / 0.14), 0 1px 2px rgb(32 31 28 / 0.12);
+    --seg-thumb-shadow: 0 1px 2px rgb(32 31 28 / 0.12);
   }
 }
 
@@ -475,6 +478,11 @@
   --text-h6--line-height: 1.625rem;
   --text-2xs: 0.71875rem;
   --text-2xs--line-height: 1rem;
+  /* Dialog titles: the large dialog's 15/20 and the confirm's 16/22 (proto/core/css/overlays.css .dlg-title, .cf-title). */
+  --text-dialog: 0.9375rem;
+  --text-dialog--line-height: 1.25rem;
+  --text-confirm: 1rem;
+  --text-confirm--line-height: 1.375rem;
 
   --animate-shimmer: shimmer var(--dur-shimmer) linear infinite;
   --animate-shimmer-text: shimmer-text var(--dur-shimmer) linear infinite;
@@ -622,6 +630,237 @@
 :root.theme-switching *::before,
 :root.theme-switching *::after {
   transition: none !important;
+}
+
+/* The segmented thumb keeps its glide when its own click changes the theme; a key still moves it at once. */
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-switching:not([data-input="keyboard"]) [data-slot="toggle-group-thumb"] {
+    transition: translate var(--dur-snap) var(--ease-snap) !important;
+  }
+}
+
+/*
+ * Primitives whose look and motion need no script: the segmented control (proto/core/css/base.css .seg), the select's
+ * trigger (settings.css .sel) and the switch (base.css .switch). They sit in the components layer, so a caller's
+ * utilities win.
+ */
+@layer components {
+  /* Placed by --col and --row from the checked index; --seg-thumb-edge gives the checked state 3:1 against the surface. */
+  [data-slot="toggle-group-thumb"] {
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    z-index: -10;
+    width: calc((100% - 0.25rem) / var(--cols, 1));
+    height: calc((100% - 0.25rem) / var(--rows, 1));
+    border: 0.5px solid var(--seg-thumb-edge);
+    border-radius: var(--r-6);
+    background-color: var(--seg-thumb);
+    box-shadow: var(--seg-thumb-shadow);
+    translate: calc(var(--col, 0) * 100%) calc(var(--row, 0) * 100%);
+    transition: translate var(--dur-snap) var(--ease-snap);
+    pointer-events: none;
+  }
+  :root[data-input="keyboard"] [data-slot="toggle-group-thumb"] {
+    transition: none;
+  }
+  [data-slot="toggle-group"]:has(> [data-state="on"]:disabled) > [data-slot="toggle-group-thumb"] {
+    opacity: 0.5;
+  }
+
+  /* A segmented item (.seg button): 24 high, 12.5/16 at weight 500, secondary ink, ink when hovered or checked. */
+  [data-slot="toggle-group-item"] {
+    display: inline-flex;
+    height: 1.5rem;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding-inline: 0.625rem;
+    border-radius: var(--r-6);
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    font-weight: var(--font-weight-label);
+    white-space: nowrap;
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: color var(--dur-1) var(--ease-out);
+  }
+  [data-slot="toggle-group-item"][data-state="on"] {
+    color: var(--ink);
+  }
+  [data-slot="toggle-group-item"]:disabled {
+    cursor: default;
+    color: var(--ink-3);
+  }
+  @media (hover: hover) {
+    [data-slot="toggle-group-item"]:not(:disabled):hover {
+      color: var(--ink);
+    }
+  }
+  /* The outline sits on the track's 2px edge. */
+  [data-slot="toggle-group-item"]:focus-visible {
+    outline-offset: 0;
+  }
+  [data-slot="toggle-group-item"] svg {
+    pointer-events: none;
+    flex-shrink: 0;
+  }
+
+  /* The select's trigger (settings.css .sel): 32 high, padding 0 8 0 12, the hover fill with a hairline ring. Hovered
+     or open, it takes the pressed fill. */
+  [data-slot="select-trigger"] {
+    display: flex;
+    height: 2rem;
+    width: fit-content;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-inline: 0.75rem 0.5rem;
+    border-radius: var(--r-8);
+    background-color: var(--fill-hover);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    font-weight: var(--font-weight-ui);
+    white-space: nowrap;
+    color: var(--ink);
+    cursor: pointer;
+    transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+  }
+  [data-slot="select-trigger"][data-state="open"] {
+    background-color: var(--fill-press);
+  }
+  @media (hover: hover) {
+    [data-slot="select-trigger"]:not(:disabled):hover {
+      background-color: var(--fill-press);
+    }
+  }
+  [data-slot="select-trigger"]:disabled {
+    cursor: default;
+    color: var(--ink-3);
+  }
+  [data-slot="select-trigger"][data-placeholder] {
+    color: var(--ink-2);
+  }
+  [data-slot="select-trigger"][aria-invalid="true"] {
+    outline: 2px solid var(--status-error);
+    outline-offset: 2px;
+  }
+  [data-slot="select-trigger"] > [data-slot="select-value"] {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+    overflow: hidden;
+  }
+  [data-slot="select-trigger"] svg {
+    pointer-events: none;
+    flex-shrink: 0;
+  }
+
+  /* 30 by 18 with a 14px knob that travels 12px; the track's color over --dur-3, a press over --dur-2. */
+  [data-slot="switch"] {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    width: 1.875rem;
+    height: 1.125rem;
+    padding: 0.125rem;
+    border-radius: 0.5625rem;
+    background-color: var(--switch-off);
+    cursor: pointer;
+    transition: background-color var(--dur-3) var(--ease-out), scale var(--dur-2) var(--ease-out);
+  }
+  [data-slot="switch"][data-state="checked"] {
+    background-color: var(--ink);
+  }
+  [data-slot="switch"]:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  @media (hover: hover) {
+    [data-slot="switch"]:not(:disabled):hover {
+      background-color: var(--line-focus);
+    }
+    [data-slot="switch"][data-state="checked"]:not(:disabled):hover {
+      background-color: color-mix(in srgb, var(--ink) 86%, var(--bg-page));
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="switch"]:not(:disabled):active {
+      scale: var(--press-scale);
+    }
+  }
+  [data-slot="switch"] > span {
+    width: 0.875rem;
+    height: 0.875rem;
+    border-radius: 9999px;
+    background-color: var(--switch-knob-off);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    transition: translate var(--dur-3) var(--ease-out), background-color var(--dur-3) var(--ease-out);
+  }
+  [data-slot="switch"][data-state="checked"] > span {
+    translate: 0.75rem 0;
+    background-color: var(--bg-raised);
+  }
+  /* The knob changes color and does not travel. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="switch"] > span {
+      transition: background-color var(--dur-3) var(--ease-out);
+    }
+  }
+
+  /* A touch item is its own 44 by 44 target, so the rows of a grid never share a hit area. */
+  @media (pointer: coarse) {
+    [data-slot="toggle-group-item"] {
+      min-height: var(--spacing-touch);
+      min-width: var(--spacing-touch);
+    }
+  }
+
+  /* Forced colors paint no box shadow or fill, so the field's ring and the switch's track and knob take system colors. */
+  @media (forced-colors: active) {
+    [data-slot="select-trigger"],
+    [data-slot="input"],
+    [data-slot="switch"] {
+      border: 1px solid ButtonText;
+    }
+    [data-slot="select-trigger"]:disabled,
+    [data-slot="input"]:disabled,
+    [data-slot="switch"]:disabled {
+      border-color: GrayText;
+    }
+    [data-slot="switch"] {
+      padding: 1px;
+      background-color: Canvas;
+    }
+    [data-slot="switch"] > span {
+      background-color: ButtonText;
+      box-shadow: none;
+    }
+    [data-slot="switch"][data-state="checked"] {
+      background-color: ButtonText;
+    }
+    [data-slot="switch"][data-state="checked"] > span {
+      background-color: Canvas;
+    }
+    /* The hover rules above name a state and :hover, so these name them too and the system fills win under the pointer. */
+    [data-slot="switch"]:not(:disabled):hover {
+      background-color: Canvas;
+    }
+    [data-slot="switch"][data-state="checked"]:not(:disabled):hover {
+      background-color: ButtonText;
+    }
+  }
+}
+
+/* A control's own motion (proto/core/css/base.css .btn): its colors change over --dur-1, a press scales over --dur-2. */
+@utility transition-press {
+  transition-property: color, background-color, opacity, scale;
+  transition-duration: var(--dur-1), var(--dur-1), var(--dur-1), var(--dur-2);
+  transition-timing-function: var(--ease-out);
 }
 
 @utility shadow-float {

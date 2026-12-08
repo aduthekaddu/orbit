@@ -135,14 +135,14 @@ function RevokeDialog({ share, onClose, onRevoked, onConflict }: {
   return (
     <Dialog open={share !== null} onOpenChange={(open) => { if (!open) close(); }}>
       {share ? (
-        <DialogContent showCloseButton={!pending} onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }} onInteractOutside={(event) => { if (pending) event.preventDefault(); }} className="sm:max-w-sm">
+        <DialogContent variant="calm" onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }} onInteractOutside={(event) => { if (pending) event.preventDefault(); }}>
           <DialogHeader>
             <DialogTitle className="leading-snug break-words">Stop sharing {share.title}?</DialogTitle>
             <DialogDescription>The link stops working for everyone. Sharing again makes a new link.</DialogDescription>
           </DialogHeader>
           {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
           <DialogFooter>
-            <Button data-autofocus variant="ghost" onClick={close} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
+            <Button data-autofocus onClick={close} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
             <Button variant="destructive" aria-disabled={pending || conflict || undefined} aria-busy={pending || undefined} onClick={revoke} className="pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50">{pending ? "Stopping" : "Stop sharing"}</Button>
           </DialogFooter>
         </DialogContent>

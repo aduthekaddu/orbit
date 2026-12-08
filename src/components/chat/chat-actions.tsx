@@ -80,7 +80,7 @@ function FilesAction({ chatId }: { chatId: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const button = (
-    <Button ref={trigger} variant="ghost" size="icon-sm" aria-label="Files" aria-haspopup="dialog" aria-expanded={open} onPointerEnter={filesPanel.preload} onFocus={filesPanel.preload} onClick={() => setOpen(true)} className={headerButton}>
+    <Button ref={trigger} variant="ghost" size="icon" aria-label="Files" aria-haspopup="dialog" aria-expanded={open} onPointerEnter={filesPanel.preload} onFocus={filesPanel.preload} onClick={() => setOpen(true)} className={headerButton}>
       <PaperclipIcon weight="light" className="size-[18px]" />
     </Button>
   );
@@ -117,7 +117,7 @@ function FilesAction({ chatId }: { chatId: string }) {
             <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">
               <DialogPrimitive.Title className="min-w-0 flex-1 text-sm font-medium">Files</DialogPrimitive.Title>
               <DialogPrimitive.Close asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Close" className={headerButton}>
+                <Button variant="ghost" size="icon" aria-label="Close" className={headerButton}>
                   <XIcon weight="light" className="size-4" />
                 </Button>
               </DialogPrimitive.Close>
