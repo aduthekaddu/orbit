@@ -66,7 +66,8 @@ test("the original eight show hostile strings as text", () => {
   assert.ok(parsed.ok, parsed.ok ? "" : parsed.error);
   const html = renderToStaticMarkup(createElement(SpecView, { spec: parsed.spec }));
   inert(html, "the original eight");
-  assert.doesNotMatch(html, /contenteditable/i, "a Text block is still editable");
+  // An editable block holds its content as a text child, so the hostile string above was escaped by React.
+  assert.match(html, /contentEditable="plaintext-only"/);
 });
 
 test("each figure shows a hostile title and caption as text", () => {

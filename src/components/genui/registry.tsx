@@ -2,13 +2,15 @@
 
 import { defineRegistry, useStateStore } from "@json-render/react";
 import { CheckIcon } from "@phosphor-icons/react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ScrollFade } from "@/components/ui/scroll-fade";
 import { catalog } from "@/lib/genui/catalog";
 import { NOTE_PATH } from "@/lib/genui/note";
+import { cn } from "@/lib/utils";
 import { formatValue, numericColumns, TABLE_ROW_CAP, type Cell } from "@/lib/genui/format";
-import { Figure } from "./figure-frame";
+import { EditableField, fieldText } from "./editable-field";
+import { Figure, FigureHost } from "./figure-frame";
 import { CalloutView } from "./figures/callout";
 import { DataTable } from "./figures/data-table";
 import { MetricView } from "./figures/metric";
@@ -17,7 +19,7 @@ import { MetricView } from "./figures/metric";
 export const CalloutShowsNote = createContext(false);
 
 // The original eight keep their props and draw in the figure style (docs/slices/25.md, "Mapping that keeps the old
-// eight rendering"): no card surface, rules for a table, a 2 px rule for a callout, read-only text. The figures draw in
+// eight rendering"): no card surface, rules for a table, a 2 px rule for a callout, text that edits in place. The figures draw in
 // their own frame, from code each loads on first use.
 export const { registry } = defineRegistry(catalog, {
   components: {
@@ -64,32 +66,51 @@ function TableView({ columns, rows }: { columns: string[]; rows: Cell[][] }) {
   return <DataTable columns={columns.map((label, index) => ({ label, numeric: numeric[index] ?? false }))} rows={rows} cap={TABLE_ROW_CAP} />;
 }
 
-/** Text or code, as written. It is not editable: an edit never reached the model or the saved reply. */
+// A dashed border at rest, solid on hover, the accent on focus. The mark on focus is the border, so the outline is off.
+const CODE_BODY = "w-max min-w-full px-4 pb-3 font-mono text-code";
+// Forced colors map both borders to one system color, so focus keeps a system-colored outline that hover lacks.
+const FORCED_FOCUS = "forced-colors:focus:outline-2 forced-colors:focus:outline-solid forced-colors:focus:outline-[Highlight] forced-colors:focus:-outline-offset-2";
+const FIELD = "border border-dashed border-line-strong transition-colors duration-150 ease-out hover:border-solid";
+
+/**
+ * Text or code that the reader can change in place. The edit lives in the page only: it is not sent to the model or
+ * saved, and a reload shows the reply as written. `plaintext-only` takes a paste as text, and the content is a React
+ * text child, so nothing typed is read as markup. Source changes reach the field only while it is untouched (`EditableField`).
+ */
 function TextView({ label, content, format }: { label?: string | null; content: string; format?: "plain" | "code" | null }) {
+  const code = format === "code";
+  const field = useRef<HTMLElement | null>(null);
   const [copied, setCopied] = useState(false);
+  // A shared copy (the share page and its preview) is read-only: the reader sees the text, with no field to change.
+  const { shared } = useContext(FigureHost);
+  const name = label || (code ? "Generated code" : "Generated text");
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {label ? <p className="text-meta text-muted-foreground">{label}</p> : null}
-      {format === "code" ? (
-        <div className="relative min-w-0 rounded-lg bg-sunken">
+      {code ? (
+        <div data-text-field={shared ? undefined : ""} className={cn("relative min-w-0 rounded-lg bg-sunken", shared ? undefined : cn("has-[[role=textbox]:focus]:border-solid has-[[role=textbox]:focus]:border-brand", FIELD))}>
           <div className="flex h-9 items-center justify-end px-2">
             <Button
               type="button"
               variant="ghost"
               size="xs"
               className="pointer-coarse:h-10"
-              onClick={() => navigator.clipboard.writeText(content).then(() => setCopied(true), () => setCopied(false))}
+              onClick={() => navigator.clipboard.writeText(field.current ? fieldText(field.current) : content).then(() => setCopied(true), () => setCopied(false))}
               onBlur={() => setCopied(false)}
             >
               {copied ? <><CheckIcon weight="bold" aria-hidden className="size-3.5" />Copied</> : "Copy"}
             </Button>
           </div>
           <ScrollFade axis="x" fade="var(--bg-sunken)">
-            <pre className="w-max min-w-full px-4 pb-3 font-mono text-code">{content}</pre>
+            {shared ? <pre className={CODE_BODY}>{content}</pre> : <EditableField as="pre" content={content} label={name} fieldRef={field} spellCheck={false} className={`${CODE_BODY} outline-none ${FORCED_FOCUS}`} />}
           </ScrollFade>
         </div>
       ) : (
-        <p className="text-prose whitespace-pre-wrap break-words">{content}</p>
+        shared ? (
+          <p className="text-prose whitespace-pre-wrap break-words">{content}</p>
+        ) : (
+          <EditableField as="div" content={content} label={name} fieldRef={field} spellCheck fieldProps={{ "data-text-field": "" }} className={cn("rounded-md px-2.5 py-1.5 text-prose whitespace-pre-wrap break-words outline-none focus:border-solid focus:border-brand", FORCED_FOCUS, FIELD)} />
+        )
       )}
     </div>
   );
