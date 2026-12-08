@@ -15,7 +15,7 @@ const NAMES = { dark: "Dark", dim: "Dim", light: "Light", pear: "Pear", cobalt: 
 const RENAMED = { "--spring-snap": "--ease-snap" };
 // Spacing equals Tailwind's scale, --hit sits under the 44px touch rule, and type is checked on real text below. The
 // selected segment's chip (--seg-thumb, --seg-thumb-shadow) is an ink line by the operator's decision of 2026-12-08.
-const NOT_PORTED = /^--(s-\d+|hit|t-|lh-|w-|track-|seg-thumb)/;
+const NOT_PORTED = /^--(?:(?:s-\d+|hit|t-|lh-|w-|track-)|(?:seg-thumb|seg-thumb-edge|seg-thumb-shadow)$)/;
 const SENTINEL = [255, 0, 255, 1];
 const OLD_CURVE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
 const LAST_WORDS = "only a guess about the future";

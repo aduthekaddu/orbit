@@ -135,6 +135,9 @@ function styleIn(el, pseudo) {
     fontWeight: Number(style.fontWeight),
     fontFamily: style.fontFamily,
     translate: style.translate,
+    transform: style.transform,
+    visibility: style.visibility,
+    display: style.display,
     scale: style.scale,
     opacity: Number(style.opacity),
     transformOrigin: style.transformOrigin,
@@ -155,39 +158,44 @@ function normalize(raw) {
 
 const read = async (locator, pseudo) => normalize(await locator.evaluate(styleIn, pseudo));
 
-// Runs in the page: for each visible segmented control with a checked item, the room between the bar and the checked
-// item's content, the ink of its text (from the font's own metrics, not its line box) and the box of a dot beside it.
-function barClearance() {
+// Runs in the page: for each expected row (its label and the choice just made), the room between the bar and the checked
+// item's content, the ink of its text (from the font's own metrics, not its line box) and the box of a dot beside it. A
+// row that is not there, has no thumb or has another item checked is a problem, not a skipped row.
+function barClearance(expected) {
   const canvas = document.createElement("canvas").getContext("2d");
-  return [...document.querySelectorAll('[data-slot="toggle-group"]')]
-    .filter((group) => group.checkVisibility() && group.querySelector('[data-slot="toggle-group-thumb"]') && group.querySelector('[data-state="on"]'))
-    .map((group) => {
-      const thumb = group.querySelector('[data-slot="toggle-group-thumb"]');
-      const on = group.querySelector('[data-state="on"]');
-      const t = thumb.getBoundingClientRect();
-      const after = getComputedStyle(thumb, "::after");
-      const barTop = t.bottom - parseFloat(after.bottom) - parseFloat(after.height);
-      const bottoms = [];
-      const walker = document.createTreeWalker(on, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const text = node.textContent.trim();
-        if (!text) continue;
-        const style = getComputedStyle(node.parentElement);
-        canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-        const m = canvas.measureText(text);
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        for (const r of range.getClientRects()) bottoms.push(r.bottom - (m.fontBoundingBoxDescent - m.actualBoundingBoxDescent));
-      }
-      for (const dot of on.querySelectorAll('span[aria-hidden="true"]')) bottoms.push(dot.getBoundingClientRect().bottom);
-      const label = group.getAttribute("aria-labelledby") ? document.getElementById(group.getAttribute("aria-labelledby"))?.textContent : group.getAttribute("aria-label");
-      return { label, checked: on.getAttribute("aria-label") ?? on.textContent.trim(), gap: bottoms.length ? barTop - Math.max(...bottoms) : NaN };
-    });
+  return Object.entries(expected).map(([label, choice]) => {
+    const group = [...document.querySelectorAll('[data-slot="toggle-group"]')].find((node) => node.checkVisibility() && document.getElementById(node.getAttribute("aria-labelledby") ?? "")?.textContent === label);
+    if (!group) return { label, choice, problem: "no such row on screen" };
+    const thumb = group.querySelector('[data-slot="toggle-group-thumb"]');
+    if (!thumb?.checkVisibility()) return { label, choice, problem: "no thumb on screen" };
+    const checked = [...group.querySelectorAll('[role="radio"][aria-checked="true"]')];
+    if (checked.length !== 1 || (checked[0].getAttribute("aria-label") ?? checked[0].textContent.trim()) !== choice) return { label, choice, problem: `${checked.map((node) => node.getAttribute("aria-label") ?? node.textContent.trim()).join(", ") || "nothing"} is checked` };
+    const on = checked[0];
+    const t = thumb.getBoundingClientRect();
+    const after = getComputedStyle(thumb, "::after");
+    const barTop = t.bottom - parseFloat(after.bottom) - parseFloat(after.height);
+    const bottoms = [];
+    const walker = document.createTreeWalker(on, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent.trim();
+      if (!text) continue;
+      const style = getComputedStyle(node.parentElement);
+      canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const m = canvas.measureText(text);
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) bottoms.push(r.bottom - (m.fontBoundingBoxDescent - m.actualBoundingBoxDescent));
+    }
+    for (const dot of on.querySelectorAll('span[aria-hidden="true"]')) bottoms.push(dot.getBoundingClientRect().bottom);
+    return { label, choice, gap: bottoms.length ? barTop - Math.max(...bottoms) : NaN };
+  });
 }
 
-// The bar clears the checked label's ink and the Accent dot by 2px or more, in every visible row.
-async function checkClearance(c, what, page) {
-  for (const row of await page.evaluate(barClearance)) c.ok(`${what}: the bar clears ${row.label} (${row.checked}) by ${Number.isNaN(row.gap) ? "no content" : `${row.gap.toFixed(1)}px`}`, row.gap >= 2);
+// The bar clears the checked label's ink and the Accent dot by 2px or more in every expected row.
+async function checkClearance(c, what, page, expected) {
+  for (const row of await page.evaluate(barClearance, expected)) {
+    c.ok(`${what}: ${row.label} (${row.choice}): ${row.problem ?? `the bar clears it by ${Number.isNaN(row.gap) ? "no content" : `${row.gap.toFixed(1)}px`}`}`, !row.problem && row.gap >= 2);
+  }
 }
 
 // The segmented control's selection mark is a 2px ink bar on the thumb's ::after, under the checked item: the item's width
@@ -195,17 +203,25 @@ async function checkClearance(c, what, page) {
 // nothing. This look deliberately differs from the prototype's chip (.seg-thumb) by the operator's decision of 2026-12-08.
 async function checkBar(c, what, thumb, item) {
   const [t, bar, i] = [await read(thumb), await read(thumb, "::after"), await read(item)];
+  // The resolved --ink of the page's theme, and the weight of a label that is not checked.
+  const ink = parseColor(await thumb.evaluate(() => { const probe = document.createElement("i"); probe.style.color = "var(--ink)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }));
+  const unchecked = await read(item.locator("xpath=..").locator('[role="radio"][aria-checked="false"]').first());
+  // Opacity above the bar: the thumb's own, and every ancestor's.
+  const opacity = await thumb.evaluate((node) => { let value = 1; for (let n = node; n; n = n.parentElement) value *= Number(getComputedStyle(n).opacity); return value; });
   c.len(`${what}: thumb left`, t.left, i.left, 1)
     .len(`${what}: thumb top`, t.top, i.top, 1)
     .len(`${what}: thumb width`, t.width, i.width, 1)
     .len(`${what}: thumb height`, t.height, i.height, 1)
     .ok(`${what}: the thumb draws no fill, edge or shadow`, t.background[3] === 0 && t.borderWidth === 0 && t.boxShadow.length === 0)
+    .ok(`${what}: the bar is drawn (opacity ${bar.opacity * opacity}, visibility ${bar.visibility}, display ${bar.display})`, Math.abs(bar.opacity * opacity - 1) < 0.001 && bar.visibility === "visible" && bar.display !== "none")
+    .ok(`${what}: the bar is not moved (translate ${bar.translate}, transform ${bar.transform})`, bar.translate === "none" && bar.transform === "none")
     .len(`${what}: bar width`, bar.width, i.width - 20, 1)
     .len(`${what}: bar height`, bar.height, 2, 0.1)
     .len(`${what}: bar inset from the item's left`, t.left + bar.insetLeft - i.left, 10, 1)
     .len(`${what}: bar above the item's bottom`, i.bottom - (t.bottom - bar.insetBottom), 0, 0.5)
     .ok(`${what}: bar ends are round (radius ${bar.radius})`, bar.radius >= bar.height / 2)
-    .color(`${what}: bar is the ink of the checked label`, bar.background, i.color);
+    .color(`${what}: bar is the resolved --ink`, bar.background, ink)
+    .len(`${what}: checked label weight is an unchecked label's`, i.fontWeight, unchecked.fontWeight, 0);
   return { thumb: t, bar, item: i };
 }
 
@@ -521,12 +537,12 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       if (thumbs !== 1) c.ok(`one thumb element: found ${thumbs}`, false);
       else {
         await checkBar(c, "Dark", thumb, checkedItem());
-        await checkClearance(c, "md", page);
+        await checkClearance(c, "md", page, { Theme: "Dark", "Text size": "Medium", "Reply font": "Sans", "Chat width": "Normal", Accent: "Pear" });
         const accent = page.getByRole("radiogroup", { name: "Accent" });
         for (const name of ["Cobalt", "Ink", "Pear"]) {
           await accent.getByRole("radio", { name, exact: true }).click();
           await settled(page);
-          await checkClearance(c, `md, accent ${name}`, page);
+          await checkClearance(c, `md, accent ${name}`, page, { Theme: "Dark", "Text size": "Medium", "Reply font": "Sans", "Chat width": "Normal", Accent: name });
         }
         c.transition("thumb translate", (await read(thumb)).transitions.translate, want.segmentedThumb.transitions.translate);
       }
@@ -1147,7 +1163,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
           await eventually(() => radio.getAttribute("aria-checked"), (value) => value === "true", { timeoutMs: 5_000, what: `${name} checked` });
           await settled(touch);
           await checkBar(s, name, thumb, radio);
-          await checkClearance(s, `largest text, ${name}`, touch);
+          await checkClearance(s, `largest text, ${name}`, touch, { Theme: name, "Text size": "Extra large", "Reply font": "Sans", Accent: "Pear" });
         }
         await group.getByRole("radio", { name: "Dark", exact: true }).focus();
         const jump = await motion(touch, ['[data-slot="toggle-group-thumb"]'], () => touch.keyboard.press("ArrowRight"), () => false);
