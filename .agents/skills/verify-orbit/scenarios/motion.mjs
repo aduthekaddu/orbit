@@ -22,7 +22,7 @@ function installProbe() {
   // scale or turn left in its variables.
   const moves = (record, target) => {
     if (record.kind === "transition") return ["transform", "translate", "scale", "rotate"].includes(record.name);
-    // A keyframe animation of its own (rise) moves when any keyframe holds a transform other than the identity.
+    // A keyframe animation of its own (a message landing) moves when any keyframe holds a transform other than the identity.
     if (record.name !== "enter" && record.name !== "exit") return Boolean(record.keyframeMoves);
     if (!target) return false;
     const style = getComputedStyle(target);
@@ -32,7 +32,7 @@ function installProbe() {
   };
   const push = (record, target) => {
     const expected = state.expect.flatMap((e, i) =>
-      (e.name === record.name || (e.name === "transition" && record.kind === "transition")) && target?.matches(e.selector) && (!e.labelled || labelledBy(target) === e.labelled) ? [i] : [],
+      (e.name === record.name || e.names?.includes(record.name) || (e.name === "transition" && record.kind === "transition")) && target?.matches(e.selector) && (!e.labelled || labelledBy(target) === e.labelled) ? [i] : [],
     );
     state.records.push({ ...record, on: label(target), expected, moves: moves(record, target) });
   };
@@ -194,16 +194,16 @@ export default async function motion({ page, origin, useProvider, step, shot }) 
     }
 
     if (view.reduced) {
-      // A sent message rises on animate-rise, and a running label wears shimmer-text; reduced motion keeps the 80 ms fade of
-      // the first and the solid ink of the second.
+      // A sent message lands (message-land on the person's bubble; rise-fade on the old animate-rise), and a running label
+      // wears shimmer-text; reduced motion keeps the 80 ms fade of the first and the solid ink of the second.
       await tab.goto(`${origin}/c/${other}`);
       const composer = tab.getByRole("textbox");
       await composer.waitFor({ timeout: 15_000 });
       await measure(
         "a sent message appears",
-        [{ what: "message rise", name: "rise-fade", selector: ".animate-rise" }],
+        [{ what: "message landing", names: ["rise-fade", "message-land"], selector: ".animate-rise, .message-land" }],
         async () => {
-          await composer.fill("[qa:plain] rise");
+          await composer.fill("[qa:plain] landing");
           await composer.press("Enter");
         },
         () => tab.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 30_000 }).catch(() => {}),
