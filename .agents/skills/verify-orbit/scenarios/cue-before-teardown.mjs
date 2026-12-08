@@ -253,7 +253,10 @@ async function phoneSteps({ page, origin, step }) {
     await target.locator("[data-undo-toast] button").dispatchEvent("click");
     await target.evaluate(() => window.__frames.release());
     const left = await eventually(() => row(drawer, b).count(), (count) => count === 0, { timeoutMs: 5_000, what: "B's row to leave in its own frame" }).then(() => true, () => false);
-    step("phone overlapping deletes: the Undo of A's toast, pressed in B's cue frame, does not bring B back", left && (await toast(target).isVisible()), `row B left ${left}, toast ${await toast(target).isVisible()}`);
+    // B's toast mounts in B's own frame, and the drawer is hidden from the accessibility tree until the closing sheet's
+    // cleanup has run, so the toast is waited for, not read once.
+    const shown = await eventually(() => toast(target).isVisible(), Boolean, { timeoutMs: 10_000, what: "B's Undo toast to show" }).then(() => true, () => false);
+    step("phone overlapping deletes: the Undo of A's toast, pressed in B's cue frame, does not bring B back", left && shown, `row B left ${left}, toast ${shown}`);
     step("phone overlapping deletes: A's request was sent and B's was not", sent.includes(a) && !sent.includes(b), `DELETE sent for: ${sent.join(", ")}`);
     await nav.release();
     await target.waitForURL(new RegExp(`/c/${UUID}\\?new$`), { timeout: 30_000 });
