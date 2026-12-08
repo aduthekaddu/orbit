@@ -539,31 +539,31 @@ export function AppShell({
         </Dialog>
 
         <div data-slot="pane" className="absolute inset-0 flex flex-col">
-          <header ref={header} data-slot="chat-header" className="relative z-10 flex h-12 shrink-0 items-center bg-background px-1 md:h-(--header-h) md:pr-3 md:pl-4">
+          <header ref={header} data-slot="chat-header" className="relative z-10 flex h-12 shrink-0 items-center gap-0.5 bg-background px-1 md:h-(--header-h) md:pr-3 md:pl-4">
             <Button variant="ghost" size="icon" onClick={openSidebar} aria-label="Open sidebar" className={cn(headerButton, "md:hidden")}>
               <ListIcon weight="bold" className={headerIcon} />
             </Button>
-            <div data-slot="header-left" data-pane-move="full" className="flex min-w-0 flex-1 flex-col items-center px-1 md:flex-initial md:items-start md:px-0">
+            {/* The title keeps its place when another page changes the buttons beside it, so a page arriving shifts
+                nothing; the prototype's phone title is centered. */}
+            <div data-slot="header-left" data-pane-move="full" className="flex min-w-0 flex-1 flex-col items-start px-1 md:px-0">
               {/* A page that is not a chat holds its own heading on desktop, so its title shows here only on a phone. */}
               <h1 data-slot="header-title" className={cn("max-w-full truncate text-title font-title text-foreground max-md:text-[0.9375rem]", !isChat && "md:hidden")}>
                 {title}
               </h1>
               <div ref={setModelSlot} data-slot="header-model" className="hidden max-w-full truncate text-meta text-tertiary empty:hidden md:block" />
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-0.5">
-              {/* Page actions, such as the chat's Share and Files and the thread's Prompts button, render here. */}
-              <div ref={setHeaderSlot} className="contents" />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" onClick={newChat} aria-label="New chat" className={cn(headerButton, "md:hidden")}>
-                    <NotePencilIcon weight="bold" className={headerIcon} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="flex items-center gap-2">
-                  New chat <ShortcutKbd name="newChat" />
-                </TooltipContent>
-              </Tooltip>
-            </div>
+            {/* Page actions, such as the chat's Share and Files and the thread's Prompts button, render here. */}
+            <div ref={setHeaderSlot} className="contents" />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={newChat} aria-label="New chat" className={cn(headerButton, "md:hidden")}>
+                  <NotePencilIcon weight="bold" className={headerIcon} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="flex items-center gap-2">
+                New chat <ShortcutKbd name="newChat" />
+              </TooltipContent>
+            </Tooltip>
           </header>
           <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
             <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>{children}</DraftLeavesUndoFocus.Provider>

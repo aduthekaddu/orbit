@@ -200,6 +200,10 @@ export const ChatRow = memo(function ChatRow({
   return (
     <div
       data-chat-row={chat.id}
+      // The row's states as attributes, so its styles need no :has() over every row of a long list.
+      data-active={active || undefined}
+      data-menu-open={menuOpen || undefined}
+      data-writing={(writing && !renaming) || undefined}
       className={cn(
         "relative shrink-0",
         // A dialog that closes over the phone drawer restyles every row under it. Rows off screen skip that, so the
