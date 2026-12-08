@@ -74,6 +74,17 @@ const idle = (tab) => tab.evaluate(() => new Promise((resolve) => requestIdleCal
 const frames = (tab, count = 2) => tab.evaluate((n) => new Promise((resolve) => { let left = n; const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }), count);
 const top = async (locator) => Math.round((await locator.boundingBox()).y);
 
+// A popover moves its top edge while it opens. Radix starts that animation once it has placed the popover, which
+// can be after the popover shows, so wait for the placing, then for every animation to end.
+async function opened(locator, what) {
+  await eventually(
+    () => locator.evaluate((node) => !node.closest("[data-radix-popper-content-wrapper]").style.transform.includes("-200%")),
+    Boolean,
+    { timeoutMs: 10_000, what: `${what} to be placed` },
+  );
+  await locator.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
+}
+
 // A prompt that is on screen must stay on screen from the first frame that shows it.
 function watchPrompt() {
   const seen = { shown: 0, lost: 0 };
@@ -340,6 +351,12 @@ export default async function lazyFailures(context) {
       { label: "", prepare: undefined },
       { label: " at the largest text size", prepare: (tab) => tab.addInitScript(() => document.addEventListener("DOMContentLoaded", () => document.documentElement.setAttribute("data-text-size", "xl"))) },
       { label: " with the font files blocked", prepare: (tab) => tab.route("**/*.woff2", (route) => route.abort()) },
+      // A slow machine reads the popover early in its 150ms open animation. Stretching the animation does that on any machine.
+      { label: " with a slow open animation", prepare: (tab) => tab.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = '[data-slot="popover-content"] { animation-duration: 2s !important; }';
+        document.head.append(style);
+      })) },
     ];
     for (const variant of variants) {
       for (const spec of [
@@ -351,6 +368,7 @@ export default async function lazyFailures(context) {
           const container = tab.locator(spec.container);
           await spec.trigger(tab).click();
           await container.waitFor({ timeout: 5_000 });
+          await opened(container, spec.name);
           await frames(tab, 3);
           const held = await top(container);
           const slug = `${spec.name.toLowerCase().replace(" ", "-")}${variant.label.replaceAll(" ", "-")}`;

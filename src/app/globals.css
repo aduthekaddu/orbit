@@ -186,6 +186,8 @@
   --switch-knob-off: light-dark(#ffffff, color-mix(in srgb, var(--ink) 72%, var(--bg-raised)));
   --seg-track: color-mix(in srgb, var(--ink) 6%, transparent);
   --seg-thumb: light-dark(#ffffff, color-mix(in srgb, var(--ink) 13%, var(--bg-page)));
+  /* The quietest ink-hue line that reads at least 3.1:1 on the page, the raised surface and the track over each (WCAG 1.4.11 for the checked state). */
+  --seg-thumb-edge: light-dark(#84837f, #7e7c77);
 
   /* Accent: Pear by default. A preset keeps its name so a swatch shows it whatever the chosen accent is. */
   --accent-preset-pear: light-dark(#566f12, #c8dc6c);
@@ -282,6 +284,7 @@
   --scrim: rgb(14 13 12 / 0.5);
   --ink-2: #aba79e;
   --ink-3: #97958c;
+  --seg-thumb-edge: #888682;
 }
 
 :root[data-theme="light"] {
@@ -289,7 +292,7 @@
   --smoothing: auto;
   --shadow-float: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 6px -2px rgb(32 31 28 / 0.1), 0 16px 32px -10px rgb(32 31 28 / 0.18);
   --shadow-tooltip: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 5px -1px rgb(32 31 28 / 0.1), 0 8px 16px -6px rgb(32 31 28 / 0.14);
-  --seg-thumb-shadow: 0 0 0 0.5px rgb(32 31 28 / 0.14), 0 1px 2px rgb(32 31 28 / 0.12);
+  --seg-thumb-shadow: 0 1px 2px rgb(32 31 28 / 0.12);
 }
 
 @media (prefers-color-scheme: light) {
@@ -298,7 +301,7 @@
     --smoothing: auto;
     --shadow-float: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 6px -2px rgb(32 31 28 / 0.1), 0 16px 32px -10px rgb(32 31 28 / 0.18);
     --shadow-tooltip: 0 0 0 0.5px rgb(32 31 28 / 0.16), 0 2px 5px -1px rgb(32 31 28 / 0.1), 0 8px 16px -6px rgb(32 31 28 / 0.14);
-    --seg-thumb-shadow: 0 0 0 0.5px rgb(32 31 28 / 0.14), 0 1px 2px rgb(32 31 28 / 0.12);
+    --seg-thumb-shadow: 0 1px 2px rgb(32 31 28 / 0.12);
   }
 }
 
@@ -644,7 +647,7 @@
  * utilities win.
  */
 @layer components {
-  /* Placed by --col and --row from the checked index; a tertiary edge gives the checked state 3:1 against the track. */
+  /* Placed by --col and --row from the checked index; --seg-thumb-edge gives the checked state 3:1 against the surface. */
   [data-slot="toggle-group-thumb"] {
     position: absolute;
     top: 0.125rem;
@@ -652,7 +655,7 @@
     z-index: -10;
     width: calc((100% - 0.25rem) / var(--cols, 1));
     height: calc((100% - 0.25rem) / var(--rows, 1));
-    border: 1px solid var(--ink-3);
+    border: 0.5px solid var(--seg-thumb-edge);
     border-radius: var(--r-6);
     background-color: var(--seg-thumb);
     box-shadow: var(--seg-thumb-shadow);
@@ -803,6 +806,55 @@
   [data-slot="switch"][data-state="checked"] > span {
     translate: 0.75rem 0;
     background-color: var(--bg-raised);
+  }
+  /* The knob changes color and does not travel. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="switch"] > span {
+      transition: background-color var(--dur-3) var(--ease-out);
+    }
+  }
+
+  /* A touch item is its own 44 by 44 target, so the rows of a grid never share a hit area. */
+  @media (pointer: coarse) {
+    [data-slot="toggle-group-item"] {
+      min-height: var(--spacing-touch);
+      min-width: var(--spacing-touch);
+    }
+  }
+
+  /* Forced colors paint no box shadow or fill, so the field's ring and the switch's track and knob take system colors. */
+  @media (forced-colors: active) {
+    [data-slot="select-trigger"],
+    [data-slot="input"],
+    [data-slot="switch"] {
+      border: 1px solid ButtonText;
+    }
+    [data-slot="select-trigger"]:disabled,
+    [data-slot="input"]:disabled,
+    [data-slot="switch"]:disabled {
+      border-color: GrayText;
+    }
+    [data-slot="switch"] {
+      padding: 1px;
+      background-color: Canvas;
+    }
+    [data-slot="switch"] > span {
+      background-color: ButtonText;
+      box-shadow: none;
+    }
+    [data-slot="switch"][data-state="checked"] {
+      background-color: ButtonText;
+    }
+    [data-slot="switch"][data-state="checked"] > span {
+      background-color: Canvas;
+    }
+    /* The hover rules above name a state and :hover, so these name them too and the system fills win under the pointer. */
+    [data-slot="switch"]:not(:disabled):hover {
+      background-color: Canvas;
+    }
+    [data-slot="switch"][data-state="checked"]:not(:disabled):hover {
+      background-color: ButtonText;
+    }
   }
 }
 

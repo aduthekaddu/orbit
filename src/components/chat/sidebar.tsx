@@ -273,7 +273,7 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
             </Button>
           </DialogTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top">Sign out</TooltipContent>
+        <TooltipContent side="right">Sign out</TooltipContent>
       </Tooltip>
       <DialogContent
         aria-describedby={undefined}
