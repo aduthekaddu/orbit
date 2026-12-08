@@ -32,7 +32,8 @@ function ToggleGroup({ className, style, children, columns, value, onKeyDownCapt
       data-slot="toggle-group"
       value={value}
       onKeyDownCapture={(event) => {
-        movedByKey.current = MOVES.has(event.key);
+        // Radix ignores an arrow key held with a modifier, so only a plain one moves focus on its own.
+        movedByKey.current = MOVES.has(event.key) && !(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey);
         onKeyDownCapture?.(event);
       }}
       onPointerDownCapture={(event) => {

@@ -435,7 +435,7 @@ function Permissions({ row, store }: { row: ServerRow; store: McpServersStore })
                   className="w-full shrink-0 sm:w-fit"
                 >
                   {MCP_TOOL_MODES.map((option) => (
-                    <ToggleGroupItem key={option} value={option} className="pointer-coarse:h-11 pointer-coarse:min-w-11">
+                    <ToggleGroupItem key={option} value={option}>
                       {MODE_LABELS[option]}
                     </ToggleGroupItem>
                   ))}

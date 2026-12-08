@@ -50,7 +50,7 @@ function SelectContent({
         data-slot="select-content"
         className={cn(
           menuSurface,
-          "relative max-h-(--radix-select-content-available-height) min-w-32 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto",
+          "relative max-h-(--radix-select-content-available-height) max-w-(--radix-select-content-available-width) min-w-32 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto",
           className,
         )}
         position={position}
@@ -76,7 +76,7 @@ function SelectLabel({ className, ...props }: React.ComponentProps<typeof Select
 
 function SelectItem({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Item>) {
   return (
-    <SelectPrimitive.Item data-slot="select-item" className={cn(menuItem, "w-full pr-9 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2", className)} {...props}>
+    <SelectPrimitive.Item data-slot="select-item" className={cn(menuItem, "w-full pr-9 wrap-anywhere *:[span]:last:flex *:[span]:last:min-w-0 *:[span]:last:items-center *:[span]:last:gap-2", className)} {...props}>
       <span className="absolute right-2.5 flex size-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
           <CheckIcon weight="bold" className="size-4 text-foreground" />

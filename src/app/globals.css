@@ -805,6 +805,48 @@
     translate: 0.75rem 0;
     background-color: var(--bg-raised);
   }
+  /* The knob changes color and does not travel. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="switch"] > span {
+      transition: background-color var(--dur-3) var(--ease-out);
+    }
+  }
+
+  /* A touch item is its own 44 by 44 target, so the rows of a grid never share a hit area. */
+  @media (pointer: coarse) {
+    [data-slot="toggle-group-item"] {
+      min-height: 2.75rem;
+      min-width: 2.75rem;
+    }
+  }
+
+  /* Forced colors paint no box shadow or fill, so the field's ring and the switch's track and knob take system colors. */
+  @media (forced-colors: active) {
+    [data-slot="select-trigger"],
+    [data-slot="input"],
+    [data-slot="switch"] {
+      border: 1px solid ButtonText;
+    }
+    [data-slot="select-trigger"]:disabled,
+    [data-slot="input"]:disabled,
+    [data-slot="switch"]:disabled {
+      border-color: GrayText;
+    }
+    [data-slot="switch"] {
+      padding: 1px;
+      background-color: Canvas;
+    }
+    [data-slot="switch"] > span {
+      background-color: ButtonText;
+      box-shadow: none;
+    }
+    [data-slot="switch"][data-state="checked"] {
+      background-color: ButtonText;
+    }
+    [data-slot="switch"][data-state="checked"] > span {
+      background-color: Canvas;
+    }
+  }
 }
 
 /* A control's own motion (proto/core/css/base.css .btn): its colors change over --dur-1, a press scales over --dur-2. */
