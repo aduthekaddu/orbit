@@ -35,6 +35,18 @@ const diagramTags = Object.fromEntries([...DIAGRAMS, ...LESSONS].flatMap((name) 
 export const STRESS_FIXTURES = Object.fromEntries(
   fs.readdirSync(path.join(dir, "stress")).filter((file) => file.endsWith(".json")).sort().map((file) => [file.slice(0, -5), read(path.join("stress", file))]),
 );
+// The stress set is larger than one call may be (100,000 characters), so it comes as two calls in one reply, each about
+// half of it by size: one page still holds every stress figure.
+const stressHalves = (() => {
+  const halves = [{}, {}];
+  const sizes = [0, 0];
+  for (const [name, spec] of Object.entries(STRESS_FIXTURES).sort(([, p], [, q]) => JSON.stringify(q).length - JSON.stringify(p).length)) {
+    const half = sizes[0] <= sizes[1] ? 0 : 1;
+    halves[half][name] = spec;
+    sizes[half] += JSON.stringify(spec).length;
+  }
+  return halves;
+})();
 
 /** A Card whose children are the given one-element specs, each figure once. */
 function cardOf(title, specs) {
@@ -172,7 +184,7 @@ export function figureArgs(scenario) {
     "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts, ...Object.fromEntries([...DIAGRAMS, ...LESSONS].map((name) => [name, FIGURE_FIXTURES[name]])) }),
     // The five figures of slice 25c on one page, so one load serves every check of figures-lessons.
     "fig-lessons": cardOf("Every lesson", Object.fromEntries(LESSONS.map((name) => [name, FIGURE_FIXTURES[name]]))),
-    "fig-stress": cardOf("Stress", STRESS_FIXTURES),
+    "fig-stress": cardOf("Stress", stressHalves[0]),
     "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts", ...DIAGRAMS, ...LESSONS].map((name) => {
       const spec = structuredClone(FIGURE_FIXTURES[name]);
       delete spec.elements[spec.root].props.title;
@@ -223,6 +235,7 @@ export const BELOW_AFTER = {
   "fig-below-lessons": [FIGURE_FIXTURES.steps],
   "fig-below-learn": [FIGURE_FIXTURES.cards, FIGURE_FIXTURES.compare],
   "fig-below-time": [FIGURE_FIXTURES.plot],
+  "fig-stress": [cardOf("Stress, continued", stressHalves[1])],
 };
 
 /** The tags whose replies share one call id, so a reply on another branch reuses it. */
