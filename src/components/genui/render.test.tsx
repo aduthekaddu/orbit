@@ -112,11 +112,13 @@ test("the original eight draw in the new style: no card surface, editable text, 
   assert.match(html, /role="textbox" contentEditable="plaintext-only"[^>]*>Editable words<\/div>/);
 });
 
-test("a shared copy draws the text read-only", () => {
-  const spec = { root: "t", elements: { t: { type: "Text", props: { content: "Shared words", format: "plain" }, children: [] }, c: { type: "Text", props: { content: "let x = 1", format: "code" }, children: [] } } };
-  const html = renderToStaticMarkup(<ReadOnlyWidget spec={spec as never} />);
-  assert.match(html, />Shared words</);
-  assert.doesNotMatch(html, /contenteditable|role="textbox"|data-text-field/i);
+test("a shared copy draws plain text and code read-only", () => {
+  for (const [format, content, tag] of [["plain", "Shared words", "p"], ["code", "let x = 1", "pre"]] as const) {
+    const spec = { root: "t", elements: { t: { type: "Text", props: { content, format }, children: [] } } };
+    const html = renderToStaticMarkup(<ReadOnlyWidget spec={spec as never} />);
+    assert.match(html, new RegExp(`<${tag}[^>]*>${content}</${tag}>`), format);
+    assert.doesNotMatch(html, /contenteditable|role="textbox"|data-text-field/i, format);
+  }
 });
 
 test("a table of 13 rows opens at 12 with Show all 13 rows", () => {

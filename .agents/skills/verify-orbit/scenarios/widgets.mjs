@@ -176,7 +176,8 @@ export default async function widgets({ page, origin, step, shot }) {
     }
   }
   await setTheme(page, origin, "dark");
-  await sharedTextStaysReadOnly({ page, origin, step, url: urls.all });
+  await sharedTextStaysReadOnly({ page, origin, step, url: urls.all, codeUrl: urls.long });
+  await checkForcedColors(step, page, origin, urls.all, cookies, VIEWS[0]);
   await storedBeforeFigures({ page, origin, step });
 }
 
@@ -225,10 +226,18 @@ async function checkEditable(step, tab, root, view, { name, frame }) {
   const pasted = await eventually(() => box.evaluate((el) => ({ text: el.textContent, elements: el.querySelectorAll("*").length, ran: window.__pasted ?? 0 })), (read) => read.text.includes("plain pasted"), { timeoutMs: 3_000, what: "the pasted text" }).catch(() => null);
   step(`${label} takes a paste as plain text`, pasted !== null && pasted.elements === 0 && pasted.ran === 0 && !pasted.text.includes("bold"), JSON.stringify(pasted));
   if (frame === "code") {
-    await root.getByRole("button", { name: "Copy", exact: true }).click();
-    const copied = await eventually(() => tab.evaluate(() => navigator.clipboard.readText()), (text) => text.includes("plain pasted"), { timeoutMs: 3_000, what: "Copy to take the edited code" }).catch(() => "the original");
-    step(`${label} Copy takes the edited code`, copied.includes("<b>typed</b>") && copied.includes("plain pasted"), JSON.stringify(copied.slice(-40)));
+    await checkLines(step, tab, root, box, label);
     await box.focus();
+    if (!view.touch) {
+      await tab.keyboard.press("Tab");
+      const out = await box.evaluate((el) => document.activeElement !== el);
+      await tab.keyboard.press("Shift+Tab");
+      const inside = await box.evaluate((el) => document.activeElement === el);
+      await tab.keyboard.press("Shift+Tab");
+      const copyFocused = await root.getByRole("button", { name: "Copy", exact: true }).evaluate((el) => document.activeElement === el);
+      step(`${label} Tab leaves the code editor, Shift+Tab returns and goes on to Copy: no trap`, out && inside && copyFocused, JSON.stringify({ out, inside, copyFocused }));
+      await box.focus();
+    }
   }
   await tab.keyboard.press("Escape");
   const left = await box.evaluate((el) => document.activeElement !== el);
@@ -240,19 +249,79 @@ async function checkEditable(step, tab, root, view, { name, frame }) {
   step(`${label} shows the reply as written after a reload`, !again.includes("typed") && !again.includes("plain pasted"), JSON.stringify(again.slice(-40)));
 }
 
-/** A share link shows the editable text as plain text: nothing to focus or type in. */
-async function sharedTextStaysReadOnly({ page, origin, step, url }) {
-  const chatId = new URL(url).pathname.split("/").pop();
-  const { url: shareUrl } = await shareChat(page, origin, chatId);
-  const reader = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+/**
+ * Two lines typed with Enter and three lines pasted read back, and Copy puts them on the clipboard, with their line
+ * breaks. The clipboard holds a seed no expected text contains, so only Copy can satisfy the wait.
+ */
+async function checkLines(step, tab, root, box, label) {
+  await box.focus();
+  await tab.keyboard.press("Control+A");
+  await tab.keyboard.press("Delete");
+  await tab.keyboard.type("one");
+  await tab.keyboard.press("Enter");
+  await tab.keyboard.type("two");
+  await tab.evaluate(() => navigator.clipboard.writeText("seed a\nseed b\nseed c"));
+  await tab.keyboard.press("Control+End");
+  await tab.evaluate(() => navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob(["a\nb\nc"], { type: "text/plain" }) })]));
+  await tab.keyboard.press("ControlOrMeta+V");
+  await tab.evaluate(() => navigator.clipboard.writeText("SEED"));
+  await root.getByRole("button", { name: "Copy", exact: true }).click();
+  const expected = "one\ntwoa\nb\nc";
+  const copied = await eventually(() => tab.evaluate(() => navigator.clipboard.readText()), (text) => text === expected, { timeoutMs: 3_000, what: "Copy to put the two typed and three pasted lines on the clipboard" }).catch((error) => error.message.slice(-80));
+  step(`${label} Copy keeps the line breaks of typed and pasted lines`, copied === expected, JSON.stringify(copied));
+}
+
+/** Under forced colors hover and focus can share one border color, so focus keeps a system-colored outline hover lacks. */
+async function checkForcedColors(step, page, origin, url, cookies, view) {
+  const context = await page.context().browser().newContext({ viewport: { width: view.width, height: view.height }, forcedColors: "active" });
   try {
-    const shared = await reader.newPage();
-    await shared.goto(`${origin}${shareUrl}`);
-    await shared.getByText("Click this sentence to edit it in place.").waitFor({ timeout: 20_000 });
-    const editable = await shared.locator('[contenteditable], [role="textbox"]').count();
-    step("a share shows the generated text read-only", editable === 0, `${editable} editable elements`);
+    await context.addCookies(cookies);
+    const tab = await context.newPage();
+    await tab.goto(url);
+    await tab.locator(PART).first().waitFor({ timeout: 30_000 });
+    await settled(tab);
+    for (const name of ["Editable text"]) {
+      const box = tab.getByRole("textbox", { name, exact: true });
+      const outline = () => box.evaluate((el) => { const cs = getComputedStyle(el); return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), color: cs.outlineColor }; });
+      await tab.evaluate(() => document.activeElement?.blur());
+      await box.hover();
+      const hover = await outline();
+      await box.focus();
+      const focus = await outline();
+      step(`forced colors: ${name} shows an outline on focus that hover does not`, focus.style !== "none" && focus.width >= 2 && (hover.style === "none" || hover.width === 0), `hover ${JSON.stringify(hover)}, focus ${JSON.stringify(focus)}`);
+    }
   } finally {
-    await reader.close();
+    await context.close();
+  }
+}
+
+/** A share link shows the editable text as plain text: nothing to focus or type in. */
+async function sharedTextStaysReadOnly({ page, origin, step, url, codeUrl }) {
+  for (const [kind, chatUrl, words] of [["plain", url, "Click this sentence to edit it in place."], ["code", codeUrl, "supercalifragilistic"]]) {
+    const chatId = new URL(chatUrl).pathname.split("/").pop();
+    const { url: shareUrl } = await shareChat(page, origin, chatId);
+    const reader = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      const shared = await reader.newPage();
+      await shared.goto(`${origin}${shareUrl}`);
+      await shared.getByText(words, { exact: false }).first().waitFor({ timeout: 20_000 });
+      const read = await shared.evaluate(() => ({
+        editable: [...document.querySelectorAll("*")].filter((el) => el.isContentEditable || el.getAttribute("role") === "textbox").length,
+        ownerActions: [...document.querySelectorAll("button, textarea, [role=textbox]")].map((el) => el.getAttribute("aria-label") || el.textContent.trim()).filter((name) => /^(Share|Regenerate|Edit|Edit message|Ask anything|Send)$/.test(name)),
+      }));
+      step(`a signed-out share of ${kind} text has nothing editable and no owner action`, read.editable === 0 && read.ownerActions.length === 0, JSON.stringify(read));
+    } finally {
+      await reader.close();
+    }
+    // The preview in the owner's Share dialog draws the same snapshot, read-only too.
+    await page.goto(chatUrl);
+    await page.locator(PART).first().waitFor({ timeout: 30_000 });
+    await page.getByRole("toolbar", { name: "Chat actions" }).getByRole("button", { name: "Share", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Share chat" });
+    await dialog.getByText(words, { exact: false }).first().waitFor({ timeout: 20_000 });
+    const preview = await dialog.evaluate((node) => ({ editable: [...node.querySelectorAll("*")].filter((el) => el.isContentEditable || el.getAttribute("role") === "textbox").length }));
+    step(`the share preview of ${kind} text has nothing editable`, preview.editable === 0, JSON.stringify(preview));
+    await page.keyboard.press("Escape");
     await stopSharing(page, origin, chatId);
   }
 }
