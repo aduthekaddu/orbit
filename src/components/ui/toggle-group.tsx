@@ -2,67 +2,72 @@
 
 import * as React from "react";
 import * as ToggleGroupPrimitive from "@radix-ui/react-toggle-group";
-import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-const toggleVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] hover:bg-fill-hover hover:text-foreground focus:z-10 focus-visible:z-10 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-  {
-    variants: {
-      variant: {
-        default: "bg-transparent text-muted-foreground data-[state=on]:bg-fill-selected data-[state=on]:text-foreground",
-        outline:
-          "border bg-transparent text-muted-foreground data-[state=on]:border-foreground data-[state=on]:bg-fill-selected data-[state=on]:text-foreground",
-        pill: "rounded-full bg-transparent text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground",
-      },
-      size: {
-        default: "h-9 min-w-9 px-2.5",
-        sm: "h-8 min-w-8 px-2",
-        xs: "h-7 min-w-7 px-2 text-meta [&_svg:not([class*='size-'])]:size-3.5",
-      },
-    },
-    defaultVariants: { variant: "default", size: "default" },
-  },
-);
+// Keys that move Radix's roving focus. In a radio group they also check the item focus lands on. Radix moves focus a
+// task after the key, often after the key is up, so the flag lasts until focus lands or another key or a press comes.
+const MOVES = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
 
-type ToggleVariants = VariantProps<typeof toggleVariants>;
+type ToggleGroupProps = Omit<ToggleGroupPrimitive.ToggleGroupSingleProps, "type" | "value" | "defaultValue"> & {
+  type?: "single";
+  value: string;
+  /** Lays the items out in rows of this many. One row by default. */
+  columns?: number;
+};
 
-const ToggleGroupContext = React.createContext<ToggleVariants>({ variant: "default", size: "default" });
-
-function ToggleGroup({
-  className,
-  variant,
-  size,
-  children,
-  ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Root> & ToggleVariants) {
+/**
+ * The prototype's segmented control (proto/core/css/base.css .seg): a track with one thumb under the checked item. The
+ * thumb's look and motion are CSS (`[data-slot="toggle-group-thumb"]` in globals.css), placed by its column and row,
+ * which come from the checked index, so nothing is measured.
+ */
+function ToggleGroup({ className, style, children, columns, value, onKeyDownCapture, onPointerDownCapture, onFocus, ...props }: ToggleGroupProps) {
+  const values = React.Children.toArray(children).flatMap((child) => (React.isValidElement<{ value?: string }>(child) && child.props.value !== undefined ? [child.props.value] : []));
+  const index = values.indexOf(value);
+  const cols = Math.max(1, Math.min(columns ?? values.length, values.length));
+  const movedByKey = React.useRef(false);
+  const place = { "--cols": cols, "--rows": Math.ceil(values.length / cols) || 1, "--col": index % cols, "--row": Math.floor(index / cols) } as React.CSSProperties;
   return (
     <ToggleGroupPrimitive.Root
+      type="single"
       data-slot="toggle-group"
-      data-variant={variant}
-      data-size={size}
-      className={cn("group/toggle-group flex w-fit items-center gap-0.5", className)}
+      value={value}
+      onKeyDownCapture={(event) => {
+        // Radix ignores an arrow key held with a modifier, so only a plain one moves focus on its own.
+        movedByKey.current = MOVES.has(event.key) && !(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey);
+        onKeyDownCapture?.(event);
+      }}
+      onPointerDownCapture={(event) => {
+        movedByKey.current = false;
+        onPointerDownCapture?.(event);
+      }}
+      onFocus={(event) => {
+        onFocus?.(event);
+        if (!movedByKey.current) return;
+        movedByKey.current = false;
+        if (event.target.dataset.slot === "toggle-group-item" && event.target.dataset.state === "off") event.target.click();
+      }}
+      className={cn(
+        "relative isolate inline-grid w-fit auto-cols-[minmax(0,1fr)] grid-flow-col rounded-md bg-(--seg-track) p-0.5",
+        columns && "grid-flow-row grid-cols-[repeat(var(--cols),minmax(0,1fr))]",
+        className,
+      )}
+      style={{ ...place, ...style }}
       {...props}
     >
-      <ToggleGroupContext.Provider value={{ variant, size }}>{children}</ToggleGroupContext.Provider>
+      {index >= 0 ? <span aria-hidden data-slot="toggle-group-thumb" /> : null}
+      {children}
     </ToggleGroupPrimitive.Root>
   );
 }
 
-function ToggleGroupItem({
-  className,
-  variant,
-  size,
-  ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Item> & ToggleVariants) {
-  const context = React.useContext(ToggleGroupContext);
+function ToggleGroupItem({ className, ...props }: React.ComponentProps<typeof ToggleGroupPrimitive.Item>) {
   return (
     <ToggleGroupPrimitive.Item
       data-slot="toggle-group-item"
-      className={cn(toggleVariants({ variant: context.variant ?? variant, size: context.size ?? size }), className)}
+      className={cn("[&_svg:not([class*='size-'])]:size-3.5", className)}
       {...props}
     />
   );
 }
 
-export { ToggleGroup, ToggleGroupItem, toggleVariants };
+export { ToggleGroup, ToggleGroupItem };

@@ -135,7 +135,7 @@ export function ArtifactDiff({ current, versions }: { current: { id: string; cod
 
   const picker = (
     <Select value={base.id} onValueChange={setChosenId}>
-      <SelectTrigger size="sm" aria-label="Compare with" className="tabular-nums pointer-coarse:min-h-touch">
+      <SelectTrigger aria-label="Compare with" className="tabular-nums pointer-coarse:min-h-touch">
         <SelectValue>{`v${base.number}`}</SelectValue>
       </SelectTrigger>
       <SelectContent>

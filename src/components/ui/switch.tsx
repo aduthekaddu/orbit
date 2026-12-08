@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@/lib/utils";
 
+// The prototype's switch (proto/core/css/base.css .switch): the one round control, a 14px knob that travels 12px. Its
+// look and motion are CSS (`[data-slot="switch"]` in globals.css), keyed by data-state.
 function Switch({
   checked,
   onCheckedChange,
@@ -17,13 +18,10 @@ function Switch({
       data-slot="switch"
       data-state={checked ? "checked" : "unchecked"}
       onClick={() => onCheckedChange(!checked)}
-      className={cn(
-        "group inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=unchecked]:bg-sunken",
-        className,
-      )}
+      className={className}
       {...props}
     >
-      <span className="size-3.5 rounded-full bg-muted-foreground transition-[translate,background-color] duration-150 ease-out group-data-[state=checked]:translate-x-4 group-data-[state=checked]:bg-primary-foreground" />
+      <span />
     </button>
   );
 }

@@ -7,7 +7,7 @@ import { cn } from "./utils";
 // cn() runs tailwind-merge, which drops a class it reads as a duplicate of a later one. Every custom type, weight,
 // family, curve and color token must keep its own group, or a caller's class silently replaces it.
 
-const SIZES = ["text-person", "text-activity", "text-cell", "text-title", "text-wordmark", "text-prose", "text-field", "text-code", "text-meta", "text-h1", "text-h6", "text-2xs"];
+const SIZES = ["text-person", "text-activity", "text-cell", "text-title", "text-wordmark", "text-prose", "text-field", "text-code", "text-meta", "text-h1", "text-h6", "text-2xs", "text-dialog", "text-confirm"];
 const COLORS = ["text-foreground", "text-muted-foreground", "text-tertiary", "text-destructive", "text-brand", "text-on-brand"];
 const WEIGHTS = ["font-ui", "font-ui-strong", "font-label", "font-read", "font-read-bold", "font-heading", "font-title"];
 
@@ -56,6 +56,12 @@ test("cn lets a later duration and curve replace earlier ones", () => {
   assert.equal(cn("ease-out", "ease-out-strong"), "ease-out-strong");
   for (const curve of ["ease-move", "ease-standard", "ease-pop", "ease-snap"]) assert.equal(cn("ease-out", curve), curve);
   assert.equal(cn("ease-out-strong", "duration-(--dur-3)"), "ease-out-strong duration-(--dur-3)");
+});
+
+test("cn reads transition-press as a transition, so a later one replaces it and it replaces an earlier one", () => {
+  assert.equal(cn("transition-press", "transition-none"), "transition-none");
+  assert.equal(cn("transition-colors", "transition-press"), "transition-press");
+  assert.equal(cn("transition-press", "duration-(--dur-3)"), "transition-press duration-(--dur-3)");
 });
 
 test("cn lets a later fill or brand color replace an earlier background", () => {

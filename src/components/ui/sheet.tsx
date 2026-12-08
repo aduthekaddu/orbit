@@ -35,10 +35,11 @@ function SheetTrigger(props: React.ComponentProps<typeof DialogPrimitive.Trigger
 }
 
 function SheetTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return <DialogPrimitive.Title data-slot="sheet-title" className={cn("text-sm font-medium", className)} {...props} />;
+  return <DialogPrimitive.Title data-slot="sheet-title" className={cn("text-sm font-label", className)} {...props} />;
 }
 
-// A bottom sheet for phones, built like the chat drawer: Radix Dialog content pinned to the bottom edge.
+// A bottom sheet for phones, built like the chat drawer: Radix Dialog content pinned to the bottom edge. It has the
+// dialog's surface and slides on the move curve, in over --dur-5 and out over --dur-4.
 function SheetContent({ className, children, onOpenAutoFocus, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "onClickCapture">) {
   const followLink = React.useContext(SheetLayer)?.followLink;
   return (
@@ -50,7 +51,7 @@ function SheetContent({ className, children, onOpenAutoFocus, ...props }: Omit<R
         onClickCapture={followLink}
         onOpenAutoFocus={focusContentOnOpen(onOpenAutoFocus)}
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 flex max-h-sheet-height flex-col rounded-t-2xl border-t bg-popover pb-[env(safe-area-inset-bottom)] text-popover-foreground shadow-float outline-none duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom",
+          "fixed inset-x-0 bottom-0 z-50 flex max-h-sheet-height flex-col rounded-t-xl bg-card pb-[env(safe-area-inset-bottom)] text-card-foreground shadow-float outline-none duration-(--dur-5) ease-move data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=closed]:duration-(--dur-4)",
           className,
         )}
         {...props}

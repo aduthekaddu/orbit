@@ -316,7 +316,7 @@ export function MemoryList({
         })}
       </ul>
       <Dialog open={pendingDelete !== null} onOpenChange={(open) => !open && setPendingDelete(null)}>
-        <DialogContent>
+        <DialogContent variant="calm">
           <DialogHeader>
             <DialogTitle>Delete this memory?</DialogTitle>
           </DialogHeader>

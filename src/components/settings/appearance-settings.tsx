@@ -128,7 +128,7 @@ export function AppearanceSettings({ initial }: { initial: Appearance }) {
           value={shown.chatWidth}
           options={CHAT_WIDTH_OPTIONS}
           onChange={(value) => select("chatWidth", value)}
-          className="hidden md:grid"
+          className="hidden md:flex"
         />
         <Choice id="accent" label="Accent" value={shown.accent} options={ACCENT_OPTIONS} onChange={(value) => select("accent", value)} />
       </div>
@@ -161,20 +161,13 @@ function Choice<K extends keyof Appearance>({
     <Row id={id} label={label} labelledControl={false} className={className}>
       <ToggleGroup
         type="single"
-        variant="pill"
-        size="sm"
         value={value}
         onValueChange={onChange}
         aria-labelledby={`${id}-label`}
-        className="w-full rounded-full border bg-sunken p-0.5 sm:w-fit"
+        className="w-full sm:w-fit sm:auto-cols-[minmax(4.25rem,1fr)]"
       >
         {options.map((option) => (
-          <ToggleGroupItem
-            key={option.value}
-            value={option.value}
-            aria-label={option.label}
-            className="flex-1 px-3 sm:flex-initial pointer-coarse:h-11 pointer-coarse:min-w-11"
-          >
+          <ToggleGroupItem key={option.value} value={option.value} aria-label={option.label}>
             {option.content ?? option.label}
           </ToggleGroupItem>
         ))}

@@ -72,7 +72,7 @@ export function useShareAction(chatId: string, savedIds: ReadonlySet<string>): {
     <Button
       ref={trigger}
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       aria-label="Share"
       aria-haspopup="dialog"
       aria-expanded={open}

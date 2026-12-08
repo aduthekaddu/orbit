@@ -158,7 +158,7 @@ export function HostingSettings({
       ) : null}
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent
-          showCloseButton={false}
+          variant="calm"
           onEscapeKeyDown={(event) => { if (submit.pending) event.preventDefault(); }}
           onInteractOutside={(event) => { if (submit.pending) event.preventDefault(); }}
           onCloseAutoFocus={(event) => {
@@ -373,7 +373,7 @@ function RemoveUser({ id, email, buttonRef, onRemoved }: { id: string; email: st
         <Button ref={buttonRef} variant="ghost" size="sm" aria-label={`Remove ${email}`} className="shrink-0 text-destructive pointer-coarse:min-h-touch">Remove</Button>
       </DialogTrigger>
       <DialogContent
-        showCloseButton={false}
+        variant="calm"
         onEscapeKeyDown={(event) => { if (removing.current) event.preventDefault(); }}
         onInteractOutside={(event) => { if (removing.current) event.preventDefault(); }}
       >

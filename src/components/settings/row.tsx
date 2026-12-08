@@ -15,11 +15,12 @@ export function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("grid gap-2 px-5 py-3.5 sm:grid-cols-[7rem_1fr] sm:items-center sm:gap-4", className)}>
-      <Label id={`${id}-label`} htmlFor={labelledControl ? id : undefined} className="text-meta text-muted-foreground">
+    // A control that cannot fit beside its label drops under it (proto/core/css/settings.css .set-row).
+    <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5", className)}>
+      <Label id={`${id}-label`} htmlFor={labelledControl ? id : undefined} className="w-28 shrink-0">
         {label}
       </Label>
-      {children}
+      <div className="min-w-0 flex-auto">{children}</div>
     </div>
   );
 }

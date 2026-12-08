@@ -20,7 +20,7 @@ function ArtifactHeader({ title, onClose }: { title: string; onClose: () => void
   return (
     <div className="flex shrink-0 items-center gap-1 border-b p-2">
       <h2 className="min-w-0 flex-1 truncate pl-1 text-sm font-medium">{title}</h2>
-      <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
+      <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
     </div>
   );
 }

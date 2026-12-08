@@ -52,10 +52,12 @@ async function selectedEffortContrast(grid) {
     const on = root.querySelector("[role=radio][data-state=on]");
     const off = [...root.querySelectorAll("[role=radio][data-state=off]")].find((element) => !element.disabled);
     if (!on || !off) return { selected: Boolean(on), unselected: Boolean(off) };
+    // A segmented control shows the checked item with the thumb under it, so the thumb's edge is the part to read.
+    const indicator = root.querySelector('[data-slot="toggle-group-thumb"]') ?? on;
     return {
       selected: on.textContent.trim(),
       background,
-      selectedBorder: Number(ratio(getComputedStyle(on).borderTopColor, background).toFixed(2)),
+      selectedBorder: Number(ratio(getComputedStyle(indicator).borderTopColor, background).toFixed(2)),
       unselectedBorder: Number(ratio(getComputedStyle(off).borderTopColor, background).toFixed(2)),
     };
   });
