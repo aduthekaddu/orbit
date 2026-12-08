@@ -70,10 +70,12 @@ export function useMessageWindow(viewport: RefObject<HTMLElement | null>, focusM
     });
   }, [start, viewport]);
 
-  const earlier = useRef<HTMLButtonElement>(null);
+  // The button is held in state, not a ref: a saved chat shows its skeleton until its parts' code arrives, so the
+  // button can mount after this effect first ran, and the observer has to start when it does.
+  const [earlier, setEarlier] = useState<HTMLButtonElement | null>(null);
   useEffect(() => {
     const root = viewport.current;
-    const node = earlier.current;
+    const node = earlier;
     if (!root || !node || start === 0) return;
     // Observed again after each step, so a step that leaves the top still close mounts the next one.
     const observer = new IntersectionObserver((entries) => {
@@ -81,7 +83,7 @@ export function useMessageWindow(viewport: RefObject<HTMLElement | null>, focusM
     }, { root, rootMargin: "1200px 0px 0px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [start, roles, showFrom, viewport]);
+  }, [start, roles, showFrom, viewport, earlier]);
 
   /** Mounts the message and everything after it, so it can be scrolled to. */
   const reveal = useCallback((messageId: string) => {
@@ -97,7 +99,7 @@ export function useMessageWindow(viewport: RefObject<HTMLElement | null>, focusM
     viewport.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(ids[target])}"]`)?.focus();
   }, [ids, roles, start, showFrom, viewport]);
 
-  return { ids, start, earlier, reveal, showEarlier };
+  return { ids, start, earlier: setEarlier, reveal, showEarlier };
 }
 
 export function MessageList({ messageWindow }: { messageWindow: ReturnType<typeof useMessageWindow> }) {
