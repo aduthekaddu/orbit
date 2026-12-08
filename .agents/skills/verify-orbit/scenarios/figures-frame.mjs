@@ -257,10 +257,10 @@ export default async function figuresFrame({ page, origin, step, shot }) {
   await page.keyboard.press("Tab");
   const leftText = await boxes.first().evaluate((node) => document.activeElement !== node);
   await page.keyboard.press("Shift+Tab");
-  const back = await boxes.first().evaluate((node) => document.activeElement === node);
+  const reentered = await boxes.first().evaluate((node) => document.activeElement === node);
   await page.keyboard.press("Shift+Tab");
   const leftBack = await boxes.first().evaluate((node) => document.activeElement !== node);
-  step("[qa:fig-old] Tab moves out of the editable text and Shift+Tab back, with no trap", leftText && back && leftBack, JSON.stringify({ leftText, back, leftBack }));
+  step("[qa:fig-old] Tab moves out of the editable text and Shift+Tab back, with no trap", leftText && reentered && leftBack, JSON.stringify({ leftText, reentered, leftBack }));
 
   // What Copy image draws, read where the exporter writes it: the SVG of each drawing, and the text laid over it.
   const copier = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, storageState: await page.context().storageState() });
