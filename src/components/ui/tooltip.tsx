@@ -34,8 +34,33 @@ function Tooltip({ defaultOpen = false, onOpenChange, ...props }: React.Componen
   );
 }
 
-function TooltipTrigger(props: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+// A tap focuses its button after the finger lifts, and Radix opens a tooltip on focus. That tooltip is closed again by
+// the click that follows, but its render and its position work come first and delay the click by about 50 ms on a
+// phone under a 4x slowdown. So a focus that follows a touch opens nothing. A keyboard focus still does.
+function TooltipTrigger({ onPointerDown, onPointerCancel, onFocus, onClick, ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  const touched = React.useRef(false);
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onPointerDown={(event) => {
+        onPointerDown?.(event);
+        touched.current = event.pointerType === "touch";
+      }}
+      onPointerCancel={(event) => {
+        onPointerCancel?.(event);
+        touched.current = false;
+      }}
+      onFocus={(event) => {
+        onFocus?.(event);
+        if (touched.current) event.preventDefault();
+      }}
+      onClick={(event) => {
+        touched.current = false;
+        onClick?.(event);
+      }}
+      {...props}
+    />
+  );
 }
 
 function TooltipContent({
