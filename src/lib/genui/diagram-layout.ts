@@ -417,6 +417,18 @@ function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan
     const bottom = new Map<string, number[]>();
     const top = new Map<string, number[]>();
     const add = (side: Map<string, number[]>, id: string, n: number) => side.set(id, [...(side.get(id) ?? []), n]);
+    // Two states of the lower row are joined straight across, side to side, once. A state between them, or an earlier
+    // transition between the same two, sends a transition under the row, each on its own track and its own ends on
+    // the bottoms of the two states.
+    const across = (t: { from: string; to: string }): Point[] => {
+      const a = boxes[t.from];
+      const b = boxes[t.to];
+      const leftward = b.x < a.x;
+      return [[leftward ? a.x : a.x + a.w, cy(a)], [leftward ? b.x + b.w + 1 : b.x - 1, cy(a)]];
+    };
+    const joined = new Set<string>();
+    const straightAcross = new Set<number>();
+    const under = new Map<string, number[]>();
     input.transitions.forEach((t, n) => {
       if (kindOf[n] === "main") return;
       const fromMain = onMain.has(t.from);
@@ -428,6 +440,15 @@ function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan
       } else if (!fromMain && toMain) {
         add(top, t.from, n);
         add(bottom, t.to, n);
+      } else {
+        const pair = [t.from, t.to].sort().join("\u0000");
+        if (!joined.has(pair) && !blocked(across(t), t.from, t.to)) {
+          joined.add(pair);
+          straightAcross.add(n);
+        } else {
+          add(under, t.from, n);
+          add(under, t.to, n);
+        }
       }
     });
     const otherX = (id: string, n: number) => {
@@ -464,19 +485,15 @@ function finishMachine(input: MachineInput, o: MachineOptions, plan: MachinePlan
         return;
       }
       if (!fromMain && !toMain) {
-        const y = cy(a);
-        const leftward = b.x < a.x;
-        const sx = leftward ? a.x : a.x + a.w;
-        const tx = leftward ? b.x + b.w + 1 : b.x - 1;
-        const straight: Point[] = [[sx, y], [tx, y]];
-        if (!blocked(straight, t.from, t.to)) {
-          routes[n] = { points: straight, at: [{ x: (sx + tx) / 2, y: y - lg, anchor: "middle" }, { x: (sx + tx) / 2, y: y + lg + 10, anchor: "middle" }] };
+        if (straightAcross.has(n)) {
+          const points = across(t);
+          const [[sx, y], [tx]] = points;
+          routes[n] = { points, at: [{ x: (sx + tx) / 2, y: y - lg, anchor: "middle" }, { x: (sx + tx) / 2, y: y + lg + 10, anchor: "middle" }] };
           return;
         }
-        // A state lies between them: under the row, from the bottom of one to the bottom of the other.
         const ty = bottomTrack();
-        const s = a.x + a.w / 2;
-        const e = b.x + b.w / 2;
+        const s = port(under, t.from, n);
+        const e = port(under, t.to, n);
         routes[n] = { points: [[s, a.y + a.h], [s, ty], [e, ty], [e, b.y + b.h + 1]], at: [{ x: (s + e) / 2, y: ty + lg + 10, anchor: "middle" }] };
         return;
       }
