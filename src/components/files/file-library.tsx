@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FileList, ListedFile } from "@/lib/files/store";
-import { EmptyPage } from "@/components/empty-page";
 import { PageFrame } from "@/components/page/page-frame";
 import { Section } from "@/components/page/section";
 import { Input } from "@/components/ui/input";
@@ -27,7 +26,11 @@ export function FileLibrary({ initial }: { initial: FileList }) {
 
   const filtered = q.trim() !== "";
   if (list.status === "done" && list.data.items.length === 0 && !filtered) {
-    return <EmptyPage title="Files" label="No files" />;
+    return (
+      <PageFrame title="Files">
+        <p className="mt-3 text-sm text-muted-foreground">No files</p>
+      </PageFrame>
+    );
   }
   return (
     <PageFrame title="Files">

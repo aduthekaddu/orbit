@@ -153,10 +153,9 @@ test("an unknown or deleted id says Artifact not found, with a way back", () => 
   assert.doesNotMatch(markup, /aria-current="true"/);
 });
 
-test("an account with no artifacts shows No artifacts under the page title", () => {
+test("an account with no artifacts shows the stack figure and No artifacts", () => {
   const markup = paint({ items: [], nextCursor: null }, null, null);
-  assert.doesNotMatch(markup, /data-figure/);
-  assert.match(markup, /<h1[^>]*>Artifacts<\/h1>/);
+  assert.match(markup, /data-figure="stack"/);
   assert.match(decode(markup), /No artifacts/);
   assert.doesNotMatch(decode(markup), /No matching artifacts/);
   assert.doesNotMatch(markup, /data-artifact-row/);

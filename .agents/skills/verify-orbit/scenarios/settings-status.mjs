@@ -8,9 +8,12 @@ const VIEWS = [
   { name: "desktop reduced", reduced: true },
 ];
 
-// A color transition on the dot ends within 220 ms, so it is awaited; only a loop is read as running.
+// What runs is recorded first, so a fade that would end before the reading still counts (`early`). Then a color transition on
+// the dot, which ends within 220 ms, is awaited, so a settled state reads as still (`running`).
 async function readStatus(row) {
-  await Promise.all(row.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => null)));
+  const finite = () => row.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity);
+  const early = row.getAnimations({ subtree: true }).filter((a) => a.playState === "running").map((a) => ({ active: a.effect.getComputedTiming().activeDuration, name: a.animationName ?? a.transitionProperty ?? "script" }));
+  await Promise.all(finite().map((a) => a.finished.catch(() => null)));
   const describe = (animation) => {
     const target = animation.effect.target;
     return {
@@ -21,6 +24,7 @@ async function readStatus(row) {
     };
   };
   return {
+    early,
     text: row.innerText.trim(),
     mark: row.querySelector('svg[viewBox="0 0 24 24"]') !== null,
     dots: row.querySelectorAll("[data-status-dot]").length,
@@ -72,8 +76,9 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
           console.log(`${view.name} ${name}: "${read.text}" runs ${list(read.running)}`);
           step(`${view.name} ${name} shows one dot and no OrbitMark`, !read.mark && read.dots === 1, `mark ${read.mark}, dots ${read.dots}, runs ${list(read.running)}`);
           if (view.reduced) {
-            const long = read.running.filter((r) => r.active >= 20);
-            step(`${view.name} ${name} runs nothing for 20 ms or more`, long.length === 0, list(long));
+            // Under reduced motion a color may fade over 80 ms; a loop or anything longer is motion.
+            const long = read.early.filter((r) => r.active === Infinity || r.active > 80.5);
+            step(`${view.name} ${name} runs nothing longer than the 80 ms fade`, long.length === 0, JSON.stringify(long));
           } else {
             step(`${view.name} ${name} has a breathing dot`, read.running.some((r) => r.name === BREATHE && r.active === Infinity), list(read.running));
             const others = read.running.filter((r) => r.name !== BREATHE);
@@ -87,6 +92,13 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
             `"${read.text}", mark ${read.mark}, dots ${read.dots}, runs ${list(moving)}`);
         };
 
+        if (view.reduced) {
+          // The reader must catch a 500 ms fade that ends before it reads.
+          await tab.goto(`${origin}/login`);
+          const probe = await tab.evaluateHandle(() => { const el = document.createElement("div"); document.body.append(el); el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 }); return el; });
+          const read = await probe.evaluate(readStatus);
+          step("the reduced-motion reader catches a 500 ms fade", read.early.some((r) => r.active === 500), JSON.stringify(read.early));
+        }
         await tab.goto(`${origin}/settings`);
         const connection = tab.locator("[data-connection-models]").first();
         const listStatus = connection.locator("[data-list-status]");

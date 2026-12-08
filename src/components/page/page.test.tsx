@@ -73,7 +73,7 @@ test("a section is labelled by its heading and may carry one control beside it",
 
 test("a status is a word after a 6px dot that is hidden from the accessibility tree", () => {
   const working = renderToStaticMarkup(<Status tone="working">Working</Status>);
-  assert.match(working, /<span data-tone="working" class="text-sm"><span aria-hidden="true" data-status-dot="true"><\/span>Working<\/span>/);
+  assert.match(working, /<span data-slot="status" data-tone="working" class="text-sm"><span aria-hidden="true" data-status-dot="true"><\/span>Working<\/span>/);
   assert.match(renderToStaticMarkup(<Status>Off</Status>), /data-tone="idle"/);
   assert.match(renderToStaticMarkup(<Status tone="unreachable">Failing</Status>), /data-tone="unreachable"/);
   assert.match(renderToStaticMarkup(<Status tone="limited">Text search only</Status>), /data-tone="limited"/);

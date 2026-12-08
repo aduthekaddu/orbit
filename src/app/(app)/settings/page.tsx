@@ -10,7 +10,6 @@ import { policyFor } from "@/lib/policy";
 import { getPreferences } from "@/lib/preferences";
 import { publicConnections } from "@/lib/request-redactor";
 import { requireUser } from "@/lib/session";
-import { toolViewFor } from "@/lib/tools/status";
 import { toPublicGithub } from "@/lib/user-github";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +22,7 @@ export default async function SettingsPage() {
     <PageFrame title="Settings">
       <AppearanceSettings initial={appearance} />
       <ModelSettings key={String(canManageConnections)} initialConnections={publicConnections(user)} initialDefaults={getModelDefaults(user.id)} canManageConnections={canManageConnections} />
-      <MemorySettings initial={memory} tool={toolViewFor(user, "memory")} />
+      <MemorySettings initial={memory} />
       <SharedLinks />
       <SettingsForm initial={toPublicGithub(user.id)} />
     </PageFrame>

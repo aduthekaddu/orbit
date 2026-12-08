@@ -12,7 +12,7 @@ export function Alert({ text, onRetry, className }: { text: string; onRetry?: ()
       <WarningCircleIcon weight="regular" className={cn("size-3.5 shrink-0", !onRetry && "mt-px")} />
       <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
       {onRetry ? (
-        <Button variant="ghost" size="xs"  onClick={onRetry}>
+        <Button type="button" variant="ghost" size="xs" onClick={onRetry}>
           Retry
         </Button>
       ) : null}

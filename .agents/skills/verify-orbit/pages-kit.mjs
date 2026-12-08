@@ -77,6 +77,12 @@ export async function seedPages({ page, origin, mockUrl, mcp = true }) {
       cleanups.push(() => api.delete(`${origin}/api/connections/${connection.id}`));
     }
 
+    // Enough connections that the Models section lists more than SEARCH_AFTER_ROWS models and shows its search field.
+    for (const name of ["Second connection", "Third connection"]) {
+      const extra = await (await ok(await api.post(`${origin}/api/connections`, { data: { kind: "openai-compatible", label: name, baseUrl: mockUrl, apiKey: "test-key-not-real" } }), "POST /api/connections")).json();
+      cleanups.push(() => api.delete(`${origin}/api/connections/${extra.id}`));
+    }
+
     if (mcp) {
       made.mock = await startMockMcp({ generic: true });
       const generic = made.mock.generic;

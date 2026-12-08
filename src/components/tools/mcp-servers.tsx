@@ -338,7 +338,7 @@ function ToolHead({ tool, tag }: { tool: McpToolDefinition; tag?: string }) {
 function Schemas({ tool }: { tool: McpToolDefinition }) {
   return (
     <details className="group/schema min-w-0">
-      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground hover:text-foreground">
+      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground hover:text-foreground max-sm:min-h-touch pointer-coarse:min-h-touch">
         <CaretRightIcon weight="regular" className="size-3 transition-transform duration-200 ease-out group-open/schema:rotate-90" />
         Schema
       </summary>

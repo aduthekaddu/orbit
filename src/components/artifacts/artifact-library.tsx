@@ -365,7 +365,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   const selectedLineageId = selection.detail?.status === "loading" ? selection.detail.lineageId : shownDetail(selection.detail)?.lineageId ?? null;
 
   if (list.status === "done" && list.data.items.length === 0 && !filtered && !selection.explicit) {
-    return <EmptyPage title="Artifacts" label="No artifacts" />;
+    return <EmptyPage figure="stack" title="Artifacts" label="No artifacts" />;
   }
 
   const view = selection.explicit ? "detail" : "list";

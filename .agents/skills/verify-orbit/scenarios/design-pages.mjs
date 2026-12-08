@@ -21,6 +21,9 @@ const PAGES = [
   { name: "Files", path: "/files", title: "Files" },
   { name: "Admin", path: "/admin", title: "Admin" },
 ];
+// The prototype's exit durations (overlays.css), read by the extractor.
+const CALM_EXIT = FIXTURE.calmDialog.exit.opacity.duration;
+const LARGE_EXIT = FIXTURE.largeDialog.exit.opacity.duration;
 const round = (value) => Math.round(value * 100) / 100;
 const closeColor = (a, b) => a.slice(0, 3).every((channel, i) => Math.abs(channel - b[i]) <= 1) && Math.abs(a[3] - b[3]) <= 0.005;
 const sameEasing = (a, b) => a.kind === b.kind && a.points.length === b.points.length && a.points.every((point, i) => Math.abs(point - b.points[i]) <= 0.001);
@@ -118,11 +121,15 @@ async function partOf(page, selector, options = {}) {
 function readLayout() {
   const title = document.querySelector("[data-page-title]");
   const sections = [...document.querySelectorAll("[data-page-column] > [data-set-section]")];
+  const column = document.querySelector("[data-page-column]");
   const rect = (el) => el.getBoundingClientRect();
   const heading = sections.find((section) => section.querySelector("[data-set-heading]"));
   const headingEl = heading?.querySelector("[data-set-heading]");
   return {
-    titleToFirstSection: title && sections[0] ? rect(sections[0]).top - rect(title).bottom : null,
+    // On a phone the column's title is out of the layout (display none), so the gap is read from the column's top padding;
+    // the prototype's clipped title is 1px high, which `titleHidden` takes off.
+    titleHidden: title ? getComputedStyle(title).display === "none" : false,
+    titleToFirstSection: title && sections[0] ? rect(sections[0]).top - (getComputedStyle(title).display === "none" ? rect(column).top + parseFloat(getComputedStyle(column).paddingTop) : rect(title).bottom) : null,
     gaps: sections.slice(1).map((section, i) => rect(section).top - rect(sections[i]).bottom),
     headingToFirstRow: headingEl ? (() => { const row = heading.querySelector("[data-set-row]"); return row ? rect(row).top - rect(headingEl).bottom : null; })() : null,
     sideways: document.documentElement.scrollWidth > window.innerWidth,
@@ -158,7 +165,8 @@ function readRows(min) {
 
 // Runs in the page: each status word, its dot and where it sits.
 function readStatuses() {
-  return [...document.querySelectorAll("[data-tone]")].map((el) => {
+  // A shared link's title is its own status; it is read in its own step.
+  return [...document.querySelectorAll('[data-slot="status"]')].filter((el) => !el.closest("[data-share-row]")).map((el) => {
     const dot = el.querySelector("[data-status-dot]");
     const style = dot ? getComputedStyle(dot) : null;
     return {
@@ -290,7 +298,7 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
               c.len("note size", note.fontSize, want.parts.setNote.fontSize).len("note line", note.lineHeight, want.parts.setNote.lineHeight).color("note color", note.color, want.parts.setNote.color);
             }
             const layout = await target.evaluate(readLayout);
-            if (layout.titleToFirstSection !== null) c.len("title to first section", layout.titleToFirstSection, want.layout.titleToFirstSection, 0.5);
+            if (layout.titleToFirstSection !== null) c.len("title to first section", layout.titleToFirstSection - (layout.titleHidden ? 1 : 0), want.layout.titleToFirstSection, 0.5);
             for (const gap of layout.gaps) c.len("section gap", gap, phone ? 44 : 56, 0.5);
             c.ok("the page scrolls sideways", !layout.sideways);
             const titles = await target.evaluate(readTitles);
@@ -379,7 +387,7 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
       const busy = await row.evaluate(async (el) => {
         // The dot's color moves to neutral over 220ms, so it is read once that transition has ended.
         await Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => null)));
-        const status = el.querySelector("[data-tone]");
+        const status = el.querySelector('[data-slot="status"]');
         const dot = status?.querySelector("[data-status-dot]");
         const style = dot ? getComputedStyle(dot) : null;
         return {
@@ -403,23 +411,45 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
       await shot("tools-testing", target);
       release();
       await eventually(() => button.getAttribute("aria-busy"), (value) => value === null, { timeoutMs: 20_000, what: "Test to finish" });
+      // Released: the dot leaves neutral for the color of what the Test found, over 220ms. Read once that has settled.
+      const settledDot = await target.locator("[data-tool-row='memory']").evaluate(async (el) => {
+        await Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => null)));
+        const status = el.querySelector('[data-slot="status"]');
+        return { tone: status?.getAttribute("data-tone"), color: getComputedStyle(status.querySelector("[data-status-dot]")).backgroundColor };
+      });
+      const tones = { working: "--status-success", limited: "--status-warning", unreachable: "--status-error", idle: "--ink-3" };
+      const want = TOKENS.dark.pear[tones[settledDot.tone]];
       const dot = await partOf(target, "[data-tool-row='memory'] [data-status-dot]");
-      step("the result brings the dot's color back over 220ms", checker().transition("dot background", dot?.transitions["background-color"], FIXTURE.pages[1440].dark.parts.statusDot.transitions["background-color"]).problems.length === 0,
-        JSON.stringify(dot?.transitions));
+      const back = checker().color(`the settled dot for ${settledDot.tone}`, parseColor(settledDot.color), want).transition("dot background", dot?.transitions["background-color"], FIXTURE.pages[1440].dark.parts.statusDot.transitions["background-color"]);
+      step("after the request is released the dot shows the color of its state, which it reaches over 220ms", back.problems.length === 0, `${back.text()} [${settledDot.tone}]`);
+      await target.context().close();
+    });
+
+    await part("shared link title", async () => {
+      const target = await open({ width: 1440, height: 900 });
+      await goto(target, "/settings");
+      const row = target.locator("[data-share-row]").first();
+      await row.waitFor({ timeout: 15_000 });
+      const read = await row.evaluate((el) => {
+        const status = el.querySelector('[data-slot="status"]');
+        return { tone: status.getAttribute("data-tone"), dot: getComputedStyle(status.querySelector("[data-status-dot]")).backgroundColor, ink: getComputedStyle(status).color };
+      });
+      const c = checker().equal("tone", read.tone, "working").color("dot", parseColor(read.dot), TOKENS.dark.pear["--status-success"]).color("title ink", parseColor(read.ink), TOKENS.dark.pear["--ink"]);
+      step("a shared link's title is in primary ink with a success dot while the link works", c.problems.length === 0, c.text());
       await target.context().close();
     });
 
     // 4. Issue 469: the connection, MCP server, file and shared-link dialogs leave with the exit animation of their kind.
     const exits = [
-      ["Add connection (large)", 220, "/settings", (t) => t.locator("#connections").getByRole("button", { name: "Add", exact: true }).click()],
-      ["Delete connection (confirm)", 110, "/settings", (t) => t.getByRole("button", { name: `Delete ${seed.connectionLabel}` }).click()],
-      ["Stop sharing (confirm)", 110, "/settings", (t) => t.getByRole("button", { name: "Stop sharing", exact: true }).first().click()],
-      ["Add MCP server (large)", 220, "/tools", (t) => t.getByRole("button", { name: "Add server", exact: true }).click()],
-      ["Disconnect MCP server (confirm)", 110, "/tools", async (t) => {
+      ["Add connection (large)", LARGE_EXIT, "/settings", (t) => t.locator("#connections").getByRole("button", { name: "Add", exact: true }).click()],
+      ["Delete connection (confirm)", CALM_EXIT, "/settings", (t) => t.getByRole("button", { name: `Delete ${seed.connectionLabel}` }).click()],
+      ["Stop sharing (confirm)", CALM_EXIT, "/settings", (t) => t.getByRole("button", { name: "Stop sharing", exact: true }).first().click()],
+      ["Add MCP server (large)", LARGE_EXIT, "/tools", (t) => t.getByRole("button", { name: "Add server", exact: true }).click()],
+      ["Disconnect MCP server (confirm)", CALM_EXIT, "/tools", async (t) => {
         await t.locator("[data-mcp-server] button[aria-expanded]").first().click();
         await t.getByRole("button", { name: "Disconnect", exact: true }).click();
       }],
-      ["Delete file (confirm)", 110, "/files", (t) => t.getByRole("button", { name: /^Delete packing-notes/ }).click()],
+      ["Delete file (confirm)", CALM_EXIT, "/files", (t) => t.getByRole("button", { name: /^Delete packing-notes/ }).click()],
     ];
     for (const [name, duration, path, openIt] of exits) {
       await part(`exit of ${name}`, async () => {

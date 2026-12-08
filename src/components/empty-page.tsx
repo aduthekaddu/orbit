@@ -1,10 +1,13 @@
-import { PageFrame } from "@/components/page/page-frame";
+import { Figure, type FigureName } from "@/components/figure";
 
-/** A page with nothing in it yet: the page frame and one quiet line 12px under the title. */
-export function EmptyPage({ title, label }: { title: string; label: string }) {
+export function EmptyPage({ figure, title, label }: { figure: FigureName; title: string; label: string }) {
   return (
-    <PageFrame title={title}>
-      <p className="mt-3 text-sm text-muted-foreground">{label}</p>
-    </PageFrame>
+    <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto pt-[8vh] scrollbar-thin">
+      <h1 className="sr-only">{title}</h1>
+      <div className="w-40 animate-rise">
+        <Figure name={figure} />
+      </div>
+      <p className="mt-6 text-sm text-muted-foreground">{label}</p>
+    </div>
   );
 }

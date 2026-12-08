@@ -13,7 +13,7 @@ export type StatusTone = "idle" | "working" | "limited" | "unreachable";
  */
 export function Status({ tone = "idle", busy, className, children, ...props }: React.HTMLAttributes<HTMLSpanElement> & { tone?: StatusTone; busy?: boolean }) {
   return (
-    <span data-tone={tone} data-busy={busy || undefined} className={cn("text-sm", className)} {...props}>
+    <span data-slot="status" data-tone={tone} data-busy={busy || undefined} className={cn("text-sm", className)} {...props}>
       <span aria-hidden data-status-dot />
       {children}
     </span>
