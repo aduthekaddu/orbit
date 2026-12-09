@@ -105,12 +105,16 @@ async function run({ page, origin, step, shot, signInMember }, held) {
       await need(empty.getByText("No artifacts", { exact: true }), "No artifacts");
       const list = await empty.evaluate(probeIn, { selector: "main", touch: false });
       if (list.length) found.push(`${width}: ${list.slice(0, 2).join("; ")}`);
+      // Issue 500: the shell header and the page column each held a level-1 heading on a phone.
+      const titles = await eventually(() => empty.getByRole("heading", { level: 1 }).allTextContents(), (texts) => texts.length > 0,
+        { timeoutMs: 10000, what: "the empty Artifacts page's level-1 heading" });
+      if (titles.length !== 1 || titles[0] !== "Artifacts") found.push(`${width}: level-1 headings ${JSON.stringify(titles)}`);
     }
     await shot("library-empty-320", empty);
   } finally {
     await empty.close();
   }
-  step("an account with no artifacts: no sideways scroll, clip or overlap at 9 widths", found.length === 0, found.slice(0, 3).join(" | "));
+  step("an account with no artifacts: no sideways scroll, clip or overlap and one level-1 heading at 9 widths", found.length === 0, found.slice(0, 3).join(" | "));
 
   await prefs(page, origin, BASE);
   const browser = page.context().browser();

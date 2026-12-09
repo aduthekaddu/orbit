@@ -144,11 +144,21 @@ async function run({ page, origin, step, shot, signInMember }, held) {
     await fixture.composer.press("Enter");
     const card = page.locator('[data-artifact-card][data-streaming="true"]');
     await need(card, "a streaming card", REPLY_WAIT);
-    const loops = await card.evaluate((node) => document.getAnimations().filter((a) => node.contains(a.effect?.target) && a.effect?.getComputedTiming().iterations === Infinity).map((a) => a.animationName ?? a.constructor.name));
-    step("one looping animation runs while a card streams", loops.length === 1, `${loops.length}: ${loops.join(", ")}`);
-    const light = await look(card.locator("p").first(), "::after");
-    step("the streaming title wears the shimmer", light.backgroundClip === "text" && light.animationName === "shimmer-text", `${light.backgroundClip} ${light.animationName}`);
-    step("Open is disabled and no OrbitMark shows while streaming", await card.getByRole("button", { name: /^Open / }).isDisabled() && await orbitMarks(card) === 0);
+    // One read in the page: the reply streams for about 3 seconds, and a slow runner outlives it between separate reads.
+    const streaming = await card.evaluate((node) => {
+      const loops = document.getAnimations().filter((a) => node.contains(a.effect?.target) && a.effect?.getComputedTiming().iterations === Infinity).map((a) => a.animationName ?? a.constructor.name);
+      const light = getComputedStyle(node.querySelector("p"), "::after");
+      return {
+        loops,
+        backgroundClip: light.backgroundClip,
+        animationName: light.animationName,
+        disabled: [...node.querySelectorAll("button")].find((button) => /^Open /.test(button.getAttribute("aria-label") ?? button.textContent ?? ""))?.disabled ?? null,
+        marks: node.querySelectorAll('svg[viewBox="0 0 24 24"]:has(ellipse[rx="10"][ry="4"])').length,
+      };
+    }, undefined, { timeout: LOOK_WAIT });
+    step("one looping animation runs while a card streams", streaming.loops.length === 1, `${streaming.loops.length}: ${streaming.loops.join(", ")}`);
+    step("the streaming title wears the shimmer", streaming.backgroundClip === "text" && streaming.animationName === "shimmer-text", `${streaming.backgroundClip} ${streaming.animationName}`);
+    step("Open is disabled and no OrbitMark shows while streaming", streaming.disabled === true && streaming.marks === 0, JSON.stringify({ disabled: streaming.disabled, marks: streaming.marks }));
     await shot("card-streaming");
     await need(page.locator("[data-artifact-card]:not([data-streaming])"), "the finished card", REPLY_WAIT);
     await fixture.settled();
