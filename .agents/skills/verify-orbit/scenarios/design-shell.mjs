@@ -246,6 +246,41 @@ const S = {
   palette: '[role="dialog"][data-slot="dialog-content"]:has([cmdk-input]), [role="dialog"][data-slot="dialog-content"]:has(input[placeholder="Search"])',
 };
 
+// Runs in the page: what sits under a tap at `position` in a drawer row, and the state a row menu tap depends on.
+function tapProbe({ id, position }) {
+  const box = (node) => {
+    if (!node) return null;
+    const rect = node.getBoundingClientRect();
+    return [rect.x, rect.y, rect.width, rect.height].map((value) => Math.round(value * 10) / 10);
+  };
+  const describe = (node) =>
+    node && {
+      tag: node.tagName.toLowerCase(),
+      slot: node.getAttribute("data-slot"),
+      inSlot: node.closest("[data-slot]")?.getAttribute("data-slot") ?? null,
+      label: node.closest("[aria-label]")?.getAttribute("aria-label") ?? null,
+      menuButton: Boolean(node.closest("[data-row-menu]")),
+    };
+  const row = document.querySelector(`[role="dialog"] [data-chat-row="${id}"]`);
+  const rect = row?.getBoundingClientRect();
+  const button = row?.querySelector("[data-row-menu]");
+  let scroller = row?.parentElement;
+  while (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
+  return {
+    path: location.pathname,
+    dialogs: [...document.querySelectorAll('[role="dialog"]')].map((node) => node.getAttribute("aria-label") ?? document.getElementById(node.getAttribute("aria-labelledby") ?? "")?.textContent ?? "?"),
+    sheet: document.querySelectorAll('[data-slot="sheet-content"]').length,
+    dropdown: document.querySelectorAll('[data-slot="dropdown-menu-content"]').length,
+    coarse: matchMedia("(pointer: coarse)").matches,
+    hoverNone: matchMedia("(hover: none)").matches,
+    at: rect ? describe(document.elementFromPoint(rect.left + position.x, rect.top + position.y)) : "no row",
+    row: box(row),
+    button: box(button),
+    expanded: button?.getAttribute("aria-expanded") ?? null,
+    scrolled: scroller ? Math.round(scroller.scrollTop) : null,
+  };
+}
+
 export default async function designShell({ page, origin, step, shot, useProvider, signInMember }) {
   const browser = page.context().browser();
   const prefs = (data) => page.request.patch(`${origin}/api/preferences`, { data });
@@ -265,13 +300,15 @@ export default async function designShell({ page, origin, step, shot, useProvide
     step(`DESIGN_SHELL_PARTS names only known parts (${PARTS.join(", ")})`, false, `unknown: ${unknown.join(", ")}`);
     return;
   }
+  // A part may take the checker it is given, so a line that throws still reports the problems found before it.
   const part = async (name, run) => {
     if (only && !only.includes(name)) return;
+    const c = checker();
     try {
       await prefs(BASE);
-      await run();
+      await run(c);
     } catch (error) {
-      step(`${name}: the check could not finish`, false, String(error.message).split("\n")[0]);
+      step(`${name}: the check could not finish`, false, [...c.problems, String(error.message).split("\n")[0]].join("; "));
     }
   };
   const goto = async (target, path) => {
@@ -805,11 +842,10 @@ export default async function designShell({ page, origin, step, shot, useProvide
 
     // 9. Touch: every row shows its menu button at a 44px target, a tap on it opens that row's menu, and a tap on the
     //    rest of the row opens the chat. No button is left that takes a tap and is not drawn.
-    await part("touch rows", async () => {
+    await part("touch rows", async (c) => {
       const phone = await open({ viewport: PHONE, hasTouch: true, isMobile: true });
       if (process.env.DESIGN_SHELL_THROTTLE) await (await phone.context().newCDPSession(phone)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.DESIGN_SHELL_THROTTLE) });
       await goto(phone, `/c/${openId}`);
-      const c = checker();
       const drawer = await openDrawer(phone);
       // The drawer is at rest (slid in, not drawn mid-slide) before any tap is placed on a row.
       await eventually(() => drawer.boundingBox(), (box) => Boolean(box) && Math.abs(box.x) < 0.5, { timeoutMs: 10_000, what: "the drawer to slide in" });
@@ -817,6 +853,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
       const row = (id) => drawer.locator(`[data-chat-row="${id}"]`);
       const endOf = async (id) => {
         const box = await row(id).boundingBox({ timeout: 10_000 });
+        if (!box) throw new Error(`the row ${id} has no box in the drawer`);
         return { x: box.width - 10, y: box.height / 2 };
       };
       for (const [what, id] of [["the open chat's row", openId], ["a row that is not open", otherId]]) {
@@ -831,9 +868,17 @@ export default async function designShell({ page, origin, step, shot, useProvide
         }, undefined, { timeout: 10_000 }).catch(() => ({ width: 0, height: 0 }));
         c.ok(`${what} has a ${round(target.width)}x${round(target.height)} touch target, 44x44 needed`, target.width >= 43.5 && target.height >= 43.5);
         // A tap at the right end of the row hits the button, and opens the menu of that row.
-        await row(id).tap({ position: await endOf(id), timeout: 10_000 }).catch((error) => c.ok(`the tap at the right end of ${what} could not land: ${String(error.message).split("\n")[0]}`, false));
+        const position = await endOf(id);
+        const before = await phone.evaluate(tapProbe, { id, position });
+        await row(id).tap({ position, timeout: 10_000 }).catch((error) => c.ok(`the tap at the right end of ${what} could not land: ${String(error.message).split("\n")[0]}`, false));
         const opened = await sheet.waitFor({ timeout: 5_000 }).then(() => true, () => false);
         c.ok(`a tap at the right end of ${what} opens its menu and leaves the page where it is`, opened && new URL(phone.url()).pathname === `/c/${openId}`);
+        if (!opened) {
+          // Escape would close the drawer and hide this failure behind the next row's missing box.
+          c.ok(`before the tap ${JSON.stringify(before)}; after it ${JSON.stringify(await phone.evaluate(tapProbe, { id, position }))}`, false);
+          await shot("touch-rows-no-menu", phone).catch(() => {});
+          break;
+        }
         await phone.keyboard.press("Escape");
         await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
         await settled(phone);
