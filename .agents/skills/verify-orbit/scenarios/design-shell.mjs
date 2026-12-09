@@ -879,9 +879,16 @@ export default async function designShell({ page, origin, step, shot, useProvide
           await shot("touch-rows-no-menu", phone).catch(() => {});
           break;
         }
+        // A person presses Escape on a menu they see open. An Escape sent the moment the sheet is in the page, before it
+        // takes focus, closes the drawer under it instead, as on a slow CI runner.
+        const focused = await eventually(() => phone.evaluate(() => Boolean(document.activeElement?.closest('[data-slot="sheet-content"]'))), Boolean, { timeoutMs: 5_000, what: "the menu to take focus" }).then(() => true, () => false);
+        c.ok(`the menu of ${what} takes focus`, focused);
         await phone.keyboard.press("Escape");
         await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
         await settled(phone);
+        const kept = await drawer.isVisible();
+        c.ok(`Escape closes the menu of ${what} and keeps the drawer open`, kept);
+        if (!kept) break;
       }
       // A tap on the rest of the row opens that chat.
       await row(otherId).tap({ position: { x: 60, y: 20 }, timeout: 10_000 }).catch((error) => c.ok(`the tap on a row's title could not land: ${String(error.message).split("\n")[0]}`, false));
@@ -897,12 +904,14 @@ export default async function designShell({ page, origin, step, shot, useProvide
         target.evaluate(() => {
           const shown = (node) => Boolean(node) && getComputedStyle(node).display !== "none";
           const shell = document.querySelector('[data-slot="app-shell"]');
+          // A page root takes the offset as its margin; a frame's thread column moves by half of it.
           const content = document.querySelector("#content > :not([data-pane-frame])");
+          const column = document.querySelector("#content > [data-pane-frame] .thread-column");
           return {
             sidebar: shown(document.querySelector("aside")),
             opener: shown(document.querySelector('[data-slot="chat-header"] button[aria-label="Open sidebar"]')),
             offset: getComputedStyle(shell).getPropertyValue("--offset").trim(),
-            margin: parseFloat(getComputedStyle(content).marginInlineStart),
+            margin: content ? parseFloat(getComputedStyle(content).marginInlineStart) : 2 * (parseFloat(getComputedStyle(column).translate) || 0),
           };
         });
       const cases = [
