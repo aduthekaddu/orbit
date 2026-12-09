@@ -79,8 +79,8 @@ export default async function ChatPage({
     ...mcpSheetTools(listServerViews(session.user.id)),
   ];
   return (
-    // Until stages 27 and 28 place the thread and the composer with --offset, the page moves as one during a collapse.
-    <div data-pane-move="half" className="min-h-0 flex-1">
+    // The thread places itself with --offset (stage 27), so the chat page spans the pane and its scroller moves.
+    <div data-pane-frame="" className="min-h-0 flex-1">
       {/* After another tab signs in as someone else, a refresh renders here in place. The account in the key gives the
           new account its own composer, so it never shows the previous account's text. */}
       <ChatPanel
