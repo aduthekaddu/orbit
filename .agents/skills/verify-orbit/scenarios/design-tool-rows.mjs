@@ -627,6 +627,10 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       await sweep(live, "code runs xl", step, { touch: false, largest: true });
     });
     await prefs({ textSize: "md" });
+    // The preference reaches an open page late under load, so the page reloads to read at the normal size.
+    await page.reload();
+    await composerReady(page);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
 
     // Allow once runs the call: the card's status turns to Succeeded with a green dot, and its output opens like a line.
     await part("the MCP card after Allow once", async () => {
