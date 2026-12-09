@@ -92,6 +92,34 @@ PASS System: an OS change flips the background, the shadow, the smoothing and th
 
 Screenshots: `focus-dark.png`, `focus-light.png`, `chat-dark.png`, `share-dark.png`, `share-light.png`.
 
+### design-thread
+
+Compares the thread with the core prototype's `thread.css`, `message.css`, `reply.css`, `activity.css`, `table.css` and `empty.css`, through the `thread` block that `scripts/parity/extract-prototype.mjs` reads into `data/prototype-core.json`. It needs `launch --mock`. In Dark and Pear at 1440×900 it builds one chat: the `[qa:markdown]` reply, regenerated so it has a branch picker, a `[qa:think-now]` reply with reasoning, and a 24-line prompt. It finds each part by what a reader sees (the bubble is the filled element around the prompt's text, the code head holds **Copy code**, the footer holds **Regenerate**), not by class names, and checks:
+
+- the column (736px, 840px wide), 28px above the first message and a `stable both-edges` scrollbar gutter;
+- the bubble (fill, radius 16 with the 6px tail, padding 10 14, 15.5/24, no border, 85% of the column at most) and the turn rhythm (20px from a prompt to its reply, 40px to the next prompt);
+- the reply text (16/26 in the reply face, 14px between blocks), headings h1 to h4 in the sans, bullets (a 5px ink-3 dot, 22px indent, 6px between items), numbers in ink-3, tabular, weight 450, the link (accent, `--accent-soft` underline 3px down, 80ms), inline code (0.86em, 2 5, radius 6, fill, no border, no wrap) and the quote (a 2px ink-2 rule, 14px inset, no fill, 22px above);
+- the code block (radius 12, `--bg-sunken`, a 40px head with the language in 12.5 ink-3 and not mono, **Copy** that reads **Copied** with a check that scales in over 120ms, a pressed **Wrap** on `--fill-selected`, 13.5/21 code with 16px sides, 28px above and 24px below);
+- the table (no box, a 12.5/550 header on `--line-strong`, 40px rows of 14.5/22 tabular cells on `--line`, a 28px inset, a sticky first column of at least 64px on the page, a scroller that takes keyboard focus with its outline 4px out, 28px above and 24px below);
+- the footer (28px, 16px under the last block, a 6px hang, 28px buttons, the branch picker on the same line, the count in 12.5 ink-2, the model label in 12.5 ink-3 and not mono, hidden at rest and shown on hover; an older reply's actions in the DOM at opacity 0, fading out over 160ms, and the last reply's at 1);
+- the activity line (28px of 14/22 ink-3 with a 14px icon, no box, a 12px caret that turns over 220ms, a 300ms settle, 16px above the reply text, a body that opens on `grid-template-rows` over 220ms with a 16px inset and 14/22 ink-2 reasoning);
+- no `OrbitMark`, no `animate-rise` and no mono label in a message;
+- a new prompt lands once on `message-land` over 220ms on `--ease-pop` from opacity 0 and `translateY(8px) scale(0.96)` at its bottom right, and the reply does not rise;
+- while `[qa:think-slow]` thinks, exactly one loop runs on the page: the 1.6s linear `shimmer-text` sweep on the **Thinking** label in ink-2;
+- an empty chat shows the composer and three recent chats in the sidebar's row look (36px, 0 14, ink-2, the time in ink-3 and tabular, 10px under the composer), no figure and no starter chips, and never lists itself;
+- with the serif reply font, the reply is Newsreader 1px larger on the same 26px line, and the headings, the code head, the table and the model label stay in the sans;
+- at 375×812 on touch: a 48px code head, a 40px footer with 40px buttons, a 40px activity line, 40px table rows whose cells keep one line, and 20px above the first message.
+
+Then it opens the chat at 27 sizes (widths 320 to 2560, heights 375 and 812 at Medium, and 812 at XL) and, at the top, middle and bottom of the thread, checks that the page and the thread never scroll sideways, that every reply block stays in the column, that tables scroll in their own box, that no thread button clips its text, runs out of the thread or overlaps another, that a prompt's actions never lie on its text, that reply buttons are 40px on touch, and that four reply lines stay visible above the composer. It prints one `sizes` line per size. The size audit lives in the scenario file because `scripts/parity/audit.mjs` is not on `main` yet. Last it saves screenshots in Dark and Light at 1440 and 375 for the side-by-side with `proto/core/shots/`: `resting-top-*`, `resting-bottom-*`, `code-copied-*` and its `code-copied-crop-*`, `table-scrolled-*` and its `table-scrolled-crop-*`, `reply-hover-1440-*`, `empty-resting-*`, `bubble-file-1440-*` (a prompt sent with a CSV file), plus `thinking-1440-dark.png`, `empty-1440-dark.png` and `serif-1440-dark.png`. Every chat it made is deleted and the preferences are put back in `finally`.
+
+Pass lines look like these:
+
+```
+PASS column: 736px (wide 840), 28px above the first message, a stable scrollbar gutter on both edges
+PASS landing: a new prompt lands once on message-land over 220ms on --ease-pop from 0.96 and 8px lower at its bottom right; the reply does not rise
+PASS sizes: nothing clips, overlaps or scrolls sideways, tables scroll in their own box, 40px targets on touch and four lines above the composer at 27 sizes from 320 to 2560 wide, 375 and 812 tall, Medium and XL
+```
+
 ### fonts
 
 Checks that the body is set in Schibsted Grotesk and code in Commit Mono, both loaded, and prints the font preload links of the raw HTML, which may name at most the two Schibsted files, and, with the serif reply saved, Newsreader's regular face as well. Commit Mono is `font-display: optional`; a code block keeps the face it first painted in when its file arrives late (a held request), and with the serif reply Newsreader is loaded when the reply first paints. The Newsreader bytes of a serif chat may not exceed the 50,936 bytes main shipped. From a cold cache it prints the font files and bytes a plain chat, a chat with a code block and a serif reply transfer, and requires the code and serif faces to load only when used. It reads the built stylesheets for the Schibsted and Newsreader fallback faces with `size-adjust` and `ascent-override`. It holds every `.woff2` request, loads a `[qa:markdown]` chat and `/settings`, records five landmarks (a reply paragraph, a sidebar row, the composer, a table header and a settings row), releases the fonts, and requires each landmark to move at most 1px, single-line landmarks to keep their line count, and the layout shift to stay under 0.01. Chromium's `CSS.getPlatformFontsForNode` reports which font draws `Zażółć gęślą jaźń. Việt Nam.`. Last, with the serif reply, a `[qa:accents]` reply (a heading, `tiếng Việt`, `Łódź` and bold text) must have bold and heading weights that a loaded Newsreader file provides, draw every letter in Newsreader with no fallback face, and request the Latin Extended and Vietnamese files; a plain reply of basic Latin requests none of them, and the page preloads none. It saves screenshots of the bold text in dark and light. Measure fonts on a clean production build on Node 22, as `docs/slices/24.md` says.
@@ -244,7 +272,7 @@ Screenshots: `<view>-models-checking.png`, `<view>-models-failed.png`, `<view>-m
 
 ### empty-chat
 
-Opens a new chat. Checks the sidebar and palette labels, the placeholder, and the four starters. Clicks **Make a table**. Then it opens the same chat on a 390×844 touch screen and checks the header label.
+Makes an older chat, then opens a new one. Checks the sidebar and palette labels and the placeholder, that none of the four old starter chips shows, and that **Recent chats** lists at most three other chats, the older one among them and never the open one. Then it opens the same chat on a 390×844 touch screen and checks the header label and that each recent chat is a 40px row. Both chats are deleted at the end.
 
 Pass lines:
 
@@ -253,15 +281,15 @@ PASS sidebar shows Untitled for the new chat
 PASS sidebar has no chat named New chat
 PASS palette lists the new chat as Untitled
 PASS composer placeholder is Ask anything
-PASS four starters show
-PASS Make a table fills the composer
-PASS composer has focus with the caret at the end
-PASS starter does not send
+PASS no starter chips show
+PASS recent chats list at most three other chats, the older one among them
 PASS phone header shows Untitled
-PASS starters are at least 44px tall on a phone
+PASS recent chats are 40px rows on a phone
+PASS chat opened is deleted
+PASS chat listed is deleted
 ```
 
-Screenshots: `starters.png`, `filled.png`, `phone-390x844.png`.
+Screenshots: `recents.png`, `phone-390x844.png`.
 
 ### sign-out
 
@@ -356,7 +384,7 @@ Pass lines, per label `empty chat` and `saved chat`:
 PASS empty chat: no Jump to latest button before hydration
 PASS empty chat: the composer does not move at hydration
 PASS empty chat: the composer stays in place across rendered frames
-PASS empty chat: the starters show before hydration
+PASS empty chat: the empty chat shows before hydration
 PASS empty chat: the empty layout stays at every point
 PASS saved chat: no Jump to latest button before hydration
 PASS saved chat: the composer does not move at hydration
@@ -383,7 +411,7 @@ PASS the budget chat is deleted
 
 ### lazy-failures
 
-Review of #450. Loads a saved chat cold, then holds or fails the scripts the page asks for after that through Playwright routing. It checks that a Share chunk that cannot download shows **Retry** in the dialog and that Retry fills it in; that a failing figure chunk leaves the empty chat usable with **Retry**; that on a 375px touch screen the artifact dialog has a **Close** control, and answers a tap and Escape, while its code is held; that Enter then Escape in the palette picks nothing, and that an Enter typed for a query only message search answers opens the hit once it arrives; that a first prompt never leaves the screen while the reply's code is held; that a tool's row shows its name and status while its card's code is held and gives way to the card once it arrives; that a prompt map chunk that fails to download shows **Retry** and leaves the messages readable; and that the Tools popover keeps its top edge at the default and the largest text size and with the font files blocked. Screenshots before and after for the last.
+Review of #450. Loads a saved chat cold, then holds or fails the scripts the page asks for after that through Playwright routing. It checks that a Share chunk that cannot download shows **Retry** in the dialog and that Retry fills it in; that on a 375px touch screen the artifact dialog has a **Close** control, and answers a tap and Escape, while its code is held; that Enter then Escape in the palette picks nothing, and that an Enter typed for a query only message search answers opens the hit once it arrives; that a first prompt never leaves the screen while the reply's code is held; that a tool's row shows its name and status while its card's code is held and gives way to the card once it arrives; that a prompt map chunk that fails to download shows **Retry** and leaves the messages readable; and that the Tools popover keeps its top edge at the default and the largest text size and with the font files blocked. Screenshots before and after for the last.
 
 ### lazy-features
 
@@ -537,16 +565,17 @@ Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390
 Opens each `DialogContent` dialog at 1440×900, and the artifact dialog on a 390×844 touch screen, the way a user does. It checks that focus lands on the expected control or the dialog itself with no tooltip, then records where Escape puts focus. Evidence goes to `.verify/evidence/dialog-open-focus/`.
 ### thinking-indicator
 
-Sends `[qa:think-slow]` and reads the running animations while the **Thinking** pill shows, then presses **Stop** and reads the **Thought** pill. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. With normal motion the pill holds a busy `OrbitMark`, and its satellite is the only looping motion in the reply. With reduced motion the pill still holds the mark, and nothing in the reply runs for 20 ms or more. After Stop the pill shows the still lightbulb.
+Sends `[qa:think-slow]` and reads the running animations while the **Thinking** line shows, then presses **Stop** and reads the **Thought** line. It runs at 1280×800 and on a 390×844 touch screen, each with normal and reduced motion. The running line reads Thinking. With normal motion exactly one looping loader runs in the line and in the whole reply, and every loop in the reply is a loader: a busy `OrbitMark` counts once for its three satellite animations, and the `shimmer-text` sweep on the label counts once. With reduced motion nothing in the reply runs for 20 ms or more. After Stop the line shows no `OrbitMark` and no loop.
 
-Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (the busy and looping lines only without reduced motion, the 20 ms line only with it):
+Pass lines, per view `desktop`, `phone`, `desktop reduced` and `phone reduced` (the loader lines only without reduced motion, the 20 ms line only with it):
 
 ```
-PASS desktop the Thinking pill shows the OrbitMark
-PASS desktop the OrbitMark in the Thinking pill is busy
-PASS desktop the only looping motion in the reply is the OrbitMark satellite
+PASS desktop the running line reads Thinking
+PASS desktop exactly one looping loader runs in the Thinking line
+PASS desktop every loop in the reply is a loader
+PASS desktop exactly one looping loader runs in the reply
 PASS desktop reduced nothing in the reply runs for 20 ms or more
-PASS desktop the Thought pill shows the still lightbulb
+PASS desktop the Thought line is still: no OrbitMark and no loop
 ```
 
 Screenshots: `<view>-thinking.png` and `<view>-thought.png`, with spaces as dashes.

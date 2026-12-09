@@ -55,8 +55,6 @@ const CODE_FACE: { file: string; contains: string }[] = [
 
 const LEFTOVERS: Leftover[] = [
   { file: "src/app/globals.css", name: /--hairline-/, slice: "26, 27, 31, 32 (the slice that removes the last hairline figure)" },
-  { file: "src/components/chat/reply-label.tsx", name: /^font-mono$/, slice: "27" },
-  { file: "src/components/chat/code-block.tsx", name: /^font-mono$/, slice: "27" },
   { file: "src/components/chat/model-picker.tsx", name: /^font-mono$/, slice: "28" },
   { file: "src/components/tools/run-card.tsx", name: /^font-mono$/, slice: "29" },
   { file: "src/components/admin/admin-form.tsx", name: /^font-mono$/, slice: "31" },
@@ -66,7 +64,6 @@ const LEFTOVERS: Leftover[] = [
   // The active row's brand bar in the library. The brand dots that later slices also drop (thread map
   // 27, tools sheet 26, the select's check 24b) are plain bg-brand, which Send uses too, so the scan cannot list them.
   { file: "src/components/artifacts/artifact-list.tsx", name: /before:bg-brand/, slice: "30" },
-  { file: "src/components/chat/thread.tsx", name: /0 0 0 \d+px var\(--accent\)/, slice: "27" },
   // The sandboxed artifact document sets its own --background, --ring and the rest from ARTIFACT_THEME_TOKENS.
   { file: "src/lib/artifacts/document.ts", name: /^--/, slice: "none: the frame's own variables" },
   { file: "src/lib/artifacts/document.test.ts", name: /^--/, slice: "none: the frame's own variables" },

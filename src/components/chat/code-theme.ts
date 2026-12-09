@@ -1,6 +1,6 @@
 import type { PrismTheme } from "prism-react-renderer";
 
-/** Prism colors from the --syntax-* tokens, shared by code blocks and the artifact Code tab. */
+/** Prism colors from the --syn-* tokens, shared by /tools schemas and the artifact Code tab: comments in italics. */
 export const orbitCodeTheme: PrismTheme = {
   plain: { color: "var(--ink)", backgroundColor: "transparent" },
   styles: [
@@ -20,4 +20,14 @@ export const orbitCodeTheme: PrismTheme = {
     { types: ["punctuation"], style: { color: "var(--ink-2)" } },
     { types: ["decorator", "interpolation-punctuation", "format-spec"], style: { color: "var(--syn-function)" } },
   ],
+};
+
+/** The thread's code blocks (stage 27): the same colors, comments upright as in the prototype. */
+export const threadCodeTheme: PrismTheme = {
+  ...orbitCodeTheme,
+  styles: orbitCodeTheme.styles.map((entry) => {
+    if (!entry.types.includes("comment")) return entry;
+    const { fontStyle: _fontStyle, ...style } = entry.style;
+    return { ...entry, style };
+  }),
 };

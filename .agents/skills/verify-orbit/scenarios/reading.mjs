@@ -422,7 +422,7 @@ export default async function reading({ page, origin, step, shot }) {
     }
     scans["palette results"] = await readPalette(view);
     await view.page.goto(`${origin}/c/${emptyId}`);
-    await view.page.getByRole("button", { name: "Make a table", exact: true }).waitFor({ timeout: 15_000 });
+    await view.page.locator("[data-empty-chat]").waitFor({ timeout: 15_000 });
     await eventually(() => view.page.getByPlaceholder("Ask anything").isEnabled(), Boolean, { timeoutMs: 15_000, what: "the empty chat to hydrate" });
     await settle(view.page);
     scans["empty chat"] = await view.page.evaluate(scanPage, null);

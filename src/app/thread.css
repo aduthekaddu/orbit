@@ -1,0 +1,678 @@
+/*
+ * The thread (stage 27), ported from the core prototype: proto/core/css/thread.css for the scroller and the column,
+ * message.css for the person's bubble, reply.css for the reply's text, code block and footer, activity.css for the
+ * Thought line, table.css for a Markdown table and empty.css for the recent chats on an empty chat. Prototype px are
+ * rem here, so the text size setting scales the thread. Components put these classes on; the shared public page uses
+ * .reply-prose too.
+ */
+
+/* Registered properties and keyframes stay outside the layer. */
+/* Wide blocks may take up to the figure width of the visible pane but never its gutters. Registered, so the length is
+   computed against the pane once and children inherit pixels, not a formula. */
+@property --wide-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@keyframes message-land {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes message-land {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+@keyframes code-copied {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes act-open {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+@keyframes act-close {
+  to {
+    grid-template-rows: 0fr;
+  }
+}
+/* Under reduced motion nothing travels: the check fades in and the reasoning fades open. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes code-copied {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes act-open {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes act-close {
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+/* The rules sit in the components layer, so a caller's utilities win. */
+@layer components {
+  /* ---------- The scroller and the reading column ---------- */
+
+  .thread-scroll {
+    scrollbar-gutter: stable both-edges;
+    overflow-anchor: auto;
+    /* The fade over the last 24px above a docked composer and the scroll padding that keeps focus clear of it come
+       with the dock (stage 28), which publishes --dock-h; the composer is in the thread's footer until then. */
+  }
+
+  /* 100cqi is the pane (the thread root is the size container), so the column measures the same as the composer. */
+  .thread-column {
+    width: min(var(--col-w), 100cqi - var(--offset, 0px) - 2 * var(--gutter));
+    --wide-w: min(var(--figure-w), 100cqi - var(--offset, 0px) - 2 * var(--gutter));
+    margin-inline: auto;
+    translate: calc(var(--offset, 0px) / 2) 0;
+  }
+
+  /* The end pads by the dock and 32px once a dock exists, and by nothing until then. */
+  .thread {
+    display: flow-root;
+    padding-block: 1.75rem calc(var(--dock-h, -2rem) + 2rem);
+  }
+  @media (width <= 45rem) {
+    .thread {
+      padding-top: 1.25rem;
+    }
+  }
+
+  /* ---------- Turns: 20px from a prompt to its reply, 40px from a reply to the next prompt ---------- */
+
+  /* turnAnchor="top" pins the person's message by its top edge, so its 20px of padding is the room under the header
+     when it is pinned and on a jump to it; a negative margin keeps that room out of the rhythm. */
+  .msg-person {
+    padding-top: 1.25rem;
+    margin-top: -1.25rem;
+  }
+  .thread > * + .msg-person {
+    margin-top: 1.25rem;
+  }
+  .thread > * + .msg-reply {
+    margin-top: 1.25rem;
+  }
+  .thread > .msg-reply + .msg-reply {
+    margin-top: 2.5rem;
+  }
+
+  /* A search hit opened with ?m= is marked for a moment, in the neutral focus line. */
+  .msg-person[data-flash] .bubble,
+  .msg-reply[data-flash] {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 0.375rem;
+    border-radius: var(--r-8);
+  }
+  .msg-person[data-flash] .bubble {
+    outline-offset: 2px;
+    border-radius: var(--r-16) var(--r-16) var(--r-tail) var(--r-16);
+  }
+  /* A prompt that has only a file has no bubble: its files carry the mark. */
+  .msg-person[data-flash]:not(:has(.bubble)) > ul[aria-label="Files"] {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 2px;
+    border-radius: var(--r-8);
+  }
+
+  /* ---------- The person's message ---------- */
+
+  .bubble {
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--r-16) var(--r-16) var(--r-tail) var(--r-16);
+    background: var(--fill-selected);
+    color: var(--ink);
+    font-size: var(--text-person);
+    line-height: var(--text-person--line-height);
+    font-weight: var(--font-weight-read);
+    overflow-wrap: anywhere;
+    transform-origin: 100% 100%;
+  }
+
+  /* A new prompt lands from 96% and 8px lower at its bottom right: the only overshoot in the app. */
+  .message-land {
+    animation: message-land var(--dur-4) var(--ease-pop) both;
+  }
+
+  /* ---------- Reply text: 16/26, no bubble, no avatar ---------- */
+
+  /* A size container, so a code block's head and code, which are siblings, follow the block's own width. */
+  .reply-prose {
+    container-type: inline-size;
+    font-family: var(--font-read);
+    font-size: var(--text-prose);
+    line-height: var(--text-prose--line-height);
+    font-weight: var(--font-weight-read);
+    color: var(--ink);
+    overflow-wrap: break-word;
+  }
+  .reply-prose > * {
+    margin-block: 0;
+  }
+  .reply-prose > * + * {
+    margin-top: var(--gap-para);
+  }
+  .reply-prose :is(p, li) {
+    text-wrap: pretty;
+  }
+  .reply-prose strong {
+    font-weight: var(--font-weight-read-bold);
+  }
+  .reply-prose > * + :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 1.75rem;
+  }
+  .reply-prose > :is(h1, h2, h3, h4, h5, h6) + * {
+    margin-top: 0.5rem;
+  }
+  .reply-prose :is(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--font-sans);
+    font-weight: var(--font-weight-heading);
+    text-wrap: balance;
+  }
+  .reply-prose h1 {
+    font-size: var(--text-h1);
+    line-height: var(--text-h1--line-height);
+    letter-spacing: var(--text-h1--letter-spacing);
+  }
+  .reply-prose h2 {
+    font-size: var(--text-h2);
+    line-height: var(--text-h2--line-height);
+    letter-spacing: var(--text-h2--letter-spacing);
+  }
+  .reply-prose h3 {
+    font-size: var(--text-h3);
+    line-height: var(--text-h3--line-height);
+  }
+  .reply-prose :is(h4, h5, h6) {
+    font-size: var(--text-prose);
+    line-height: var(--text-prose--line-height);
+  }
+
+  /* Lists hang 22px; a bullet is a 5px dot in tertiary ink, a number is tertiary, tabular and a little heavier. */
+  .reply-prose :is(ul, ol) {
+    padding-left: 1.375rem;
+  }
+  .reply-prose ul {
+    list-style: none;
+  }
+  .reply-prose ol {
+    list-style: decimal;
+  }
+  .reply-prose li {
+    position: relative;
+  }
+  .reply-prose li + li,
+  .reply-prose li > * + * {
+    margin-top: var(--gap-li);
+  }
+  .reply-prose ul > li::before {
+    content: "";
+    position: absolute;
+    left: -0.9375rem;
+    top: 0.6875rem;
+    width: 0.3125rem;
+    height: 0.3125rem;
+    border-radius: 50%;
+    background: var(--ink-3);
+  }
+  .reply-prose ol > li::marker {
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-ui);
+  }
+
+  .reply-prose a[href] {
+    color: var(--accent);
+    text-decoration-line: underline;
+    text-decoration-color: var(--accent-soft);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    border-radius: 3px;
+    transition: text-decoration-color var(--dur-1) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .reply-prose a[href]:hover {
+      text-decoration-color: var(--accent);
+    }
+  }
+
+  .reply-prose :not(pre) > code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    padding: 0.125rem 0.3125rem;
+    border-radius: var(--r-6);
+    background: var(--fill-selected);
+    white-space: nowrap;
+  }
+  /* A span of code stays on one line unless it is wider than the column, and then it breaks anywhere rather than run
+     past the edge: a box that is as wide as its text up to the column's width. */
+  .reply-prose :not(pre, th, td) > code {
+    display: inline-block;
+    max-width: 100%;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: baseline;
+  }
+
+  /* The quote is the prototype's callout: a 2px rule in secondary ink, no fill, no icon. */
+  .reply-prose > * + blockquote {
+    margin-top: 1.375rem;
+  }
+  .reply-prose blockquote {
+    padding-left: 0.875rem;
+    box-shadow: inset 2px 0 0 var(--ink-2);
+  }
+  .reply-prose blockquote > * + * {
+    margin-top: var(--gap-para);
+  }
+
+  .reply-prose > hr {
+    margin-block: 1.75rem;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  /* A code block, a table or a figure: 28px above, 24px below, whatever is next. */
+  .reply-prose > * + :is(.code-head, .md-table) {
+    margin-top: 1.75rem;
+  }
+  .reply-prose > :is(.code-body, .md-table) {
+    margin-bottom: 1.5rem;
+  }
+  .reply-prose > .code-head + .code-body {
+    margin-top: 0;
+  }
+  .reply-prose > :last-child {
+    margin-bottom: 0;
+  }
+
+  /* The serif face reads smaller than the grotesk at one size; headings, code, tables and labels stay in the sans. */
+  :root[data-reply-font="serif"] .reply-prose {
+    font-size: calc(var(--text-prose) + 1px);
+  }
+  :root[data-reply-font="serif"] .reply-prose :is(.code-head, .md-table) {
+    font-family: var(--font-sans);
+  }
+
+  /* ---------- Code block: sunken, radius 12, a 40px head ---------- */
+
+  /* The head and the code are two siblings (assistant-ui renders them as one fragment), so each draws its half of the
+     block and of its 5% ring. */
+  .code-head,
+  .code-body {
+    --code-ring: color-mix(in srgb, var(--ink) 5%, transparent);
+    background: var(--bg-sunken);
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 2.5rem;
+    padding: 0 0.375rem 0 1rem;
+    border-radius: var(--r-12) var(--r-12) 0 0;
+    box-shadow: inset 1px 0 0 var(--code-ring), inset -1px 0 0 var(--code-ring), inset 0 1px 0 var(--code-ring);
+  }
+  .code-body {
+    border-radius: 0 0 var(--r-12) var(--r-12);
+    box-shadow: inset 1px 0 0 var(--code-ring), inset -1px 0 0 var(--code-ring), inset 0 -1px 0 var(--code-ring);
+    overflow: hidden;
+  }
+  /* The language shrinks and truncates before it can push Wrap, Edit and Copy out of the head. */
+  .code-lang {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    color: var(--ink-3);
+  }
+  .code-head > :not(.code-lang) {
+    flex-shrink: 0;
+  }
+  .code-head {
+    gap: 0.5rem;
+  }
+  /* A collapsed block shows whole lines: HighlightedCode caps it at its line count times this line height. */
+  .code-body {
+    --code-lh: var(--text-code--line-height);
+  }
+  .code-body pre {
+    padding: 0 1rem 1rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--text-code--line-height);
+    color: var(--ink);
+    tab-size: 4;
+  }
+  /* The check of Copied scales in. */
+  .code-copied {
+    animation: code-copied var(--dur-2) var(--ease-out) both;
+  }
+  @media (width <= 45rem), (pointer: coarse) {
+    .code-head {
+      height: 3rem;
+    }
+  }
+  /* A narrow block (its own width): smaller code and 14px sides. */
+  @container (width < 30rem) {
+    .code-head {
+      padding-left: 0.875rem;
+    }
+    .code-body {
+      --code-lh: 1.25rem;
+    }
+    .code-body pre {
+      padding: 0 0.875rem 0.875rem;
+      font-size: 0.8125rem;
+      line-height: 1.25rem;
+    }
+  }
+
+  /* ---------- Table: horizontal rules only, 40px rows, a sticky first column ---------- */
+
+  .md-table {
+    container-type: inline-size;
+  }
+  .md-table table {
+    border-collapse: separate;
+    border-spacing: 0;
+    /* As wide as its columns want, so the held column wraps only at its cap and is not squeezed by the others. */
+    width: max-content;
+    min-width: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+  .md-table :is(th, td) {
+    height: 2.5rem;
+    padding: 0 0 0 1.75rem;
+    white-space: nowrap;
+    text-align: left;
+    vertical-align: middle;
+    font-size: var(--text-cell);
+    line-height: var(--text-cell--line-height);
+    font-weight: var(--font-weight-read);
+    color: var(--ink);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .md-table thead th {
+    font-family: var(--font-sans);
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    font-weight: var(--font-weight-ui-strong);
+    color: var(--ink-2);
+    box-shadow: inset 0 -1px 0 var(--line-strong);
+  }
+  .md-table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 4rem;
+    /* A long value in the held column wraps at this width, so the other columns can scroll clear of it. */
+    max-width: min(16rem, 50cqw);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-left: 0;
+    padding-right: 0.75rem;
+    background: var(--bg-page);
+  }
+  .md-table :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .md-table :is(th, td)[style*="text-align: right"],
+  .md-table :is(th, td)[align="right"] {
+    text-align: right;
+  }
+  .md-table :is(th, td)[style*="text-align: center"],
+  .md-table :is(th, td)[align="center"] {
+    text-align: center;
+  }
+  /* The left fade starts where the sticky first column ends, so it never covers that column's text. */
+  .md-table > [data-table-fade] > [aria-hidden]:first-child {
+    left: 4rem;
+  }
+  @container (width < 35rem) {
+    .md-table :is(th, td):not(:first-child) {
+      padding-left: 1.375rem;
+    }
+  }
+
+  /* ---------- Reply footer ---------- */
+
+  /* One row; at the largest text on the narrowest phone the model label takes a line of its own. */
+  .reply-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 2px;
+    min-height: 1.75rem;
+    margin: 1rem 0 0 -0.375rem;
+    transition: opacity var(--dur-3) var(--ease-out);
+  }
+  .reply-branch {
+    display: flex;
+    align-items: center;
+    margin-left: 0.25rem;
+  }
+  .reply-branch-count {
+    min-width: 2.125rem;
+    text-align: center;
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .reply-model {
+    margin-left: auto;
+    min-width: 0;
+    padding-left: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    color: var(--ink-3);
+    transition: opacity var(--dur-3) var(--ease-out);
+  }
+  /* With a mouse, an older reply's footer waits at no strength until the reply is hovered or focused, and which model
+     answered shows only then. Focus shows them at once. */
+  @media (pointer: fine) {
+    .msg-reply[data-actions="hover"]:not(:hover, :focus-within) .reply-foot,
+    .msg-reply:not(:hover, :focus-within) .reply-model {
+      opacity: 0;
+    }
+    .msg-reply:hover :is(.reply-foot, .reply-model) {
+      transition-duration: var(--dur-1);
+    }
+    .msg-reply:focus-within :is(.reply-foot, .reply-model) {
+      transition: none;
+    }
+  }
+  @media (width <= 45rem), (pointer: coarse) {
+    .reply-foot {
+      min-height: 2.5rem;
+      margin-left: -0.625rem;
+    }
+    .reply-branch-count {
+      min-width: 1.875rem;
+    }
+  }
+
+  /* ---------- Status lines under a reply ---------- */
+
+  .reply-status {
+    margin-top: 0.5rem;
+    font-size: var(--text-activity);
+    line-height: var(--text-activity--line-height);
+    color: var(--ink-3);
+  }
+
+  /* ---------- The Thought line ---------- */
+
+  .act {
+    margin-left: -0.125rem;
+  }
+  .msg-reply > .act + :not(.act) {
+    margin-top: 1rem;
+  }
+  .act-line {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: fit-content;
+    max-width: 100%;
+    height: 1.75rem;
+    padding: 0 0.375rem 0 0.125rem;
+    border-radius: var(--r-6);
+    font-size: var(--text-activity);
+    line-height: var(--text-activity--line-height);
+    color: var(--ink-3);
+    transition: color var(--dur-settle) var(--ease-out);
+  }
+  .act-line svg {
+    flex: none;
+  }
+  .act-label {
+    white-space: nowrap;
+  }
+  .act-caret {
+    margin-left: -0.125rem;
+    transition: rotate var(--dur-4) var(--ease-out), color var(--dur-1) var(--ease-out);
+  }
+  .act[data-state="open"] .act-caret {
+    rotate: 90deg;
+  }
+  .act[data-state="open"] .act-line,
+  .act-line[data-running] {
+    color: var(--ink-2);
+  }
+  /* A line turns secondary at once when it starts and settles to tertiary over 300ms when it ends. */
+  .act-line[data-running] {
+    cursor: default;
+    transition: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .act-line:hover {
+      color: var(--ink-2);
+      transition-duration: var(--dur-1);
+    }
+  }
+  @media (width <= 45rem), (pointer: coarse) {
+    .act-line {
+      height: 2.5rem;
+    }
+  }
+  /* The body opens by its grid row, from 0fr to 1fr, and closes the same way; Radix keeps it mounted until the closing
+     animation ends. */
+  .act-body {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+  .act-body[data-state="open"] {
+    animation: act-open var(--dur-4) var(--ease-out);
+  }
+  .act-body[data-state="closed"] {
+    animation: act-close var(--dur-4) var(--ease-out) forwards;
+  }
+  .act-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .act-content {
+    margin: 0.125rem 0 0.5rem 0.5rem;
+    padding-left: 1rem;
+    box-shadow: inset 1px 0 0 var(--line);
+  }
+  .act-content .reply-prose > * + * {
+    margin-top: 0.25rem;
+  }
+
+  /* ---------- The empty chat's recent chats ---------- */
+
+  .recents {
+    display: flex;
+    flex-direction: column;
+    margin-top: 0.625rem;
+    transition: opacity var(--dur-2) var(--ease-out);
+  }
+  .recents[data-off] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .start-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    height: var(--row-h);
+    padding: 0 0.875rem;
+    border-radius: var(--r-8);
+    color: var(--ink-2);
+    white-space: nowrap;
+    transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+  }
+  .start-row-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .start-row-time {
+    flex: none;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    transition: color var(--dur-1) var(--ease-out);
+  }
+  .start-row:active {
+    background: var(--fill-press);
+    color: var(--ink);
+  }
+  .start-row:active .start-row-time {
+    color: var(--ink-2);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .start-row:hover {
+      background: var(--fill-hover);
+      color: var(--ink);
+    }
+    .start-row:hover .start-row-time {
+      color: var(--ink-2);
+    }
+  }
+  @media (width <= 45rem), (pointer: coarse) {
+    .start-row {
+      padding: 0 1rem;
+    }
+  }
+}

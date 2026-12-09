@@ -42,3 +42,7 @@ test("a link with an unsafe scheme in any case keeps only its text", () => {
   assert.doesNotMatch(markup, /<a\b|href=/);
   assert.match(markup, />Open and Data<\/p>/);
 });
+
+test("a bullet list keeps its list role, which the custom bullets would otherwise drop in Safari", () => {
+  assert.match(renderMarkdown("- one\n- two"), /<ul role="list"/);
+});

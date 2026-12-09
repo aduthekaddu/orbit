@@ -282,7 +282,7 @@ export default async function lazyFeatures(context) {
     const fresh = await coldTab(context, "/new");
     try {
       await fresh.open();
-      await fresh.tab.getByRole("button", { name: "Make a table" }).waitFor({ timeout: 30_000 });
+      await fresh.tab.locator("[data-empty-chat] textarea:enabled").waitFor({ timeout: 30_000 });
       await fresh.tab.waitForLoadState("networkidle");
       const scripts = await holdScripts(fresh.tab, origin);
       try {
