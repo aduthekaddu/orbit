@@ -9,9 +9,9 @@ import { Status } from "./status";
 // The page parts are the prototype's settings page (proto/core/css/settings.css). Their sizes are rules in
 // globals.css that the design-pages browse scenario measures; these tests hold the markup those rules read.
 
-test("a page is a scroller with one column that holds the title and the sections", () => {
+test("a page is a scroller with one column that holds the title and the sections, and the shell's pane frame", () => {
   const markup = renderToStaticMarkup(<PageFrame title="Tools"><p>body</p></PageFrame>);
-  assert.match(markup, /^<div data-page-frame="true" class="scrollbar-thin"><div data-page-column="true">/);
+  assert.match(markup, /^<div data-page-frame="true" data-pane-frame="" data-pane-move="half" class="scrollbar-thin"><div data-page-column="true">/);
   assert.match(markup, /<h1 data-page-title="true" class="[^"]*text-h1[^"]*">Tools<\/h1><p>body<\/p>/);
 });
 
