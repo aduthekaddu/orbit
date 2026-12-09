@@ -246,6 +246,44 @@ const S = {
   palette: '[role="dialog"][data-slot="dialog-content"]:has([cmdk-input]), [role="dialog"][data-slot="dialog-content"]:has(input[placeholder="Search"])',
 };
 
+// Runs in the page: logs, from the next Escape on, the key, history moves, the drawer's state and the shell's node, so
+// a drawer that closes with its menu says what closed it.
+function watchEscape() {
+  const start = performance.now();
+  const log = (what) => window.__escape.push(`${Math.round(performance.now() - start)}ms ${what}`);
+  window.__escape = [];
+  window.__escapeShell = document.querySelector('[data-slot="app-shell"]');
+  const where = () => `${location.pathname}${location.search} history ${history.length} entry ${window.navigation?.currentEntry?.index ?? "?"}`;
+  document.addEventListener("keydown", (event) => log(`keydown ${event.key} on ${event.target?.tagName?.toLowerCase()} ${event.target?.closest?.("[data-slot]")?.getAttribute("data-slot") ?? ""} prevented ${event.defaultPrevented}`), { capture: true });
+  addEventListener("popstate", (event) => log(`popstate to ${where()} NA ${Boolean(event.state?.__NA)}`));
+  const back = history.back.bind(history);
+  history.back = () => {
+    log(`history.back from ${where()}`);
+    back();
+  };
+  const drawer = document.querySelector('[data-slot="sidebar-drawer"]');
+  if (drawer) new MutationObserver(() => log(`drawer ${drawer.getAttribute("data-state")}${drawer.isConnected ? "" : " removed"}`)).observe(drawer, { attributes: true, attributeFilter: ["data-state"] });
+  new MutationObserver(() => {
+    if (drawer && !drawer.isConnected && !window.__escapeGone) {
+      window.__escapeGone = true;
+      log("drawer removed");
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+}
+
+function escapeReport() {
+  if (!window.__escape) return { document: "replaced, the page reloaded", type: performance.getEntriesByType("navigation")[0]?.type };
+  return {
+    log: window.__escape,
+    sameShell: window.__escapeShell === document.querySelector('[data-slot="app-shell"]'),
+    path: `${location.pathname}${location.search}`,
+    history: history.length,
+    drawers: document.querySelectorAll('[data-slot="sidebar-drawer"]').length,
+    sheets: document.querySelectorAll('[data-slot="sheet-content"]').length,
+    focus: `${document.activeElement?.tagName?.toLowerCase()} ${document.activeElement?.getAttribute("aria-label") ?? ""}`,
+  };
+}
+
 // Runs in the page: what sits under a tap at `position` in a drawer row, and the state a row menu tap depends on.
 function tapProbe({ id, position }) {
   const box = (node) => {
@@ -883,12 +921,17 @@ export default async function designShell({ page, origin, step, shot, useProvide
         // takes focus, closes the drawer under it instead, as on a slow CI runner.
         const focused = await eventually(() => phone.evaluate(() => Boolean(document.activeElement?.closest('[data-slot="sheet-content"]'))), Boolean, { timeoutMs: 5_000, what: "the menu to take focus" }).then(() => true, () => false);
         c.ok(`the menu of ${what} takes focus`, focused);
+        await phone.evaluate(watchEscape);
         await phone.keyboard.press("Escape");
         await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
         await settled(phone);
         const kept = await drawer.isVisible();
         c.ok(`Escape closes the menu of ${what} and keeps the drawer open`, kept);
-        if (!kept) break;
+        if (!kept) {
+          c.ok(`after Escape ${JSON.stringify(await phone.evaluate(escapeReport))}`, false);
+          await shot("touch-rows-escape", phone).catch(() => {});
+          break;
+        }
       }
       // A tap on the rest of the row opens that chat.
       await row(otherId).tap({ position: { x: 60, y: 20 }, timeout: 10_000 }).catch((error) => c.ok(`the tap on a row's title could not land: ${String(error.message).split("\n")[0]}`, false));
