@@ -177,7 +177,8 @@ async function rowError(page, row, text) {
   if (!(await line.waitFor({ timeout: 5_000 }).then(() => true, () => false))) return { ok: false, detail: "no error line" };
   const { shown, where } = await onScreen(line);
   const inRow = (await row.getByText(text, { exact: true }).count()) === 1;
-  const alert = (await line.getAttribute("role")) === "alert";
+  // The alert is the line with its icon: it must hold the text, and belong to this row.
+  const alert = (await row.locator('[role="alert"]').filter({ hasText: text }).count()) === 1 && (await line.evaluate((element) => element.closest('[role="alert"]') !== null));
   const problems = [!shown && "off screen", !inRow && "outside its row", !alert && "no alert role"].filter(Boolean);
   return { ok: problems.length === 0, detail: `${problems.join(", ")}; ${where}` };
 }
@@ -512,7 +513,7 @@ export default async function memory({ page, origin, step, shot }) {
   step("the body check fails a memory whose text cannot wrap", bodyUnwrapped.onPage && !bodyUnwrapped.inside, bodyUnwrapped.detail);
 
   await page.goto(`${origin}/memory`);
-  const longRow = page.locator("li p").filter({ hasText: longText });
+  const longRow = page.locator("li [data-set-label]").filter({ hasText: longText });
   const longRowShown = await longRow.waitFor({ timeout: 10_000 }).then(() => true, () => false);
   const noRow = { inside: false, detail: "no row" };
   const rowFit = longRowShown ? await textInside(longRow, "li") : noRow;
@@ -557,7 +558,7 @@ export default async function memory({ page, origin, step, shot }) {
   await page.waitForURL(/\/memory$/, { timeout: 10_000 }).catch(() => {});
   step("palette opens Memory", page.url().endsWith("/memory"), `url is ${page.url()}`);
 
-  const fillers = Array.from({ length: 8 }, (_, index) => `Scroll check memory ${index + 1}`);
+  const fillers = Array.from({ length: 14 }, (_, index) => `Scroll check memory ${index + 1}`);
   let fillersSaved = 0;
   for (const text of fillers) {
     const chat = await page.request.post(`${origin}/api/chats`);

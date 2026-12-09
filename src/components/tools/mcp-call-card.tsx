@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { GenericOutput } from "./generic-output";
 import { callsInHistory, mcpCardModel, pendingAnswers, withCall, type McpCardModel } from "./mcp-call";
 import { hintWords, mcpDecisionSchema } from "./mcp-view";
-import { Alert } from "./tool-status";
+import { Alert } from "@/components/page/failure";
 import { ToolLine } from "./tool-line";
 
 /** A card's own request: idle, sending an answer, or reading the chat back after an answer whose reply was lost. */

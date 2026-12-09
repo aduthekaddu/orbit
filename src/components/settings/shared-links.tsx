@@ -6,9 +6,13 @@ import { CheckIcon } from "@phosphor-icons/react";
 import { SHARE_LINK_CHANGED, shareListSchema, type ShareList, type ShareSummary } from "@/lib/share/contract";
 import { useLatestRequest, useLoaded, type Loaded } from "@/lib/request-json";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
-import { cn } from "@/lib/utils";
 import { useCopy } from "@/components/chat/use-copy";
-import { OrbitMark } from "@/components/orbit-mark";
+import { Alert } from "@/components/page/failure";
+import { RowControls, RowShell, RowText } from "@/components/page/row";
+import { Section } from "@/components/page/section";
+import { Status } from "@/components/page/status";
+import { useShown } from "@/components/use-shown";
+import { Skeleton } from "@/components/ui/skeleton";
 import { requestRevoke } from "@/components/share/share-requests";
 import { isExpired, shareDate } from "@/components/share/share-summary";
 import { useNowUntil } from "@/components/share/use-now-until";
@@ -31,16 +35,12 @@ function LinkRow({ share, now, onRevoke }: { share: ShareSummary; now: number; o
   const { copied, failed, copy } = useCopy();
   const expired = isExpired(share, now);
   return (
-    <li data-share-row data-expired={expired || undefined} className="grid grid-cols-1 gap-x-4 gap-y-2 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-      <div className="min-w-0">
-        <p className="flex min-w-0 items-center gap-2 text-sm">
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", expired ? "bg-muted-foreground" : "bg-success")} />
-          <span className="truncate">{share.title}</span>
-        </p>
-        <p className="mt-0.5 pl-4 text-meta text-muted-foreground">{statusText(share, now)}</p>
-        {failed ? <p role="alert" className="mt-0.5 pl-4 text-meta text-destructive">Could not copy the link</p> : null}
-      </div>
-      <div className="-ml-2.5 flex shrink-0 flex-wrap items-center gap-1 pl-4 sm:-mr-2.5 sm:ml-0 sm:pl-0">
+    <RowShell as="li" note data-share-row data-expired={expired || undefined}>
+      <RowText
+        title={<Status tone={expired ? "idle" : "working"} className="min-w-0 whitespace-normal text-foreground wrap-anywhere">{share.title}</Status>}
+        note={<>{statusText(share, now)}{failed ? <Alert text="Could not copy the link" className="mt-0.5" /> : null}</>}
+      />
+      <RowControls className="flex-wrap gap-1">
         <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
         {expired ? null : (
           <Button variant="ghost" size="xs" onClick={() => copy(share.url)} className={rowAction}>
@@ -51,9 +51,9 @@ function LinkRow({ share, now, onRevoke }: { share: ShareSummary; now: number; o
         <Button asChild variant="ghost" size="xs" className={rowAction}>
           <Link href={`/c/${encodeURIComponent(share.chatId)}`}>{expired ? "Open chat to renew" : "Open chat"}</Link>
         </Button>
-        <Button variant="ghost" size="xs" onClick={() => onRevoke(share)} className={cn(rowAction, "text-destructive hover:text-destructive")}>Stop sharing</Button>
-      </div>
-    </li>
+        <Button variant="ghost" size="xs" onClick={() => onRevoke(share)} className={`${rowAction} text-destructive hover:text-destructive`}>Stop sharing</Button>
+      </RowControls>
+    </RowShell>
   );
 }
 
@@ -66,31 +66,23 @@ export function SharedLinksView({ list, now, onRetry, onRevoke }: {
 }) {
   let body;
   if (list.status === "failed") {
-    body = (
-      <div className="flex items-center gap-3 px-5 py-3">
-        <p role="alert" className="min-w-0 flex-1 text-sm text-destructive">Could not load shared links</p>
-        <Button variant="outline" size="xs" onClick={onRetry} className="pointer-coarse:h-11">Retry</Button>
-      </div>
-    );
+    body = <Alert text="Could not load shared links" onRetry={onRetry} className="mt-0" />;
   } else if (list.status === "done" || list.status === "revalidating") {
     body = list.data.shares.length === 0
-      ? <p className="px-5 py-3 text-sm text-muted-foreground">No shared links</p>
-      : <ul className="divide-y">{list.data.shares.map((share) => <LinkRow key={share.chatId} share={share} now={now} onRevoke={onRevoke} />)}</ul>;
+      ? <p className="py-3 text-sm text-muted-foreground">No shared links</p>
+      : <ul>{list.data.shares.map((share) => <LinkRow key={share.chatId} share={share} now={now} onRevoke={onRevoke} />)}</ul>;
   } else {
     body = (
-      <p role="status" className="flex items-center gap-2 px-5 py-3 text-sm text-muted-foreground">
-        <OrbitMark busy tone="accent" className="size-4" />
+      <div role="status" className="py-3">
+        <Skeleton className="h-4 w-40" />
         <span className="sr-only">Loading shared links</span>
-      </p>
+      </div>
     );
   }
   return (
-    <section id="shared-links" aria-labelledby="shared-links-heading" className="scroll-mt-6 rounded-xl border bg-card">
-      <div className="border-b px-5 py-2.5">
-        <h2 id="shared-links-heading" className="text-sm font-medium">Shared links</h2>
-      </div>
+    <Section id="shared-links" heading="Shared links" headingId="shared-links-heading">
       {body}
-    </section>
+    </Section>
   );
 }
 
@@ -104,6 +96,8 @@ function RevokeDialog({ share, onClose, onRevoked, onConflict }: {
   const [conflict, setConflict] = useState(false);
   const latest = useLatestRequest();
   const pending = state.status === "pending";
+  // The content stays mounted while the dialog plays its exit: `open` alone drives the Dialog.
+  const shown = useShown(share);
   function revoke() {
     if (!share || pending || conflict) return;
     dispatch({ type: "submit" });
@@ -134,13 +128,13 @@ function RevokeDialog({ share, onClose, onRevoked, onConflict }: {
   }
   return (
     <Dialog open={share !== null} onOpenChange={(open) => { if (!open) close(); }}>
-      {share ? (
+      {shown ? (
         <DialogContent variant="calm" onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }} onInteractOutside={(event) => { if (pending) event.preventDefault(); }}>
           <DialogHeader>
-            <DialogTitle className="leading-snug break-words">Stop sharing {share.title}?</DialogTitle>
+            <DialogTitle className="leading-snug break-words">Stop sharing {shown.title}?</DialogTitle>
             <DialogDescription>The link stops working for everyone. Sharing again makes a new link.</DialogDescription>
           </DialogHeader>
-          {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
+          {state.status === "failed" ? <Alert text={state.error} className="mt-0" /> : null}
           <DialogFooter>
             <Button data-autofocus onClick={close} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
             <Button variant="destructive" aria-disabled={pending || conflict || undefined} aria-busy={pending || undefined} onClick={revoke} className="pointer-coarse:h-11 aria-disabled:cursor-default aria-disabled:opacity-50">{pending ? "Stopping" : "Stop sharing"}</Button>

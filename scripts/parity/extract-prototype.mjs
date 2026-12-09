@@ -205,6 +205,104 @@ async function partOf(page, selector, pseudo) {
   return { ...part, color: parseColor(part.color), background: parseColor(part.background), boxShadow: parseShadow(part.boxShadow) };
 }
 
+
+// Runs in the page: the box and type of one page part (the frame, a section, a row, a status), as numbers.
+function pagePart({ selector, pseudo }) {
+  const el = typeof selector === "string" ? document.querySelector(selector) : null;
+  if (!el) return null;
+  const style = getComputedStyle(el, pseudo ?? null);
+  const rect = el.getBoundingClientRect();
+  const px = (value) => parseFloat(value) || 0;
+  return {
+    width: pseudo ? px(style.width) : rect.width,
+    height: pseudo ? px(style.height) : rect.height,
+    minHeight: px(style.minHeight),
+    padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(px),
+    margin: [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft].map(px),
+    columnGap: px(style.columnGap),
+    rowGap: px(style.rowGap),
+    radius: px(style.borderTopLeftRadius),
+    fontSize: px(style.fontSize),
+    lineHeight: px(style.lineHeight),
+    fontWeight: Number(style.fontWeight),
+    letterSpacing: style.letterSpacing,
+    display: style.display,
+    color: style.color,
+    background: style.backgroundColor,
+    boxShadow: style.boxShadow,
+    textDecorationColor: style.textDecorationColor,
+    textDecorationThickness: px(style.textDecorationThickness),
+    textUnderlineOffset: px(style.textUnderlineOffset),
+    transition: [style.transitionProperty, style.transitionDuration, style.transitionTimingFunction],
+    animation: [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount, style.animationDirection],
+  };
+}
+
+async function pageOf(page, selector, pseudo) {
+  const raw = await page.evaluate(pagePart, { selector, pseudo });
+  if (!raw) throw new Error(`no ${selector}${pseudo ?? ""} in the prototype`);
+  const [properties, durations, easings] = raw.transition.map((list) => splitTop(list));
+  const transitions = Object.fromEntries(properties.map((property, i) => [property, { duration: ms(durations[i % durations.length]), easing: parseEasing(easings[i % easings.length]) }]));
+  const { transition, animation, ...rest } = raw;
+  const animated = animation[0] !== "none" ? { name: animation[0], duration: ms(animation[1]), easing: parseEasing(animation[2]), iterations: animation[3], direction: animation[4] } : null;
+  return { ...rest, color: parseColor(raw.color), background: parseColor(raw.background), boxShadow: parseShadow(raw.boxShadow), textDecorationColor: parseColor(raw.textDecorationColor), transitions, animation: animated };
+}
+
+// The page frame, sections and rows of settings.html at one width and theme: what every page of the app is built from.
+async function pageParts(browser, width, theme) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: "no-preference" });
+  const page = await context.newPage();
+  await page.goto(`${origin}/settings.html?${new URLSearchParams({ theme, accent: "pear" })}`);
+  await page.evaluate(() => document.fonts.ready);
+  // A status in each state and a running test, made from the markup the prototype's script writes.
+  await page.evaluate(() => {
+    const host = document.createElement("div");
+    host.id = "probe";
+    host.className = "set-row";
+    host.innerHTML = '<span class="status" id="probe-default"><span class="status-word">Not tested</span></span><span class="status" id="probe-working" data-status="working"><span class="status-word">Working</span></span><span class="status" id="probe-unreachable" data-status="unreachable"><span class="status-word">Unreachable</span></span>';
+    document.querySelector("#connections").append(host);
+    const busy = document.createElement("div");
+    busy.className = "set-row";
+    busy.id = "probe-busy";
+    busy.setAttribute("aria-busy", "true");
+    busy.innerHTML = '<span class="status" data-status="working"><span class="status-word">Testing</span></span><button class="btn set-test" type="button"><span class="t-idle">Test</span><span class="t-busy" aria-hidden="true">Testing…</span></button>';
+    document.querySelector("#connections").append(busy);
+  });
+  const sections = await page.evaluate(() => [...document.querySelectorAll(".page-col > .set-section")].map((el) => el.getBoundingClientRect().top));
+  const title = await page.evaluate(() => document.querySelector(".page-title").getBoundingClientRect().bottom);
+  const firstRow = await page.evaluate(() => document.querySelector("#connections .set-row").getBoundingClientRect().top - document.querySelector("#connections .set-heading").getBoundingClientRect().bottom);
+  const link = await pageOf(page, ".set-link");
+  await page.locator(".set-link").hover();
+  await page.evaluate(settled);
+  const hoverColor = parseColor(await page.evaluate(() => getComputedStyle(document.querySelector(".set-link")).textDecorationColor));
+  const parts = {
+    pageCol: await pageOf(page, ".page-col"),
+    pageTitle: await pageOf(page, ".page-title"),
+    setSection: await pageOf(page, ".page-col > .set-section + .set-section"),
+    firstSection: await pageOf(page, ".page-title + .set-section"),
+    setHeading: await pageOf(page, ".set-heading"),
+    setRow: await pageOf(page, "#connections .set-row"),
+    setNoteRow: await pageOf(page, '.set-row[data-test="ollama"]'),
+    setLabel: await pageOf(page, ".set-label"),
+    setNote: await pageOf(page, ".set-note"),
+    status: await pageOf(page, "#probe-default"),
+    statusDot: await pageOf(page, "#probe-default", "::before"),
+    statusDotWorking: await pageOf(page, "#probe-working", "::before"),
+    statusDotUnreachable: await pageOf(page, "#probe-unreachable", "::before"),
+    statusDotBusy: await pageOf(page, "#probe-busy .status", "::before"),
+    setTest: await pageOf(page, ".set-test"),
+    setCtl: await pageOf(page, ".set-ctl"),
+    setLink: { ...link, hoverDecorationColor: hoverColor },
+  };
+  const layout = {
+    sectionPitch: sections.slice(1).map((top, i) => top - sections[i]),
+    titleToFirstSection: sections[0] - title,
+    headingToFirstRow: firstRow,
+  };
+  await context.close();
+  return { parts, layout };
+}
+
 async function open(browser, file, query, options = {}) {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, reducedMotion: options.reduced ? "reduce" : "no-preference" });
   const page = await context.newPage();
@@ -592,6 +690,13 @@ try {
   };
   await reducedSettings.context.close();
 
+  say("pages");
+  const pages = {};
+  for (const width of [1440, 375]) {
+    pages[width] = {};
+    for (const theme of ["dark", "light"]) pages[width][theme] = await pageParts(browser, width, theme);
+  }
+
   say("overlays");
   const motion = await overlays(browser, false);
   say("reduced overlays");
@@ -612,6 +717,7 @@ try {
     code,
     reading,
     column: { normal: columnNormal, wide: columnWide },
+    pages,
     thread,
     focusRing,
     controls,
