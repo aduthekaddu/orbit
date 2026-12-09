@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { z } from "zod";
 import { useCopy } from "@/components/chat/use-copy";
+import { Alert } from "@/components/page/failure";
+import { Row, RowControls, RowShell, RowText } from "@/components/page/row";
+import { Section } from "@/components/page/section";
 import { SaveNotice } from "@/components/settings/save-notice";
 import { useSettingsSave } from "@/components/settings/use-settings-save";
 import { Button } from "@/components/ui/button";
@@ -37,7 +40,6 @@ type List<T> = { state: Loaded<T>; load: () => void; replace: (next: Loaded<T>) 
 
 const invitesUrl = "/api/admin/invites";
 const usersUrl = "/api/admin/users";
-const card = "min-w-0 rounded-xl border bg-card";
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const expiryDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -129,32 +131,32 @@ export function HostingSettings({
   }
 
   return (
-    <section aria-labelledby="hosting-heading" className={card}>
-      <div className="flex min-w-0 items-center justify-between gap-4 px-5 py-3.5">
-        <h2 id="hosting-heading" className="text-sm font-medium">Hosting</h2>
-        <Select value={mode.hostingMode} disabled={submit.pending} onValueChange={chooseHosting}>
-          <SelectTrigger ref={trigger} aria-label="Hosting mode" className="w-35 pointer-coarse:min-h-touch"><SelectValue /></SelectTrigger>
-          <SelectContent align="end">
-            <SelectItem value="personal" className="pointer-coarse:min-h-touch">Personal</SelectItem>
-            <SelectItem value="team" className="pointer-coarse:min-h-touch">Team</SelectItem>
-            <SelectItem value="community" className="pointer-coarse:min-h-touch">Community</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      {mode.hostingMode === "community" ? (
-        <div className="flex min-w-0 items-center justify-between gap-4 border-t px-5 py-3.5">
-          <h2 className="text-sm font-medium">Signup</h2>
-          <Select value={mode.signupMode} disabled={submit.pending} onValueChange={(signupMode) => submit.save({ signupMode }, onSaved)}>
-            <SelectTrigger aria-label="Signup mode" className="w-35 pointer-coarse:min-h-touch"><SelectValue /></SelectTrigger>
+    <>
+      <Section heading="Hosting" headingId="hosting-heading">
+        <Row id="hosting-mode" label="Hosting mode" labelledControl={false}>
+          {!open && (submit.state.status === "succeeded" || submit.state.status === "failed") ? <SaveNotice state={submit.state} /> : null}
+          <Select value={mode.hostingMode} disabled={submit.pending} onValueChange={chooseHosting}>
+            <SelectTrigger ref={trigger} aria-label="Hosting mode" className="w-52 max-w-full"><SelectValue /></SelectTrigger>
             <SelectContent align="end">
-              <SelectItem value="invite" className="pointer-coarse:min-h-touch">Invite only</SelectItem>
-              <SelectItem value="open" className="pointer-coarse:min-h-touch">Open</SelectItem>
+              <SelectItem value="personal" className="pointer-coarse:min-h-touch">Personal</SelectItem>
+              <SelectItem value="team" className="pointer-coarse:min-h-touch">Team</SelectItem>
+              <SelectItem value="community" className="pointer-coarse:min-h-touch">Community</SelectItem>
             </SelectContent>
           </Select>
-        </div>
-      ) : null}
-      {!open && (submit.state.status === "succeeded" || submit.state.status === "failed") ? (
-        <div className="border-t px-5 py-2"><SaveNotice state={submit.state} /></div>
+        </Row>
+      </Section>
+      {mode.hostingMode === "community" ? (
+        <Section heading="Signup" headingId="signup-heading">
+          <Row id="signup-mode" label="Signup mode" labelledControl={false}>
+            <Select value={mode.signupMode} disabled={submit.pending} onValueChange={(signupMode) => submit.save({ signupMode }, onSaved)}>
+              <SelectTrigger aria-label="Signup mode" className="w-52 max-w-full"><SelectValue /></SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="invite" className="pointer-coarse:min-h-touch">Invite only</SelectItem>
+                <SelectItem value="open" className="pointer-coarse:min-h-touch">Open</SelectItem>
+              </SelectContent>
+            </Select>
+          </Row>
+        </Section>
       ) : null}
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent
@@ -175,12 +177,12 @@ export function HostingSettings({
           </DialogHeader>
           {submit.state.status === "failed" ? <SaveNotice state={submit.state} /> : null}
           <DialogFooter>
-            <Button data-autofocus variant="outline" className="pointer-coarse:min-h-touch" disabled={submit.pending} onClick={() => changeOpen(false)}>Cancel</Button>
+            <Button data-autofocus className="pointer-coarse:min-h-touch" disabled={submit.pending} onClick={() => changeOpen(false)}>Cancel</Button>
             <Button className="pointer-coarse:min-h-touch" disabled={submit.pending} onClick={confirm}>Switch</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </>
   );
 }
 
@@ -239,35 +241,36 @@ export function InviteSettings({ invites: { state: list, load, replace } }: { in
   }
 
   return (
-    <section aria-labelledby="invites-heading" className={card} aria-busy={list.status === "pending" || pending}>
-      <div className="flex items-center justify-between gap-3 border-b px-5 py-2.5">
-        <h2 id="invites-heading" className="text-sm font-medium">Invites</h2>
-        <Button ref={focus.register("create")} variant="outline" size="sm" className="pointer-coarse:min-h-touch" disabled={pending || list.status !== "done"} onClick={create}>
+    <Section
+      heading="Invites"
+      headingId="invites-heading"
+      busy={list.status === "pending" || pending}
+      action={
+        <Button ref={focus.register("create")} disabled={pending || list.status !== "done"} onClick={create}>
           Create invite
         </Button>
-      </div>
+      }
+    >
       {newLink ? <InviteLink key={newLink.id} link={newLink.link} /> : null}
-      {list.status === "pending" ? <Skeleton aria-label="Loading invites" role="status" className="m-5 h-4 w-32" /> : null}
-      {list.status === "failed" ? (
-        <LoadError error={requestError(list.failure, "Could not load invites.")} retry={load} />
-      ) : null}
-      {list.status === "done" && list.data.invites.length === 0 ? <p className="px-5 py-3.5 text-sm text-muted-foreground">No pending invites</p> : null}
+      {list.status === "pending" ? <Skeleton aria-label="Loading invites" role="status" className="my-4 h-4 w-32" /> : null}
+      {list.status === "failed" ? <Alert text={requestError(list.failure, "Could not load invites.")} onRetry={load} className="mt-0" /> : null}
+      {list.status === "done" && list.data.invites.length === 0 ? <p className="py-3 text-sm text-muted-foreground">No pending invites</p> : null}
       {list.status === "done" && list.data.invites.length > 0 ? (
-        <ul className="divide-y">
+        <ul>
           {list.data.invites.map(({ id, expiresAt }) => (
-            <li key={id} className="flex min-w-0 items-center justify-between gap-3 px-5 py-2.5">
-              <p className="min-w-0 text-sm wrap-anywhere">
-                Expires <time dateTime={expiresAt}>{expiryDate.format(new Date(expiresAt))}</time>
-              </p>
-              <Button ref={focus.register(id)} variant="ghost" size="sm" className="shrink-0 pointer-coarse:min-h-touch" disabled={pending} onClick={() => revoke(id)}>
-                Revoke
-              </Button>
-            </li>
+            <RowShell as="li" key={id}>
+              <RowText title={<>Expires <time dateTime={expiresAt}>{expiryDate.format(new Date(expiresAt))}</time></>} />
+              <RowControls>
+                <Button ref={focus.register(id)} variant="destructive" size="xs" className="pointer-coarse:min-h-touch" disabled={pending} onClick={() => revoke(id)}>
+                  Revoke
+                </Button>
+              </RowControls>
+            </RowShell>
           ))}
         </ul>
       ) : null}
-      {error ? <p role="alert" className="border-t px-5 py-3 text-meta wrap-anywhere text-destructive">{error}</p> : null}
-    </section>
+      {error ? <Alert text={error} /> : null}
+    </Section>
   );
 }
 
@@ -278,24 +281,15 @@ function InviteLink({ link }: { link: string }) {
   useEffect(() => field.current?.focus(), []);
 
   return (
-    <div className="border-b bg-sunken px-5 py-3.5">
-      <div className="flex min-w-0 items-center gap-2">
-        <Input ref={field} aria-label="Invite link" data-evidence-redact readOnly value={link} className="min-w-0 bg-card font-mono pointer-coarse:min-h-touch" onFocus={(event) => event.target.select()} />
-        <Button variant="outline" size="sm" className="shrink-0 pointer-coarse:min-h-touch" onClick={() => copy(link)}>
+    <div>
+      <RowShell className="flex-nowrap">
+        <Input ref={field} aria-label="Invite link" data-evidence-redact readOnly value={link} className="min-w-0 flex-1 font-mono" onFocus={(event) => event.target.select()} />
+        <Button className="shrink-0" onClick={() => copy(link)}>
           {copied ? "Copied" : "Copy"}
         </Button>
-      </div>
+      </RowShell>
       {copied ? <span role="status" className="sr-only">Link copied</span> : null}
-      {failed ? <p role="alert" className="mt-2 text-meta text-destructive">Could not copy link.</p> : null}
-    </div>
-  );
-}
-
-function LoadError({ error, retry }: { error: string; retry: () => void }) {
-  return (
-    <div className="flex min-w-0 items-center justify-between gap-3 px-5 py-3">
-      <p role="alert" className="min-w-0 text-meta wrap-anywhere text-destructive">{error}</p>
-      <Button variant="outline" size="sm" className="pointer-coarse:min-h-touch" onClick={retry}>Retry</Button>
+      {failed ? <Alert text="Could not copy link." className="mt-0" /> : null}
     </div>
   );
 }
@@ -311,28 +305,27 @@ export function UserSettings({ users: { state: list, load, replace } }: { users:
   }
 
   return (
-    <section aria-labelledby="users-heading" className={card} aria-busy={list.status === "pending"}>
-      <div className="border-b px-5 py-3.5"><h2 ref={focus.register("heading")} id="users-heading" tabIndex={-1} className="rounded-sm text-sm font-medium">Users</h2></div>
-      {list.status === "pending" ? <Skeleton aria-label="Loading users" role="status" className="m-5 h-4 w-32" /> : null}
-      {list.status === "failed" ? (
-        <LoadError error={requestError(list.failure, "Could not load users.")} retry={load} />
-      ) : null}
+    <Section heading="Users" headingId="users-heading" headingRef={focus.register("heading")} headingTabIndex={-1} busy={list.status === "pending"}>
+      {list.status === "pending" ? <Skeleton aria-label="Loading users" role="status" className="my-4 h-4 w-32" /> : null}
+      {list.status === "failed" ? <Alert text={requestError(list.failure, "Could not load users.")} onRetry={load} className="mt-0" /> : null}
       {list.status === "done" ? (
-        <ul className="divide-y">
+        <ul>
           {list.data.users.map(({ id, email, role, createdAt }) => (
-            <li key={id} className="flex min-w-0 items-center gap-3 px-5 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p title={email} className="truncate text-sm">{email}</p>
-                <time dateTime={createdAt} aria-label="Account created" className="text-meta text-muted-foreground">{date.format(new Date(createdAt))}</time>
-              </div>
-              {role === "admin" ? <span className="text-meta font-medium text-muted-foreground">Admin</span> : (
-                <RemoveUser id={id} email={email} buttonRef={focus.register(id)} onRemoved={() => removed(id)} />
-              )}
-            </li>
+            <RowShell as="li" note key={id}>
+              <RowText
+                title={<span title={email}>{email}</span>}
+                note={<time dateTime={createdAt} aria-label="Account created">{date.format(new Date(createdAt))}</time>}
+              />
+              <RowControls>
+                {role === "admin" ? <span className="text-meta text-muted-foreground">Admin</span> : (
+                  <RemoveUser id={id} email={email} buttonRef={focus.register(id)} onRemoved={() => removed(id)} />
+                )}
+              </RowControls>
+            </RowShell>
           ))}
         </ul>
       ) : null}
-    </section>
+    </Section>
   );
 }
 
@@ -370,7 +363,7 @@ function RemoveUser({ id, email, buttonRef, onRemoved }: { id: string; email: st
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button ref={buttonRef} variant="ghost" size="sm" aria-label={`Remove ${email}`} className="shrink-0 text-destructive pointer-coarse:min-h-touch">Remove</Button>
+        <Button ref={buttonRef} variant="destructive" size="xs" aria-label={`Remove ${email}`} className="shrink-0 pointer-coarse:min-h-touch">Remove</Button>
       </DialogTrigger>
       <DialogContent
         variant="calm"
@@ -386,7 +379,7 @@ function RemoveUser({ id, email, buttonRef, onRemoved }: { id: string; email: st
         </DialogHeader>
         <SaveNotice state={state} />
         <DialogFooter>
-          <Button data-autofocus variant="outline" className="pointer-coarse:min-h-touch" disabled={pending} onClick={() => changeOpen(false)}>Cancel</Button>
+          <Button data-autofocus className="pointer-coarse:min-h-touch" disabled={pending} onClick={() => changeOpen(false)}>Cancel</Button>
           <Button variant="destructive" className="pointer-coarse:min-h-touch" disabled={pending} onClick={remove}>Remove</Button>
         </DialogFooter>
       </DialogContent>

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FileList, ListedFile } from "@/lib/files/store";
-import { EmptyPage } from "@/components/empty-page";
+import { PageFrame } from "@/components/page/page-frame";
+import { Section } from "@/components/page/section";
 import { Input } from "@/components/ui/input";
 import { DeleteFileDialog, FileListView, useFileList } from "./file-list";
 
@@ -25,25 +26,26 @@ export function FileLibrary({ initial }: { initial: FileList }) {
 
   const filtered = q.trim() !== "";
   if (list.status === "done" && list.data.items.length === 0 && !filtered) {
-    return <EmptyPage figure="stack" title="Files" label="No files" />;
+    return (
+      <PageFrame title="Files">
+        <p className="mt-3 text-sm text-muted-foreground">No files</p>
+      </PageFrame>
+    );
   }
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-      <div className="mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-6 pb-10 sm:px-6 sm:pt-10">
-        <h1 className="text-xl font-semibold tracking-tight max-md:hidden">Files</h1>
-        <Input type="search" aria-label="Search files" placeholder="Search" value={q} onChange={(event) => search(event.target.value)} />
-        <div className="-mx-2">
-          <FileListView
-            list={list}
-            emptyText="No files"
-            filtered={filtered}
-            showChat
-            onRetry={() => load(filtered ? { q } : {})}
-            onShowMore={() => showMore(filtered ? { q } : {})}
-            onDelete={setDeleting}
-          />
-        </div>
-      </div>
+    <PageFrame title="Files">
+      <Section>
+        <Input type="search" aria-label="Search files" placeholder="Search" value={q} onChange={(event) => search(event.target.value)} className="mb-1" />
+        <FileListView
+          list={list}
+          emptyText="No files"
+          filtered={filtered}
+          showChat
+          onRetry={() => load(filtered ? { q } : {})}
+          onShowMore={() => showMore(filtered ? { q } : {})}
+          onDelete={setDeleting}
+        />
+      </Section>
       <DeleteFileDialog
         file={deleting}
         onClose={() => setDeleting(null)}
@@ -52,6 +54,6 @@ export function FileLibrary({ initial }: { initial: FileList }) {
           drop(id);
         }}
       />
-    </div>
+    </PageFrame>
   );
 }

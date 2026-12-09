@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { z } from "zod";
+import { Row } from "@/components/page/row";
+import { Section } from "@/components/page/section";
 import { Switch } from "@/components/ui/switch";
 import type { MemoryPreference } from "@/lib/preferences";
 import { SaveNotice } from "./save-notice";
@@ -14,18 +16,16 @@ export function MemorySettings({ initial }: { initial: MemoryPreference }) {
   const submit = useSettingsSave("/api/preferences", "PATCH", savedBody);
 
   return (
-    <section id="memory" aria-labelledby="memory-heading" className="scroll-mt-6 rounded-xl border bg-card px-5 py-3.5">
-      <div className="flex min-h-9 items-center justify-between gap-4">
-        <h2 id="memory-heading" className="text-sm font-medium">Memory</h2>
+    <Section id="memory" heading="Memory" headingId="memory-heading">
+      <Row id="memory-switch" label="Memory" labelledControl={false}>
+        <SaveNotice state={submit.state} />
         <Switch
-          aria-labelledby="memory-heading"
+          aria-labelledby="memory-switch-label"
           checked={memory === "on"}
           disabled={submit.pending}
-          className="relative before:absolute before:-inset-3"
           onCheckedChange={(checked) => submit.save({ memory: checked ? "on" : "off" }, (body) => setMemory(body.memory))}
         />
-      </div>
-      <SaveNotice state={submit.state} />
-    </section>
+      </Row>
+    </Section>
   );
 }

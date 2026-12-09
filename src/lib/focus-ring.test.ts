@@ -22,7 +22,7 @@ const EDITOR = "an editor that opens focused, in a box with an emphasized border
 const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [
   { file: "src/components/artifacts/artifact-library.tsx", contains: "flex min-h-0 min-w-0 flex-1 flex-col outline-none", reason: SCRIPT_FOCUS },
   { file: "src/components/chat/chat-actions.tsx", contains: "fixed inset-y-0 right-0 z-50", reason: "the Files sheet's panel, focused when it opens; its controls show the outline" },
-  { file: "src/components/chat/messages.tsx", contains: "group/message mx-auto -mt-4", reason: SCRIPT_FOCUS },
+  { file: "src/components/chat/messages.tsx", contains: "msg-person group/message mx-auto", reason: SCRIPT_FOCUS },
   { file: "src/components/tools/mcp-call-card.tsx", contains: "ml-auto min-w-0 text-right wrap-anywhere outline-none", reason: SCRIPT_FOCUS },
   { file: "src/components/shell/app-shell.tsx", contains: "fixed inset-y-0 left-0 z-50", reason: "the phone drawer's panel, focused when it opens; its rows show the outline" },
   { file: "src/components/shell/app-shell.tsx", contains: "flex min-h-0 flex-1 flex-col outline-none", reason: "the main region the skip link focuses" },
@@ -34,7 +34,6 @@ const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [
   { file: "src/components/chat/message-editor.tsx", contains: "block max-h-[60vh] min-h-24", reason: EDITOR },
   { file: "src/components/chat/messages.tsx", contains: "block max-h-60 max-w-full resize-none", reason: EDITOR },
   { file: "src/components/chat/model-picker-panel.tsx", contains: "h-9 min-w-0 flex-1 bg-transparent text-field outline-none", reason: WRAPPER },
-  { file: "src/components/settings/model-list.tsx", contains: "h-8 min-w-0 flex-1 bg-transparent text-field outline-none", reason: WRAPPER },
   { file: "src/components/chat/code-block.tsx", contains: "block max-h-[60vh] min-h-20", reason: EDITOR },
   { file: "src/components/shell/command-palette.tsx", contains: "h-12 flex-1 bg-transparent text-field outline-none", reason: "the palette's search field shows a caret, as every search box in a dialog does" },
 ];

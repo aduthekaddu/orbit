@@ -7,6 +7,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react";
 import type { Artifact, ArtifactKind } from "@/lib/artifacts/detect";
 import type { ArtifactDetail, ArtifactListItem, ArtifactPage, ArtifactVersionSummary } from "@/lib/artifacts/store";
 import { requestJson, useLatestRequest } from "@/lib/request-json";
+import { PageFrame } from "@/components/page/page-frame";
 import { updateListItems, useCursorList } from "@/components/use-cursor-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -363,12 +364,9 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
 
   if (list.status === "done" && list.data.items.length === 0 && !filtered && !selection.explicit) {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-        <div className="mx-auto w-[min(var(--col-w),calc(100%-2*var(--gutter)))] pt-7 pb-24">
-          <h1 className="text-h1 text-foreground max-md:sr-only">Artifacts</h1>
-          <p className="mt-3 text-sm text-muted-foreground">No artifacts</p>
-        </div>
-      </div>
+      <PageFrame title="Artifacts">
+        <p className="mt-3 text-sm text-muted-foreground">No artifacts</p>
+      </PageFrame>
     );
   }
 

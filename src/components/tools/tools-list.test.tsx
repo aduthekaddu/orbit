@@ -210,8 +210,8 @@ test("each row's button names the tool and shows exactly one status word", () =>
   }
 });
 
-test("the status dot is positive for Working and On, destructive for Failing, warning for Text search only, and muted for Off and Not tested", () => {
-  const dots = { positive: /\bbg-success\b/, destructive: /\bbg-destructive\b/, warning: /\bbg-warning\b/, muted: /\bbg-muted-foreground\/60\b/ };
+test("the status dot is working for Working and On, unreachable for Failing, limited for Text search only, and idle for Off and Not tested", () => {
+  const dots = { positive: /data-tone="working"/, destructive: /data-tone="unreachable"/, warning: /data-tone="limited"/, muted: /data-tone="idle"/ };
   const tonesOf = (html: string, id: ToolView["id"]) => Object.entries(dots).filter(([, pattern]) => pattern.test(expandButton(rowOf(html, id)))).map(([name]) => name);
   const html = paintPage([working(readySearch), START.run_code, failing(readyGithub, "GitHub rejected the token."), START.memory, START.render_ui]);
   const expected: Record<ToolView["id"], keyof typeof dots> = { web_search: "positive", run_code: "muted", github: "destructive", memory: "muted", render_ui: "positive" };

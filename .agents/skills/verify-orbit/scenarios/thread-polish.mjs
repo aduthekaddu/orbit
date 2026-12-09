@@ -87,20 +87,23 @@ async function checkFold(page, { label, touch, step, shot }) {
   await replyDone(page, "pong");
   const turn = page.locator("[data-turn-id]").first();
   const more = await need(turn.getByRole("button", { name: "Show more", exact: true }), "Show more button on the 40-line message");
-  // The fade is the box's aria-hidden sibling. It must cover the last shown line and end at the fold.
+  // The fade is a mask on the box that clears its last shown line, ending at the fold.
   const folded = await turn.evaluate((root) => {
     const box = root.querySelector('[data-folded="true"]');
     if (!box) return null;
     const lineHeight = parseFloat(getComputedStyle(box).lineHeight);
     const rect = box.getBoundingClientRect();
     const last = window.__lineBox(box, "Fold line 40 of");
-    const fade = [...box.parentElement.children].find((node) => node !== box && node.getAttribute("aria-hidden") === "true")?.getBoundingClientRect();
+    const mask = getComputedStyle(box).maskImage;
+    // The mask runs from opaque one line above the fold to transparent at it.
+    const stops = /linear-gradient\(.*?(rgb\(0, 0, 0\)|#000)\s+calc\(100% - (\d+(?:\.\d+)?)px\),\s*(rgba\(0, 0, 0, 0\)|transparent)\)/.exec(mask);
+    const fade = stops ? { height: Number(stops[2]), bottom: rect.bottom } : null;
     return {
       lines: rect.height / lineHeight,
       lineHeight,
       height: rect.height,
       lastHidden: Boolean(last) && last.top >= rect.bottom - 1,
-      fade: fade ? { lines: fade.height / lineHeight, gapToFold: rect.bottom - fade.bottom } : null,
+      fade: fade ? { lines: fade.height / lineHeight, gapToFold: rect.bottom - fade.bottom } : { mask },
     };
   });
   step(
@@ -109,7 +112,7 @@ async function checkFold(page, { label, touch, step, shot }) {
       Math.round(folded.lines) === 12 &&
       folded.lastHidden &&
       Boolean(folded.fade) &&
-      Math.round(folded.fade.lines) === 1 &&
+      Math.round(folded.fade.lines ?? 0) === 1 &&
       Math.abs(folded.fade.gapToFold) <= 1 &&
       (await more.getAttribute("aria-expanded")) === "false",
     JSON.stringify(folded),
@@ -150,14 +153,17 @@ async function checkFold(page, { label, touch, step, shot }) {
   await less.click();
   await more.waitFor({ timeout: 5_000 });
 
-  // The bubble is the first ancestor of the message text that paints a border.
+  // The bubble is the first ancestor of the message text that paints a border or a fill.
   const placement = await turn.evaluate((root) => {
     const text = [...root.querySelectorAll("*")].find((node) => node.childElementCount === 0 && node.textContent.includes("Fold line 1 "));
     let bubble = text;
-    while (bubble && bubble !== root && parseFloat(getComputedStyle(bubble).borderTopWidth) === 0) bubble = bubble.parentElement;
+    const paints = (node) => parseFloat(getComputedStyle(node).borderTopWidth) > 0 || !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(node).backgroundColor);
+    while (bubble && bubble !== root && !paints(bubble)) bubble = bubble.parentElement;
     const box = (node) => {
       const rect = node.getBoundingClientRect();
-      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, height: rect.height };
+      // On touch the hit area is the ::after the base layer adds, at least 44 by 44.
+      const hit = parseFloat(getComputedStyle(node, "::after").height) || 0;
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, height: rect.height, hit };
     };
     const button = (name) => [...root.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === name || node.textContent.trim() === name);
     const copy = button("Copy");
@@ -167,8 +173,8 @@ async function checkFold(page, { label, touch, step, shot }) {
   const { bubble, copy, edit } = placement;
   if (touch) {
     step(
-      `${label}: touch Copy and Edit sit below the bubble at 44px or taller`,
-      Boolean(bubble && copy && edit) && copy.top >= bubble.bottom - 0.5 && edit.top >= bubble.bottom - 0.5 && copy.height >= 44 && edit.height >= 44,
+      `${label}: touch Copy and Edit sit below the bubble, 40px with a 44px hit area`,
+      Boolean(bubble && copy && edit) && copy.top >= bubble.bottom - 0.5 && edit.top >= bubble.bottom - 0.5 && copy.height >= 40 && edit.height >= 40 && copy.hit >= 44 && edit.hit >= 44,
       JSON.stringify(placement),
     );
     if (label === "390") await shot("touch-actions-390");
@@ -191,13 +197,14 @@ async function checkFold(page, { label, touch, step, shot }) {
       const buttons = [...row.querySelectorAll("button")].filter((node) => rect(node).width > 0).map((node) => {
         const box = rect(node);
         const overlapsLabel = box.left < labelBox.right && box.right > labelBox.left && box.top < labelBox.bottom && box.bottom > labelBox.top;
-        return { name: node.getAttribute("aria-label") ?? node.textContent.trim(), height: box.height, inside: box.top >= rowBox.top - 0.5 && box.bottom <= rowBox.bottom + 0.5, overlapsLabel };
+        const hit = parseFloat(getComputedStyle(node, "::after").height) || 0;
+        return { name: node.getAttribute("aria-label") ?? node.textContent.trim(), height: box.height, hit, inside: box.top >= rowBox.top - 0.5 && box.bottom <= rowBox.bottom + 0.5, overlapsLabel };
       });
       return { rowHeight: rowBox.height, buttons };
     });
     step(
-      `${label}: assistant actions beside the reply label are 44px and neither overlap nor clip`,
-      Boolean(row) && row.rowHeight >= 44 && row.buttons.length > 0 && row.buttons.every((button) => button.height >= 44 && button.inside && !button.overlapsLabel),
+      `${label}: assistant actions beside the reply label are 40px with a 44px hit area and neither overlap nor clip`,
+      Boolean(row) && row.rowHeight >= 40 && row.buttons.length > 0 && row.buttons.every((button) => button.height >= 40 && button.hit >= 44 && button.inside && !button.overlapsLabel),
       JSON.stringify(row),
     );
   }

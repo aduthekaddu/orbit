@@ -6,7 +6,8 @@ function recordPaints() {
     const composer = document.querySelector('textarea[placeholder="Ask anything"]');
     const state = {
       scrollToBottom: Boolean(document.querySelector("[data-scroll-to-bottom]")),
-      starters: [...document.querySelectorAll("button")].some((node) => node.textContent === "Make a table"),
+      // The empty chat's layout, which the server renders.
+      starters: Boolean(document.querySelector("[data-empty-chat]")),
       messages: document.querySelectorAll("[data-message-id]").length,
       composerTop: composer ? Math.round(composer.getBoundingClientRect().top) : null,
     };
@@ -79,7 +80,7 @@ async function heldLoad({ page, origin, step, shot }, { url, label, saved }) {
     step(`${label}: no empty-chat layout at any point`, painted.every((state) => !state.starters), timeline);
     step(`${label}: no Jump to latest button over an empty thread`, painted.every((state) => state.messages > 0 || !state.scrollToBottom), timeline);
   } else {
-    step(`${label}: the starters show before hydration`, held.starters, `held ${JSON.stringify(held)}`);
+    step(`${label}: the empty chat shows before hydration`, held.starters, `held ${JSON.stringify(held)}`);
     step(`${label}: the empty layout stays at every point`, painted.every((state) => state.starters && !state.scrollToBottom), timeline);
   }
   console.log(`${label} paints ${timeline}`);

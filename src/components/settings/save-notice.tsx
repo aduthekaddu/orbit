@@ -1,19 +1,9 @@
-import { CheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { Alert } from "@/components/page/failure";
+import { Status } from "@/components/page/status";
 import type { SubmitState } from "@/lib/submit-state";
 
+/** The result of a save: `Saved` as a status word, or the failure line. */
 export function SaveNotice({ state }: { state: SubmitState }) {
-  if (state.status === "failed") {
-    return (
-      <p role="alert" className="flex min-w-0 items-center gap-2 text-meta text-destructive">
-        <WarningCircleIcon className="size-3.5 shrink-0" />
-        <span className="min-w-0 wrap-anywhere">{state.error}</span>
-      </p>
-    );
-  }
-
-  return (
-    <span role="status" className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
-      {state.status === "succeeded" ? <><CheckIcon className="size-3.5 text-success" /> Saved</> : null}
-    </span>
-  );
+  if (state.status === "failed") return <Alert text={state.error} className="mt-0" />;
+  return <span role="status">{state.status === "succeeded" ? <Status tone="working">Saved</Status> : null}</span>;
 }

@@ -20,6 +20,7 @@ import type { Role, UserId } from "@/lib/session";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, type ChatDeleteEvent } from "./chat-delete";
 import { CommandPalette } from "./command-palette";
+import { ChatListContext } from "./chat-list";
 import { HeaderSlotContext } from "./header-slot";
 import { createLeaving, LeavingContext } from "./leaving";
 import { ShortcutKbd, useShortcuts } from "./shortcuts";
@@ -511,7 +512,9 @@ export function AppShell({
               </Tooltip>
             </header>
             <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-              <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>{children}</DraftLeavesUndoFocus.Provider>
+              <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>
+                <ChatListContext.Provider value={visibleChats}>{children}</ChatListContext.Provider>
+              </DraftLeavesUndoFocus.Provider>
             </main>
           </div>
 
