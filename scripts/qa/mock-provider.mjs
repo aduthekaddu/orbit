@@ -399,6 +399,24 @@ function pacedResponse(res, parts, intervalMs) {
   res.on("close", () => clearInterval(timer));
 }
 
+// A reply made of the cases that overflow a column: an unbroken URL and word, wide inline code, a list, a table whose
+// first cell is one 80-character string, and a collapsed block (30 lines) whose language label is long.
+const edgeReply = `Read https://example.com/${"segment/".repeat(14)}end and the word ${"Pneumonoultramicroscopic".repeat(3)} first, then run \`const orbitConfiguration = loadConfiguration(environment, defaults, overrides, { strict: true })\` once.
+
+- A bullet with \`inline\` code
+- A second bullet
+
+| Name | Region | Owner | Status | Notes |
+| --- | --- | --- | --- | --- |
+| ${"a".repeat(80)} | eu-west-1 | operations | live | the first row of the table |
+| short | us-east-1 | development | idle | the second row of the table |
+
+\`\`\`${"verylonglanguagename".repeat(3)}
+${Array.from({ length: 30 }, (_, i) => `const line${i + 1} = ${i + 1}; // a comment on line ${i + 1} that makes the line longer and longer`).join("\n")}
+\`\`\`
+
+The end.`;
+
 // A long deploy guide for reading checks: every heading level, paragraphs that wrap several lines in a
 // 36rem column, inline code in prose and in a table cell, a nested list, a quote, a table, two code
 // blocks (the second longer than 20 lines, so it collapses), and one unbroken URL.
@@ -1447,6 +1465,10 @@ const server = http.createServer((req, res) => {
     }
     if (scenario === "markdown") {
       textResponse(res, markdownReply);
+      return;
+    }
+    if (scenario === "edge") {
+      textResponse(res, edgeReply);
       return;
     }
     if (scenario === "files-echo") {

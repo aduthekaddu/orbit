@@ -760,16 +760,27 @@ export default async function tools({ page, origin, step, shot, useProvider, see
       const rows = await phone.evaluate(() =>
         [...document.querySelectorAll("[data-tool-row]")].map((element) => {
           const expand = element.querySelector("button[aria-controls]")?.getBoundingClientRect();
-          const action = [...element.querySelectorAll("button, a[href]")].find((control) => /^(Test|Set up)$/.test(control.textContent.trim()))?.getBoundingClientRect();
+          const control = [...element.querySelectorAll("button, a[href]")].find((candidate) => /^(Test|Set up)$/.test(candidate.textContent.trim()));
+          const action = control?.getBoundingClientRect();
+          // A button is 40 high on a phone and its ::after makes the 44px hit area.
+          const hit = control ? ((control) => {
+      // The hit area that answers a touch: the box, or the ::after the base layer adds, which elementFromPoint finds.
+      control.scrollIntoView({ block: "center", inline: "center" });
+      const box = control.getBoundingClientRect();
+      const grow = Math.max(0, (44 - box.height) / 2);
+      const cx = box.left + box.width / 2;
+      const hits = (y) => { const found = document.elementFromPoint(cx, y); return found !== null && (control === found || control.contains(found)); };
+      return Math.round(grow > 0 && !(hits(box.top - grow + 0.5) && hits(box.bottom + grow - 0.5)) ? box.height : box.height + 2 * grow);
+    })(control) : 0;
           return {
             id: element.getAttribute("data-tool-row"),
             expand: expand ? Math.round(expand.height) : 0,
-            action: action ? { height: Math.round(action.height), below: action.top >= expand.bottom - 1 } : null,
+            action: action ? { height: hit, below: action.top >= expand.bottom - 1 } : null,
           };
         }),
       );
       step(
-        `at ${width}px each row's expand button and its Test or Set up are at least 44px tall and on separate lines`,
+        `at ${width}px each row's expand button and its Test or Set up have a 44px hit area and are on separate lines`,
         rows.length === 5 && rows.every((entry) => entry.expand >= 44 && (!entry.action || (entry.action.height >= 44 && entry.action.below))),
         JSON.stringify(rows),
       );

@@ -41,7 +41,7 @@ test("no links reads No shared links", () => {
 
 test("a failed load says so with Retry instead of reading as empty", () => {
   const markup = paint({ status: "failed", failure: { kind: "network" } });
-  assert.match(markup, /role="alert"[^>]*>Could not load shared links</);
+  assert.match(markup, /role="alert"[^>]*>.*Could not load shared links</);
   assert.match(markup, />Retry</);
   assert.doesNotMatch(markup, /No shared links/);
 });

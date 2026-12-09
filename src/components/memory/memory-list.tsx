@@ -5,8 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { useInBrowser } from "@/components/browser-date";
-import { Alert, canTest, FixLink, StatusWord, TestButton, useRefreshWhenShown, useToolTest } from "@/components/tools/tool-status";
+import { Alert } from "@/components/page/failure";
+import { canTest, FixLink, StatusWord, TestButton, useRefreshWhenShown, useToolTest } from "@/components/tools/tool-status";
+import { PageFrame } from "@/components/page/page-frame";
+import { RowControls, RowShell, RowText } from "@/components/page/row";
+import { Section } from "@/components/page/section";
+import { TEXTAREA } from "@/components/page/field";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { memoryWriteError } from "./save-error";
@@ -84,25 +90,28 @@ function sourceHref(memory: MemoryItem) {
 }
 
 // The status the tools sheet and /tools show for Memory, with the next step beside it. Test stays in every state, so a
-// Test that passes keeps focus on the button.
-function MemoryStatus({ tool }: { tool: ToolView }) {
+// Test that passes keeps focus on the button. The dreaming line is the row's note.
+function MemoryStatus({ tool, dream, dreamFailed }: { tool: ToolView; dream: string | null; dreamFailed: boolean }) {
   const { testing, error, test } = useToolTest(tool.id);
   const failing = tool.status.state === "failing" ? tool.status : null;
   return (
-    <div className="mb-4 flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-3">
-        <StatusWord status={tool.status} />
-        {canTest(tool.status) ? <TestButton testing={testing} onClick={test} /> : null}
-        {tool.status.state === "off" && tool.configureHref ? (
-          <Button asChild variant="outline" size="xs" className="max-sm:min-h-touch">
-            <Link href={tool.configureHref}>Set up</Link>
-          </Button>
-        ) : null}
-        <FixLink tool={tool} />
-      </div>
-      {failing ? <Alert text={failing.error} /> : null}
-      {error ? <Alert text={error} /> : null}
-    </div>
+    <>
+      <RowShell note={dream !== null} busy={testing}>
+        <RowText title="Memory" note={dream === null ? undefined : <span className={dreamFailed ? "tabular-nums text-destructive" : "tabular-nums"}>{dream}</span>} />
+        <RowControls>
+          <StatusWord status={tool.status} />
+          {canTest(tool.status) ? <TestButton testing={testing} onClick={test} /> : null}
+          {tool.status.state === "off" && tool.configureHref ? (
+            <Button asChild>
+              <Link href={tool.configureHref}>Set up</Link>
+            </Button>
+          ) : null}
+          <FixLink tool={tool} />
+        </RowControls>
+      </RowShell>
+      {failing ? <Alert text={failing.error} className="pb-1" /> : null}
+      {error ? <Alert text={error} className="pb-1" /> : null}
+    </>
   );
 }
 
@@ -206,90 +215,69 @@ export function MemoryList({
   const fetched = search.status === "done" || search.status === "revalidating" ? search.data : searchFailed ? { query: trimmed, rows: [] } : null;
   const visible = visibleMemories(query, initial, fetched);
   const searching = search.status === "revalidating" || isMemorySearchPending(query, fetched);
+  // Before hydration a no-break space holds the line, so the page does not move when the time appears.
+  const dream = dreamStatus.state === "never" ? null : inBrowser ? dreamLine(dreamStatus) : "\u00a0";
 
   return (
-    <div className="mx-auto w-full max-w-page px-6 py-10">
-      <h1 className="mb-6 text-xl font-semibold tracking-tight">Memory</h1>
-      {dreamStatus.state === "never" ? null : (
-        // Before hydration a no-break space holds the line, so the page does not move when the time appears.
-        <p className={dreamStatus.state === "failed" ? "mb-4 text-sm text-destructive tabular-nums" : "mb-4 text-sm text-muted-foreground tabular-nums"}>
-          {inBrowser ? dreamLine(dreamStatus) : "\u00a0"}
-        </p>
-      )}
-      <MemoryStatus tool={tool} />
-      {unreadable ? <Alert text="Could not read memories." /> : null}
-      <Input
-        aria-label="Search"
-        placeholder="Search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        className="mb-4"
-      />
-      {searchFailed && <p className="mb-3 text-sm text-destructive">Could not search</p>}
-      <ul aria-busy={searching} className="flex flex-col gap-3">
-        {visible.map((memory) => {
-          const href = sourceHref(memory);
-          const open = editing === memory.id;
-          return (
-            <li key={memory.id} className="rounded-xl border bg-card p-4">
-              {open ? (
-                <form
-                  className="flex flex-col gap-3"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void save(memory.id);
-                  }}
-                >
-                  <textarea
-                    aria-label="Memory"
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    rows={3}
-                    className="w-full rounded-md border border-input bg-sunken px-3 py-2 text-field text-foreground"
-                  />
-                  <select
-                    aria-label="Kind"
-                    value={kind}
-                    onChange={(event) => setKind(event.target.value as MemoryKind)}
-                    className="h-9 rounded-md border border-input bg-sunken px-3 text-field"
+    <PageFrame title="Memory">
+      <Section>
+        <MemoryStatus tool={tool} dream={dream} dreamFailed={dreamStatus.state === "failed"} />
+        {unreadable ? <Alert text="Could not read memories." /> : null}
+        <Input aria-label="Search" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} className="mt-3 mb-1" />
+        {searchFailed && <Alert text="Could not search" />}
+        <ul aria-busy={searching}>
+          {visible.map((memory) => {
+            const href = sourceHref(memory);
+            const open = editing === memory.id;
+            return (
+              <li key={memory.id}>
+                {open ? (
+                  <form
+                    className="flex flex-col gap-3 py-3 shadow-[inset_0_1px_0_var(--line)]"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void save(memory.id);
+                    }}
                   >
-                    {Object.entries(KIND_LABEL).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="flex gap-2">
-                    <Button type="submit" disabled={pending}>
-                      Save
-                    </Button>
-                    <Button type="button" variant="outline" disabled={pending} onClick={() => setEditing(null)}>
-                      Cancel
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-meta font-medium text-muted-foreground">{KIND_LABEL[memory.kind]}</span>
-                    <span className="tabular-nums text-meta text-muted-foreground">
-                      {inBrowser && (memory.lastUsedAt ? `Used ${formatWhen(memory.lastUsedAt)}` : formatWhen(memory.createdAt))}
-                    </span>
-                  </div>
-                  <p className="break-words text-sm text-foreground">{memory.text}</p>
-                  <div className="flex items-center justify-between gap-3">
-                    {href ? (
-                      <Link href={href} className="truncate text-sm text-foreground underline decoration-brand underline-offset-4">
-                        {memory.sourceTitle || "Chat"}
-                      </Link>
-                    ) : (
-                      <span />
-                    )}
+                    <textarea aria-label="Memory" value={draft} onChange={(event) => setDraft(event.target.value)} rows={3} className={TEXTAREA} />
+                    <Select value={kind} onValueChange={(value) => setKind(value as MemoryKind)}>
+                      <SelectTrigger aria-label="Kind" className="w-52 max-w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(KIND_LABEL).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <div className="flex gap-2">
+                      <Button type="submit" disabled={pending}>
+                        Save
+                      </Button>
+                      <Button type="button" disabled={pending} onClick={() => setEditing(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <RowShell note>
+                    <RowText
+                      title={memory.text}
+                      note={
+                        <span className="tabular-nums">
+                          <span>{KIND_LABEL[memory.kind]}</span>
+                          {inBrowser ? <> <span aria-hidden>·</span> <span>{memory.lastUsedAt ? `Used ${formatWhen(memory.lastUsedAt)}` : formatWhen(memory.createdAt)}</span></> : null}
+                          {href ? <> <span aria-hidden>·</span>{" "}<Link href={href} className="set-link whitespace-normal">{memory.sourceTitle || "Chat"}</Link></> : null}
+                        </span>
+                      }
+                    />
+                    <RowControls className="gap-1">
                       <Button
                         type="button"
-                        variant="outline"
-                        size="sm"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => {
                           setEditing(memory.id);
                           setDraft(memory.text);
@@ -299,29 +287,25 @@ export function MemoryList({
                       >
                         Edit
                       </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => setPendingDelete(memory)}>
+                      <Button type="button" variant="ghost" size="xs" onClick={() => setPendingDelete(memory)}>
                         Delete
                       </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
-              {writeError?.id === memory.id && (
-                <p role="alert" className="mt-3 text-sm text-destructive">
-                  {writeError.text}
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                    </RowControls>
+                  </RowShell>
+                )}
+                {writeError?.id === memory.id && <Alert text={writeError.text} className="pb-2" />}
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
       <Dialog open={pendingDelete !== null} onOpenChange={(open) => !open && setPendingDelete(null)}>
         <DialogContent variant="calm">
           <DialogHeader>
             <DialogTitle>Delete this memory?</DialogTitle>
           </DialogHeader>
           <DialogFooter>
-            <Button data-autofocus type="button" variant="outline" onClick={() => setPendingDelete(null)}>
+            <Button data-autofocus type="button" onClick={() => setPendingDelete(null)}>
               Cancel
             </Button>
             <Button type="button" variant="destructive" disabled={pending} onClick={() => pendingDelete && void remove(pendingDelete.id)}>
@@ -330,6 +314,6 @@ export function MemoryList({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageFrame>
   );
 }

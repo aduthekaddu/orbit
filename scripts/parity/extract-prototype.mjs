@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Reads the numbers the app must match from the core prototype and writes them, with the SHA-256 of every prototype
 // file the browser read, to .agents/skills/verify-orbit/data/prototype-core.json. The design-tokens and
-// design-primitives browse scenarios compare the running app with this file.
+// design-primitives and design-thread browse scenarios compare the running app with this file.
 //
 //   node scripts/parity/extract-prototype.mjs /home/ubuntu/orbit-redesign/proto/core
 //
@@ -205,6 +205,104 @@ async function partOf(page, selector, pseudo) {
   return { ...part, color: parseColor(part.color), background: parseColor(part.background), boxShadow: parseShadow(part.boxShadow) };
 }
 
+
+// Runs in the page: the box and type of one page part (the frame, a section, a row, a status), as numbers.
+function pagePart({ selector, pseudo }) {
+  const el = typeof selector === "string" ? document.querySelector(selector) : null;
+  if (!el) return null;
+  const style = getComputedStyle(el, pseudo ?? null);
+  const rect = el.getBoundingClientRect();
+  const px = (value) => parseFloat(value) || 0;
+  return {
+    width: pseudo ? px(style.width) : rect.width,
+    height: pseudo ? px(style.height) : rect.height,
+    minHeight: px(style.minHeight),
+    padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(px),
+    margin: [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft].map(px),
+    columnGap: px(style.columnGap),
+    rowGap: px(style.rowGap),
+    radius: px(style.borderTopLeftRadius),
+    fontSize: px(style.fontSize),
+    lineHeight: px(style.lineHeight),
+    fontWeight: Number(style.fontWeight),
+    letterSpacing: style.letterSpacing,
+    display: style.display,
+    color: style.color,
+    background: style.backgroundColor,
+    boxShadow: style.boxShadow,
+    textDecorationColor: style.textDecorationColor,
+    textDecorationThickness: px(style.textDecorationThickness),
+    textUnderlineOffset: px(style.textUnderlineOffset),
+    transition: [style.transitionProperty, style.transitionDuration, style.transitionTimingFunction],
+    animation: [style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount, style.animationDirection],
+  };
+}
+
+async function pageOf(page, selector, pseudo) {
+  const raw = await page.evaluate(pagePart, { selector, pseudo });
+  if (!raw) throw new Error(`no ${selector}${pseudo ?? ""} in the prototype`);
+  const [properties, durations, easings] = raw.transition.map((list) => splitTop(list));
+  const transitions = Object.fromEntries(properties.map((property, i) => [property, { duration: ms(durations[i % durations.length]), easing: parseEasing(easings[i % easings.length]) }]));
+  const { transition, animation, ...rest } = raw;
+  const animated = animation[0] !== "none" ? { name: animation[0], duration: ms(animation[1]), easing: parseEasing(animation[2]), iterations: animation[3], direction: animation[4] } : null;
+  return { ...rest, color: parseColor(raw.color), background: parseColor(raw.background), boxShadow: parseShadow(raw.boxShadow), textDecorationColor: parseColor(raw.textDecorationColor), transitions, animation: animated };
+}
+
+// The page frame, sections and rows of settings.html at one width and theme: what every page of the app is built from.
+async function pageParts(browser, width, theme) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: "no-preference" });
+  const page = await context.newPage();
+  await page.goto(`${origin}/settings.html?${new URLSearchParams({ theme, accent: "pear" })}`);
+  await page.evaluate(() => document.fonts.ready);
+  // A status in each state and a running test, made from the markup the prototype's script writes.
+  await page.evaluate(() => {
+    const host = document.createElement("div");
+    host.id = "probe";
+    host.className = "set-row";
+    host.innerHTML = '<span class="status" id="probe-default"><span class="status-word">Not tested</span></span><span class="status" id="probe-working" data-status="working"><span class="status-word">Working</span></span><span class="status" id="probe-unreachable" data-status="unreachable"><span class="status-word">Unreachable</span></span>';
+    document.querySelector("#connections").append(host);
+    const busy = document.createElement("div");
+    busy.className = "set-row";
+    busy.id = "probe-busy";
+    busy.setAttribute("aria-busy", "true");
+    busy.innerHTML = '<span class="status" data-status="working"><span class="status-word">Testing</span></span><button class="btn set-test" type="button"><span class="t-idle">Test</span><span class="t-busy" aria-hidden="true">Testing…</span></button>';
+    document.querySelector("#connections").append(busy);
+  });
+  const sections = await page.evaluate(() => [...document.querySelectorAll(".page-col > .set-section")].map((el) => el.getBoundingClientRect().top));
+  const title = await page.evaluate(() => document.querySelector(".page-title").getBoundingClientRect().bottom);
+  const firstRow = await page.evaluate(() => document.querySelector("#connections .set-row").getBoundingClientRect().top - document.querySelector("#connections .set-heading").getBoundingClientRect().bottom);
+  const link = await pageOf(page, ".set-link");
+  await page.locator(".set-link").hover();
+  await page.evaluate(settled);
+  const hoverColor = parseColor(await page.evaluate(() => getComputedStyle(document.querySelector(".set-link")).textDecorationColor));
+  const parts = {
+    pageCol: await pageOf(page, ".page-col"),
+    pageTitle: await pageOf(page, ".page-title"),
+    setSection: await pageOf(page, ".page-col > .set-section + .set-section"),
+    firstSection: await pageOf(page, ".page-title + .set-section"),
+    setHeading: await pageOf(page, ".set-heading"),
+    setRow: await pageOf(page, "#connections .set-row"),
+    setNoteRow: await pageOf(page, '.set-row[data-test="ollama"]'),
+    setLabel: await pageOf(page, ".set-label"),
+    setNote: await pageOf(page, ".set-note"),
+    status: await pageOf(page, "#probe-default"),
+    statusDot: await pageOf(page, "#probe-default", "::before"),
+    statusDotWorking: await pageOf(page, "#probe-working", "::before"),
+    statusDotUnreachable: await pageOf(page, "#probe-unreachable", "::before"),
+    statusDotBusy: await pageOf(page, "#probe-busy .status", "::before"),
+    setTest: await pageOf(page, ".set-test"),
+    setCtl: await pageOf(page, ".set-ctl"),
+    setLink: { ...link, hoverDecorationColor: hoverColor },
+  };
+  const layout = {
+    sectionPitch: sections.slice(1).map((top, i) => top - sections[i]),
+    titleToFirstSection: sections[0] - title,
+    headingToFirstRow: firstRow,
+  };
+  await context.close();
+  return { parts, layout };
+}
+
 async function open(browser, file, query, options = {}) {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, reducedMotion: options.reduced ? "reduce" : "no-preference" });
   const page = await context.newPage();
@@ -295,6 +393,188 @@ async function overlays(browser, reduced) {
   );
   await context.close();
   return { menu, menuLabel, palette, calm, large };
+}
+
+// Runs in the page: what a thread check compares beyond styleOf, for the first element that matches.
+function threadStyleOf({ selector, pseudo }) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  const style = getComputedStyle(el, pseudo ?? null);
+  const px = (value) => parseFloat(value) || 0;
+  return {
+    radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(px),
+    fontFamily: style.fontFamily,
+    opacity: Number(style.opacity),
+    left: px(style.left),
+    top: px(style.top),
+    minWidth: px(style.minWidth),
+    paddingLeft: px(style.paddingLeft),
+    decorationColor: style.textDecorationColor,
+    decorationThickness: px(style.textDecorationThickness),
+    underlineOffset: px(style.textUnderlineOffset),
+    whiteSpace: style.whiteSpace,
+    fontVariantNumeric: style.fontVariantNumeric,
+    textAlign: style.textAlign,
+    position: style.position,
+    transitions: { property: style.transitionProperty, duration: style.transitionDuration, easing: style.transitionTimingFunction },
+  };
+}
+
+// The thread's parts (thread.css, message.css, reply.css, activity.css, table.css, empty.css) at 1440 by 900 in Dark,
+// and the parts that change on a phone at 375 by 812.
+async function threadParts(browser) {
+  const read = async (page, selector, pseudo) => {
+    const part = await partOf(page, selector, pseudo);
+    const more = await page.evaluate(threadStyleOf, { selector, pseudo });
+    const { transitions, decorationColor, ...rest } = more;
+    return { ...part, ...rest, decorationColor: parseColor(decorationColor), transitions: transitionsOf({ transitionProperty: transitions.property, transitionDuration: transitions.duration, transitionTimingFunction: transitions.easing }) };
+  };
+  const { context, page } = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  await page.mouse.move(0, 0);
+  // The second reply streams words in; it is not read, so the replay is stopped where it is.
+  await page.evaluate(settled);
+  const out = {};
+  out.thread = await read(page, ".thread");
+  out.bubble = await read(page, ".turn-person .bubble");
+  out.bubbleText = await read(page, ".turn-person .bubble p");
+  out.turnReply = await read(page, ".turn-person + .turn-reply");
+  out.turnPerson = await read(page, ".turn-reply + .turn-person");
+  out.activity = await read(page, "#reply-1 .activity");
+  out.reply = await read(page, "#reply-1 .reply");
+  out.paragraph = await read(page, "#reply-1 .reply > p + p, #reply-1 .reply > * + p");
+  out.strong = await read(page, "#reply-1 .reply strong");
+  out.h2 = await read(page, "#reply-1 .reply > h2");
+  out.afterH2 = await read(page, "#reply-1 .reply > h2 + *");
+  out.ul = await read(page, "#reply-1 .reply > ul");
+  out.liNext = await read(page, "#reply-1 .reply li + li");
+  out.bullet = await read(page, "#reply-1 .reply ul > li", "::before");
+  out.link = await read(page, "#reply-1 .reply a:not([class])");
+  out.inlineCode = await read(page, "#reply-1 .reply p code");
+  out.inlineCodeParent = await read(page, "#reply-1 .reply p:has(> code)");
+  out.callout = await read(page, "#reply-1 .reply > .callout");
+  out.code = await read(page, "#reply-1 .reply > .code");
+  out.codeHead = await read(page, "#reply-1 .code-head");
+  out.codeLang = await read(page, "#reply-1 .code-lang");
+  out.codePre = await read(page, "#reply-1 .code pre");
+  out.copyIcon = await read(page, "#reply-1 .copy-btn .copy-idle .ico");
+  out.tableBlock = await read(page, "#reply-1 .reply > .table-block");
+  out.th = await read(page, "#reply-1 .dtable thead th:nth-child(2)");
+  out.thFirst = await read(page, "#reply-1 .dtable thead th:first-child");
+  out.td = await read(page, "#reply-1 .dtable tbody td");
+  out.rowHead = await read(page, "#reply-1 .dtable tbody th");
+  out.tableScrollFocusOffset = await page.evaluate(() => {
+    for (const sheet of document.styleSheets) {
+      for (const rule of sheet.cssRules) if (rule.selectorText === ".tb-scroll:focus-visible") return parseFloat(rule.style.outlineOffset);
+    }
+    return null;
+  });
+  if (out.tableScrollFocusOffset === null) throw new Error("no .tb-scroll:focus-visible rule in the prototype");
+  // The space a reader sees between two blocks, margins collapsed: each part is copied between two plain paragraphs
+  // in the middle of the reply, so no first-child or last-child rule applies.
+  out.gaps = await page.evaluate(() => {
+    const reply = document.querySelector("#reply-1 .reply");
+    const anchor = reply.querySelector(":scope > h2");
+    const between = (part) => {
+      const before = document.createElement("p");
+      const after = document.createElement("p");
+      before.textContent = after.textContent = "Text";
+      const node = part.cloneNode(true);
+      reply.insertBefore(before, anchor);
+      reply.insertBefore(node, anchor);
+      reply.insertBefore(after, anchor);
+      const box = node.getBoundingClientRect();
+      const gaps = { above: box.top - before.getBoundingClientRect().bottom, below: after.getBoundingClientRect().top - box.bottom };
+      before.remove();
+      node.remove();
+      after.remove();
+      return gaps;
+    };
+    const paragraph = document.createElement("p");
+    paragraph.textContent = "Text";
+    return {
+      paragraph: between(paragraph),
+      heading: between(reply.querySelector(":scope > h2")),
+      code: between(reply.querySelector(":scope > .code")),
+      table: between(reply.querySelector(":scope > .table-block")),
+      callout: between(reply.querySelector(":scope > .callout")),
+    };
+  });
+  out.footLast = await read(page, "#reply-1 .reply-foot");
+  out.footButton = await read(page, "#reply-1 .reply-foot .icon-btn");
+  out.footIcon = await read(page, "#reply-1 .reply-foot .icon-btn .ico");
+  out.branchCount = await read(page, "#reply-1 .branch-n");
+  out.modelAtRest = await read(page, "#reply-1 .reply-model");
+  await page.locator("#reply-1 .reply").hover();
+  await page.evaluate(settled);
+  out.modelOnHover = await read(page, "#reply-1 .reply-model");
+  out.footOnHover = await read(page, "#reply-1 .reply-foot");
+  await page.mouse.move(0, 0);
+  // An older reply: the same footer without .is-last waits at no strength.
+  await page.evaluate(() => document.querySelector("#reply-1").classList.remove("is-last"));
+  await page.evaluate(settled);
+  out.footOlder = await read(page, "#reply-1 .reply-foot");
+  out.actLine = await read(page, "#reply-1 .act-line");
+  out.actIcon = await read(page, "#reply-1 .act-line > .ico:first-child");
+  out.actCaret = await read(page, "#reply-1 .act-caret");
+  out.actBody = await read(page, "#reply-1 .act-body");
+  out.actContent = await read(page, "#reply-1 .act-content");
+  out.actReason = await read(page, "#reply-1 .act-reason");
+  // A running line: the label's sweep.
+  await page.evaluate(() => document.querySelector("#reply-1 .act").setAttribute("data-state", "running"));
+  // The line's color moves to secondary over the settle time; the sweep loops and is not waited for.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.evaluate(settled);
+  out.actRunning = await read(page, "#reply-1 .act-line");
+  out.shimmer = await page.evaluate(() => {
+    const animation = document.getAnimations().find((a) => a.animationName && a.effect?.target?.closest?.("#reply-1 .act") && a.effect.pseudoElement === "::after");
+    if (!animation) return null;
+    const timing = animation.effect.getComputedTiming();
+    return { name: animation.animationName, duration: timing.duration, iterations: timing.iterations, easing: getComputedStyle(animation.effect.target, "::after").animationTimingFunction };
+  });
+  if (!out.shimmer) throw new Error("the running activity label has no sweep in the prototype");
+  out.shimmer.easing = parseEasing(out.shimmer.easing);
+  // The landing of the person's bubble.
+  out.landing = await page.evaluate(() => {
+    const bubble = document.querySelector(".turn-person .bubble");
+    bubble.classList.remove("landing");
+    void bubble.offsetWidth;
+    bubble.classList.add("landing");
+    const animation = bubble.getAnimations().find((a) => a.animationName);
+    const timing = animation.effect.getComputedTiming();
+    const [from] = animation.effect.getKeyframes();
+    return { name: animation.animationName, duration: timing.duration, easing: getComputedStyle(bubble).animationTimingFunction, fromOpacity: Number(from.opacity), fromTransform: from.transform, origin: getComputedStyle(bubble).transformOrigin };
+  });
+  out.landing.easing = parseEasing(out.landing.easing);
+  await context.close();
+
+  const phone = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  await phone.page.setViewportSize({ width: 375, height: 812 });
+  await phone.page.evaluate(settled);
+  const phoneParts = {
+    thread: await read(phone.page, ".thread"),
+    codeHead: await read(phone.page, "#reply-1 .code-head"),
+    footLast: await read(phone.page, "#reply-1 .reply-foot"),
+    footButton: await read(phone.page, "#reply-1 .reply-foot .icon-btn"),
+    actLine: await read(phone.page, "#reply-1 .act-line"),
+  };
+  await phone.context.close();
+
+  const empty = await open(browser, "empty.html", { theme: "dark", accent: "pear" });
+  await empty.page.mouse.move(0, 0);
+  await empty.page.evaluate(settled);
+  const emptyParts = {
+    row: await read(empty.page, "#recents .start-row"),
+    rowTitle: await read(empty.page, "#recents .sr-title"),
+    rowTime: await read(empty.page, "#recents .sr-time"),
+    rows: await empty.page.evaluate(() => document.querySelectorAll("#recents .start-row").length),
+    gap: await empty.page.evaluate(() => document.querySelector("#recents").getBoundingClientRect().top - document.querySelector("#composer").getBoundingClientRect().bottom),
+    recents: await read(empty.page, "#recents"),
+  };
+  await empty.page.setViewportSize({ width: 375, height: 812 });
+  await empty.page.evaluate(settled);
+  emptyParts.phoneRow = await read(empty.page, "#recents .start-row");
+  await empty.context.close();
+  return { ...out, phone: phoneParts, empty: emptyParts };
 }
 
 const server = http.createServer((req, res) => {
@@ -410,10 +690,19 @@ try {
   };
   await reducedSettings.context.close();
 
+  say("pages");
+  const pages = {};
+  for (const width of [1440, 375]) {
+    pages[width] = {};
+    for (const theme of ["dark", "light"]) pages[width][theme] = await pageParts(browser, width, theme);
+  }
+
   say("overlays");
   const motion = await overlays(browser, false);
   say("reduced overlays");
   const reducedMotion = await overlays(browser, true);
+  say("thread");
+  const thread = await threadParts(browser);
   const summarize = ({ box, rest, enter, exit, backdrop }) => ({ ...withTransitions(box), rest, enter, exit, backdrop });
 
   const data = {
@@ -428,6 +717,8 @@ try {
     code,
     reading,
     column: { normal: columnNormal, wide: columnWide },
+    pages,
+    thread,
     focusRing,
     controls,
     parts: { ...parts, tableFade, menu: motion.menu.parts, menuLabel: motion.menuLabel, palette: motion.palette, calmDialog: motion.calm.parts, largeDialog: motion.large.parts },

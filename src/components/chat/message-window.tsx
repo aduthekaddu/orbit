@@ -125,7 +125,7 @@ export function MessageList({ messageWindow }: { messageWindow: ReturnType<typeo
   return (
     <>
       {start > 0 ? (
-        <Button ref={earlier} type="button" variant="ghost" size="sm" onClick={showEarlier} className="mx-auto text-muted-foreground pointer-coarse:min-h-touch">
+        <Button ref={earlier} type="button" variant="ghost" size="sm" onClick={showEarlier} className="mx-auto flex pointer-coarse:min-h-touch">
           Earlier messages
         </Button>
       ) : null}

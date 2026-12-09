@@ -1,13 +1,19 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { startMockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
 
-const SATELLITE = new Set(["orbit-x", "orbit-y", "orbit-z"]);
+// The one loop a waiting status runs: its dot breathes (docs/slices/31.md).
+const BREATHE = "status-breathe";
 const VIEWS = [
   { name: "desktop", reduced: false },
   { name: "desktop reduced", reduced: true },
 ];
 
-function readStatus(row) {
+// What runs is recorded first, so a fade that would end before the reading still counts (`early`). Then a color transition on
+// the dot, which ends within 220 ms, is awaited, so a settled state reads as still (`running`).
+async function readStatus(row) {
+  const finite = () => row.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity);
+  const early = row.getAnimations({ subtree: true }).filter((a) => a.playState === "running").map((a) => ({ active: a.effect.getComputedTiming().activeDuration, name: a.animationName ?? a.transitionProperty ?? "script" }));
+  await Promise.all(finite().map((a) => a.finished.catch(() => null)));
   const describe = (animation) => {
     const target = animation.effect.target;
     return {
@@ -18,9 +24,10 @@ function readStatus(row) {
     };
   };
   return {
+    early,
     text: row.innerText.trim(),
     mark: row.querySelector('svg[viewBox="0 0 24 24"]') !== null,
-    dots: row.querySelectorAll("span.rounded-full").length,
+    dots: row.querySelectorAll("[data-status-dot]").length,
     running: row.getAnimations({ subtree: true }).filter((a) => a.playState === "running").map(describe),
   };
 }
@@ -64,17 +71,18 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
         const check = await holdRequests(context, /\/api\/settings\/github\/check$/);
         const tab = await context.newPage();
 
-        // Each waiting state shows a busy OrbitMark with no other loop; with reduced motion nothing runs for 20 ms or more.
+        // Each waiting state shows one dot that breathes and no OrbitMark; with reduced motion nothing runs for 20 ms or more.
         const waiting = (name, read) => {
           console.log(`${view.name} ${name}: "${read.text}" runs ${list(read.running)}`);
-          step(`${view.name} ${name} shows the OrbitMark`, read.mark && read.dots === 0, `mark ${read.mark}, dots ${read.dots}, runs ${list(read.running)}`);
+          step(`${view.name} ${name} shows one dot and no OrbitMark`, !read.mark && read.dots === 1, `mark ${read.mark}, dots ${read.dots}, runs ${list(read.running)}`);
           if (view.reduced) {
-            const long = read.running.filter((r) => r.active >= 20);
-            step(`${view.name} ${name} runs nothing for 20 ms or more`, long.length === 0, list(long));
+            // Under reduced motion a color may fade over 80 ms; a loop or anything longer is motion.
+            const long = read.early.filter((r) => r.active === Infinity || r.active > 80.5);
+            step(`${view.name} ${name} runs nothing longer than the 80 ms fade`, long.length === 0, JSON.stringify(long));
           } else {
-            step(`${view.name} ${name} has a busy OrbitMark`, read.running.some((r) => r.name === "orbit-x" && r.active === Infinity), list(read.running));
-            const others = read.running.filter((r) => !SATELLITE.has(r.name));
-            step(`${view.name} ${name} runs only the OrbitMark satellite`, others.length === 0, list(others));
+            step(`${view.name} ${name} has a breathing dot`, read.running.some((r) => r.name === BREATHE && r.active === Infinity), list(read.running));
+            const others = read.running.filter((r) => r.name !== BREATHE);
+            step(`${view.name} ${name} runs only the breathing dot`, others.length === 0, list(others));
           }
         };
         // A settled state shows one still dot and nothing that moves.
@@ -84,6 +92,13 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
             `"${read.text}", mark ${read.mark}, dots ${read.dots}, runs ${list(moving)}`);
         };
 
+        if (view.reduced) {
+          // The reader must catch a 500 ms fade that ends before it reads.
+          await tab.goto("about:blank");
+          const probe = await tab.evaluateHandle(() => { const el = document.createElement("div"); document.body.append(el); el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 }); return el; });
+          const read = await probe.evaluate(readStatus);
+          step("the reduced-motion reader catches a 500 ms fade", read.early.some((r) => r.active === 500), JSON.stringify(read.early));
+        }
         await tab.goto(`${origin}/settings`);
         const connection = tab.locator("[data-connection-models]").first();
         const listStatus = connection.locator("[data-list-status]");
@@ -125,7 +140,7 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
         const token = github.getByLabel("Token", { exact: true });
         const checkButton = github.getByRole("button", { name: "Check", exact: true });
         const githubStatus = github.locator("[data-github-status]");
-        const footer = github.locator("div.border-t");
+        const footer = github.locator("[data-section-actions]");
         await token.fill("wrong-token");
         await checkButton.click();
         const wrong = await check.next("the GitHub check with a wrong token");

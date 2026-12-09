@@ -165,30 +165,6 @@ export default async function lazyFailures(context) {
       }, step);
     }
 
-    // The chat's figure lives in its own chunk. Failing that one chunk must leave the page usable, with Retry.
-    await guard("a failing figure chunk", async () => {
-      const cold = await coldTab(context, "/new");
-      try {
-        let blocking = true;
-        await cold.tab.route(`${origin}/_next/static/chunks/**`, async (route) => {
-          if (!blocking || route.request().resourceType() !== "script") return route.fallback();
-          const response = await route.fetch();
-          const body = await response.text();
-          if (body.includes("data-figure")) return route.abort("failed");
-          return route.fulfill({ response, body });
-        });
-        await cold.open();
-        const retry = cold.tab.getByRole("button", { name: "Retry", exact: true });
-        step("the empty chat's figure: a chunk that fails to download shows an error with Retry", await shows(retry, 20_000), "no Retry");
-        step("the empty chat's figure: the composer still works", await shows(cold.tab.getByPlaceholder("Ask anything"), 5_000), "no composer");
-        blocking = false;
-        await retry.click();
-        step("the empty chat's figure: Retry draws it", await shows(cold.tab.locator('[data-figure="dish"]'), 15_000), "no figure");
-      } finally {
-        await cold.context.close();
-      }
-    }, step);
-
     // The prompt map of a long thread is its own chunk. Failing it leaves the thread readable, with Retry.
     await guard("a failing prompt map chunk", async () => {
       const cold = await coldTab(context, `/c/${chatId}`);
@@ -198,7 +174,7 @@ export default async function lazyFailures(context) {
           if (!blocking || route.request().resourceType() !== "script") return route.fallback();
           const response = await route.fetch();
           const body = await response.text();
-          if (body.includes("Prompts in this chat") && !body.includes("Make a table")) return route.abort("failed");
+          if (body.includes("Prompts in this chat") && !body.includes("data-empty-chat")) return route.abort("failed");
           return route.fulfill({ response, body });
         });
         await cold.open();
@@ -285,7 +261,7 @@ export default async function lazyFailures(context) {
       try {
         await fresh.tab.addInitScript(watchPrompt);
         await fresh.open();
-        await fresh.tab.getByRole("button", { name: "Make a table" }).waitFor({ timeout: 30_000 });
+        await fresh.tab.locator("[data-empty-chat] textarea:enabled").waitFor({ timeout: 30_000 });
         await fresh.tab.waitForLoadState("networkidle");
         const gate = await gateScripts(fresh.tab, origin);
         try {
@@ -315,7 +291,7 @@ export default async function lazyFailures(context) {
       const fresh = await coldTab(context, "/new");
       try {
         await fresh.open();
-        await fresh.tab.getByRole("button", { name: "Make a table" }).waitFor({ timeout: 30_000 });
+        await fresh.tab.locator("[data-empty-chat] textarea:enabled").waitFor({ timeout: 30_000 });
         await fresh.tab.waitForLoadState("networkidle");
         const gate = await gateScripts(fresh.tab, origin);
         try {
