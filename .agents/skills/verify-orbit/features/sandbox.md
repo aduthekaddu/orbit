@@ -160,7 +160,7 @@ node .agents/skills/verify-orbit/verify.mjs browse sandbox-language
 node .agents/skills/verify-orbit/verify.mjs cleanup
 ```
 
-The scenario runs `[qa:run-python]`, `[qa:run-js]`, `[qa:run-js-exit]`, `[qa:run-ruby]`, and `[qa:run-spin]` with a click on Stop. Require `Python` or `JavaScript` in the header of every card whose tool input was valid, while the run goes, after Stop, after a reload, and at 390 pixels. The Ruby call is rejected before it runs, and the mock repeats it while the step offers `run_code`, so require every one of its cards to show no language. Require the header to stay on one line with the tag inside it. Require the source and the output to sit on different surfaces. The check prints which part failed.
+The scenario runs `[qa:run-python]`, `[qa:run-js]`, `[qa:run-js-exit]`, `[qa:run-ruby]`, and `[qa:run-spin]` with a click on Stop. Require `Python` or `JavaScript` in the header of every card whose tool input was valid, while the run goes, after Stop, after a reload, and at 390 pixels. The Ruby call is rejected before it runs, and the mock repeats it while the step offers `run_code`, so require every one of its cards to show no language. Require the header to stay on one line with the tag inside it. Require the source and the output to be regions of one surface, with the output hung from a 1px rule. The check prints which part failed.
 
 ## Terminal escape sequences
 
