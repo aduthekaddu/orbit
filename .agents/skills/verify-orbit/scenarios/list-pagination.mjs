@@ -16,7 +16,10 @@ export default async function listPagination({ page, origin, shot, step }) {
     await page.setViewportSize({ width, height });
     for (const { path } of features) {
       await page.goto(`${origin}/${path}`);
-      assert.equal(await page.locator("#content").getByRole("heading", { level: 1 }).textContent(), path === "files" ? "Files" : "Artifacts");
+      // The title sits in the page's column on a desktop and in the shell's header on a phone.
+      const title = path === "files" ? "Files" : "Artifacts";
+      await eventually(() => page.getByRole("heading", { level: 1 }).allTextContents(), (titles) => titles.length > 0 && titles.every((text) => text === title),
+        { timeoutMs: 10000, what: `the ${path} page's title to read ${title}` });
       await page.getByText(`No ${path}`, { exact: true }).waitFor();
       await capture(page, shot, `${path}-empty-${width}`);
     }

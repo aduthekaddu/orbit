@@ -87,7 +87,16 @@ const ready = (seen, place) => place === "sheet"
 const touchHeights = (scope) => scope.evaluate((element) =>
   [...element.querySelectorAll("button, a[href]")]
     .filter((control) => /^(Test|Setup instructions)$/.test(control.textContent.trim()))
-    .map((control) => Math.round(control.getBoundingClientRect().height)),
+    // A button is 40 high on a phone (a text link is a line) and its ::after makes the 44px hit area.
+    .map((control) => {
+      // The hit area that answers a touch: the box, or the ::after the base layer adds, which elementFromPoint finds.
+      control.scrollIntoView({ block: "center", inline: "center" });
+      const box = control.getBoundingClientRect();
+      const grow = Math.max(0, (44 - box.height) / 2);
+      const cx = box.left + box.width / 2;
+      const hits = (y) => { const found = document.elementFromPoint(cx, y); return found !== null && (control === found || control.contains(found)); };
+      return Math.round(grow > 0 && !(hits(box.top - grow + 0.5) && hits(box.bottom + grow - 0.5)) ? box.height : box.height + 2 * grow);
+    }),
 );
 
 function withDb(use) {
@@ -224,8 +233,8 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
 
   async function memoryPage(target) {
     await target.goto(`${origin}/memory`);
-    // A phone header repeats the page title as a heading, so the page's own heading is the one inside main.
-    await target.locator("main").getByRole("heading", { name: "Memory", level: 1 }).last().waitFor();
+    // On a phone the shell's header holds the title and the page's own is out of the accessibility tree, so the page is read as attached.
+    await target.locator("main [data-page-title]").waitFor({ state: "attached" });
     return observe(target.locator("main"));
   }
 

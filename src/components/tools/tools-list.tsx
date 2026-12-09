@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import { SyntaxHighlighter } from "@/components/chat/code-block";
-import { OrbitMark } from "@/components/orbit-mark";
+import { RowControls, RowShell } from "@/components/page/row";
+import { Section } from "@/components/page/section";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { noClock, readClock, relativeTime, subscribeClock } from "@/lib/relative-time";
@@ -15,7 +16,8 @@ import { TOOL_IDS, type ToolId } from "@/lib/tools/metadata";
 import type { ToolInspection, ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
 import { toolIcon } from "./tool-icon";
-import { Alert, canTest, checkSchema, FixLink, setupSchema, StatusWord, toolListSchema } from "./tool-status";
+import { Alert } from "@/components/page/failure";
+import { canTest, checkSchema, FixLink, setupSchema, StatusWord, TestButton, toolListSchema } from "./tool-status";
 
 const inspectionSchema: z.ZodType<ToolInspection> = z.object({
   id: z.enum(TOOL_IDS),
@@ -179,14 +181,14 @@ export function ToolsListView({ list }: { list: ToolsListStore }) {
   const rows = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot);
   const readFailed = useSyncExternalStore(list.subscribe, list.getReadFailed, list.getReadFailed);
   return (
-    <>
-      {readFailed ? <Alert text="Could not read tools." /> : null}
-      <ul className="divide-y rounded-xl border bg-card">
+    <Section>
+      {readFailed ? <Alert text="Could not read tools." className="mt-0 pb-2" /> : null}
+      <ul>
         {rows.map((row) => (
           <ToolRowItem key={row.tool.id} row={row} list={list} />
         ))}
       </ul>
-    </>
+    </Section>
   );
 }
 
@@ -217,61 +219,54 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
   const failing = tool.status.state === "failing" ? tool.status : null;
   const error = test.status === "failed" ? test.error : failing?.error ?? null;
   // The next step beside a failure, or the setup steps beside Text search only.
-  const fix = failing || tool.status.state === "limited" ? <FixLink tool={tool} className="-ml-2.5 self-start" /> : null;
+  const fix = failing || tool.status.state === "limited" ? <FixLink tool={tool} className="self-start" /> : null;
   const off = tool.status.state === "off" ? tool.status : null;
   const unreadable = off?.setup.state === "unreadable" ? UNREADABLE[tool.id] : undefined;
 
   let action: ReactNode = null;
   if (canTest(tool.status)) {
-    action = (
-      <Button variant="outline" size="sm" aria-disabled={pending || undefined} aria-busy={pending || undefined} onClick={() => void list.test(tool.id)} className="ml-auto aria-disabled:cursor-default aria-disabled:opacity-50 max-sm:min-h-touch">
-        {pending ? <OrbitMark busy tone="mono" className="size-3.5" /> : null}
-        {pending ? "Testing" : "Test"}
-      </Button>
-    );
+    action = <TestButton testing={pending} onClick={() => void list.test(tool.id)} />;
   } else if (off && tool.configureHref) {
     action = (
-      <Button asChild variant="outline" size="sm" className="ml-auto max-sm:min-h-touch">
+      <Button asChild>
         <Link href={tool.configureHref}>Set up</Link>
       </Button>
     );
   }
   const time = lastGoodAt && now !== null ? (
-    <time dateTime={lastGoodAt} className="tabular-nums text-meta text-muted-foreground">
+    <time dateTime={lastGoodAt} className="tabular-nums text-meta text-tertiary">
       {relativeTime(lastGoodAt, now)}
     </time>
   ) : null;
 
   return (
-    <li data-tool-row={tool.id}>
-      <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-5 sm:py-3.5">
-        <button
-          type="button"
-          id={triggerId}
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => void list.toggle(tool.id)}
-          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left max-sm:min-h-touch max-sm:w-full"
-        >
-          <CaretRightIcon
-            weight="regular"
-            className={cn("size-3.5 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 ease-out group-hover:text-foreground", open && "rotate-90")}
-          />
-          <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate text-sm font-medium text-foreground">{tool.label}</span>
-          <StatusWord status={tool.status} className="max-sm:ml-auto" />
-        </button>
-        {time || action ? (
-          <div className="flex shrink-0 items-center gap-3">
-            {time}
-            {action}
-          </div>
-        ) : null}
-      </div>
+    <RowShell as="li" data-tool-row={tool.id} busy={pending}>
+      <button
+        type="button"
+        id={triggerId}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => void list.toggle(tool.id)}
+        className="group flex min-h-9 min-w-0 flex-[1_1_16rem] pointer-coarse:min-h-11 cursor-pointer items-center gap-2.5 rounded-md text-left"
+      >
+        <CaretRightIcon
+          weight="bold"
+          className={cn("size-3 shrink-0 text-tertiary transition-[rotate,color] duration-(--dur-4) ease-out group-hover:text-muted-foreground", open && "rotate-90")}
+        />
+        <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate text-sm font-ui text-foreground">{tool.label}</span>
+        <StatusWord status={tool.status} className="ml-1 shrink-0 text-meta" />
+      </button>
+      {time || action ? (
+        <RowControls className="@max-[40rem]/page:basis-full @max-[40rem]/page:justify-end">
+          {time}
+          {action}
+        </RowControls>
+      ) : null}
       {unreadable || error || fix || test.status === "passed" ? (
-        <div className="-mt-1 flex flex-col gap-1 px-4 pb-3 sm:pr-5 sm:pb-3.5 sm:pl-17.5">
-          {unreadable ? <p className="text-meta text-destructive">{unreadable}</p> : null}
-          {error ? <Alert text={error} /> : null}
+        <div className="flex basis-full flex-col items-start pb-1 pl-7">
+          {unreadable ? <Alert text={unreadable} className="mt-0" /> : null}
+          {error ? <Alert text={error} className="mt-0" /> : null}
           {fix}
           {test.status === "passed" ? (
             <p role="status" className="tabular-nums text-meta text-muted-foreground">
@@ -281,11 +276,11 @@ function ToolRowItem({ row, list }: { row: ToolRow; list: ToolsListStore }) {
         </div>
       ) : null}
       {open ? (
-        <div id={panelId} role="region" aria-labelledby={triggerId} className="px-4 pb-4 sm:pr-5 sm:pl-17.5">
+        <div id={panelId} role="region" aria-labelledby={triggerId} className="mt-0.5 mb-2 ml-2 min-w-0 basis-full border-l pl-4">
           <ToolDetails row={row} list={list} />
         </div>
       ) : null}
-    </li>
+    </RowShell>
   );
 }
 
@@ -301,14 +296,14 @@ function ToolDetails({ row, list }: { row: ToolRow; list: ToolsListStore }) {
   }
   const configureLink = tool.status.state !== "off" && tool.configureHref ? (
     <div className="flex justify-end">
-      <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground max-sm:min-h-touch">
+      <Button asChild variant="ghost" size="xs" >
         <Link href={tool.configureHref}>Configure</Link>
       </Button>
     </div>
   ) : null;
   const failed = (text: string) => (
     <div className="flex flex-col gap-2">
-      <Alert text={text} onRetry={() => void list.retry(tool.id)} />
+      <Alert text={text} onRetry={() => void list.retry(tool.id)} className="mt-0" />
       {configureLink}
     </div>
   );
@@ -318,7 +313,7 @@ function ToolDetails({ row, list }: { row: ToolRow; list: ToolsListStore }) {
   if (tools.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-meta text-muted-foreground">Not sent to the model</p>
+        <p className="text-sm text-muted-foreground">Not sent to the model</p>
         {configureLink}
       </div>
     );
@@ -327,15 +322,15 @@ function ToolDetails({ row, list }: { row: ToolRow; list: ToolsListStore }) {
     <div className="flex flex-col gap-4">
       {tools.map((modelTool) => (
         <div key={modelTool.name} className="flex min-w-0 flex-col gap-1.5">
-          <p className="font-mono text-sm font-medium break-all">{modelTool.name}</p>
-          {modelTool.description ? <p className="text-meta text-muted-foreground">{modelTool.description}</p> : null}
+          <p className="font-mono text-sm font-ui-strong break-all">{modelTool.name}</p>
+          {modelTool.description ? <p className="text-sm text-muted-foreground">{modelTool.description}</p> : null}
           <SyntaxHighlighter standalone language="json" code={JSON.stringify(modelTool.inputSchema, null, 2)} />
         </div>
       ))}
       {instruction !== null ? (
         <div className="flex flex-col gap-1.5">
-          <h3 className="text-meta font-medium text-muted-foreground">System instruction</h3>
-          <p className="rounded-lg border bg-sunken px-3 py-2 text-meta whitespace-pre-wrap break-words">{instruction}</p>
+          <h3 className="text-meta font-label text-tertiary">System instruction</h3>
+          <p className="rounded-lg bg-sunken px-3 py-2 text-sm whitespace-pre-wrap break-words shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ink)_5%,transparent)]">{instruction}</p>
         </div>
       ) : null}
       {configureLink}

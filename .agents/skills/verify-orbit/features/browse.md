@@ -160,6 +160,14 @@ PASS sizes: the shell scrolls nowhere sideways, overlaps and clips nothing, keep
 
 Screenshots, for the side-by-side with `proto/core/shots/`: `hover-row-1440-*`, `menu-row-1440-*`, `header-1440-*`, `chat-1440-*`, `sidebar-collapsed-1440-*`, `palette-1440-*`, `chat-375-*`, `drawer-open-375-*`, `palette-375-*` in Dark and Light, and `toast-1440-dark.png`.
 
+### design-pages
+
+Compares Settings, Memory, Tools, Files and Admin with the core prototype's settings page (frame, section, row, status, one 736px column, no cards) and checks the exit of the four dialogs that issue 469 named. See [Pages](pages.md).
+
+### design-pages-sizes
+
+Opens the five pages with the longest data at 27 window and text sizes and checks for sideways scroll, cut text, overlap, 44px touch targets and clipped focus rings. See [Pages](pages.md).
+
 ### early-stop
 
 Sends `[qa:slow] stop at once <time>` and clicks **Stop** before the first word. Checks **Stopped** and **Regenerate** on the empty reply, the saved reply in `GET /api/chats/<id>`, and both again after a reload. Then **Regenerate** streams words, and a second **Regenerate** stopped before its first word keeps **Stopped** after a reload.

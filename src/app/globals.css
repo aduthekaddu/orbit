@@ -223,6 +223,8 @@
 
   /* Layout and shape */
   --col-w: 46rem;
+  /* Pages keep the normal reading column whatever the chat width setting is. */
+  --page-w: 46rem;
   --figure-w: 55rem;
   --sidebar-w: 16.5rem;
   --rail-w: 3.5rem;
@@ -1197,6 +1199,248 @@
     }
     [data-toast-exit] {
       animation-name: toast-fade-out;
+    }
+  }
+}
+
+/*
+ * The page frame, sections, rows and status words (proto/core/css/settings.css). Settings, Memory, Tools, Files and
+ * Admin are built from these and nothing else: a column under the header, a section with a heading, a row with its
+ * label on the left and its control on the right, and a status word with a dot. No cards.
+ */
+@layer components {
+  [data-page-frame] {
+    min-height: 0;
+    flex: 1 1 0%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
+    scroll-timeline: --thread y;
+    scroll-padding-block: 1rem;
+  }
+  /* One column, as wide as the chat's: --col-w is 46rem, or 52.5rem when the chat width is wide. */
+  [data-page-column] {
+    container: page / inline-size;
+    width: min(var(--page-w), 100% - var(--offset, 0px) - 2 * var(--gutter));
+    margin-inline: auto;
+    translate: calc(var(--offset, 0px) / 2) 0;
+    padding-block: 1.75rem 6rem;
+  }
+  [data-set-section] {
+    margin-top: 3.5rem;
+    scroll-margin-top: 1rem;
+  }
+  [data-page-title] + [data-set-section] {
+    margin-top: 1.75rem;
+  }
+  [data-set-head] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  /* The one control in a heading sits on the heading's line without making it taller. */
+  [data-set-head] > [data-set-action] {
+    min-width: 0;
+    max-width: 100%;
+    margin-block: -0.375rem;
+  }
+
+  /* A control that cannot fit beside its label drops under it. A label with a note shrinks and wraps first, and a
+     one-word label never shrinks. */
+  [data-set-row] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    min-height: 3.25rem;
+    padding-block: 0.5rem;
+    /* The hairline is a shadow, so it takes no room and the pitch stays 52. */
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+  [data-set-row][data-note] {
+    padding-block: 0.625rem;
+  }
+  [data-set-row] > :is([data-set-text], [data-set-label]) {
+    flex: 1 1 0;
+  }
+  [data-set-row] > [data-set-label] {
+    min-width: max-content;
+  }
+  [data-set-text] {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+  [data-set-note] {
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    color: var(--ink-2);
+  }
+  [data-set-ctl] {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    max-width: 100%;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+  /* A text field takes up to 20rem beside its label and the full width under it. */
+  [data-set-row][data-wide] > [data-set-ctl] {
+    flex: 0 1 20rem;
+    min-width: 0;
+  }
+  [data-set-row][data-wide] > [data-set-ctl] > :is([data-slot="input"], textarea) {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+  [data-set-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem 0.75rem;
+  }
+
+  /* A row of a list: a hover fill on a fine pointer. */
+  @media (hover: hover) and (pointer: fine) {
+    [data-set-row][data-hover] {
+      transition: background-color var(--dur-1) var(--ease-out);
+    }
+    [data-set-row][data-hover]:hover {
+      background-color: var(--fill-hover);
+    }
+  }
+
+  /* A status: a word with a 6px dot, never a pill. While a test runs the dot goes neutral and breathes. */
+  [data-slot="status"] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  [data-status-dot] {
+    flex: none;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background-color: var(--status-dot, var(--ink-3));
+    transition: background-color var(--dur-4) var(--ease-out);
+  }
+  [data-slot="status"][data-tone="working"] {
+    --status-dot: var(--status-success);
+  }
+  [data-slot="status"][data-tone="limited"] {
+    --status-dot: var(--status-warning);
+  }
+  [data-slot="status"][data-tone="unreachable"] {
+    --status-dot: var(--status-error);
+  }
+  [data-slot="status"][data-busy],
+  [data-set-row][aria-busy="true"] [data-slot="status"] {
+    --status-dot: var(--ink-3);
+  }
+  [data-slot="status"][data-busy] > [data-status-dot],
+  [data-set-row][aria-busy="true"] [data-status-dot] {
+    animation: status-breathe var(--dur-6) var(--ease-move) infinite alternate;
+  }
+  @keyframes status-breathe {
+    to {
+      opacity: 0.25;
+    }
+  }
+  /* Every loop stops under reduced motion. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-status-dot] {
+      animation: none !important;
+    }
+  }
+
+  /* Test and Testing share one grid cell: the label that shows, and the other one as an invisible sizer in the same
+     cell, so the button never changes width. */
+  [data-test-button] {
+    display: inline-grid;
+    place-items: center;
+  }
+  [data-test-button] > span,
+  [data-test-button]::before {
+    grid-area: 1 / 1;
+  }
+  /* The base layer's ::after is the touch hit area, so the sizer is the ::before. */
+  [data-test-button]::before {
+    content: attr(data-sizer);
+    height: 0;
+    visibility: hidden;
+    overflow: hidden;
+  }
+
+  /* Phone: the header holds the title, sections sit 44 apart, rows are 56 high. */
+  @media (width <= 720px) {
+    [data-page-column] {
+      padding-block: 0.25rem 4rem;
+    }
+    /* The shell's header holds the title, so the column's own is out of the accessibility tree. */
+    [data-page-title] {
+      display: none;
+    }
+    [data-page-title] + [data-set-section] {
+      margin-top: 1rem;
+    }
+    [data-set-section] {
+      margin-top: 2.75rem;
+    }
+  }
+  @media (width <= 720px), (pointer: coarse) {
+    [data-set-row] {
+      min-height: 3.5rem;
+    }
+    /* Buttons and selects are 40 high; the ::after of the base layer makes the 44px hit area. */
+    [data-page-column] :is([data-slot="button"]:not(.size-8, .size-7), [data-slot="select-trigger"]) {
+      min-height: 2.5rem;
+    }
+    [data-set-head] > [data-set-action] {
+      margin-block: -0.625rem;
+    }
+  }
+  /* A field has no ::after, so on touch the base layer keeps its 44px; a narrow window with a mouse gets 40. */
+  @media (width <= 720px) and (pointer: fine) {
+    [data-page-column] [data-slot="input"] {
+      min-height: 2.5rem;
+    }
+  }
+  /* A narrow column (its own width): a text field takes the full width under its label, and below 340px a segmented
+     control does too. */
+  @container page (width < 35rem) {
+    [data-set-row][data-wide] > [data-set-ctl] {
+      flex: 1 1 100%;
+    }
+  }
+  @container page (width < 21.25rem) {
+    [data-set-row][data-seg] > [data-set-ctl] {
+      flex: 1 0 100%;
+    }
+    [data-set-row][data-seg] > [data-set-ctl] > [data-slot="toggle-group"] {
+      width: 100%;
+    }
+  }
+}
+
+/* A link: the accent with a soft 1px underline, solid on hover. It wraps as one piece. */
+@utility set-link {
+  color: var(--accent);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--accent-soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: 3px;
+  transition: text-decoration-color var(--dur-1) var(--ease-out);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      text-decoration-color: var(--accent);
     }
   }
 }

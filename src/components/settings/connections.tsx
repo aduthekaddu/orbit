@@ -1,8 +1,12 @@
 "use client";
 
-import { useId, useReducer, useState } from "react";
-import { PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { useId, useReducer, useRef, useState } from "react";
+import { PlusIcon } from "@phosphor-icons/react";
 import { z } from "zod";
+import { Alert } from "@/components/page/failure";
+import { RowControls, RowShell, RowText } from "@/components/page/row";
+import { Section } from "@/components/page/section";
+import { Status } from "@/components/page/status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -11,6 +15,7 @@ import type { ConnectionKind, PublicConnection } from "@/lib/connections";
 import { publicConnectionBody } from "@/lib/model-picker";
 import { requestJson, useLatestRequest, type RequestFailure } from "@/lib/request-json";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
+import { useShown } from "@/components/use-shown";
 
 export const KIND_LABELS: Record<ConnectionKind, string> = {
   "openai-compatible": "OpenAI-compatible",
@@ -32,7 +37,9 @@ function failureText(failure: RequestFailure) {
   return (failure.kind === "http" && failure.error) || "Could not save.";
 }
 
-type Open = { kind: "closed" } | { kind: "add" } | { kind: "edit"; connection: PublicConnection } | { kind: "delete"; connection: PublicConnection };
+// `n` counts the openings, so a dialog that opens again starts from a fresh form.
+type Open = { kind: "closed" } | { kind: "add"; n: number } | { kind: "edit"; n: number; connection: PublicConnection } | { kind: "delete"; n: number; connection: PublicConnection };
+type Shown = Exclude<Open, { kind: "closed" }>;
 
 export function ConnectionSettings({
   connections,
@@ -46,69 +53,67 @@ export function ConnectionSettings({
   onDeleted: (id: string) => void;
 }) {
   const [open, setOpen] = useState<Open>({ kind: "closed" });
+  const openings = useRef(0);
+  const show = (next: DistributiveOmit<Shown, "n">) => setOpen({ ...next, n: ++openings.current } as Shown);
   const close = () => setOpen({ kind: "closed" });
+  // The dialog's content stays mounted while it plays its exit: `open` alone drives the Dialog.
+  const shown = useShown<Shown>(open.kind === "closed" ? null : open);
   return (
-    <section id="connections" aria-labelledby="connections-heading" className="scroll-mt-6 rounded-xl border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b px-5 py-2.5">
-        <h2 id="connections-heading" className="text-sm font-medium">
-          Connections
-        </h2>
-        <Button variant="outline" size="xs" onClick={() => setOpen({ kind: "add" })}>
+    <Section id="connections" heading="Connections" headingId="connections-heading">
+      <ul>
+        {connections.map((connection) => (
+          <RowShell as="li" note key={connection.id} data-connection-row={connection.id}>
+            <RowText
+              title={connection.label}
+              note={`${KIND_LABELS[connection.kind]}${connection.kind === "openai-compatible" && connection.baseUrl ? ` · ${hostOf(connection.baseUrl)}` : ""}`}
+            />
+            <RowControls>
+              {connection.keyReadable ? null : <Status tone="unreachable">Key unreadable</Status>}
+              <Button variant="ghost" size="xs" aria-label={`Edit ${connection.label}`} onClick={() => show({ kind: "edit", connection })}>
+                Edit
+              </Button>
+              <Button variant="ghost" size="xs" aria-label={`Delete ${connection.label}`} onClick={() => show({ kind: "delete", connection })}>
+                Delete
+              </Button>
+            </RowControls>
+          </RowShell>
+        ))}
+      </ul>
+      <RowShell className="justify-start">
+        <Button onClick={() => show({ kind: "add" })}>
           <PlusIcon weight="regular" />
           Add
         </Button>
-      </div>
-      <ul className="divide-y">
-        {connections.map((connection) => (
-          <li key={connection.id} data-connection-row={connection.id} className="flex items-center gap-2 px-5 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">{connection.label}</p>
-              <p className="text-meta wrap-anywhere text-muted-foreground">
-                {KIND_LABELS[connection.kind]}
-                {connection.kind === "openai-compatible" && connection.baseUrl ? ` · ${hostOf(connection.baseUrl)}` : null}
-              </p>
-              {connection.keyReadable ? null : (
-                <p className="flex items-center gap-1.5 text-meta text-destructive">
-                  <WarningCircleIcon weight="regular" aria-hidden className="size-3.5 shrink-0" />
-                  Key unreadable
-                </p>
-              )}
-            </div>
-            <Button variant="ghost" size="xs" aria-label={`Edit ${connection.label}`} onClick={() => setOpen({ kind: "edit", connection })}>
-              Edit
-            </Button>
-            <Button variant="ghost" size="xs" aria-label={`Delete ${connection.label}`} onClick={() => setOpen({ kind: "delete", connection })}>
-              Delete
-            </Button>
-          </li>
-        ))}
-      </ul>
+      </RowShell>
       <Dialog open={open.kind !== "closed"} onOpenChange={(next) => (next ? undefined : close())}>
-        {open.kind === "add" || open.kind === "edit" ? (
+        {shown?.kind === "add" || shown?.kind === "edit" ? (
           <ConnectionForm
-            key={open.kind === "edit" ? open.connection.id : "add"}
-            editing={open.kind === "edit" ? open.connection : undefined}
+            key={`${shown.kind}-${shown.n}`}
+            editing={shown.kind === "edit" ? shown.connection : undefined}
             onCancel={close}
             onSaved={(connection) => {
               close();
-              if (open.kind === "edit") onUpdated(connection);
+              if (shown.kind === "edit") onUpdated(connection);
               else onAdded(connection);
             }}
           />
-        ) : open.kind === "delete" ? (
+        ) : shown?.kind === "delete" ? (
           <DeleteConnection
-            connection={open.connection}
+            key={shown.n}
+            connection={shown.connection}
             onCancel={close}
             onDeleted={() => {
               close();
-              onDeleted(open.connection.id);
+              onDeleted(shown.connection.id);
             }}
           />
         ) : null}
       </Dialog>
-    </section>
+    </Section>
   );
 }
+
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 
 function ConnectionDialog({ pending, ...props }: React.ComponentProps<typeof DialogContent> & { pending: boolean }) {
   return (
@@ -143,7 +148,7 @@ function DeleteConnection({ connection, onCancel, onDeleted }: { connection: Pub
       <DialogHeader>
         <DialogTitle className="leading-snug break-words">Delete {connection.label}?</DialogTitle>
       </DialogHeader>
-      {state.status === "failed" ? <FormError error={state.error} /> : null}
+      {state.status === "failed" ? <Alert text={state.error} className="mt-0" /> : null}
       <DialogFooter>
         <Button data-autofocus onClick={onCancel} disabled={pending}>
           Cancel
@@ -153,15 +158,6 @@ function DeleteConnection({ connection, onCancel, onDeleted }: { connection: Pub
         </Button>
       </DialogFooter>
     </ConnectionDialog>
-  );
-}
-
-function FormError({ error }: { error: string }) {
-  return (
-    <p role="alert" className="flex items-start gap-2 text-meta text-destructive">
-      <WarningCircleIcon weight="regular" className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0 break-words">{error}</span>
-    </p>
   );
 }
 
@@ -202,9 +198,10 @@ export function ConnectionForm({
       <div className="flex flex-col gap-4">
         <div role="group" aria-label="Kind" className="grid gap-2 sm:grid-cols-2">
           {KINDS.map((option) => (
-            <button
+            <Button
               key={option}
               type="button"
+              variant="outline"
               data-connection-kind={option}
               data-autofocus={option === KINDS[0] || undefined}
               onClick={() => {
@@ -216,10 +213,10 @@ export function ConnectionForm({
                 setKind(option);
                 setChoosingKind(false);
               }}
-              className="cursor-pointer rounded-lg border bg-sunken px-4 py-3 text-left text-sm transition-colors duration-150 ease-out hover:border-border-strong hover:bg-fill-hover"
+              className="h-10 justify-start px-4"
             >
               {KIND_LABELS[option]}
-            </button>
+            </Button>
           ))}
         </div>
         {onCancel ? (
@@ -271,22 +268,22 @@ export function ConnectionForm({
 
   return inDialog(
     <form onSubmit={submit} data-connection-form={kind} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={`${ids}-label`} className="text-meta text-muted-foreground">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${ids}-label`}>
           Label
         </Label>
         <Input data-autofocus id={`${ids}-label`} value={label} maxLength={100} autoComplete="off" onChange={(event) => { edit(); setLabel(event.target.value); }} />
       </div>
       {kind === "openai-compatible" ? (
         <div className="flex flex-col gap-2">
-          <Label htmlFor={`${ids}-base-url`} className="text-meta text-muted-foreground">
+          <Label htmlFor={`${ids}-base-url`}>
             Base URL
           </Label>
           <Input id={`${ids}-base-url`} type="url" inputMode="url" required value={baseUrl} maxLength={2048} autoComplete="off" onChange={(event) => { edit(); setBaseUrl(event.target.value); }} />
         </div>
       ) : null}
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={`${ids}-api-key`} className="text-meta text-muted-foreground">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${ids}-api-key`}>
           API key
         </Label>
         <Input
@@ -300,7 +297,7 @@ export function ConnectionForm({
           onChange={(event) => { edit(); setApiKey(event.target.value); }}
         />
       </div>
-      {state.status === "failed" ? <FormError error={state.error} /> : null}
+      {state.status === "failed" ? <Alert text={state.error} className="mt-0" /> : null}
       <div className="flex items-center justify-end gap-2">
         {!editing ? (
           <Button type="button" variant="ghost" className="mr-auto" disabled={pending} onClick={() => { edit(); setChoosingKind(true); }}>

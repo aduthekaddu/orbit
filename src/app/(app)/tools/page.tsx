@@ -1,3 +1,4 @@
+import { PageFrame } from "@/components/page/page-frame";
 import { McpServers, type McpSignInReturn } from "@/components/tools/mcp-servers";
 import { ToolsList } from "@/components/tools/tools-list";
 import { SIGN_IN_FLAG } from "@/lib/mcp/oauth";
@@ -22,12 +23,9 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
   const { user } = await requireUser();
   const servers = listServerViews(user.id);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-      <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-6 pb-10 sm:px-6 sm:pt-10">
-        <h1 className="text-xl font-semibold tracking-tight">Tools</h1>
-        <ToolsList initial={listToolViews(user)} />
-        <McpServers initial={servers} signIn={signInReturn(await searchParams, servers)} />
-      </div>
-    </div>
+    <PageFrame title="Tools">
+      <ToolsList initial={listToolViews(user)} />
+      <McpServers initial={servers} signIn={signInReturn(await searchParams, servers)} />
+    </PageFrame>
   );
 }
