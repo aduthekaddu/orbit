@@ -134,8 +134,8 @@ function readLayout() {
     headingToFirstRow: headingEl ? (() => { const row = heading.querySelector("[data-set-row]"); return row ? rect(row).top - rect(headingEl).bottom : null; })() : null,
     sideways: document.documentElement.scrollWidth > window.innerWidth,
     columnLeft: document.querySelector("[data-page-column]") ? rect(document.querySelector("[data-page-column]")).left : null,
-    // The shell's sidebar lies over the pane, which starts after the room it takes (--offset, 0 on a phone).
-    paneLeft: (document.querySelector("main")?.getBoundingClientRect().left ?? 0) + (parseFloat(getComputedStyle(document.querySelector('[data-slot="app-shell"]') ?? document.documentElement).getPropertyValue("--offset")) || 0),
+    // The shell's sidebar lies over the pane, so the pane starts where the sidebar's panel ends (it is hidden on a phone).
+    paneLeft: Math.max(document.querySelector("main")?.getBoundingClientRect().left ?? 0, document.querySelector('aside [data-slot="sidebar-panel"]')?.getBoundingClientRect().right ?? 0),
     paneRight: document.querySelector("main")?.getBoundingClientRect().right ?? 0,
     columnRight: document.querySelector("[data-page-column]") ? rect(document.querySelector("[data-page-column]")).right : null,
   };
@@ -331,7 +331,7 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
           const column = await partOf(target, "[data-page-column]");
           const layout = await target.evaluate(readLayout);
           const centered = Math.abs(layout.columnLeft - layout.paneLeft - (layout.paneRight - layout.columnRight)) <= 1;
-          widths.push(`${entry.name} ${column ? round(column.width) : "none"}${centered ? "" : " off center"}`);
+          widths.push(`${entry.name} ${column ? round(column.width) : "none"}${centered ? "" : ` off center (${round(layout.columnLeft - layout.paneLeft)} left, ${round(layout.paneRight - layout.columnRight)} right)`}`);
         }
         step(`one 736px column at ${width}, centered, on all five pages`, widths.every((text) => / 736$/.test(text)), widths.join(", "));
         await target.context().close();
