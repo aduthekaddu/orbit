@@ -917,10 +917,12 @@ export default async function designShell({ page, origin, step, shot, useProvide
           await shot("touch-rows-no-menu", phone).catch(() => {});
           break;
         }
-        // A person presses Escape on a menu they see open. An Escape sent the moment the sheet is in the page, before it
-        // takes focus, closes the drawer under it instead, as on a slow CI runner.
+        // A person presses Escape on a menu they see open, after it slides in. For a frame or two after the sheet takes
+        // focus, the drawer under it still holds Radix's Escape listener, and an Escape then closes the drawer: 4 of 4
+        // times at once or one frame later, 0 of 4 four frames later. A fast CI runner sent it inside that window.
         const focused = await eventually(() => phone.evaluate(() => Boolean(document.activeElement?.closest('[data-slot="sheet-content"]'))), Boolean, { timeoutMs: 5_000, what: "the menu to take focus" }).then(() => true, () => false);
         c.ok(`the menu of ${what} takes focus`, focused);
+        await settled(phone);
         await phone.evaluate(watchEscape);
         await phone.keyboard.press("Escape");
         await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
