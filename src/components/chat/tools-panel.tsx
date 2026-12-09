@@ -4,7 +4,8 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, use
 import Link from "next/link";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import { toolIcon } from "@/components/tools/tool-icon";
-import { Alert, canTest, FixLink, movesFocus, StatusWord, TestButton, useToolTest } from "@/components/tools/tool-status";
+import { Alert } from "@/components/page/failure";
+import { canTest, FixLink, movesFocus, StatusWord, TestButton, useToolTest } from "@/components/tools/tool-status";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { ToolView } from "@/lib/tools/status";

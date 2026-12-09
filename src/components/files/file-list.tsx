@@ -4,6 +4,10 @@ import { useReducer } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { DownloadSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { Alert } from "@/components/page/failure";
+import { RowControls, RowShell, RowText } from "@/components/page/row";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useShown } from "@/components/use-shown";
 import { FILE_KINDS, fileUrl } from "@/lib/files/limits";
 import type { FileList, ListedFile } from "@/lib/files/store";
 import { formatSize } from "@/lib/file-chips";
@@ -55,33 +59,46 @@ export function messageHref(file: Pick<ListedFile, "chatId" | "messageId">) {
   return `/c/${encodeURIComponent(file.chatId)}?m=${encodeURIComponent(file.messageId)}`;
 }
 
-const rowAction = "text-muted-foreground hover:text-foreground pointer-coarse:size-11";
+const rowAction = "pointer-coarse:size-11";
 
 /** A sent file: its name links to the message that first sent it. Download and Delete never hide behind hover. */
 export function FileRow({ file, showChat, onDelete, onNavigate }: { file: ListedFile; showChat: boolean; onDelete: (file: ListedFile) => void; onNavigate?: () => void }) {
   const inBrowser = useInBrowser();
   return (
-    <li data-file-row={file.id} className="flex items-start gap-3 rounded-lg px-2 py-2">
-      <FileTile kind={file.kind} src={file.kind === "image" ? `${fileUrl(file.id)}?preview=1` : null} />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Link href={messageHref(file)} onClick={onNavigate} className="min-w-0 rounded-sm text-sm font-medium break-words text-foreground underline-offset-2 hover:underline">
-          {file.name}
-        </Link>
-        <span className="flex min-w-0 flex-wrap gap-x-1 text-meta text-muted-foreground">
-          <span className="tabular-nums shrink-0">{formatSize(file.size)}</span>
-          {inBrowser ? <><span aria-hidden>·</span><span className="tabular-nums shrink-0">{formatDay(file.createdAt)}</span></> : null}
-          {showChat ? <><span aria-hidden>·</span><span className="min-w-0 break-words">{chatLabel(file.chatTitle)}</span></> : null}
-        </span>
+    <RowShell as="li" note hover data-file-row={file.id}>
+      <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-3">
+        <FileTile kind={file.kind} src={file.kind === "image" ? `${fileUrl(file.id)}?preview=1` : null} className="size-8 rounded-md border-0 bg-fill-hover" />
+        <RowText
+          className="flex-1"
+          title={<Link href={messageHref(file)} onClick={onNavigate} className="rounded-sm text-foreground underline-offset-2 hover:underline">{file.name}</Link>}
+          note={
+            <span className="flex min-w-0 flex-wrap gap-x-1 tabular-nums">
+              <span className="shrink-0">{formatSize(file.size)}</span>
+              {inBrowser ? <><span aria-hidden>·</span><span className="shrink-0">{formatDay(file.createdAt)}</span></> : null}
+              {showChat ? <><span aria-hidden>·</span><span className="min-w-0 wrap-anywhere">{chatLabel(file.chatTitle)}</span></> : null}
+            </span>
+          }
+        />
       </div>
-      <div className="flex shrink-0 items-center gap-0.5">
-        <a href={fileUrl(file.id)} download={file.name} aria-label={`Download ${file.name}`} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowAction)}>
-          <DownloadSimpleIcon weight="light" className="size-[18px]" />
-        </a>
-        <Button variant="ghost" size="icon" aria-label={`Delete ${file.name}`} onClick={() => onDelete(file)} className={rowAction}>
-          <TrashIcon weight="light" className="size-[18px]" />
-        </Button>
-      </div>
-    </li>
+      <RowControls className="gap-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <a href={fileUrl(file.id)} download={file.name} aria-label={`Download ${file.name}`} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowAction)}>
+              <DownloadSimpleIcon weight="bold" />
+            </a>
+          </TooltipTrigger>
+          <TooltipContent>Download</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={`Delete ${file.name}`} onClick={() => onDelete(file)} className={rowAction}>
+              <TrashIcon weight="bold" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Delete</TooltipContent>
+        </Tooltip>
+      </RowControls>
+    </RowShell>
   );
 }
 
@@ -97,20 +114,17 @@ export function FileListView({ list, emptyText, filtered, showChat, onRetry, onS
 }) {
   if (list.status === "failed") {
     return (
-      <div role="alert" className="flex items-center gap-3 px-2 py-2 text-sm text-destructive">
-        <span className="min-w-0 flex-1">Could not load files</span>
-        <Button variant="outline" size="sm" onClick={onRetry} className="pointer-coarse:h-11">Retry</Button>
-      </div>
+      <Alert text="Could not load files" onRetry={onRetry} className="mt-0 py-2" />
     );
   }
   const items = list.status === "done" || list.status === "revalidating" ? list.data.items : [];
   if (list.status !== "done" && items.length === 0) {
     return (
-      <div aria-busy="true" className="flex flex-col gap-1 px-2 py-2">
+      <div aria-busy="true">
         <span role="status" className="sr-only">Loading files</span>
         {[0, 1, 2].map((index) => (
-          <div key={index} className="flex items-center gap-3 py-2">
-            <Skeleton className="size-9 shrink-0" />
+          <div key={index} data-set-row className="flex-nowrap justify-start gap-3">
+            <Skeleton className="size-8 shrink-0" />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <Skeleton className="h-3.5 w-2/3" />
               <Skeleton className="h-3 w-1/2" />
@@ -121,21 +135,18 @@ export function FileListView({ list, emptyText, filtered, showChat, onRetry, onS
     );
   }
   if (list.status === "done" && items.length === 0) {
-    return <p className="px-2 py-2 text-sm text-muted-foreground">{filtered ? "No matching files" : emptyText}</p>;
+    return <p className="py-3 text-sm text-muted-foreground">{filtered ? "No matching files" : emptyText}</p>;
   }
   return (
     <>
-      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px transition-opacity duration-150 ease-out", list.status === "revalidating" && "opacity-60")}>
+      <ul aria-busy={list.status === "revalidating"} className={cn("transition-opacity duration-(--dur-2) ease-out", list.status === "revalidating" && "opacity-60")}>
         {items.map((file) => <FileRow key={file.id} file={file} showChat={showChat} onDelete={onDelete} onNavigate={onNavigate} />)}
       </ul>
       {list.status === "done" && list.data.more === "failed" ? (
-        <div role="alert" className="flex items-center gap-3 px-2 py-2 text-sm text-destructive">
-          <span className="min-w-0 flex-1">Could not load files</span>
-          <Button variant="outline" size="sm" onClick={onShowMore} className="pointer-coarse:h-11">Retry</Button>
-        </div>
+        <Alert text="Could not load files" onRetry={onShowMore} className="mt-0 py-2" />
       ) : list.status === "done" && list.data.nextCursor !== null ? (
         <div className="py-2">
-          <Button variant="ghost" size="sm" disabled={list.data.more === "loading"} onClick={onShowMore} className="w-full text-muted-foreground pointer-coarse:h-11">Show more</Button>
+          <Button variant="ghost" disabled={list.data.more === "loading"} onClick={onShowMore} className="w-full pointer-coarse:h-11">Show more</Button>
         </div>
       ) : null}
     </>
@@ -147,6 +158,8 @@ export function DeleteFileDialog({ file, onClose, onDeleted }: { file: Pick<List
   const [state, dispatch] = useReducer(submitTransition, idleSubmit);
   const latest = useLatestRequest();
   const pending = state.status === "pending";
+  // The content stays mounted while the dialog plays its exit: `open` alone drives the Dialog.
+  const shown = useShown(file);
   function remove() {
     if (!file || pending) return;
     dispatch({ type: "submit" });
@@ -169,13 +182,13 @@ export function DeleteFileDialog({ file, onClose, onDeleted }: { file: Pick<List
   }
   return (
     <Dialog open={file !== null} onOpenChange={(open) => { if (!open && !pending) { dispatch({ type: "edit" }); onClose(); } }}>
-      {file ? (
+      {shown ? (
         <DialogContent variant="calm" onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }} onInteractOutside={(event) => { if (pending) event.preventDefault(); }}>
           <DialogHeader>
-            <DialogTitle className="leading-snug break-words">Delete {file.name}?</DialogTitle>
-            <DialogDescription className="break-words">Every branch of {chatLabel(file.chatTitle)} loses this file.</DialogDescription>
+            <DialogTitle className="leading-snug break-words">Delete {shown.name}?</DialogTitle>
+            <DialogDescription className="break-words">Every branch of {chatLabel(shown.chatTitle)} loses this file.</DialogDescription>
           </DialogHeader>
-          {state.status === "failed" ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
+          {state.status === "failed" ? <Alert text={state.error} className="mt-0" /> : null}
           <DialogFooter>
             <Button data-autofocus onClick={() => { dispatch({ type: "edit" }); onClose(); }} disabled={pending} className="pointer-coarse:h-11">Cancel</Button>
             <Button variant="destructive" disabled={pending} onClick={remove} className="pointer-coarse:h-11">Delete</Button>

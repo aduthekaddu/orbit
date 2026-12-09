@@ -41,7 +41,7 @@ const CODE_FACE: { file: string; contains: string }[] = [
   { file: "src/components/tools/mcp-call-card.tsx", contains: "font-mono" },
   { file: "src/components/tools/mcp-servers.tsx", contains: "font-mono" },
   { file: "src/components/tools/code-run.tsx", contains: "font-mono" },
-  { file: "src/components/tools/tools-list.tsx", contains: "font-mono text-sm font-medium break-all" },
+  { file: "src/components/tools/tools-list.tsx", contains: "font-mono text-sm font-ui-strong break-all" },
   { file: "src/components/tools/generic-output.tsx", contains: "font-mono" },
   { file: "src/components/artifacts/artifact-panel.tsx", contains: "font-mono text-code" },
   { file: "src/components/artifacts/artifact-diff.tsx", contains: "font-mono text-code" },
@@ -56,7 +56,6 @@ const CODE_FACE: { file: string; contains: string }[] = [
 const LEFTOVERS: Leftover[] = [
   { file: "src/app/globals.css", name: /--hairline-/, slice: "26, 27, 31, 32 (the slice that removes the last hairline figure)" },
   { file: "src/components/chat/model-picker.tsx", name: /^font-mono$/, slice: "28" },
-  { file: "src/components/admin/admin-form.tsx", name: /^font-mono$/, slice: "31" },
   { file: "src/components/share/shared-thread.tsx", name: /^font-mono$/, slice: "32" },
   { file: "src/components/auth/auth-demo.css", name: /^#/, slice: "32" },
   { file: "src/app/icon.svg", name: /^#/, slice: "26" },

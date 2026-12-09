@@ -389,6 +389,7 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         const tiles = await line.locator("[data-tile]").count();
         c.ok(`${tiles} source tiles in the closed summary; the tiles belong to the open list`, tiles === 0);
         step(`${where} the closed search line is the prototype's activity line (28 high, 14/22, quiet ink, caret, no pill)`, c.problems.length === 0, c.text());
+        await shot(`search-closed-1440-${theme}`, search);
       });
       await part(`${where} the search line hovered and open`, async () => {
         const line = lineOf_(search);

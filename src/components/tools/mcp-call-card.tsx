@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { GenericOutput } from "./generic-output";
 import { callsInHistory, mcpCardModel, pendingAnswers, withCall, type McpCardModel } from "./mcp-call";
 import { hintWords, mcpDecisionSchema } from "./mcp-view";
-import { Alert } from "./tool-status";
+import { Alert } from "@/components/page/failure";
 import { cardHeader, cardRule, cardShell, cardStatus, type StatusTone } from "./card-shell";
 import { ToolLine } from "./tool-line";
 

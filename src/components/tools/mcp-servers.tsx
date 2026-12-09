@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useId, useReducer, useState, useSyncExternalStore, type ReactNode } from "react";
-import { CaretRightIcon, PlugsConnectedIcon, PlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { useEffect, useId, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { CaretRightIcon, PlugsConnectedIcon, PlusIcon } from "@phosphor-icons/react";
 import { SyntaxHighlighter } from "@/components/chat/code-block";
-import { OrbitMark } from "@/components/orbit-mark";
+import { Alert } from "@/components/page/failure";
+import { RowControls, RowShell } from "@/components/page/row";
+import { Section } from "@/components/page/section";
+import { Status, type StatusTone } from "@/components/page/status";
+import { useShown } from "@/components/use-shown";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -15,13 +19,12 @@ import { idleSubmit, submitTransition } from "@/lib/submit-state";
 import { cn } from "@/lib/utils";
 import { createMcpServers, deletedSchema, type McpServersStore, type ServerRow } from "./mcp-servers-store";
 import { AUTH_LABELS, hintWords, mcpCreatedSchema, needsReview } from "./mcp-view";
-import { Alert } from "./tool-status";
 import { formatMs, noClock, readClock, relativeTime, subscribeClock } from "./tools-list";
 
-const STATE: Record<McpServerView["catalogState"], { word: string; dot: string }> = {
-  new: { word: "New", dot: "bg-muted-foreground/60" },
-  ready: { word: "Ready", dot: "bg-success" },
-  changed: { word: "Changed", dot: "bg-warning" },
+const STATE: Record<McpServerView["catalogState"], { word: string; tone: StatusTone }> = {
+  new: { word: "New", tone: "idle" },
+  ready: { word: "Ready", tone: "working" },
+  changed: { word: "Changed", tone: "limited" },
 };
 
 const MODE_LABELS: Record<McpToolMode, string> = { off: "Off", ask: "Ask", always: "Always" };
@@ -29,7 +32,8 @@ const MODE_LABELS: Record<McpToolMode, string> = { off: "Off", ask: "Ask", alway
 // The one sentence the plan requires at the selector.
 export const ALWAYS_SENTENCE = "Always allows future calls with new arguments without another prompt.";
 
-type Open = { kind: "closed" } | { kind: "add" } | { kind: "disconnect"; server: McpServerView };
+// `n` counts the openings, so a dialog that opens again starts from a fresh form.
+type Open = { kind: "closed" } | { kind: "add"; n: number } | { kind: "disconnect"; n: number; server: McpServerView };
 
 /** Where the OAuth callback sent the browser back: `?mcpSignIn=done|failed&server=<id>`. */
 export type McpSignInReturn = { result: "done" | "failed"; serverId: string | null };
@@ -52,33 +56,38 @@ export function McpServers({ initial, signIn = null }: { initial: McpServerView[
 export function McpServersView({ store, signInFailed = false }: { store: McpServersStore; signInFailed?: boolean }) {
   const { rows, loadError } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [open, setOpen] = useState<Open>({ kind: "closed" });
+  const openings = useRef(0);
   const close = () => setOpen({ kind: "closed" });
+  // The dialog's content stays mounted while it plays its exit: `open` alone drives the Dialog.
+  const shown = useShown<Exclude<Open, { kind: "closed" }>>(open.kind === "closed" ? null : open);
   return (
-    <section aria-labelledby="mcp-servers-heading" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="mcp-servers-heading" className="text-sm font-medium">MCP servers</h2>
-        <Button variant="outline" size="sm" className="max-sm:min-h-touch" onClick={() => setOpen({ kind: "add" })}>
+    <Section
+      heading="MCP servers"
+      headingId="mcp-servers-heading"
+      action={
+        <Button  onClick={() => setOpen({ kind: "add", n: ++openings.current })}>
           <PlusIcon weight="regular" />
           Add server
         </Button>
-      </div>
-      {loadError ? <Alert text={loadError} onRetry={() => void store.reload()} /> : null}
-      {signInFailed ? <Alert text={SIGN_IN_FAILED} /> : null}
+      }
+    >
+      {loadError ? <Alert text={loadError} onRetry={() => void store.reload()} className="mt-0 pb-2" /> : null}
+      {signInFailed ? <Alert text={SIGN_IN_FAILED} className="mt-0 pb-2" /> : null}
       {rows.length > 0 ? (
-        <ul className="divide-y rounded-xl border bg-card">
+        <ul>
           {rows.map((row) => (
-            <ServerRowItem key={row.server.id} row={row} store={store} onDisconnect={() => setOpen({ kind: "disconnect", server: row.server })} />
+            <ServerRowItem key={row.server.id} row={row} store={store} onDisconnect={() => setOpen({ kind: "disconnect", n: ++openings.current, server: row.server })} />
           ))}
         </ul>
       ) : null}
       <Dialog open={open.kind !== "closed"} onOpenChange={(next) => (next ? undefined : close())}>
-        {open.kind === "add" ? (
-          <AddServer onCancel={close} onSaved={(server) => { close(); store.added(server); }} />
-        ) : open.kind === "disconnect" ? (
-          <Disconnect server={open.server} onCancel={close} onDone={() => { close(); store.removed(open.server.id); }} />
+        {shown?.kind === "add" ? (
+          <AddServer key={shown.n} onCancel={close} onSaved={(server) => { close(); store.added(server); }} />
+        ) : shown?.kind === "disconnect" ? (
+          <Disconnect key={shown.n} server={shown.server} onCancel={close} onDone={() => { close(); store.removed(shown.server.id); }} />
         ) : null}
       </Dialog>
-    </section>
+    </Section>
   );
 }
 
@@ -91,15 +100,6 @@ function ServerDialog({ pending, ...props }: React.ComponentProps<typeof DialogC
       onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}
       onInteractOutside={(event) => { if (pending) event.preventDefault(); }}
     />
-  );
-}
-
-function FormError({ error }: { error: string }) {
-  return (
-    <p role="alert" className="flex items-start gap-2 text-meta text-destructive">
-      <WarningCircleIcon weight="regular" className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0 wrap-anywhere">{error}</span>
-    </p>
   );
 }
 
@@ -141,45 +141,45 @@ export function AddServer({ onSaved, onCancel }: { onSaved: (server: McpServerVi
         <DialogTitle>Add server</DialogTitle>
       </DialogHeader>
       <form onSubmit={submit} className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${ids}-label`} className="text-meta text-muted-foreground">Label</Label>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${ids}-label`}>Label</Label>
           <Input data-autofocus id={`${ids}-label`} name="label" required value={label} maxLength={MCP_LIMITS.label} autoComplete="off" onChange={(event) => { edit(); setLabel(event.target.value); }} />
         </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${ids}-url`} className="text-meta text-muted-foreground">URL</Label>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${ids}-url`}>URL</Label>
           <Input
             id={`${ids}-url`} name="url" type="url" inputMode="url" required value={url} maxLength={MCP_LIMITS.url}
             autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
             onChange={(event) => { edit(); setUrl(event.target.value); }}
           />
         </div>
-        <fieldset className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-2 text-meta text-muted-foreground">Auth</legend>
-          <div className="flex gap-0.5 rounded-full border bg-sunken p-0.5">
+        <fieldset className="flex min-w-0 flex-col gap-1.5">
+          <legend className="mb-1.5 text-sm font-ui text-foreground">Auth</legend>
+          <ToggleGroup
+            type="single"
+            value={authKind}
+            aria-label="Auth"
+            // Radix sends "" when the chosen item is pressed again.
+            onValueChange={(value) => { if (value) { edit(); setAuthKind(value as McpAuthKind); setToken(""); } }}
+            className="w-full"
+          >
             {MCP_AUTH_KINDS.map((kind) => (
-              <label
-                key={kind}
-                className="relative flex h-8 flex-auto cursor-pointer items-center justify-center rounded-full px-2.5 text-sm whitespace-nowrap font-medium text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground has-checked:bg-card has-checked:text-foreground pointer-coarse:h-11"
-              >
-                <input
-                  type="radio" name="authKind" value={kind} checked={authKind === kind} className="sr-only"
-                  onChange={() => { edit(); setAuthKind(kind); setToken(""); }}
-                />
+              <ToggleGroupItem key={kind} value={kind}>
                 {AUTH_LABELS[kind]}
-              </label>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </fieldset>
         {authKind === "bearer" ? (
           <div className="flex flex-col gap-2">
-            <Label htmlFor={`${ids}-token`} className="text-meta text-muted-foreground">Token</Label>
+            <Label htmlFor={`${ids}-token`}>Token</Label>
             <Input id={`${ids}-token`} name="token" type="password" required value={token} maxLength={MCP_LIMITS.bearer} autoComplete="off" onChange={(event) => { edit(); setToken(event.target.value); }} />
           </div>
         ) : null}
-        {state.status === "failed" ? <FormError error={state.error} /> : null}
+        {state.status === "failed" ? <Alert text={state.error} className="mt-0" /> : null}
         <div className="flex items-center justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>Cancel</Button>
-          <Button type="submit" aria-disabled={pending || undefined} aria-busy={pending || undefined} className="aria-disabled:opacity-50">
+          <Button type="button" onClick={onCancel} disabled={pending}>Cancel</Button>
+          <Button type="submit" aria-disabled={pending || undefined} aria-busy={pending || undefined}>
             Save
           </Button>
         </div>
@@ -209,10 +209,10 @@ function Disconnect({ server, onCancel, onDone }: { server: McpServerView; onCan
       <DialogHeader>
         <DialogTitle className="leading-snug wrap-anywhere">Disconnect {server.label}?</DialogTitle>
       </DialogHeader>
-      {state.status === "failed" ? <FormError error={state.error} /> : null}
+      {state.status === "failed" ? <Alert text={state.error} className="mt-0" /> : null}
       <DialogFooter>
         <Button data-autofocus onClick={onCancel} disabled={pending}>Cancel</Button>
-        <Button variant="destructive" aria-disabled={pending || undefined} aria-busy={pending || undefined} className="aria-disabled:opacity-50" onClick={remove}>
+        <Button variant="destructive" aria-disabled={pending || undefined} aria-busy={pending || undefined} onClick={remove}>
           Disconnect
         </Button>
       </DialogFooter>
@@ -220,16 +220,11 @@ function Disconnect({ server, onCancel, onDone }: { server: McpServerView; onCan
   );
 }
 
-function BusyButton({ busy, busyText, children, onClick, variant = "outline" }: {
-  busy: boolean; busyText: string; children: ReactNode; onClick: () => void; variant?: "outline" | "default";
-}) {
+// A busy button keeps its width: the label it does not show sits in the same grid cell as an invisible sizer.
+function BusyButton({ busy, busyText, children, onClick }: { busy: boolean; busyText: string; children: string; onClick: () => void }) {
   return (
-    <Button
-      variant={variant} size="sm" aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={onClick}
-      className="aria-disabled:cursor-default aria-disabled:opacity-50 max-sm:min-h-touch"
-    >
-      {busy ? <OrbitMark busy tone="mono" className="size-3.5" /> : null}
-      {busy ? busyText : children}
+    <Button data-test-button="" data-sizer={busy ? children : busyText} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={onClick} className="inline-grid place-items-center">
+      <span>{busy ? busyText : children}</span>
     </Button>
   );
 }
@@ -243,43 +238,37 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
   const state = STATE[server.catalogState];
   const signIn = server.authKind === "oauth" && !server.authSet;
   const error = result.kind === "failed" ? result.error : server.error;
+  const busy = action === "testing" || action === "signing-in";
   const time = server.lastOkAt && now !== null ? (
-    <time dateTime={server.lastOkAt} className="tabular-nums text-meta text-muted-foreground">{relativeTime(server.lastOkAt, now)}</time>
+    <time dateTime={server.lastOkAt} className="tabular-nums text-meta text-tertiary">{relativeTime(server.lastOkAt, now)}</time>
   ) : null;
 
   return (
-    <li data-mcp-server={server.id}>
-      <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-5 sm:py-3.5">
-        <button
-          type="button"
-          id={triggerId}
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => store.toggle(server.id)}
-          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left max-sm:min-h-touch max-sm:w-full"
-        >
-          <CaretRightIcon weight="regular" className={cn("size-3.5 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 ease-out group-hover:text-foreground", open && "rotate-90")} />
-          <PlugsConnectedIcon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate text-sm font-medium text-foreground">{server.label}</span>
-          <span data-mcp-state={server.catalogState} className="inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground max-sm:ml-auto">
-            <span aria-hidden className={cn("size-1.5 rounded-full", state.dot)} />
-            {state.word}
-          </span>
-        </button>
-        <div className="flex shrink-0 items-center gap-3">
-          {time}
-          <div className="ml-auto">
-            {signIn ? (
-              <BusyButton busy={action === "signing-in"} busyText="Signing in" onClick={() => void store.signIn(server.id)}>Sign in</BusyButton>
-            ) : (
-              <BusyButton busy={action === "testing"} busyText="Testing" onClick={() => void store.test(server.id)}>Test connection</BusyButton>
-            )}
-          </div>
-        </div>
-      </div>
+    <RowShell as="li" data-mcp-server={server.id} busy={busy}>
+      <button
+        type="button"
+        id={triggerId}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => store.toggle(server.id)}
+        className="group flex min-h-9 min-w-0 flex-[1_1_16rem] pointer-coarse:min-h-11 cursor-pointer items-center gap-2.5 rounded-md text-left"
+      >
+        <CaretRightIcon weight="bold" className={cn("size-3 shrink-0 text-tertiary transition-[rotate,color] duration-(--dur-4) ease-out group-hover:text-muted-foreground", open && "rotate-90")} />
+        <PlugsConnectedIcon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate text-sm font-ui text-foreground">{server.label}</span>
+        <Status data-mcp-state={server.catalogState} tone={state.tone} className="ml-1 shrink-0 text-meta">{state.word}</Status>
+      </button>
+      <RowControls className="@max-[40rem]/page:basis-full @max-[40rem]/page:justify-end">
+        {time}
+        {signIn ? (
+          <BusyButton busy={action === "signing-in"} busyText="Signing in" onClick={() => void store.signIn(server.id)}>Sign in</BusyButton>
+        ) : (
+          <BusyButton busy={action === "testing"} busyText="Testing" onClick={() => void store.test(server.id)}>Test connection</BusyButton>
+        )}
+      </RowControls>
       {error || result.kind === "passed" ? (
-        <div className="-mt-1 flex flex-col gap-1 px-4 pb-3 sm:pr-5 sm:pb-3.5 sm:pl-17.5">
-          {error ? <Alert text={error} /> : null}
+        <div className="flex basis-full flex-col items-start pb-1 pl-7">
+          {error ? <Alert text={error} className="mt-0" /> : null}
           {result.kind === "passed" ? (
             <p role="status" className="tabular-nums text-meta text-muted-foreground">
               {result.tools === 1 ? "1 tool" : `${result.tools} tools`} · {formatMs(result.ms)}
@@ -288,22 +277,22 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
         </div>
       ) : null}
       {open ? (
-        <div id={panelId} role="region" aria-labelledby={triggerId} className="flex min-w-0 flex-col gap-4 px-4 pb-4 sm:pr-5 sm:pl-17.5">
+        <div id={panelId} role="region" aria-labelledby={triggerId} className="mt-0.5 mb-2 ml-2 flex min-w-0 basis-full flex-col gap-4 border-l pl-4">
           <ServerPanel row={row} store={store} />
           <div className="flex justify-end">
-            <Button variant="ghost" size="xs" className="text-destructive hover:text-destructive max-sm:min-h-touch" onClick={onDisconnect}>
+            <Button variant="destructive" size="xs"  onClick={onDisconnect}>
               Disconnect
             </Button>
           </div>
         </div>
       ) : null}
-    </li>
+    </RowShell>
   );
 }
 
 function Facts({ server }: { server: McpServerView }) {
   return (
-    <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-meta">
+    <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
       <dt className="text-muted-foreground">Destination</dt>
       <dd data-mcp-origin className="min-w-0 font-mono wrap-anywhere">{server.origin}</dd>
       <dt className="text-muted-foreground">Auth</dt>
@@ -317,7 +306,7 @@ function Hints({ words }: { words: string[] }) {
   return (
     <span className="flex flex-wrap gap-1">
       {words.map((word) => (
-        <span key={word} className={cn("rounded-sm border px-1.5 text-meta", word === "Destructive" ? "border-destructive/40 text-destructive" : "text-muted-foreground")}>
+        <span key={word} className={cn("rounded-sm px-1.5 text-meta inset-ring inset-ring-line", word === "Destructive" ? "text-destructive" : "text-muted-foreground")}>
           {word}
         </span>
       ))}
@@ -338,9 +327,9 @@ function Description({ text }: { text: string | undefined }) {
 function ToolHead({ tool, tag }: { tool: McpToolDefinition; tag?: string }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="min-w-0 font-mono text-sm font-medium wrap-anywhere">{tool.name}</span>
+      <span className="min-w-0 font-mono text-sm font-ui-strong wrap-anywhere">{tool.name}</span>
       {tool.title ? <span className="min-w-0 text-meta text-muted-foreground wrap-anywhere">{tool.title}</span> : null}
-      {tag ? <span className="rounded-sm bg-card px-1.5 text-meta text-foreground">{tag}</span> : null}
+      {tag ? <span className="rounded-sm bg-fill-selected px-1.5 text-meta text-foreground">{tag}</span> : null}
       <Hints words={hintWords(tool.annotations)} />
     </div>
   );
@@ -349,7 +338,7 @@ function ToolHead({ tool, tag }: { tool: McpToolDefinition; tag?: string }) {
 function Schemas({ tool }: { tool: McpToolDefinition }) {
   return (
     <details className="group/schema min-w-0">
-      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground hover:text-foreground max-sm:min-h-touch">
+      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md text-meta text-muted-foreground hover:text-foreground max-sm:min-h-touch pointer-coarse:min-h-touch">
         <CaretRightIcon weight="regular" className="size-3 transition-transform duration-200 ease-out group-open/schema:rotate-90" />
         Schema
       </summary>
@@ -395,13 +384,13 @@ function Review({ row, store }: { row: ServerRow; store: McpServersStore }) {
           {removed.map((name) => (
             <li key={name} className="flex min-w-0 items-center gap-2">
               <span className="min-w-0 font-mono text-sm text-muted-foreground line-through wrap-anywhere">{name}</span>
-              <span className="rounded-sm bg-card px-1.5 text-meta text-foreground">Removed</span>
+              <span className="rounded-sm bg-fill-selected px-1.5 text-meta text-foreground">Removed</span>
             </li>
           ))}
         </ul>
       ) : null}
       <div className="flex justify-end">
-        <BusyButton variant="default" busy={action === "approving"} busyText="Approving" onClick={() => void store.approve(server.id)}>
+        <BusyButton busy={action === "approving"} busyText="Approving" onClick={() => void store.approve(server.id)}>
           Approve tool list
         </BusyButton>
       </div>

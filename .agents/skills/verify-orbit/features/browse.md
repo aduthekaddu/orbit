@@ -157,6 +157,14 @@ The scenario takes about 30 seconds and restores the preferences, the GitHub tok
 
 Screenshots, for the side-by-side with `proto/core/shots/activity-expanded-*.png`: `search-open-1440-dark.png`, `search-open-1440-light.png`, `search-open-375-dark.png`, `search-open-375-light.png`, and our own `code-card-` and `mcp-card-` shots at 1440 and 375 in Dark and Light.
 
+### design-pages
+
+Compares Settings, Memory, Tools, Files and Admin with the core prototype's settings page (frame, section, row, status, one 736px column, no cards) and checks the exit of the four dialogs that issue 469 named. See [Pages](pages.md).
+
+### design-pages-sizes
+
+Opens the five pages with the longest data at 27 window and text sizes and checks for sideways scroll, cut text, overlap, 44px touch targets and clipped focus rings. See [Pages](pages.md).
+
 ### early-stop
 
 Sends `[qa:slow] stop at once <time>` and clicks **Stop** before the first word. Checks **Stopped** and **Regenerate** on the empty reply, the saved reply in `GET /api/chats/<id>`, and both again after a reload. Then **Regenerate** streams words, and a second **Regenerate** stopped before its first word keeps **Stopped** after a reload.
