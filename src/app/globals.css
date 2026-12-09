@@ -1378,7 +1378,7 @@
   }
 
   /* Phone: the header holds the title, sections sit 44 apart, rows are 56 high. */
-  @media (width <= 720px) {
+  @media (width < theme(--breakpoint-md)) {
     [data-page-column] {
       padding-block: 0.25rem 4rem;
     }
@@ -1393,7 +1393,7 @@
       margin-top: 2.75rem;
     }
   }
-  @media (width <= 720px), (pointer: coarse) {
+  @media (width < theme(--breakpoint-md)), (pointer: coarse) {
     [data-set-row] {
       min-height: 3.5rem;
     }
@@ -1406,7 +1406,7 @@
     }
   }
   /* A field has no ::after, so on touch the base layer keeps its 44px; a narrow window with a mouse gets 40. */
-  @media (width <= 720px) and (pointer: fine) {
+  @media (width < theme(--breakpoint-md)) and (pointer: fine) {
     [data-page-column] [data-slot="input"] {
       min-height: 2.5rem;
     }
