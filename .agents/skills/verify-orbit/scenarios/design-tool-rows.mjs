@@ -179,6 +179,12 @@ export default async function designToolRows({ page, origin, useProvider, step, 
   const saved = await (await page.request.get(`${origin}/api/preferences`)).json();
   const contexts = [];
   const cleanups = [];
+  // The memory the remember line saves is removed when the scenario ends, so the memory scenario that follows finds none.
+  const listMemories = async () => (await (await page.request.get(`${origin}/api/memories?q=${encodeURIComponent("Fly.io")}`)).json()).memories ?? [];
+  const memoriesBefore = new Set((await listMemories()).map((memory) => memory.id));
+  cleanups.push(async () => {
+    for (const memory of await listMemories()) if (!memoriesBefore.has(memory.id)) await page.request.delete(`${origin}/api/memories/${memory.id}`);
+  });
   const mcp = await startMockMcp({ generic: true });
   let searxng = await startMockSearxng();
   const generic = mcp.generic;
