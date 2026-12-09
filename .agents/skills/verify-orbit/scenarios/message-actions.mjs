@@ -32,7 +32,7 @@ export const settleFinite = async () => {
 };
 
 // Each message's action buttons, with the opacity a user sees: the button's own times every ancestor's.
-// Messages fade in with animate-rise, so finite animations finish before the measure.
+// A sent message lands with an animation, so finite animations finish before the measure.
 async function actionsAtRest(page) {
   await page.evaluate(settleFinite);
   return page.evaluate((actions) => [...document.querySelectorAll("[data-message-id]")].map((message) =>

@@ -36,6 +36,10 @@
         "sha256": "94e2ed273dbba6c4b7b6ef47eed06aac434a404d0a0da5e9c6876d3c2c9ee60b"
       },
       {
+        "path": "css/empty.css",
+        "sha256": "3ab22a772e3bf05df5b23b8a28e8fdd458457e6dc39d49c34278df4fcf4bf2b7"
+      },
+      {
         "path": "css/figure.css",
         "sha256": "5fe798c5a799d3cad9e12e7c06cd19a9dc7b9bbbe1cf6ad1e1f4246f08b5b17b"
       },
@@ -70,6 +74,10 @@
       {
         "path": "css/thread.css",
         "sha256": "3125441d1f0d05bfa15c3753d894cc01ec049ab5cc1748888f89f3dbf887f623"
+      },
+      {
+        "path": "empty.html",
+        "sha256": "1ab03fd737d1309919eb75143c4821df84c9190a6e2fcf6dc1dae52a9ec8dc73"
       },
       {
         "path": "fonts/commit-mono-latin-400-normal.woff2",
@@ -118,6 +126,10 @@
       {
         "path": "js/dialog.js",
         "sha256": "9d0f3503419451aea784c4dd7144b8558f11df88b6862d48161ca40270631b77"
+      },
+      {
+        "path": "js/empty.js",
+        "sha256": "55eab55295784f54476fd7b6914b87d16e13389d1894e9e6c66782b42f0eeafa"
       },
       {
         "path": "js/main.js",
@@ -4828,6 +4840,4409 @@
     "normal": 736,
     "wide": 840
   },
+  "thread": {
+    "thread": {
+      "width": 736,
+      "height": 2250,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        28,
+        0,
+        194,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "bubble": {
+      "width": 370,
+      "height": 68,
+      "minHeight": 0,
+      "maxWidth": 85,
+      "radius": 16,
+      "padding": [
+        10,
+        14,
+        10,
+        14
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 15.5,
+      "lineHeight": 24,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        238,
+        236,
+        230,
+        0.075
+      ],
+      "boxShadow": [],
+      "radii": [
+        16,
+        16,
+        6,
+        16
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 14,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "bubbleText": {
+      "width": 342,
+      "height": 48,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 15.5,
+      "lineHeight": 24,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "turnReply": {
+      "width": 736,
+      "height": 1740,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        20,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "turnPerson": {
+      "width": 736,
+      "height": 44,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        40,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "activity": {
+      "width": 738,
+      "height": 56,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        16,
+        -2
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "reply": {
+      "width": 736,
+      "height": 1492,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "paragraph": {
+      "width": 736,
+      "height": 52,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        8,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "strong": {
+      "width": 112,
+      "height": 20,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 620,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "h2": {
+      "width": 736,
+      "height": 26,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        28,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 19,
+      "lineHeight": 26,
+      "fontWeight": 650,
+      "textTransform": "none",
+      "letterSpacing": "-0.228px",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "afterH2": {
+      "width": 736,
+      "height": 52,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        8,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "ul": {
+      "width": 736,
+      "height": 168,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        22
+      ],
+      "margin": [
+        14,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 22,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "liNext": {
+      "width": 714,
+      "height": 52,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        6,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "relative",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "bullet": {
+      "width": 5,
+      "height": 5,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 50,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "boxShadow": [],
+      "radii": [
+        50,
+        50,
+        50,
+        50
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": -15,
+      "top": 11,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "absolute",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "link": {
+      "width": 69,
+      "height": 20,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 3,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        200,
+        220,
+        108,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        3,
+        3,
+        3,
+        3
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 1,
+      "underlineOffset": 3,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        200,
+        220,
+        108,
+        0.45
+      ],
+      "transitions": {
+        "text-decoration-color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "inlineCode": {
+      "width": 122,
+      "height": 19,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 6,
+      "padding": [
+        2,
+        5,
+        2,
+        5
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 13.76,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        238,
+        236,
+        230,
+        0.075
+      ],
+      "boxShadow": [],
+      "radii": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "fontFamily": "\"Commit Mono\", ui-monospace, SFMono-Regular, Menlo, monospace",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 5,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "nowrap",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "inlineCodeParent": {
+      "width": 736,
+      "height": 80,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "callout": {
+      "width": 736,
+      "height": 52,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        14
+      ],
+      "margin": [
+        22,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": 2,
+          "y": 0,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            170,
+            166,
+            157,
+            1
+          ]
+        }
+      ],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 14,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "code": {
+      "width": 736,
+      "height": 182,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 12,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        28,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        21,
+        20,
+        18,
+        1
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": 0,
+          "y": 0,
+          "blur": 0,
+          "spread": 1,
+          "color": [
+            238,
+            236,
+            230,
+            0.05
+          ]
+        }
+      ],
+      "radii": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "codeHead": {
+      "width": 736,
+      "height": 40,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        6,
+        0,
+        16
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "space-between",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 16,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "codeLang": {
+      "width": 40,
+      "height": 16,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "codePre": {
+      "width": 736,
+      "height": 142,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        16,
+        16,
+        16
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 13.5,
+      "lineHeight": 21,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Commit Mono\", ui-monospace, SFMono-Regular, Menlo, monospace",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 16,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "pre",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "copyIcon": {
+      "width": 14,
+      "height": 14,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 500,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "nowrap",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "tableBlock": {
+      "width": 736,
+      "height": 354,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        28,
+        0,
+        24,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 16,
+      "lineHeight": 26,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "th": {
+      "width": 85,
+      "height": 40,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        28
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 550,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": 0,
+          "y": -1,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            238,
+            236,
+            230,
+            0.14
+          ]
+        }
+      ],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 28,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "nowrap",
+      "fontVariantNumeric": "tabular-nums",
+      "textAlign": "right",
+      "position": "static",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "thFirst": {
+      "width": 64,
+      "height": 40,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        12,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 550,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        28,
+        27,
+        25,
+        1
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": 0,
+          "y": -1,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            238,
+            236,
+            230,
+            0.14
+          ]
+        }
+      ],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 64,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "nowrap",
+      "fontVariantNumeric": "tabular-nums",
+      "textAlign": "left",
+      "position": "sticky",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "td": {
+      "width": 85,
+      "height": 40,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        28
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14.5,
+      "lineHeight": 22,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": 0,
+          "y": -1,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            238,
+            236,
+            230,
+            0.09
+          ]
+        }
+      ],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 28,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "nowrap",
+      "fontVariantNumeric": "tabular-nums",
+      "textAlign": "right",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "rowHead": {
+      "width": 64,
+      "height": 40,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        12,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14.5,
+      "lineHeight": 22,
+      "fontWeight": 400,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        28,
+        27,
+        25,
+        1
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": 0,
+          "y": -1,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            238,
+            236,
+            230,
+            0.09
+          ]
+        }
+      ],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 64,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "nowrap",
+      "fontVariantNumeric": "tabular-nums",
+      "textAlign": "left",
+      "position": "sticky",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "tableScrollFocusOffset": 4,
+    "gaps": {
+      "paragraph": {
+        "above": 14,
+        "below": 14
+      },
+      "heading": {
+        "above": 28,
+        "below": 8
+      },
+      "code": {
+        "above": 28,
+        "below": 24
+      },
+      "table": {
+        "above": 28,
+        "below": 24
+      },
+      "callout": {
+        "above": 22,
+        "below": 14
+      }
+    },
+    "footLast": {
+      "width": 742,
+      "height": 28,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        16,
+        0,
+        0,
+        -6
+      ],
+      "gap": 2,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "footButton": {
+      "width": 28,
+      "height": 28,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 6,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "relative",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "background-color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        },
+        "scale": {
+          "duration": 120,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "footIcon": {
+      "width": 16,
+      "height": 16,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "branchCount": {
+      "width": 34,
+      "height": 16,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 34,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "tabular-nums",
+      "textAlign": "center",
+      "position": "static",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "modelAtRest": {
+      "width": 117,
+      "height": 16,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        469
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 0,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "transitions": {
+        "opacity": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "modelOnHover": {
+      "width": 117,
+      "height": 16,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        469
+      ],
+      "gap": 0,
+      "fontSize": 12.5,
+      "lineHeight": 16,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "transitions": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "footOnHover": {
+      "width": 742,
+      "height": 28,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        16,
+        0,
+        0,
+        -6
+      ],
+      "gap": 2,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "opacity": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "footOlder": {
+      "width": 742,
+      "height": 28,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        16,
+        0,
+        0,
+        -6
+      ],
+      "gap": 2,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 0,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "opacity": {
+          "duration": 160,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "actLine": {
+      "width": 145,
+      "height": 28,
+      "minHeight": 0,
+      "maxWidth": 100,
+      "radius": 6,
+      "padding": [
+        0,
+        6,
+        0,
+        2
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 8,
+      "fontSize": 14,
+      "lineHeight": 22,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 2,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "relative",
+      "decorationColor": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "transitions": {
+        "color": {
+          "duration": 300,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "actIcon": {
+      "width": 14,
+      "height": 14,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 22,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "transitions": {
+        "all": {
+          "duration": 0,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "actCaret": {
+      "width": 12,
+      "height": 12,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        -2
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 22,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        141,
+        139,
+        130,
+        1
+      ],
+      "transitions": {
+        "rotate": {
+          "duration": 220,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        },
+        "color": {
+          "duration": 80,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "actBody": {
+      "width": 738,
+      "height": 0,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 20,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 0,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        238,
+        236,
+        230,
+        1
+      ],
+      "transitions": {
+        "grid-template-rows": {
+          "duration": 220,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "actContent": {
+      "width": 730,
+      "height": 74,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        16
+      ],
+      "margin": [
+        2,
+        0,
+        8,
+        8
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 22,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": 1,
+          "y": 0,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            238,
+            236,
+            230,
+            0.09
+          ]
+        }
+      ],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 0,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 16,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "opacity": {
+          "duration": 220,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "actReason": {
+      "width": 730,
+      "height": 74,
+      "minHeight": 0,
+      "maxWidth": 0,
+      "radius": 0,
+      "padding": [
+        0,
+        0,
+        0,
+        16
+      ],
+      "margin": [
+        2,
+        0,
+        8,
+        8
+      ],
+      "gap": 0,
+      "fontSize": 14,
+      "lineHeight": 22,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [
+        {
+          "inset": true,
+          "x": 1,
+          "y": 0,
+          "blur": 0,
+          "spread": 0,
+          "color": [
+            238,
+            236,
+            230,
+            0.09
+          ]
+        }
+      ],
+      "radii": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 0,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 16,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "static",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "opacity": {
+          "duration": 220,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.2,
+              0.8,
+              0.2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "actRunning": {
+      "width": 145,
+      "height": 28,
+      "minHeight": 0,
+      "maxWidth": 100,
+      "radius": 6,
+      "padding": [
+        0,
+        6,
+        0,
+        2
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "gap": 8,
+      "fontSize": 14,
+      "lineHeight": 22,
+      "fontWeight": 450,
+      "textTransform": "none",
+      "letterSpacing": "normal",
+      "justify": "normal",
+      "translate": "none",
+      "color": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "background": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "boxShadow": [],
+      "radii": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+      "opacity": 1,
+      "left": 0,
+      "top": 0,
+      "minWidth": 0,
+      "paddingLeft": 2,
+      "decorationThickness": 0,
+      "underlineOffset": 0,
+      "whiteSpace": "normal",
+      "fontVariantNumeric": "normal",
+      "textAlign": "start",
+      "position": "relative",
+      "decorationColor": [
+        170,
+        166,
+        157,
+        1
+      ],
+      "transitions": {
+        "color": {
+          "duration": 300,
+          "easing": {
+            "kind": "cubic-bezier",
+            "points": [
+              0.25,
+              0.1,
+              0.25,
+              1
+            ]
+          }
+        }
+      }
+    },
+    "shimmer": {
+      "name": "act-shimmer",
+      "duration": 1600,
+      "iterations": null,
+      "easing": {
+        "kind": "cubic-bezier",
+        "points": [
+          0,
+          0,
+          1,
+          1
+        ]
+      }
+    },
+    "landing": {
+      "name": "bubble-land",
+      "duration": 220,
+      "easing": {
+        "kind": "cubic-bezier",
+        "points": [
+          0.34,
+          1.3,
+          0.64,
+          1
+        ]
+      },
+      "fromOpacity": 0,
+      "fromTransform": "translateY(8px) scale(0.96)",
+      "origin": "370px 68px"
+    },
+    "phone": {
+      "thread": {
+        "width": 319,
+        "height": 2702,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 0,
+        "padding": [
+          20,
+          0,
+          188,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 0,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "normal",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "static",
+        "decorationColor": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "transitions": {
+          "all": {
+            "duration": 0,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "codeHead": {
+        "width": 319,
+        "height": 48,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 0,
+        "padding": [
+          0,
+          6,
+          0,
+          14
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 16,
+        "lineHeight": 26,
+        "fontWeight": 400,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "space-between",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 14,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "normal",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "static",
+        "decorationColor": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "transitions": {
+          "all": {
+            "duration": 0,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "footLast": {
+        "width": 329,
+        "height": 40,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 0,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          16,
+          0,
+          0,
+          -10
+        ],
+        "gap": 2,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 0,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "normal",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "static",
+        "decorationColor": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "transitions": {
+          "opacity": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "footButton": {
+        "width": 40,
+        "height": 40,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 6,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          6,
+          6,
+          6,
+          6
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 0,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "normal",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "relative",
+        "decorationColor": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "transitions": {
+          "background-color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          },
+          "color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          },
+          "scale": {
+            "duration": 120,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.2,
+                0.8,
+                0.2,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "actLine": {
+        "width": 145,
+        "height": 40,
+        "minHeight": 0,
+        "maxWidth": 100,
+        "radius": 6,
+        "padding": [
+          0,
+          6,
+          0,
+          2
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 8,
+        "fontSize": 14,
+        "lineHeight": 22,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          6,
+          6,
+          6,
+          6
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 2,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "normal",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "relative",
+        "decorationColor": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "transitions": {
+          "color": {
+            "duration": 300,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      }
+    },
+    "empty": {
+      "row": {
+        "width": 736,
+        "height": 36,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          14,
+          0,
+          14
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 16,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          8,
+          8,
+          8,
+          8
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 14,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "nowrap",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "static",
+        "decorationColor": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "transitions": {
+          "background-color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          },
+          "color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "rowTitle": {
+        "width": 621,
+        "height": 20,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 0,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 0,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "nowrap",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "static",
+        "decorationColor": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "transitions": {
+          "all": {
+            "duration": 0,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "rowTime": {
+        "width": 71,
+        "height": 20,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 0,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 0,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "nowrap",
+        "fontVariantNumeric": "tabular-nums",
+        "textAlign": "start",
+        "position": "static",
+        "decorationColor": [
+          141,
+          139,
+          130,
+          1
+        ],
+        "transitions": {
+          "color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "rows": 3,
+      "gap": 10,
+      "recents": {
+        "width": 736,
+        "height": 108,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 0,
+        "padding": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 0,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 104,
+        "minWidth": 0,
+        "paddingLeft": 0,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "normal",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "absolute",
+        "decorationColor": [
+          238,
+          236,
+          230,
+          1
+        ],
+        "transitions": {
+          "opacity": {
+            "duration": 120,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          },
+          "visibility": {
+            "duration": 0,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "phoneRow": {
+        "width": 319,
+        "height": 40,
+        "minHeight": 0,
+        "maxWidth": 0,
+        "radius": 8,
+        "padding": [
+          0,
+          16,
+          0,
+          16
+        ],
+        "margin": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "gap": 16,
+        "fontSize": 14,
+        "lineHeight": 20,
+        "fontWeight": 450,
+        "textTransform": "none",
+        "letterSpacing": "normal",
+        "justify": "normal",
+        "translate": "none",
+        "color": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "boxShadow": [],
+        "radii": [
+          8,
+          8,
+          8,
+          8
+        ],
+        "fontFamily": "\"Schibsted Grotesk\", ui-sans-serif, system-ui, sans-serif",
+        "opacity": 1,
+        "left": 0,
+        "top": 0,
+        "minWidth": 0,
+        "paddingLeft": 16,
+        "decorationThickness": 0,
+        "underlineOffset": 0,
+        "whiteSpace": "nowrap",
+        "fontVariantNumeric": "normal",
+        "textAlign": "start",
+        "position": "static",
+        "decorationColor": [
+          170,
+          166,
+          157,
+          1
+        ],
+        "transitions": {
+          "background-color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          },
+          "color": {
+            "duration": 80,
+            "easing": {
+              "kind": "cubic-bezier",
+              "points": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
   "focusRing": {
     "dark": {
       "pear": {
@@ -7806,49 +12221,6 @@
           "boxShadow": []
         }
       },
-      "reason": {
-        "text": {
-          "width": 714,
-          "height": 22,
-          "minHeight": 0,
-          "maxWidth": 0,
-          "radius": 0,
-          "padding": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "margin": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "gap": 0,
-          "fontSize": 14,
-          "lineHeight": 22,
-          "fontWeight": 450,
-          "textTransform": "none",
-          "letterSpacing": "normal",
-          "justify": "normal",
-          "translate": "none",
-          "color": [
-            170,
-            166,
-            157,
-            1
-          ],
-          "background": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "boxShadow": []
-        },
-        "gap": 4
-      },
       "running": {
         "line": {
           "width": 145,
@@ -8970,49 +13342,6 @@
           ],
           "boxShadow": []
         }
-      },
-      "reason": {
-        "text": {
-          "width": 714,
-          "height": 22,
-          "minHeight": 0,
-          "maxWidth": 0,
-          "radius": 0,
-          "padding": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "margin": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "gap": 0,
-          "fontSize": 14,
-          "lineHeight": 22,
-          "fontWeight": 450,
-          "textTransform": "none",
-          "letterSpacing": "normal",
-          "justify": "normal",
-          "translate": "none",
-          "color": [
-            87,
-            84,
-            77,
-            1
-          ],
-          "background": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "boxShadow": []
-        },
-        "gap": 4
       },
       "running": {
         "line": {

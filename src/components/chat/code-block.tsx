@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import type { CodeHeaderProps, SyntaxHighlighterProps } from "@assistant-ui/react-markdown";
-import { CheckIcon, CopyIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CheckIcon, CopyIcon, PencilSimpleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { artifactKey, artifactKind, isArtifactLanguage } from "@/lib/artifacts/detect";
 import { artifactTitle } from "@/lib/artifacts/title";
 import { useArtifact } from "@/components/artifacts/use-artifact";
 import { preloadArtifactPanel } from "@/components/artifacts/artifact-workspace";
 import { codeBodyStart, replaceCode } from "@/lib/chat-parts";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 import { ArtifactCard } from "./artifact-card";
 import { useCodeEdit } from "./code-edit-context";
 import { EditorFooter } from "./editor-footer";
@@ -16,7 +17,9 @@ import { codeHeaderClass, HighlightedCode } from "./highlighted-code";
 import { useCopy } from "./use-copy";
 import { useReturnFocus } from "./use-return-focus";
 
-const headerButton = "flex h-6 pointer-coarse:h-11 items-center rounded-md px-2 text-meta text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground";
+// The prototype's quiet text button (base.css .text-btn): 28px, 12.5/16, 14px icons; 40px on touch.
+const headerButton = cn(buttonVariants({ variant: "ghost", size: "xs" }), "pointer-coarse:h-10 max-[45rem]:h-10");
+const headerIconButton = cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "rounded-sm [&_svg]:size-3.5 pointer-coarse:size-10 max-[45rem]:size-10");
 
 type BlockNode = CodeHeaderProps["node"] | SyntaxHighlighterProps["node"];
 
@@ -82,13 +85,8 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
   }
 
   return (
-    <div
-      className={cn(
-        codeHeaderClass,
-        active && "border-primary/40",
-      )}
-    >
-      <span className="font-mono text-meta text-muted-foreground">{language || "text"}</span>
+    <div className={codeHeaderClass}>
+      <span className="code-lang">{language || "text"}</span>
       <span aria-live="polite" className="sr-only">{copied ? "Copied" : failed ? "Copy failed" : ""}</span>
       {active ? null : (
         <div className="flex items-center gap-0.5">
@@ -97,23 +95,38 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
               type="button"
               aria-pressed={wrapped}
               onClick={() => edit.toggleWrap(index)}
-              className={cn(headerButton, "aria-pressed:bg-card aria-pressed:text-foreground")}
+              className={cn(headerButton, "aria-pressed:bg-fill-selected aria-pressed:text-foreground aria-pressed:hover:not-disabled:bg-fill-selected")}
             >
               Wrap
             </button>
           ) : null}
           {edit?.enabled ? (
-            <button ref={editButton} type="button" onClick={() => edit.setActive(start)} aria-label="Edit code" className={headerButton}>
-              Edit
+            <button ref={editButton} type="button" onClick={() => edit.setActive(start)} aria-label="Edit code" className={headerIconButton}>
+              <PencilSimpleIcon weight="bold" />
             </button>
           ) : null}
           <button
             type="button"
             onClick={() => copy(code)}
             aria-label={copied ? "Copied" : failed ? "Copy failed" : "Copy code"}
-            className="flex size-6 pointer-coarse:size-11 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground"
+            className={cn(headerButton, copied && "text-foreground")}
           >
-            {copied ? <CheckIcon weight="regular" className="size-3.5" /> : failed ? <WarningCircleIcon className="size-3.5 text-destructive" /> : <CopyIcon weight="regular" className="size-3.5" />}
+            {copied ? (
+              <>
+                <CheckIcon weight="bold" className="code-copied" />
+                Copied
+              </>
+            ) : failed ? (
+              <>
+                <WarningCircleIcon weight="bold" className="text-destructive" />
+                Copy failed
+              </>
+            ) : (
+              <>
+                <CopyIcon weight="bold" />
+                Copy
+              </>
+            )}
           </button>
         </div>
       )}
@@ -150,7 +163,7 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
   }
 
   return (
-    <div onKeyDown={onEditorKeyDown} className="mb-4 overflow-hidden rounded-b-lg border border-primary/40 bg-sunken">
+    <div onKeyDown={onEditorKeyDown} className="code-body has-[textarea:focus]:shadow-[inset_0_0_0_1px_var(--line-focus)]">
       <textarea
         autoFocus
         spellCheck={false}
@@ -159,7 +172,7 @@ function CodeEditor({ code, start, language }: { code: string; start: number; la
         aria-label={`Edit ${language || "code"} block`}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={onTextKeyDown}
-        className="block max-h-[60vh] min-h-20 w-full resize-none bg-transparent px-3 py-3 font-mono text-field whitespace-pre outline-none field-sizing-content scrollbar-thin"
+        className="block max-h-[60vh] min-h-20 w-full resize-none bg-transparent px-4 pt-1 pb-3 font-mono text-field whitespace-pre outline-none field-sizing-content scrollbar-thin"
       />
       <EditorFooter error={edit?.error} saving={edit?.saving} onCancel={() => edit?.setActive(null)} onSave={() => void commit()} />
     </div>

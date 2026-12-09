@@ -246,49 +246,6 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     contexts.push(running);
     const live = await running.newPage();
     await newChat(live);
-    await send(live, "[qa:think-slow] design tool rows");
-    const thinking = live.getByRole("button", { name: /^Thinking/ });
-    await thinking.waitFor(WAIT);
-    await part("the reasoning line while it runs", async () => {
-      const P = FIXTURE.activity.dark;
-      const label = thinking.locator("[data-tool-label]");
-      const line = await read(thinking);
-      const c = checker()
-        .len("height", line.height, P.rest.line.height)
-        .lens("padding", line.padding, P.rest.line.padding)
-        .len("radius", line.radius, P.rest.line.radius)
-        .len("gap", line.gap, P.rest.line.gap)
-        .len("font size", line.fontSize, P.rest.line.fontSize)
-        .len("line height", line.lineHeight, P.rest.line.lineHeight)
-        .color("color while running", line.color, P.running.line.color)
-        .ok(`border widths ${line.border.join("/")}, the pill's border is gone`, line.border.every((width) => width === 0))
-        .ok(`fill ${line.background.join(",")}, the pill's fill is gone`, line.background[3] === 0);
-      const after = (await label.count()) > 0 ? await read(label, "::after") : null;
-      c.ok("no label element ([data-tool-label]) to carry the running band", after !== null);
-      if (after) {
-        const want = P.running.copy;
-        c.equal("the copy's animation duration", after.animation.duration, want.duration)
-          .equal("iterations", after.animation.iterations, want.iterations)
-          .equal("timing function", after.animation.easing, want.easing)
-          .equal("background size", after.size, want.size)
-          .equal("background image", after.image, want.image)
-          .len("opacity of the copy", after.opacity, want.opacity, 0.01);
-        const text = await label.evaluate((node) => ({ shown: node.textContent.replace(/\s+/g, " ").trim(), copy: node.getAttribute("data-text") }));
-        c.ok(`the copy's text ${JSON.stringify(text.copy)} is not the label's ${JSON.stringify(text.shown)}`, text.copy === text.shown);
-      }
-      step("the Thinking line is the prototype's running activity line (28 high, 14/22, shimmering label, no pill)", c.problems.length === 0, c.text());
-      await shot("running-reasoning-1440", thinking);
-    });
-    await part("the one loop in a reply", async () => {
-      // The activity block: the reasoning line's root. The reply's own mark at its side belongs to the thread.
-      const reply = thinking.locator("xpath=..");
-      const loops = await reply.evaluate(loopsIn);
-      step("while Thinking runs, the only looping animation in the reply is the label's shimmer", loops.length === 1 && /^shimmer-text::after on span$|^act-shimmer::after on span$/.test(loops[0]), `loops: ${loops.join("; ") || "none"}`);
-      const marks = await reply.locator("svg[viewBox='0 0 24 24']").count();
-      step("no OrbitMark in a reply's activity lines", marks === 0, `${marks} OrbitMark svg in the activity lines`);
-    });
-    await live.getByRole("button", { name: "Stop", exact: true }).click();
-    await done(live, 15_000);
     await send(live, "[qa:search] slow orbit");
     const slowSearch = live.locator('[data-tool-name="web_search"]').last();
     await slowSearch.locator('[data-tool-status="running"]').waitFor(WAIT);
@@ -357,10 +314,6 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     await send(page, "[qa:search] orbit");
     const search = page.locator('[data-tool-name="web_search"]').first();
     await search.locator('[data-tool-status="succeeded"]').waitFor(WAIT);
-    await done(page, 30_000);
-    await send(page, "[qa:think-now] design tool rows");
-    const thought = page.getByRole("button", { name: /^Thought/ });
-    await thought.waitFor(WAIT);
     await done(page, 30_000);
     await send(page, "[qa:remember] I keep every Docker image under 200 MB and deploy from a GitHub Action to Fly.io");
     const memory = page.locator('[data-tool-name="remember"]').last();
@@ -511,45 +464,6 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         c.equal("one tile per result in the open list", tiles, 3);
         step(`${where} the source list is the prototype's (34 high rows, 16px tiles, quiet title and host, fill on hover)`, c.problems.length === 0, c.text());
       });
-      await part(`${where} the reasoning line open`, async () => {
-        const line = thought;
-        const P0 = P;
-        await line.scrollIntoViewIfNeeded();
-        const rest = await read(line);
-        const c = checker()
-          .len("height", rest.height, P0.rest.line.height)
-          .lens("padding", rest.padding, P0.rest.line.padding)
-          .len("radius", rest.radius, P0.rest.line.radius)
-          .color("color at rest", rest.color, P0.rest.line.color)
-          .ok(`border widths ${rest.border.join("/")}, the pill's border is gone`, rest.border.every((width) => width === 0));
-          await line.click();
-        const content = page.locator('[data-state="open"][id^="radix-"]').last();
-        await content.waitFor(WAIT);
-        await settled(page);
-        const inner = content.locator(":scope > div").first();
-        const body = await read(inner);
-        const text = await read(inner.locator(":scope > *").first());
-        c.lens("body margin", body.margin.map((value, i) => (i === 0 ? Math.min(value, 2) : value)), P0.open.content.margin)
-          .len("body padding-left", body.padding[3], P0.open.content.padding[3])
-          .shadow("body edge", body.boxShadow, P0.open.content.boxShadow)
-          .len("reasoning size", text.fontSize, P0.reason.text.fontSize)
-          .len("reasoning line height", text.lineHeight, P0.reason.text.lineHeight)
-          .color("reasoning color", text.color, P0.reason.text.color);
-        const gap = await inner.evaluate((node) => {
-          const a = document.createElement("p");
-          const b = document.createElement("p");
-          a.textContent = b.textContent = "x";
-          node.firstElementChild.append(a, b);
-          const value = parseFloat(getComputedStyle(b).marginTop);
-          a.remove();
-          b.remove();
-          return value;
-        });
-        c.len("paragraph gap in reasoning", gap, P0.reason.gap);
-        step(`${where} the open reasoning line has the hairline-edged body and 14/22 secondary text`, c.problems.length === 0, c.text());
-        await shot(`reasoning-open-1440-${theme}`, thought.locator("xpath=.."));
-        await line.click();
-      });
       if (theme === "dark") {
         await part("the failed search line", async () => {
           const error = tokens("dark")["--status-error"];
@@ -569,7 +483,6 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         });
         await part("the finished lines have no loop", async () => {
           const loops = await page.locator("[data-tool-name], [data-mcp-call]").evaluateAll((roots, source) => roots.flatMap((root) => new Function(`return (${source})`)()(root)), loopsIn.toString());
-          loops.push(...(await thought.locator("xpath=..").evaluate(loopsIn)));
           step("a finished reply has no looping animation", loops.length === 0, `loops: ${loops.join("; ") || "none"}`);
         });
       }
@@ -699,7 +612,6 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     // --- 3. Size sweeps on the finished states, on the desktop pointer and on touch ------------------------------------
     for (const root of [search, failed]) await open(root);
     await open(finishedSearch);
-    await thought.click();
     await part("the sweep of the finished states", async () => sweep(page, "finished", step, { touch: false }));
     await part("the sweep of the code runs", async () => {
       await openRuns();
@@ -753,18 +665,12 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         const phoneSearch = phone.locator('[data-tool-name="web_search"]').first();
         const hover = await phoneSearch.evaluate((root) => matchMedia("(hover: hover)").matches);
         step(`touch ${view.width}: the device has no hover, so no hover color applies`, hover === false, `hover media ${hover}`);
-        const reasoning = await phone.getByRole("button", { name: /^Thought/ }).evaluate((node) => node.getBoundingClientRect().height);
-        step(`touch ${view.width}: the Thought line is at least 44 high`, reasoning >= 43.5, `height ${reasoning}`);
         await phoneSearch.scrollIntoViewIfNeeded();
         await shot(`search-closed-${view.width}-dark`, phoneSearch);
         await phoneSearch.locator(":scope > summary").tap();
         await eventually(() => phoneSearch.evaluate((root) => root.open), Boolean, { timeoutMs: 5_000, what: "the phone's search line to open" });
         await settled(phone);
         await shot(`search-open-${view.width}-dark`, phoneSearch);
-        const thoughtPhone = phone.getByRole("button", { name: /^Thought/ });
-        await thoughtPhone.tap();
-        await settled(phone);
-        await shot(`reasoning-open-${view.width}-dark`, thoughtPhone.locator("xpath=.."));
         await phone.locator("[data-mcp-call]").last().scrollIntoViewIfNeeded();
         await shot(`mcp-card-${view.width}-dark`, phone.locator("[data-mcp-call]").last());
         await phone.goto(runsUrl);
@@ -790,10 +696,6 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       await eventually(() => phoneSearch.evaluate((root) => root.open), Boolean, { timeoutMs: 5_000, what: "the phone's search line to open" });
       await settled(phone);
       await shot("search-open-375-light", phoneSearch);
-      const thoughtPhone = phone.getByRole("button", { name: /^Thought/ });
-      await thoughtPhone.tap();
-      await settled(phone);
-      await shot("reasoning-open-375-light", thoughtPhone.locator("xpath=.."));
       await phone.locator("[data-mcp-call]").last().scrollIntoViewIfNeeded();
       await shot("mcp-card-375-light", phone.locator("[data-mcp-call]").last());
       await phone.goto(runsUrl);

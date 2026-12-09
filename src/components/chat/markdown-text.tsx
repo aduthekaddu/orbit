@@ -60,7 +60,7 @@ export function MarkdownText({ className, editable = false }: { className?: stri
         remarkPlugins={remarkPlugins}
         rehypePlugins={rehypePlugins}
         components={components}
-        className={cn("font-reply font-read text-prose break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0", className)}
+        className={cn("reply-prose font-reply", className)}
       />
     </CodeEditContext.Provider>
   );
