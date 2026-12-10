@@ -5,8 +5,11 @@ import { FeatureBoundary, lazyFeature } from "@/components/lazy-feature";
 import { cardFor, isMcpToolName, titleFor } from "@/lib/tools/metadata";
 import { toolCallRunEnd, type ToolRunEnd, type ToolRunStatus } from "@/lib/tools/run-status";
 import { useRunResultUnloaded } from "@/components/chat/stopped-run-sync";
-import { OrbitMark } from "@/components/orbit-mark";
+import { ActivityLabel, activityLine, activityMark, activityRunning, activityStill } from "@/components/chat/activity-line";
+import { TerminalWindowIcon } from "@phosphor-icons/react";
 import { runCodeInputSchema } from "@/lib/sandbox/spec";
+import { cn } from "@/lib/utils";
+import { cardHeader, cardShell, cardStatus, type StatusTone } from "./card-shell";
 import { CodeRun } from "./code-run";
 import { ToolLine } from "./tool-line";
 
@@ -23,16 +26,17 @@ const statusLabels: Record<ToolRunStatus, string> = {
   running: "Running", succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled",
 };
 
-const statusColors: Record<ToolRunStatus, string> = {
-  running: "text-muted-foreground", succeeded: "text-muted-foreground", failed: "text-destructive", cancelled: "text-muted-foreground",
-};
+const statusTones: Record<ToolRunStatus, StatusTone> = { running: "neutral", succeeded: "success", failed: "error", cancelled: "neutral" };
 
-/** The name and status of a tool whose card is still downloading, in the line a card's own status uses. */
+/** The tool's name and status while its card is still downloading, as the activity line a card arrives as, so the row does not move. */
 function RowLoading({ props, end }: { props: ToolCallMessagePartProps; end: ToolRunEnd }) {
+  const running = end.status === "running";
   return (
-    <div data-tool-name={props.toolName} data-tool-status={end.status} data-tool-loading="" role="status" className="my-3 flex h-6 min-w-0 items-center gap-2 text-meta first:mt-0">
-      <span className="min-w-0 truncate font-medium">{titleFor(props.toolName)}</span>
-      <span className={`ml-auto shrink-0 ${statusColors[end.status]}`}>{statusLabels[end.status]}</span>
+    <div data-tool-name={props.toolName} data-tool-status={end.status} data-tool-loading="" role="status" className="my-2 -ml-0.5 min-w-0 first:mt-0">
+      <div className={cn(activityLine, activityStill, running && activityRunning, end.status === "failed" && "text-destructive hover:text-destructive")}>
+        <ActivityLabel text={titleFor(props.toolName)} running={running} />
+        <span data-tool-count="" className={activityMark}>{statusLabels[end.status]}</span>
+      </div>
     </div>
   );
 }
@@ -45,20 +49,20 @@ function CodeCard({ props, end }: { props: ToolCallMessagePartProps; end: ToolRu
   const language = runCodeInputSchema.safeParse(props.args).data?.language;
   const unloaded = useRunResultUnloaded(props.toolCallId);
   const output = end.status === "cancelled" ? (end.saved ?? (unloaded ? RESULT_UNLOADED : undefined)) : props.result;
+  const title = titleFor(props.toolName);
   return (
-    <section data-tool-name={props.toolName} className="my-3 min-w-0 max-w-chat rounded-lg border bg-card first:mt-0">
-      <div className="flex min-w-0 items-center gap-2 border-b px-3 py-2.5 text-meta">
-        {status === "running" && <OrbitMark busy tone="mono" className="size-4 shrink-0" />}
-        <span className="min-w-0 truncate font-medium">{titleFor(props.toolName)}</span>
-        {language && <span className="shrink-0 rounded-sm border px-1.5 font-mono text-meta text-muted-foreground">{languageLabels[language]}</span>}
-        <span role="status" data-tool-status={status} className={`ml-auto flex shrink-0 items-center gap-1.5 ${statusColors[status]}`}>
-          {status === "succeeded" && <span aria-hidden className="size-1.5 rounded-full bg-success" />}
+    <section data-tool-name={props.toolName} className={cardShell}>
+      <div className={cardHeader}>
+        <TerminalWindowIcon weight="bold" className="size-3.5 shrink-0 text-tertiary" />
+        <span data-tool-title className="flex min-w-0 text-sm text-muted-foreground">
+          <ActivityLabel text={title} running={status === "running"} />
+        </span>
+        {language && <span data-code-language className="shrink-0 text-meta text-tertiary">{languageLabels[language]}</span>}
+        <span role="status" data-tool-status={status} className={cardStatus(statusTones[status], status === "failed")}>
           {statusLabels[status]}
         </span>
       </div>
-      <div className="min-w-0 p-3">
-        <CodeRun input={props.args} output={output} />
-      </div>
+      <CodeRun input={props.args} output={output} />
     </section>
   );
 }

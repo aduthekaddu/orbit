@@ -40,7 +40,7 @@ Each runs after `launch --mock` with `browse <name>`. The mock's `[qa:fig-*]` ta
 
 ## `browse tool-cards`
 
-- `[qa:search] orbit` reads "Searching the web", then "Searched the web, 3 sources", closed, with three tiles in at least two colors. Opening the line shows three links with `target="_blank"` and `rel="noopener noreferrer nofollow"`.
+- `[qa:search] orbit` reads "Searching the web", then "Searched the web, 3 sources", closed, with no tile in its summary. Opening the line shows three source rows with tiles in at least two colors and three links with `target="_blank"` and `rel="noopener noreferrer nofollow"`.
 - `[qa:remember]` with a 100 character sentence reads "Saved to memory" and previews the text on the line, closed. A click, or a tap at 390 and 360 wide with touch, opens the line to the whole text in its body with the preview hidden, so the text shows once. The body does not cut the text and the page does not scroll sideways. No visible text says `remember`.
 - With the SearXNG fixture stopped, `[qa:search] orbit` reads "Search failed" and starts open.
 - After a reload, each line keeps its text, its status, and its open or closed state.
