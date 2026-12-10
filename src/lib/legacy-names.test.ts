@@ -10,7 +10,6 @@ import test from "node:test";
 
 const SCANNED = ["src/**/*.{ts,tsx,mjs,js,css,svg}", ".agents/skills/verify-orbit/**/*.{mjs,js}", "scripts/**/*.{ts,mjs,js,sh}"];
 const SKIPPED = [
-  /^src\/vendor\//,
   /^scripts\/codemod\//,
   /^src\/lib\/(legacy-names|token-codemod)\.test\.ts$/,
   // Scanners whose fixtures name the old spelling they reject.
@@ -57,7 +56,6 @@ const LEFTOVERS: Leftover[] = [
   { file: "src/app/globals.css", name: /--hairline-/, slice: "26, 27, 31, 32 (the slice that removes the last hairline figure)" },
   { file: "src/components/chat/model-picker.tsx", name: /^font-mono$/, slice: "28" },
   { file: "src/components/share/shared-thread.tsx", name: /^font-mono$/, slice: "32" },
-  { file: "src/components/auth/auth-demo.css", name: /^#/, slice: "32" },
   { file: "src/app/icon.svg", name: /^#/, slice: "26" },
   // The active row's brand bar in the library. The brand dots that later slices also drop (thread map
   // 27, tools sheet 26, the select's check 24b) are plain bg-brand, which Send uses too, so the scan cannot list them.
