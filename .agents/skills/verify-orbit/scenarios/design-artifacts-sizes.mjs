@@ -1,4 +1,4 @@
-import { BASE, UI, UI_WAIT, WIDTHS, HEIGHTS, need, prefs, seedLineage, panelReady, probeIn, panelSelector, styleIn } from "../artifact-kit.mjs";
+import { BASE, UI, UI_WAIT, WIDTHS, HEIGHTS, need, withScope, seedLineage, panelReady, probeIn, panelSelector, styleIn } from "../artifact-kit.mjs";
 
 // Slice 30: the size sweep of docs/slices/30.md for the card, the panel beside the thread and the phone sheet. Widths
 // 320 to 2560 at heights 812 and 375, at the md and xl text sizes, in these states: the card, the panel on each tab (Diff
@@ -11,20 +11,14 @@ const LONG_TITLE = `Long artifact title ${"with many words ".repeat(6)}`.slice(0
 const COARSE_WIDTHS = [320, 375, 768, 1024];
 const SHEET_HEIGHT_FLOOR = 120;
 
-export default async function designArtifactsSizes(context) {
-  const held = {};
-  try {
-    await run(context, held);
-  } finally {
-    if (held.fixture) await held.fixture.cleanup().catch((error) => context.step("the fixture chats are deleted", false, error.message));
-  }
+export default function designArtifactsSizes(context) {
+  return withScope(context, (scope) => run(context, scope));
 }
 
-async function run({ page, origin, step, shot }, held) {
+async function run({ page, origin, step, shot }, scope) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await prefs(page, origin, BASE);
-  const fixture = await seedLineage(page, origin);
-  held.fixture = fixture;
+  await scope.setPrefs(BASE);
+  const fixture = await seedLineage(page, origin, scope);
   await fixture.rename(LONG_TITLE);
   const sizes = [...WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ width, height, textSize: "md" }))), ...WIDTHS.map((width) => ({ width, height: 812, textSize: "xl" }))];
   const problems = new Map();
@@ -43,7 +37,7 @@ async function run({ page, origin, step, shot }, held) {
   }
 
   for (const textSize of ["md", "xl"]) {
-    await prefs(page, origin, { ...BASE, textSize });
+    await scope.setPrefs({ ...BASE, textSize });
     await page.setViewportSize({ width: 1440, height: 900 });
     await openPanel(`${fixture.messages[2]}.0.0`);
     for (const size of sizes.filter((entry) => entry.textSize === textSize)) {
@@ -111,7 +105,7 @@ async function run({ page, origin, step, shot }, held) {
   try {
     await coarse.addCookies(await page.context().cookies());
     const touchPage = await coarse.newPage();
-    await prefs(touchPage, origin, BASE);
+    await scope.setPrefs(BASE);
     const found = [];
     for (const width of COARSE_WIDTHS) {
       await touchPage.setViewportSize({ width, height: 812 });
@@ -130,5 +124,4 @@ async function run({ page, origin, step, shot }, held) {
   } finally {
     await coarse.close();
   }
-  await prefs(page, origin, BASE);
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import {
-  BASE, UI, UI_WAIT, REPLY_WAIT, need, prefs, seedLineage, panelReady, chatKit, checker, styleIn, rowStyleIn, transitionOf, sameEasing,
+  BASE, UI, UI_WAIT, REPLY_WAIT, need, withScope, seedLineage, panelReady, chatKit, checker, styleIn, rowStyleIn, transitionOf, sameEasing,
   color, shadow, composite, contrast, parseEasing,
 } from "../artifact-kit.mjs";
 
@@ -27,20 +27,14 @@ const ACCENT = (theme) => tokens[theme].pear["--accent"];
 const NEUTRAL = { x: 700, y: 450 };
 const LOOK_WAIT = 5_000;
 
-export default async function designArtifacts(context) {
-  const held = {};
-  try {
-    await run(context, held);
-  } finally {
-    if (held.fixture) await held.fixture.cleanup().catch((error) => context.step("the fixture chats are deleted", false, error.message));
-  }
+export default function designArtifacts(context) {
+  return withScope(context, (scope) => run(context, scope));
 }
 
-async function run({ page, origin, step, shot, signInMember }, held) {
+async function run({ page, origin, step, shot, signInMember }, scope) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await prefs(page, origin, BASE);
-  const fixture = await seedLineage(page, origin);
-  held.fixture = fixture;
+  await scope.setPrefs(BASE);
+  const fixture = await seedLineage(page, origin, scope);
   const { reply, send, newChat } = fixture;
   const aside = UI.aside(page);
   const state = {};
@@ -139,7 +133,7 @@ async function run({ page, origin, step, shot, signInMember }, held) {
   });
 
   await section("card while its reply streams", async () => {
-    fixture.chats.push(await newChat());
+    await newChat();
     await fixture.composer.fill("[qa:artifact-form]");
     await fixture.composer.press("Enter");
     const card = page.locator('[data-artifact-card][data-streaming="true"]');
@@ -402,7 +396,6 @@ async function run({ page, origin, step, shot, signInMember }, held) {
   // ---- The stale alert ----
   await section("failed refresh alert", async () => {
     const chatId = await newChat();
-    fixture.chats.push(chatId);
     await send("[qa:artifact-html]");
     const refused = (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Refused" }) });
     const rowsUrl = `${origin}/api/chats/${chatId}/artifacts`;

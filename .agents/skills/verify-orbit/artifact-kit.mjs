@@ -45,13 +45,69 @@ async function json(response, what) {
   return response.json();
 }
 
+const APPEARANCE = ["theme", "accent", "textSize", "chatWidth", "replyFont"];
+
+/**
+ * What a scenario makes and changes, so `cleanup` undoes it however far the run got. A chat is registered by `track` the
+ * moment it exists, a failed deletion does not skip the others, and the preferences the account had before the first
+ * `setPrefs` come back at the end, passing or failing.
+ */
+export function scenarioScope(page, origin) {
+  const chats = [];
+  let saved = null;
+  const scope = {
+    chats,
+    track(id) {
+      chats.push(id);
+      return id;
+    },
+    async setPrefs(data) {
+      saved ??= Object.fromEntries(Object.entries(await json(await page.request.get(`${origin}/api/preferences`), "GET /api/preferences")).filter(([key]) => APPEARANCE.includes(key)));
+      await prefs(page, origin, data);
+    },
+    async cleanup() {
+      const failed = [];
+      for (const id of [...chats].reverse()) {
+        try {
+          const response = await page.request.delete(`${origin}/api/chats/${id}`, { headers: { origin } });
+          if (!response.ok() && response.status() !== 404) throw new Error(`DELETE /api/chats/${id} answered ${response.status()}`);
+        } catch (error) {
+          failed.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+      chats.length = 0;
+      if (saved) {
+        try {
+          await prefs(page, origin, saved);
+        } catch (error) {
+          failed.push(error instanceof Error ? error.message : String(error));
+        }
+        saved = null;
+      }
+      if (failed.length > 0) throw new Error(failed.join("; "));
+    },
+  };
+  return scope;
+}
+
+/** Runs a scenario body with a scope, and undoes what it made whether the body passed or threw. */
+export async function withScope(context, body) {
+  const scope = scenarioScope(context.page, context.origin);
+  try {
+    await body(scope);
+  } finally {
+    await scope.cleanup().catch((error) => context.step("the scenario's chats are deleted and its preferences restored", false, error.message));
+  }
+}
+
 /** A chat with `[qa:...]` replies sent through the composer, one helper set per page. */
-export function chatKit(page, origin) {
+export function chatKit(page, origin, scope) {
   const composer = page.getByPlaceholder("Ask anything");
   const replies = page.locator('[data-message-role="assistant"]');
   const reply = replies.last();
   async function newChat() {
     const { id } = await json(await page.request.post(`${origin}/api/chats`), "POST /api/chats");
+    scope.track(id);
     await page.goto(`${origin}/c/${id}`);
     return id;
   }
@@ -80,8 +136,8 @@ export const FIXTURE_TITLE = "Ledger design";
  * One chat holding one artifact with three versions (a regenerate and an edited prompt), each with a long page, and an SVG
  * artifact in a second chat. Leaves the page on the first chat, with the card of v3 on screen.
  */
-export async function seedLineage(page, origin) {
-  const kit = chatKit(page, origin);
+export async function seedLineage(page, origin, scope) {
+  const kit = chatKit(page, origin, scope);
   const svgChatId = await kit.newChat();
   await kit.send("[qa:artifact-svg]");
   const chatId = await kit.newChat();
@@ -107,15 +163,7 @@ export async function seedLineage(page, origin) {
   await rename(FIXTURE_TITLE);
   await page.goto(`${origin}/c/${chatId}`);
   await need(UI.cards(kit.reply).first(), "artifact card in the seeded chat");
-  // Deletes the chats this fixture made, so a later scenario in the same server finds no artifacts of ours.
-  const chats = [chatId, svgChatId];
-  const cleanup = async () => {
-    for (const id of chats) {
-      const response = await page.request.delete(`${origin}/api/chats/${id}`, { headers: { origin } });
-      if (!response.ok() && response.status() !== 404) throw new Error(`DELETE /api/chats/${id} answered ${response.status()}`);
-    }
-  };
-  return { ...kit, chatId, chats, messages, cleanup, lineageId: entry.lineageId, ids: entry.versions.map((version) => version.id), openId: entry.id, rename };
+  return { ...kit, chatId, messages, lineageId: entry.lineageId, ids: entry.versions.map((version) => version.id), openId: entry.id, rename };
 }
 
 /** Waits for the open panel's preview frame to appear, so a check never reads a panel that is still loading. */
@@ -321,4 +369,105 @@ export async function panelSelector(page) {
     { timeoutMs: UI_WAIT, what: "the artifact panel in the aside or the sheet" },
   );
   return 'aside[aria-label="Artifact"], [role="dialog"]';
+}
+
+/**
+ * Runs in the page: taps for a finger, two pixels inside every side of each control and of the 44 by 44 area a coarse
+ * pointer reaches it by, centered on the control (what the base layer's ::after draws). A tap there must reach that control
+ * and no neighbor or scroller: hit areas that overlap hand a tap to the later control, and a scroller shorter than the area
+ * cuts it. With `mode: "points"` it returns the points and records the control each real click reaches in `window.__edgeTaps`
+ * (the click goes no further, so the app does nothing); otherwise it asks `elementFromPoint` and returns the problems.
+ */
+export function edgeProbeIn({ selector, inset = 2, mode = "hit" }) {
+  const root = selector ? document.querySelector(selector) : document.body;
+  if (!root) return [`no ${selector} to probe`];
+  const CONTROLS = "button, a[href], [role=tab], [role=combobox], [role=radio], [role=option], [role=menuitem]";
+  const REACH = 44;
+  const name = (el) => {
+    const control = el?.closest?.(CONTROLS) ?? el;
+    if (!control) return "nothing";
+    return `${control.tagName.toLowerCase()}[${control.getAttribute("aria-label") ?? (control.textContent ?? "").trim().slice(0, 24)}]`;
+  };
+  const visible = (el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) return false;
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden" || node.hidden || node.getAttribute("aria-hidden") === "true") return false;
+    }
+    return true;
+  };
+  // The box that cuts what a control draws or reaches, when a scroller or a clip holds it.
+  const clipOf = (el) => {
+    let left = 0, top = 0, right = window.innerWidth, bottom = window.innerHeight;
+    for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const clips = [style.overflowX, style.overflowY].some((value) => /(auto|scroll|hidden|clip)/.test(value));
+      if (!clips) continue;
+      const rect = node.getBoundingClientRect();
+      left = Math.max(left, rect.left); top = Math.max(top, rect.top); right = Math.min(right, rect.right); bottom = Math.min(bottom, rect.bottom);
+    }
+    return { left, top, right, bottom };
+  };
+  const controls = [...root.querySelectorAll(CONTROLS)].filter((el) => !el.closest(".sr-only") && !el.disabled && visible(el));
+  const found = [];
+  const points = [];
+  controls.forEach((control, index) => {
+    const rect = control.getBoundingClientRect();
+    const clip = clipOf(control);
+    // A control the scroller has moved partly out of sight is not on screen to tap.
+    if (rect.left < clip.left - 0.5 || rect.right > clip.right + 0.5 || rect.top < clip.top - 0.5 || rect.bottom > clip.bottom + 0.5) return;
+    const [cx, cy] = [(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2];
+    const [width, height] = [Math.max(rect.width, REACH), Math.max(rect.height, REACH)];
+    const boxes = [
+      ["drawn", { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }],
+      ["reach", { left: cx - width / 2, right: cx + width / 2, top: cy - height / 2, bottom: cy + height / 2 }],
+    ];
+    for (const [which, box] of boxes) {
+      if (which === "reach" && box.left === rect.left && box.right === rect.right && box.top === rect.top && box.bottom === rect.bottom) continue;
+      const sides = [["top", cx, box.top + inset], ["bottom", cx, box.bottom - inset], ["left", box.left + inset, cy], ["right", box.right - inset, cy]];
+      for (const [side, x, y] of sides) {
+        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
+        points.push({ index, name: name(control), which, side, x, y });
+        if (mode === "hit") {
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || !control.contains(hit)) found.push(`${name(control)}: a tap ${inset}px inside its ${which} ${side} edge reaches ${name(hit)}`);
+        }
+      }
+    }
+  });
+  if (mode !== "points") return [...new Set(found)];
+  window.__edgeControls = controls;
+  window.__edgeTaps = [];
+  window.__edgeStop?.();
+  const record = (event) => {
+    const hit = event.target instanceof Element ? event.target.closest(CONTROLS) : null;
+    window.__edgeTaps.push({ index: hit ? controls.indexOf(hit) : -1, name: name(event.target) });
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener("click", record, true);
+  window.__edgeStop = () => window.removeEventListener("click", record, true);
+  return points;
+}
+
+/**
+ * Taps each point `edgeProbeIn` lists with a real touch and returns the controls that got a tap meant for another, or none.
+ * Chrome adjusts a touch toward a nearby control, so this reads what a finger gets, which `elementFromPoint` cannot.
+ */
+export async function tapEdges(page, selector) {
+  const points = await page.evaluate(edgeProbeIn, { selector, mode: "points" });
+  const found = [];
+  try {
+    for (const point of points) {
+      await page.evaluate(() => { window.__edgeTaps = []; });
+      await page.touchscreen.tap(point.x, point.y);
+      const taps = await eventually(() => page.evaluate(() => window.__edgeTaps), (list) => list.length > 0, { timeoutMs: 1_000, what: `a click from the tap at ${point.x},${point.y}` }).catch(() => []);
+      if (taps.length === 0) found.push(`${point.name}: a tap ${point.which === "drawn" ? "inside" : "on the reach of"} its ${point.side} edge reaches no control`);
+      else if (taps[0].index !== point.index) found.push(`${point.name}: a tap 2px inside its ${point.which} ${point.side} edge reaches ${taps[0].name}`);
+    }
+  } finally {
+    await page.evaluate(() => { window.__edgeStop?.(); window.__edgeStop = undefined; });
+  }
+  return { count: points.length, found: [...new Set(found)] };
 }

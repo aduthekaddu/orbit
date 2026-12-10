@@ -1,5 +1,5 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { BASE, UI, UI_WAIT, WIDTHS, need, prefs, seedLineage, probeIn } from "../artifact-kit.mjs";
+import { BASE, UI, UI_WAIT, WIDTHS, need, withScope, seedLineage, probeIn } from "../artifact-kit.mjs";
 
 // Slice 30: the size sweep of docs/slices/30.md for the library. Widths 320 to 2560 at the md text size, and 320, 375, 768
 // and 1440 at xl, with the library holding 0, 1 and 40 rows, a failed load and an account with no artifacts. Pass when the
@@ -20,19 +20,14 @@ function item(index) {
   };
 }
 
-export default async function designArtifactsLibrary(context) {
-  const held = {};
-  try {
-    await run(context, held);
-  } finally {
-    if (held.fixture) await held.fixture.cleanup().catch((error) => context.step("the fixture chats are deleted", false, error.message));
-  }
+export default function designArtifactsLibrary(context) {
+  return withScope(context, (scope) => run(context, scope));
 }
 
-async function run({ page, origin, step, shot, signInMember }, held) {
+async function run({ page, origin, step, shot, signInMember }, scope) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await prefs(page, origin, BASE);
-  held.fixture = await seedLineage(page, origin);
+  await scope.setPrefs(BASE);
+  const fixture = await seedLineage(page, origin, scope);
   const problems = new Map();
   const note = (state, size, found) => {
     if (found.length === 0) return;
@@ -62,7 +57,7 @@ async function run({ page, origin, step, shot, signInMember }, held) {
 
   try {
     for (const textSize of ["md", "xl"]) {
-      await prefs(page, origin, { ...BASE, textSize });
+      await scope.setPrefs({ ...BASE, textSize });
       for (const width of textSize === "md" ? WIDTHS : XL_WIDTHS) {
         const size = { width, textSize };
         await page.setViewportSize({ width, height: 812 });
@@ -116,7 +111,7 @@ async function run({ page, origin, step, shot, signInMember }, held) {
   }
   step("an account with no artifacts: no sideways scroll, clip or overlap and one level-1 heading at 9 widths", found.length === 0, found.slice(0, 3).join(" | "));
 
-  await prefs(page, origin, BASE);
+  await scope.setPrefs(BASE);
   const browser = page.context().browser();
   const coarse = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
   try {
