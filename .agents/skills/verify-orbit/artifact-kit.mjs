@@ -474,31 +474,32 @@ export async function tapEdges(page, selector) {
 }
 
 /**
- * The text Chromium's accessibility tree holds under `locator`'s element, one entry per text node, as a screen reader that
- * speaks CSS-generated content gets it. Reading the DOM or the CSS cannot see a title that a ::after draws a second time.
+ * A session that reads the text Chromium's accessibility tree holds for an element, one entry per text node, as a screen
+ * reader that speaks CSS-generated content gets it. Reading the DOM or the CSS cannot see a title that a ::after draws a
+ * second time. Open it before the state to read arrives: a read is then two round trips, which a throttled CPU still
+ * finishes inside the three seconds a card streams.
  */
-export async function axTexts(page, locator) {
+export async function axSession(page) {
   const cdp = await page.context().newCDPSession(page);
-  const mark = `probe-${Math.random().toString(36).slice(2)}`;
-  try {
-    await cdp.send("DOM.enable");
-    await cdp.send("Accessibility.enable");
-    await locator.evaluate((node, value) => node.setAttribute("data-ax-probe", value), mark);
-    const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
-    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-ax-probe="${mark}"]` });
-    const { node } = await cdp.send("DOM.describeNode", { nodeId });
-    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
-    const byId = new Map(nodes.map((entry) => [entry.nodeId, entry]));
-    const texts = [];
-    const walk = (entry) => {
-      if (!entry) return;
-      if (entry.role?.value === "StaticText" && !entry.ignored) texts.push(entry.name?.value ?? "");
-      for (const child of entry.childIds ?? []) walk(byId.get(child));
-    };
-    walk(nodes.find((entry) => entry.backendDOMNodeId === node.backendNodeId));
-    return texts;
-  } finally {
-    await locator.evaluate((element) => element.removeAttribute("data-ax-probe")).catch(() => {});
-    await cdp.detach().catch(() => {});
-  }
+  await cdp.send("Runtime.enable");
+  await cdp.send("DOM.enable");
+  await cdp.send("Accessibility.enable");
+  return {
+    async texts(selector) {
+      const { result } = await cdp.send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(selector)})` });
+      if (!result.objectId) throw new Error(`no ${selector} to read`);
+      const { node } = await cdp.send("DOM.describeNode", { objectId: result.objectId });
+      const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+      const byId = new Map(nodes.map((entry) => [entry.nodeId, entry]));
+      const texts = [];
+      const walk = (entry) => {
+        if (!entry) return;
+        if (entry.role?.value === "StaticText" && !entry.ignored) texts.push(entry.name?.value ?? "");
+        for (const child of entry.childIds ?? []) walk(byId.get(child));
+      };
+      walk(nodes.find((entry) => entry.backendDOMNodeId === node.backendNodeId));
+      return texts;
+    },
+    close: () => cdp.detach().catch(() => {}),
+  };
 }

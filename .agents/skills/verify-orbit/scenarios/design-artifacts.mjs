@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import {
-  BASE, UI, UI_WAIT, REPLY_WAIT, need, withScope, seedLineage, panelReady, chatKit, axTexts, checker, styleIn, rowStyleIn, transitionOf, sameEasing,
+  BASE, UI, UI_WAIT, REPLY_WAIT, need, withScope, seedLineage, panelReady, chatKit, axSession, checker, styleIn, rowStyleIn, transitionOf, sameEasing,
   color, shadow, composite, contrast, parseEasing,
 } from "../artifact-kit.mjs";
 
@@ -134,14 +134,20 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
 
   await section("card while its reply streams", async () => {
     await newChat();
+    const ax = await axSession(page);
     await fixture.composer.fill("[qa:artifact-form]");
     await fixture.composer.press("Enter");
     const card = page.locator('[data-artifact-card][data-streaming="true"]');
     await need(card, "a streaming card", REPLY_WAIT);
+    // Chromium's accessibility tree, read first since a reply streams for about 3 seconds: a reader that speaks generated
+    // content says a title the CSS draws twice a second time. The title's own paragraph is the one the card marks with its Open label.
+    const spoken = await ax.texts("[data-artifact-card][data-streaming] p");
+    const title = ((await card.getByRole("button", { name: /^Open / }).getAttribute("aria-label")) ?? "").replace(/^Open /, "").trim();
+    const stillStreaming = await card.evaluate((node) => node.hasAttribute("data-streaming"));
     // One read in the page: the reply streams for about 3 seconds, and a slow runner outlives it between separate reads.
     const streaming = await card.evaluate((node) => {
       const loops = document.getAnimations().filter((a) => node.contains(a.effect?.target) && a.effect?.getComputedTiming().iterations === Infinity).map((a) => a.animationName ?? a.constructor.name);
-      const light = getComputedStyle(node.querySelector("p > [aria-hidden]"));
+      const light = node.querySelector("p > [aria-hidden]") ? getComputedStyle(node.querySelector("p > [aria-hidden]")) : { backgroundClip: "no copy", animationName: "no copy" };
       return {
         loops,
         backgroundClip: light.backgroundClip,
@@ -150,11 +156,9 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
         marks: node.querySelectorAll('svg[viewBox="0 0 24 24"]:has(ellipse[rx="10"][ry="4"])').length,
       };
     }, undefined, { timeout: LOOK_WAIT });
-    // Chromium's accessibility tree, since a reader that speaks generated content says a title the CSS draws twice a second time.
-    const title = ((await card.getByRole("button", { name: /^Open / }).getAttribute("aria-label")) ?? "").replace(/^Open /, "").trim();
-    const spoken = (await axTexts(page, card)).filter((text) => text.trim() === title);
-    const stillStreaming = await card.evaluate((node) => node.hasAttribute("data-streaming"));
-    step("the accessibility tree holds the streaming title once", stillStreaming && title !== "" && spoken.length === 1, `${JSON.stringify(title)} read ${spoken.length} times, streaming ${stillStreaming}`);
+    const reads = spoken.filter((text) => text.trim() === title);
+    step("the accessibility tree holds the streaming title once", stillStreaming && title !== "" && reads.length === 1, `${JSON.stringify(title)} read ${reads.length} times, streaming ${stillStreaming}`);
+    await ax.close();
     step("one looping animation runs while a card streams", streaming.loops.length === 1, `${streaming.loops.length}: ${streaming.loops.join(", ")}`);
     step("the streaming title wears the shimmer", streaming.backgroundClip === "text" && streaming.animationName === "shimmer-text", `${streaming.backgroundClip} ${streaming.animationName}`);
     step("Open is disabled and no OrbitMark shows while streaming", streaming.disabled === true && streaming.marks === 0, JSON.stringify({ disabled: streaming.disabled, marks: streaming.marks }));
