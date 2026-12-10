@@ -182,7 +182,7 @@ export default async function motion({ page, origin, useProvider, step, shot }) 
 
     if (view.touch) {
       await measure("drawer closes", drawerMotion("exit"), escape, hidden(drawer));
-      await measure("artifact panel opens", [overlay("enter"), slot("panel", "dialog-content", "enter")], () => press(tab.getByRole("button", { name: /^Open / }).last()), visible(dialog));
+      await measure("artifact panel opens", [overlay("enter"), slot("panel", "sheet-content", "enter")], () => press(tab.getByRole("button", { name: /^Open / }).last()), visible(dialog));
     } else {
       const search = tab.getByRole("button", { name: /^Search/ });
       await measure("Search dialog opens", [overlay("enter"), slot("dialog", "dialog-content", "enter")], () => press(search), visible(dialog));
