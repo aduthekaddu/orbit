@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { amount, caption, type FigureDef, id, label, listed, optional, pick, quoted } from "./common";
+import { amount, caption, type FigureDef, id, label, listed, optional, pick, quoted, told } from "./common";
 
 // Compare: options as columns and criteria as rows, a winner per row and a verdict (proto/figures/shapes.md 9,
 // js/compare.js), with the plan's correction: a text cell is 1 to 80 characters.
@@ -15,7 +15,7 @@ export const compareProps = z.object({
     values: z.array(z.union([z.string().min(1).max(80), amount()])).max(5),
     best: optional(id()),
   })).min(1, { error: criteriaCount }).max(12, { error: criteriaCount }),
-  verdict: optional(z.object({ option: id(), reason: z.string().min(1).max(200) })),
+  verdict: optional(z.object({ option: id(), reason: told(200) })),
   caption: caption(),
 });
 
@@ -59,7 +59,7 @@ export const compare: FigureDef = {
   schema: compareProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "comparison",
   artifactNouns: ["comparison"],
-  decision: "Use Compare for 2 to 5 options on up to 12 criteria; values hold one value per option, in option order; a verdict reason up to 200 characters.",
+  decision: "Use Compare for 2 to 5 options on up to 12 criteria; values hold one value per option, in option order; a reason up to 200 characters.",
   examples: [
     { root: "m", elements: { m: { type: "Compare", props: { options: [{ id: "a", name: "A" }, { id: "b", name: "B" }], criteria: [{ label: "Price", values: ["$10", "$12"], best: "a" }], verdict: { option: "a", reason: "Cheaper." } }, children: [] } } },
   ],

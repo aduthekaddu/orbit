@@ -250,7 +250,8 @@ test("an element map a model sends as a JSON string is decoded once, checked as 
   assert.deepEqual(value?.elements, spec.elements, "the decoded object is what goes on to execute and storage");
   const result = await run(value);
   assert.equal(result.ok, true, result.error);
-  assert.deepEqual((result as { spec?: { elements?: unknown } }).spec?.elements && typeof (result as { spec: { elements: unknown } }).spec.elements, "object");
+  const stored = (result as unknown as { spec?: { elements?: unknown } }).spec?.elements;
+  assert.deepEqual(stored && typeof stored, "object", "the accepted spec holds the map as an object");
 
   // The decoded object meets every check an object would: a bad element is refused with its name.
   const bad = { ...spec.elements, [spec.root]: { ...(spec.elements[spec.root] as object), type: "Nope" } };

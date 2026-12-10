@@ -2,7 +2,7 @@ import { asSchema, jsonSchema, tool } from "ai";
 import type { JSONSchema7 } from "@ai-sdk/provider";
 import type { Spec } from "@json-render/core";
 import { z } from "zod";
-import { admitSpec } from "./admission";
+import { admitSpec, MAX_SPEC_CHARS } from "./admission";
 import { catalog } from "./catalog";
 import { FIGURE_TYPES } from "./component-names";
 import { ADVERTISED_COMPONENTS, FIGURES } from "./figures";
@@ -13,7 +13,7 @@ const catalogInput = asSchema(catalog.zodSchema());
 
 type Schema = JSONSchema7 & Record<string, unknown>;
 
-/** What the advertised copy keeps of a JSON schema: types, enums, required keys and list counts. */
+/** What the advertised copy keeps of a JSON schema: types, enums, required keys and list counts, and a `told` length. */
 const KEPT = new Set(["type", "properties", "required", "items", "enum", "const", "anyOf", "minItems", "maxItems"]);
 
 /** A union of plain types, such as a cell that is text or a number, reads as one list of types. */
@@ -41,7 +41,7 @@ function lean(node: unknown): unknown {
   }
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    if (!KEPT.has(key)) continue;
+    if (!KEPT.has(key) && !(key === "maxLength" && record.advertiseMax === true)) continue;
     if (key === "properties") out[key] = Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, prop]) => [name, lean(prop)]));
     // A nullable field written as a list of types (["boolean","null"]) reads as its one type, as a union does above.
     else if (key === "type" && Array.isArray(value)) {
@@ -91,10 +91,26 @@ function advertisedSchema(): JSONSchema7 {
 }
 
 /**
+ * Some models send the element map as JSON text. A new call's map is decoded here, once and within the size cap, so the
+ * gate, the strict parse and storage all see the object. A stored reply is never decoded.
+ */
+function decoded(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const { elements } = input as { elements?: unknown };
+  if (typeof elements !== "string" || elements.length > MAX_SPEC_CHARS || !elements.trimStart().startsWith("{")) return input;
+  try {
+    return { ...input, elements: JSON.parse(elements) };
+  } catch {
+    return input;
+  }
+}
+
+/**
  * The AI SDK runs this on every input before `execute`. A view the gate refuses goes straight on to `execute`, so the
  * catalog schema never parses and copies it first (#300).
  */
-function validateInput(input: unknown) {
+function validateInput(raw: unknown) {
+  const input = decoded(raw);
   return admitSpec(input, "new") ? { success: true as const, value: input as Spec } : catalogInput.validate!(input);
 }
 
