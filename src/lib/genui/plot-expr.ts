@@ -75,6 +75,12 @@ function tokenize(source: string): Token[] {
   return tokens;
 }
 
+/** The operands in the chain of `^` a node starts on its right-hand side, through any minus. */
+function operands(node: PlotNode): number {
+  if (node.kind === "neg") return operands(node.arg);
+  return node.kind === "bin" && node.op === "^" ? 1 + operands(node.right) : 1;
+}
+
 function parseTokens(tokens: Token[], source: string, names: ReadonlySet<string>): PlotNode {
   const said = quoted(source);
   let index = 0;
@@ -113,8 +119,11 @@ function parseTokens(tokens: Token[], source: string, names: ReadonlySet<string>
     const base = atom(depth);
     if (!isOp("^")) return base;
     if (chain >= MAX_POWER_CHAIN) throw new ParseError(`The expression ${said} raises a power to a power more than ${MAX_POWER_CHAIN - 1} times.`, where());
-    index++;
-    return { kind: "bin", op: "^", left: base, right: unary(deeper(depth + 1), chain + 1) };
+    const at = tokens[index++].at;
+    const right = unary(deeper(depth + 1), chain + 1);
+    // Parentheses start a new chain while parsing, so the chain is also counted on the tree: 1^(1^(1^(1^1))) is 1^1^1^1^1.
+    if (1 + operands(right) > MAX_POWER_CHAIN) throw new ParseError(`The expression ${said} raises a power to a power more than ${MAX_POWER_CHAIN - 1} times.`, at);
+    return { kind: "bin", op: "^", left: base, right };
   }
   function closing() {
     if (!isOp(")")) throw new ParseError(`The expression ${said} is missing a ')'.`, where());
@@ -189,9 +198,85 @@ export function evalPlot(tree: PlotNode, vars: Readonly<Record<string, number>>)
   }
 }
 
+type Interval = readonly [number, number];
+const UNBOUNDED: Interval = [-Infinity, Infinity];
+const hull = (values: number[]): Interval => (values.some(Number.isNaN) ? UNBOUNDED : [Math.min(...values), Math.max(...values)]);
+const bounded = ([lo, hi]: Interval) => Number.isFinite(lo) && Number.isFinite(hi);
+
+function powerRange(base: Interval, exponent: Interval): Interval {
+  const [lo, hi] = base;
+  const spansZero = lo <= 0 && hi >= 0;
+  if (exponent[0] !== exponent[1]) return spansZero ? UNBOUNDED : hull([lo ** exponent[0], lo ** exponent[1], hi ** exponent[0], hi ** exponent[1]]);
+  const p = exponent[0];
+  if (Math.abs(p) > MAX_EXPONENT) return UNBOUNDED;
+  if (p < 0 && spansZero) return UNBOUNDED;
+  const ends = hull([lo ** p, hi ** p].map((value) => (Number.isNaN(value) ? 0 : value)));
+  return spansZero && p > 0 ? [Math.min(0, ends[0]), Math.max(0, ends[1])] : ends;
+}
+
+function callRange(fn: PlotFunction, arg: Interval): Interval {
+  if (fn === "sin" || fn === "cos") return [-1, 1];
+  if (!bounded(arg)) return UNBOUNDED;
+  const [lo, hi] = arg;
+  switch (fn) {
+    case "tan": {
+      const pole = (Math.ceil(lo / Math.PI - 0.5) + 0.5) * Math.PI;
+      return hi - lo >= Math.PI || pole <= hi ? UNBOUNDED : [Math.tan(lo), Math.tan(hi)];
+    }
+    case "sqrt":
+      return [Math.sqrt(Math.max(0, lo)), Math.sqrt(Math.max(0, hi))];
+    case "abs":
+      return lo <= 0 && hi >= 0 ? [0, Math.max(-lo, hi)] : hull([Math.abs(lo), Math.abs(hi)]);
+    case "exp":
+      return [Math.exp(lo), Math.exp(hi)];
+    case "ln":
+    case "log":
+      return lo <= 0 ? UNBOUNDED : [Math.log(lo), Math.log(hi)];
+  }
+}
+
 /**
- * The curve's points across [x0, x1], in pieces: a sample that is not finite, or one that jumps more than twice `span`
- * from the one before (tan near its poles), ends a piece. A piece of one point draws nothing and is left out.
+ * Bounds of a tree for every x in [x0, x1]. Unbounded means a pole may lie inside: a divisor or a power base that can
+ * be 0, tan across one of its poles, or ln and log reaching 0. Other functions only need to be finite here.
+ */
+function rangePlot(tree: PlotNode, vars: Readonly<Record<string, number>>, x: Interval): Interval {
+  switch (tree.kind) {
+    case "number":
+      return [tree.value, tree.value];
+    case "var":
+      return tree.name === "x" ? x : Object.hasOwn(vars, tree.name) ? [vars[tree.name], vars[tree.name]] : UNBOUNDED;
+    case "neg": {
+      const [lo, hi] = rangePlot(tree.arg, vars, x);
+      return [-hi, -lo];
+    }
+    case "call":
+      return callRange(tree.fn, rangePlot(tree.arg, vars, x));
+    case "bin": {
+      const left = rangePlot(tree.left, vars, x);
+      const right = rangePlot(tree.right, vars, x);
+      if (!bounded(left) || !bounded(right)) return UNBOUNDED;
+      const [a, b] = left;
+      const [c, d] = right;
+      switch (tree.op) {
+        case "+":
+          return [a + c, b + d];
+        case "-":
+          return [a - d, b - c];
+        case "*":
+          return hull([a * c, a * d, b * c, b * d]);
+        case "/":
+          return c <= 0 && d >= 0 ? UNBOUNDED : hull([a / c, a / d, b / c, b / d]);
+        case "^":
+          return powerRange(left, right);
+      }
+    }
+  }
+}
+
+/**
+ * The curve's points across [x0, x1], in pieces: a sample that is not finite, one that jumps more than twice `span`
+ * from the one before (tan near its poles), or a step whose bounds say a pole may lie between the two samples ends a
+ * piece. A piece of one point draws nothing and is left out.
  */
 export function samplePlot(tree: PlotNode, vars: Readonly<Record<string, number>>, [x0, x1]: readonly [number, number], span: number, samples = PLOT_SAMPLES): { x: number; y: number }[][] {
   const pieces: { x: number; y: number }[][] = [];
@@ -210,7 +295,7 @@ export function samplePlot(tree: PlotNode, vars: Readonly<Record<string, number>
       continue;
     }
     const before = piece.at(-1);
-    if (before && Math.abs(y - before.y) > 2 * span) end();
+    if (before && (Math.abs(y - before.y) > 2 * span || !bounded(rangePlot(tree, at, [before.x, x])))) end();
     piece.push({ x, y });
   }
   end();
