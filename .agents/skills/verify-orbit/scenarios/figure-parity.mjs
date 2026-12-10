@@ -287,7 +287,7 @@ function hovered(kind) {
   }
   if (kind === "timeline") {
     const on = fig.querySelector("[data-event][data-on]");
-    return { on: on?.querySelector("[data-event-title]").textContent ?? null, others: [...fig.querySelectorAll("[data-event]:not([data-on])")].map((g) => Number(cs(g).opacity)), status: fig.querySelector("[data-fig-status]").textContent.replace(/\s+/g, " ").trim() };
+    return { on: on?.querySelector("[data-event-title]").textContent ?? null, others: [...fig.querySelectorAll("[data-event]:not([data-on])")].map((g) => Number(cs(g).opacity)), status: [...fig.querySelector("[data-fig-status]").childNodes].filter((node) => !node.classList?.contains("sr-only")).map((node) => node.textContent).join("").replace(/\s+/g, " ").trim() };
   }
   if (kind === "plot") return { tip: fig.querySelector("[data-fig-tip]").textContent.replace(/\s+/g, " ").trim(), dots: fig.querySelectorAll("[data-plot-dot]").length };
   // The same reading as scripts/parity/extract-figures.mjs: runs of white space as one space.

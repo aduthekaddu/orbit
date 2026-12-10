@@ -218,6 +218,21 @@ async function compare(page, step, shot) {
 async function timeline(page, step, shot) {
   const figure = lesson(page, "timeline");
   if (!(await figure.count())) return step("Timeline draws", false, '[data-figure="timeline"] not found');
+  // Each label and each mark is its own event's target: no later event's area covers them. Two marks that overlap
+  // because their dates nearly meet are left out: the later one is drawn over the earlier.
+  const own = figure.locator("svg[data-fig-drawing]");
+  await own.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  const covered = await own.evaluate((node) => {
+    const events = [...node.querySelectorAll("[data-event]")];
+    const marks = events.map((event) => event.querySelector("[data-mark]").getBoundingClientRect());
+    const touching = (k) => marks.some((mark, j) => j !== k && Math.abs(mark.x - marks[k].x) < 24 && Math.abs(mark.y - marks[k].y) < 24);
+    return events.flatMap((event, k) => [...event.querySelectorAll("[data-event-title], [data-event-date], [data-mark]")].filter((part) => !part.hasAttribute("data-mark") || !touching(k)).map((part) => {
+      const box = part.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest("[data-event]");
+      return hit === event ? null : `${k} ${part.getAttribute("data-event-title") !== null ? "title" : part.hasAttribute("data-mark") ? "mark" : "date"} -> ${events.indexOf(hit)}`;
+    })).filter(Boolean);
+  });
+  step("every timeline label and mark is its own event's target", covered.length === 0, JSON.stringify(covered));
   const drawing = figure.locator("svg[data-fig-drawing]");
   const across = await drawing.evaluate((svg) => {
     const events = [...svg.querySelectorAll("[data-event]")];
@@ -228,9 +243,9 @@ async function timeline(page, step, shot) {
   });
   step("eight events across, labels alternating above and below, none overlapping", across.mode === "across" && across.events === 8 && across.sides.join() === "up,down,up,down,up,down,up,down" && across.overlaps === 0, JSON.stringify(across));
   const event = (title) => drawing.locator("[data-event]").filter({ has: page.locator("[data-event-title]", { hasText: title }) }).first();
-  await event("Apollo 11 lands").hover();
+  await event("Apollo 11 lands").locator("[data-mark]").hover();
   const readHovered = async () => ({ status: await status(figure), on: await drawing.locator("[data-event][data-on] [data-event-title]").allTextContents(), others: await opacity(drawing.locator("[data-event]:not([data-on])")) });
-  const hoverShown = (read) => read.status === "July 20, 1969. Neil Armstrong and Buzz Aldrin walk on the Sea of Tranquility while Michael Collins circles above." && JSON.stringify(read.on) === '["Apollo 11 lands"]' && read.others.length === 7 && read.others.every((value) => value === 0.5);
+  const hoverShown = (read) => read.status === "July 20, 1969. Apollo 11 lands. Neil Armstrong and Buzz Aldrin walk on the Sea of Tranquility while Michael Collins circles above." && JSON.stringify(read.on) === '["Apollo 11 lands"]' && read.others.length === 7 && read.others.every((value) => value === 0.5);
   // The rest fade over a transition, so the state is read until it settles.
   const hovered = await eventually(readHovered, hoverShown, { timeoutMs: 5_000, what: "the hovered event's status and the faded rest" }).catch(readHovered);
   step("a hovered event darkens and shows its day and detail in the status line, and the rest drop to 0.5", hoverShown(hovered), JSON.stringify(hovered));
@@ -245,7 +260,7 @@ async function timeline(page, step, shot) {
   const last = await page.evaluate(() => document.activeElement?.querySelector("[data-event-title]")?.textContent ?? null);
   await page.keyboard.press("Escape");
   const cleared = await status(figure);
-  step("arrow keys move between events and say each one's day and detail", keyed.focused === "Apollo 1 fire" && keyed.status.startsWith("January 27, 1967. A cabin fire") && last === "Program ends", JSON.stringify({ keyed, last }));
+  step("arrow keys move between events and say each one's day and detail", keyed.focused === "Apollo 1 fire" && keyed.status.startsWith("January 27, 1967. Apollo 1 fire. A cabin fire") && last === "Program ends", JSON.stringify({ keyed, last }));
   step("Escape clears the focused event", cleared === "", JSON.stringify(cleared));
   await shot("timeline");
   await hostWidth(page, 375);
@@ -379,7 +394,7 @@ async function touch(page, url, step) {
     await cardsFigure.locator("[data-cards-deck]").tap();
     step("on a phone a tap flips the card", await cardsFigure.locator('[data-card][data-slot="0"]').evaluate((node) => node.hasAttribute("data-flipped")).catch(() => false), "");
     const line = lesson(phone, "timeline");
-    await line.locator("[data-event]").nth(3).tap();
+    await line.locator("[data-event]").nth(3).locator("[data-event-title]").tap();
     const shown = await status(line);
     await phone.evaluate(() => document.activeElement?.blur());
     step("on a phone a tap shows an event's day and detail, and it stays when focus leaves", shown.startsWith("July 20, 1969.") && (await status(line)) === shown, JSON.stringify({ shown, after: await status(line) }));
@@ -388,6 +403,15 @@ async function touch(page, url, step) {
     await plotSvg.tap({ position: { x: area.width * 0.5, y: area.height * 0.5 } });
     const tip = await lesson(phone, "plot").locator("[data-fig-tip]").textContent().then(text).catch(() => "");
     step("on a phone a finger on the plot shows the hairline's readout", /^x = /.test(tip), JSON.stringify(tip));
+    // A touch the browser takes over for scrolling ends in pointercancel, never pointerup: the readout must go.
+    const cdp = await context.newCDPSession(phone);
+    const box = await plotSvg.boundingBox();
+    const at = { x: box.x + box.width * 0.4, y: box.y + box.height * 0.5 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await eventually(() => lesson(phone, "plot").locator("[data-plot-hairline]").evaluate((node) => getComputedStyle(node).visibility), (shown) => shown === "visible", { timeoutMs: 2_000, what: "the hairline under the finger" }).catch(() => {});
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    const after = await eventually(() => lesson(phone, "plot").locator("[data-plot-hairline]").evaluate((node) => getComputedStyle(node).visibility), (shown) => shown === "hidden", { timeoutMs: 1_000, what: "the hairline gone after pointercancel" }).catch(() => "visible");
+    step("a cancelled touch on the plot clears its readout", after === "hidden", JSON.stringify(after));
   } finally {
     await context.close();
   }
@@ -501,11 +525,89 @@ async function narrowest(page, url, step) {
       wide: figures.flatMap((figure) => [...figure.querySelectorAll("*")].filter((node) => node.scrollWidth > node.clientWidth + 1 && ["auto", "scroll"].includes(getComputedStyle(node).overflowX)).map((node) => ({ figure: figure.getAttribute("data-figure"), focusable: node.tabIndex === 0, named: Boolean(node.getAttribute("aria-label") || node.getAttribute("aria-labelledby")) }))),
       page: document.scrollingElement.scrollWidth > document.scrollingElement.clientWidth + 1,
       drawn: figures.map((figure) => figure.getAttribute("data-genui-state")),
+      // A finger on a drawing that scrolls sideways must be able to scroll it.
+      pan: figures.flatMap((figure) => [...figure.querySelectorAll(".fig-hscroll svg")].map((svg) => ({ figure: figure.getAttribute("data-figure"), touch: getComputedStyle(svg).touchAction }))),
     };
   });
   await hostWidth(page, null);
   step("at 120 px no figure draws a negative size", read.negative.length === 0 && read.drawn.length === 5 && read.drawn.every((state) => state === "ready"), JSON.stringify(read.negative));
   step("at 120 px a figure wider than its host scrolls in a focusable, named scroller, and the page does not scroll sideways", read.wide.every((scroller) => scroller.focusable && scroller.named) && !read.page, JSON.stringify(read));
+  step("at 120 px the plot and the timeline in their sideways scrollers let a finger pan sideways", ["plot", "timeline"].every((kind) => read.pan.some((one) => one.figure === kind)) && read.pan.every((one) => /pan-x|auto|manipulation/.test(one.touch)), JSON.stringify(read.pan));
+}
+
+async function edges(page, origin, step) {
+  // The review's edges, on one reply ([qa:fig-lessons-edges]): keys held down, what the live regions say, focus after
+  // the deck ends, timeline targets, the plot's equation, slider precision, its end keys and a curve near 1e308.
+  await ask(page, origin, "[qa:fig-lessons-edges] Edges.").catch(() => null);
+  await drawAll(page);
+  await settled(page);
+  const quizFigure = lesson(page, "quiz");
+  if (!(await quizFigure.count())) return step("the edge figures draw", false, '[data-figure="quiz"] not found');
+  const live = (figure) => figure.locator('[aria-live="polite"]').evaluateAll((nodes) => nodes.map((node) => node.textContent.replace(/\s+/g, " ").trim()).join(" | "));
+
+  // Enter held on a row: one pick, and the repeats neither go on nor pick on the next question.
+  await quizFigure.locator("[data-quiz-option]").first().focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await settled(page);
+  const held = { count: text(await quizFigure.locator("[data-quiz-count]").textContent()), picked: await quizFigure.locator("[data-quiz-option][data-chosen]").count(), focus: await page.evaluate(() => document.activeElement?.hasAttribute("data-quiz-next") ?? false) };
+  step("Enter held on a quiz row picks once and stays on the question", held.count === "1 of 2" && held.picked === 1 && held.focus, JSON.stringify(held));
+  await page.keyboard.press("Enter");
+  const asked = await eventually(() => live(quizFigure), (said) => said.includes("Which planet is closest to the Sun?"), { timeoutMs: 3_000, what: "the next prompt in the live region" }).catch(async () => live(quizFigure));
+  step("Next says the new question in the quiz's live region", asked.includes("Which planet is closest to the Sun?"), JSON.stringify(asked));
+  await page.keyboard.press("2");
+  await quizFigure.locator("[data-quiz-next]").press("Enter", { timeout: 5_000 }).catch(() => {});
+  const scored = await eventually(() => live(quizFigure), (said) => /2 of 2 right/.test(said), { timeoutMs: 3_000, what: "the score in the live region" }).catch(async () => live(quizFigure));
+  step("See score says the score in the quiz's live region", /2 of 2 right/.test(scored), JSON.stringify(scored));
+
+  // An arrow from Know it changes the card, and a live region says which; Start over brings focus back to the deck.
+  const deck = lesson(page, "cards");
+  await deck.getByRole("button", { name: "Know it" }).focus({ timeout: 5_000 }).catch(() => {});
+  await page.keyboard.press("ArrowRight");
+  const card = await eventually(() => live(deck), (said) => said.includes("perro"), { timeoutMs: 3_000, what: "the next card in the live region" }).catch(async () => live(deck));
+  step("an arrow from Know it says the new card in a live region", card.includes("perro"), JSON.stringify(card));
+  await deck.getByRole("button", { name: "Know it" }).press("Enter", { timeout: 5_000 }).catch(() => {});
+  const restart = deck.getByRole("button", { name: "Start over" });
+  await restart.waitFor({ timeout: 5_000 }).catch(() => {});
+  await restart.press("Enter", { timeout: 5_000 }).catch(() => {});
+  const focused = await eventually(() => page.evaluate(() => (document.activeElement?.hasAttribute("data-cards-deck") ? "deck" : document.activeElement?.tagName ?? null)), (on) => on === "deck", { timeoutMs: 3_000, what: "focus on the deck" }).catch(async () => page.evaluate(() => document.activeElement?.tagName ?? null));
+  step("Start over puts focus on the deck", focused === "deck", JSON.stringify(focused));
+
+  const line = lesson(page, "timeline");
+  const events = line.locator("[data-event]");
+  await events.nth(0).focus();
+  const second = await events.nth(1).locator("[data-mark]").boundingBox();
+  await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
+  await page.mouse.move(2, 2);
+  const kept = await eventually(() => status(line), (said) => said.startsWith("March 1, 2000."), { timeoutMs: 2_000, what: "the focused event's status" }).catch(() => status(line));
+  step("leaving a hovered event shows the focused one again", kept.startsWith("March 1, 2000."), JSON.stringify(kept));
+  await events.nth(2).focus();
+  const gamma = await eventually(() => live(line), (said) => said.includes("March 8, 2000"), { timeoutMs: 2_000, what: "the third event's status" }).catch(() => "");
+  await page.keyboard.press("ArrowRight");
+  const delta = await eventually(() => live(line), (said) => said !== gamma, { timeoutMs: 2_000, what: "the fourth event's status" }).catch(() => gamma);
+  step("two events on one date say different things to the live region", gamma !== "" && delta !== gamma, JSON.stringify({ gamma, delta }));
+
+  // The plot: the equation keeps x × k, the slider shows thousandths, Home and End reach the ends, no NaN in a path.
+  const plotFigure = lesson(page, "plot");
+  const equation = text(await plotFigure.locator("[data-plot-equation]").textContent());
+  step("the equation of x*k keeps the product", /x × 0\.000/.test(equation), JSON.stringify(equation));
+  await plotFigure.locator('input[type="range"]').focus({ timeout: 5_000 }).catch(() => {});
+  await page.keyboard.press("ArrowRight");
+  const slider = await eventually(async () => ({ shown: text(await plotFigure.locator("[data-plot-value]").textContent()), told: await plotFigure.locator('input[type="range"]').getAttribute("aria-valuetext") }), (read) => read.shown === "0.001", { timeoutMs: 2_000, what: "the slider's value" }).catch(async () => ({ shown: text(await plotFigure.locator("[data-plot-value]").textContent()), told: await plotFigure.locator('input[type="range"]').getAttribute("aria-valuetext") }));
+  step("one step of a 0.001 slider shows and says 0.001", slider.shown === "0.001" && /= 0\.001$/.test(slider.told ?? ""), JSON.stringify(slider));
+  const drawing = plotFigure.locator("svg[data-fig-drawing]");
+  await drawing.focus();
+  const said = () => plotFigure.locator("[data-plot-live]").textContent().then(text);
+  await page.keyboard.press("Home");
+  const home = await eventually(said, (value) => value.startsWith("x −0.32π"), { timeoutMs: 2_000, what: "x at Home" }).catch(said);
+  await page.keyboard.press("End");
+  const end = await eventually(said, (value) => value.startsWith("x 0.64π"), { timeoutMs: 2_000, what: "x at End" }).catch(said);
+  step("Home and End put the hairline on the ends of x, not the nearest step", home.startsWith("x −0.32π") && end.startsWith("x 0.64π"), JSON.stringify({ home, end }));
+  await page.keyboard.press("Escape");
+  const paths = await drawing.evaluate((node) => ({ bad: [...node.querySelectorAll("path, line, circle, rect, text")].flatMap((el) => [...el.attributes].filter((attr) => /NaN|Infinity/.test(attr.value)).map((attr) => `${el.tagName} ${attr.name}`)).slice(0, 5), text: /NaN|Infinity/.test(node.textContent) }));
+  step("a curve at ±1.7e308 puts no NaN or Infinity in the drawing", paths.bad.length === 0 && !paths.text, JSON.stringify(paths));
 }
 
 /** Runs a part and prints how long it took, so the scenario's time on a runner can be read part by part. */
@@ -540,4 +642,5 @@ export default async function figuresLessons({ page, origin, step, shot }) {
   if (url && runs("narrowest")) await timed("narrowest", () => narrowest(page, url, step));
   if (runs("hostile")) await timed("hostile", () => hostile(page, origin, step));
   if (runs("below")) await timed("below", () => below(page, origin, step));
+  if (runs("edges")) await timed("edges", () => edges(page, origin, step));
 }

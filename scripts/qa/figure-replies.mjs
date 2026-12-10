@@ -184,6 +184,20 @@ export function figureArgs(scenario) {
     "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts, ...Object.fromEntries([...DIAGRAMS, ...LESSONS].map((name) => [name, FIGURE_FIXTURES[name]])) }),
     // The five figures of slice 25c on one page, so one load serves every check of figures-lessons.
     "fig-lessons": cardOf("Every lesson", Object.fromEntries(LESSONS.map((name) => [name, FIGURE_FIXTURES[name]]))),
+    // Review edges of the five: a quiz and a deck to hold keys on, a timeline whose labels share tiers and a date, and
+    // a plot whose last function is x*k on a slider of thousandths, over a pi range, with a curve at +-1.7e308.
+    "fig-lessons-edges": cardOf("Edges", {
+      quiz: { root: "q", elements: { q: { type: "Quiz", props: { title: "Held keys", questions: [{ prompt: "Which planet is largest?", choices: ["Jupiter", "Mars", "Venus"], answer: 0, explain: "Jupiter holds more mass than the rest together." }, { prompt: "Which planet is closest to the Sun?", choices: ["Earth", "Mercury"], answer: 1, explain: "Mercury orbits closest." }] }, children: [] } } },
+      cards: { root: "c", elements: { c: { type: "Flashcards", props: { title: "Two words", cards: [{ front: "gato", back: "cat" }, { front: "perro", back: "dog" }] }, children: [] } } },
+      timeline: { root: "t", elements: { t: { type: "Timeline", props: { title: "Close dates", range: ["2000", "2000"], events: [
+        { date: "2000-03-01", title: "The first long mission leaves", detail: "It leaves at dawn." },
+        { date: "2000-03-04", title: "The second long mission leaves" },
+        { date: "2000-03-08", title: "Gamma docks with the station" },
+        { date: "2000-03-08", title: "Delta docks with the station" },
+        { date: "2000-03-12", title: "The fifth long mission returns" },
+      ] }, children: [] } } },
+      plot: { root: "p", elements: { p: { type: "Plot", props: { title: "Edges", x: [-1, 2], xTicks: "pi", functions: [{ expr: "x/abs(x)*1000000^51*170", label: "huge" }, { expr: "x*k" }], params: [{ name: "k", min: 0, max: 0.1, step: 0.001, value: 0 }] }, children: [] } } },
+    }),
     "fig-stress": cardOf("Stress", stressHalves[0]),
     "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts", ...DIAGRAMS, ...LESSONS].map((name) => {
       const spec = structuredClone(FIGURE_FIXTURES[name]);

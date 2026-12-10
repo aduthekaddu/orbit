@@ -235,7 +235,7 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     await lessons.locator("[data-quiz-next]").first().click().catch(() => {});
     await lessons.locator("[data-cards-deck]").first().click().catch(() => {});
     await lessons.getByRole("button", { name: "Know it" }).first().click().catch(() => {});
-    await lessons.locator("[data-event]").nth(2).hover().catch(() => {});
+    await lessons.locator("[data-event]").nth(2).locator("[data-mark]").hover().catch(() => {});
     await lessons.locator('[data-figure="plot"] input[type="range"]').first().focus().catch(() => {});
     await calm.keyboard.press("ArrowRight").catch(() => {});
     const afterLessons = await animations();
