@@ -115,7 +115,8 @@ export default async function authSubmit({ page, origin, step, shot }) {
       .waitForFunction(
         () => {
           const el = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.includes("Sign in"));
-          return Boolean(el && !el.disabled);
+          // A pending submit is aria-disabled (it keeps focus), so both forms of disabled count.
+          return Boolean(el && !el.disabled && el.getAttribute("aria-disabled") !== "true");
         },
         undefined,
         { timeout: 7_000 },

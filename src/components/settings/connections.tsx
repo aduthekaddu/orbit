@@ -296,7 +296,7 @@ export function ConnectionForm({
     <form onSubmit={submit} data-connection-form={kind} className="flex flex-col gap-4">
       {!editing ? (
         <div className="flex min-w-0 items-center gap-2">
-          <Button type="button" variant="ghost" size="xs" disabled={pending} onClick={() => { edit(); setChoosingKind(true); }}>
+          <Button type="button" variant="ghost" size="xs" disabled={pending} onClick={() => { edit(); setChoosingKind(true); }} className="-ml-2">
             <CaretLeftIcon aria-hidden />
             Back
           </Button>
@@ -344,7 +344,7 @@ export function ConnectionForm({
             type="button"
             variant="ghost"
             size="xs"
-            className="self-start"
+            className="-ml-2 self-start"
             onClick={() => {
               setNaming(true);
               requestAnimationFrame(() => nameField.current?.focus());
