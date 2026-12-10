@@ -240,6 +240,15 @@ function measure(id) {
   }
   if (id === "compare") {
     const table = fig.querySelector(".cmp-table");
+    const cellRoom = (td) => box(td).width - parseFloat(cs(td).paddingLeft) - parseFloat(cs(td).paddingRight);
+    const cellText = (td) => {
+      const clone = td.querySelector(".cmp-cell").cloneNode(true);
+      clone.style.cssText = "position:absolute;white-space:nowrap;width:max-content";
+      td.appendChild(clone);
+      const width = box(clone).width;
+      clone.remove();
+      return width;
+    };
     const bodyRows = [...table.querySelectorAll("tbody tr")];
     const scroller = fig.querySelector(".cmp-scroll");
     Object.assign(out, {
@@ -248,6 +257,11 @@ function measure(id) {
       options: [...table.querySelectorAll("thead th .cmp-name")].map((t) => t.textContent),
       criteria: bodyRows.map((row) => row.querySelector("th").textContent),
       rowHeights: bodyRows.map((row) => Math.round(box(row).height * 2) / 2),
+      // The width each cell's text may use, and how full the fullest cell of each row is (its text on one line, over that
+      // width): a row wraps past 1. A browser's text is a few percent wider or narrower than another's, so figure-parity
+      // holds a row's height only away from 1.
+      cellWidths: [...bodyRows[0].querySelectorAll("td")].map((td) => Math.round(cellRoom(td) * 2) / 2),
+      rowFill: bodyRows.map((row) => Math.round(Math.max(...[...row.querySelectorAll("td")].map((td) => cellText(td) / cellRoom(td))) * 1000) / 1000),
       criterionWidth: Math.round(box(table.querySelector("tbody th")).width * 2) / 2,
       winners: [...table.querySelectorAll("td.win")].map((td) => td.textContent.replace(/^Best: /, "").trim()),
       winWeight: Number(cs(table.querySelector("td.win")).fontWeight),

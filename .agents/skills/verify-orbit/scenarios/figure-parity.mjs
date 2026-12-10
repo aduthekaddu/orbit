@@ -13,6 +13,12 @@ const TAGS = {
   quiz: "[qa:fig-quiz] World War I.", cards: "[qa:fig-cards] Spanish verbs.", compare: "[qa:fig-compare] Three laptops.", timeline: "[qa:fig-timeline] Apollo.", plot: "[qa:fig-plot] Sine.",
 };
 const KINDS = Object.keys(TAGS);
+// How far a browser's text may differ from another's, as a share of a cell's width. The prototype's numbers come from
+// Playwright's headless shell and CI draws full Chrome: the shell's text is up to 3.7% wider (measured, a 176 px line is
+// 173.1 px in Chrome). A comparison row whose fullest cell is within this margin of wrapping, in the prototype or in the app,
+// wraps in one browser and not the other with the same CSS. The cells' widths are compared exactly. That row's height is
+// not compared, and how full its cells are is compared within this margin.
+const TEXT_MARGIN = 0.05;
 // The layout gate in a browser, on the app's own faces: every node within 16 px of the prototype's at 880 px.
 const LAYOUT_TOLERANCE = 16;
 
@@ -191,6 +197,15 @@ function measure(kind) {
   }
   if (kind === "compare") {
     const table = fig.querySelector("[data-compare-table]");
+    const cellRoom = (td) => box(td).width - parseFloat(cs(td).paddingLeft) - parseFloat(cs(td).paddingRight);
+    const cellText = (td) => {
+      const clone = td.querySelector(".cmp-cell").cloneNode(true);
+      clone.style.cssText = "position:absolute;white-space:nowrap;width:max-content";
+      td.appendChild(clone);
+      const width = box(clone).width;
+      clone.remove();
+      return width;
+    };
     const bodyRows = [...table.querySelectorAll("tbody tr")];
     const scroller = fig.querySelector("[data-compare-scroll]");
     Object.assign(out, {
@@ -199,6 +214,8 @@ function measure(kind) {
       options: [...table.querySelectorAll("thead [data-compare-option]")].map((t) => t.textContent),
       criteria: bodyRows.map((row) => row.querySelector("th").textContent),
       rowHeights: bodyRows.map((row) => Math.round(box(row).height * 2) / 2),
+      cellWidths: [...bodyRows[0].querySelectorAll("td")].map((td) => Math.round(cellRoom(td) * 2) / 2),
+      rowFill: bodyRows.map((row) => Math.round(Math.max(...[...row.querySelectorAll("td")].map((td) => cellText(td) / cellRoom(td))) * 1000) / 1000),
       criterionWidth: Math.round(box(table.querySelector("tbody th")).width * 2) / 2,
       winners: [...table.querySelectorAll("td[data-win]")].map((td) => td.textContent.replace(/^Best: /, "").trim()),
       winWeight: Number(cs(table.querySelector("td[data-win]")).fontWeight),
@@ -354,6 +371,15 @@ export default async function figureParity({ page, origin, step, shot }) {
         if (kind === "line" || kind === "parts") {
           console.log(`${name} ${kind} headRow: app ${measured.headRow}, prototype ${expected.headRow} (#486)`);
           delete expected.headRow;
+        }
+        if (kind === "compare") {
+          const near = expected.rowFill.map((fill, row) => Math.abs(fill - 1) <= TEXT_MARGIN || Math.abs(measured.rowFill[row] - 1) <= TEXT_MARGIN);
+          step(`${name} compare rowFill: within ${TEXT_MARGIN} of the prototype's`, expected.rowFill.every((fill, row) => Math.abs(measured.rowFill[row] - fill) <= TEXT_MARGIN), `app ${JSON.stringify(measured.rowFill)}, prototype ${JSON.stringify(expected.rowFill)}`);
+          if (near.includes(true)) console.log(`${name} compare rows ${near.flatMap((is, row) => (is ? [row + 1] : [])).join(", ")}: height not compared, a cell is within ${TEXT_MARGIN * 100}% of wrapping`);
+          measured.rowHeights = measured.rowHeights.filter((_, row) => !near[row]);
+          expected.rowHeights = expected.rowHeights.filter((_, row) => !near[row]);
+          delete measured.rowFill;
+          delete expected.rowFill;
         }
         // The plan gives Plot a Data action the prototype lacks (docs/slices/25.md, 25c Turn 2 step 6).
         if (kind === "plot") expected.actions = ["Data", ...expected.actions];
