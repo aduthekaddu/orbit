@@ -7,7 +7,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react";
 import type { Artifact, ArtifactKind } from "@/lib/artifacts/detect";
 import type { ArtifactDetail, ArtifactListItem, ArtifactPage, ArtifactVersionSummary } from "@/lib/artifacts/store";
 import { requestJson, useLatestRequest } from "@/lib/request-json";
-import { EmptyPage } from "@/components/empty-page";
+import { PageFrame } from "@/components/page/page-frame";
 import { updateListItems, useCursorList } from "@/components/use-cursor-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { rememberArtifactCode } from "./artifact-diff";
 import { ArtifactList } from "./artifact-list";
 import { ArtifactPanel, type RenameResult } from "./artifact-panel";
+import { ErrorLine, PanelBar, TOUCH_ICON } from "./panel-chrome";
 import { versionSummary } from "./artifact-versions";
 
 const WIDE_SCREEN = "(min-width: 1024px)";
@@ -152,9 +153,9 @@ function openedRow(root: HTMLElement | null) {
 
 function BackBar({ onBack }: { onBack: () => void }) {
   return (
-    <div className="flex shrink-0 items-center border-b p-2 lg:hidden">
-      <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className="pointer-coarse:size-11"><ArrowLeftIcon /></Button>
-    </div>
+    <PanelBar className="lg:hidden">
+      <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className={cn("shrink-0 max-[720px]:size-10", TOUCH_ICON)}><ArrowLeftIcon weight="bold" className="size-4.5" /></Button>
+    </PanelBar>
   );
 }
 
@@ -187,7 +188,7 @@ function DetailPane({ state, renames, onBack, onRetry, onSelectVersion, onRename
   }
   if (state?.status === "loading") {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-card">
+      <div className="flex min-h-0 flex-1 flex-col">
         <BackBar onBack={onBack} />
         <span role="status" className="sr-only">Loading artifact</span>
         <div className="flex flex-col gap-3 p-4">
@@ -199,18 +200,15 @@ function DetailPane({ state, renames, onBack, onRetry, onSelectVersion, onRename
   }
   if (state?.status === "failed") {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-card">
+      <div className="flex min-h-0 flex-1 flex-col">
         <BackBar onBack={onBack} />
-        <div role="alert" className="flex items-center gap-3 p-4 text-sm text-destructive">
-          <span className="min-w-0 flex-1">Could not load artifact</span>
-          <Button variant="outline" size="sm" onClick={() => onRetry(state.id)} className="pointer-coarse:h-11">Retry</Button>
-        </div>
+        <ErrorLine action={<Button onClick={() => onRetry(state.id)}>Retry</Button>}>Could not load artifact</ErrorLine>
       </div>
     );
   }
   if (state?.status === "missing") {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-card">
+      <div className="flex min-h-0 flex-1 flex-col">
         <BackBar onBack={onBack} />
         <p className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">Artifact not found</p>
       </div>
@@ -365,17 +363,24 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   const selectedLineageId = selection.detail?.status === "loading" ? selection.detail.lineageId : shownDetail(selection.detail)?.lineageId ?? null;
 
   if (list.status === "done" && list.data.items.length === 0 && !filtered && !selection.explicit) {
-    return <EmptyPage figure="stack" title="Artifacts" label="No artifacts" />;
+    return (
+      <PageFrame title="Artifacts">
+        <p className="mt-3 text-sm text-muted-foreground">No artifacts</p>
+      </PageFrame>
+    );
   }
 
   const view = selection.explicit ? "detail" : "list";
   return (
     <div ref={root} data-view={view} className="flex h-full min-h-0 min-w-0 flex-1">
+      {/* An open artifact hides the list pane and its title from 721 to 1023 wide. The phone's title is the shell's, and two panes show their own. */}
+      {view === "detail" ? <h1 className="sr-only max-md:hidden lg:hidden">Artifacts</h1> : null}
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col lg:w-80 lg:flex-none lg:shrink-0 lg:border-r", view === "detail" && "max-lg:hidden")}>
-        <div className="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-3">
-          <h1 className="px-1 text-xl font-semibold tracking-tight max-md:hidden">Artifacts</h1>
+        <div className="flex shrink-0 flex-col px-4 pt-7 pb-3 max-md:pt-3">
+          <h1 className="text-h1 text-foreground max-md:hidden">Artifacts</h1>
           <Input
             type="search"
+            className="mt-4 max-md:mt-0"
             aria-label="Search artifacts"
             placeholder="Search"
             value={filter.q}
@@ -384,6 +389,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
           <ToggleGroup
             type="single"
             aria-label="Kind"
+            className="mt-3"
             value={filter.kind}
             // Radix's single ToggleGroup sends "" when the chosen pill is pressed again.
             onValueChange={(value) => { if (value) applyFilter({ ...filter, kind: value as KindFilter }, 0); }}

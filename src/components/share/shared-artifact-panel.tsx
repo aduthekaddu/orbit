@@ -5,6 +5,7 @@ import { XIcon } from "@phosphor-icons/react";
 import type { ArtifactKind } from "@/lib/artifacts/detect";
 import { cn } from "@/lib/utils";
 import { ArtifactFrame } from "@/components/artifacts/artifact-frame";
+import { PanelBar, TOUCH_ICON } from "@/components/artifacts/panel-chrome";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ScrollFade } from "@/components/ui/scroll-fade";
@@ -82,10 +83,10 @@ export function SharedArtifactPanel({ artifact, frames, onClose, returnFocus }: 
             desktop ? "right-0 left-auto w-[min(48rem,100vw)] translate-x-0 border-0 border-l" : "left-0 w-screen translate-x-0 border-0",
           )}
         >
-          <div className="flex shrink-0 items-center gap-1 border-b p-2">
-            <DialogTitle className="min-w-0 flex-1 truncate pl-1 text-sm font-medium leading-normal">{artifact.title}</DialogTitle>
-            <Button data-autofocus variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
-          </div>
+          <PanelBar>
+            <DialogTitle className="min-w-0 flex-1 truncate text-title font-title leading-5 text-foreground max-[720px]:px-1">{artifact.title}</DialogTitle>
+            <Button data-autofocus variant="ghost" size="icon" aria-label="Close" onClick={onClose} className={cn("max-[720px]:size-10", TOUCH_ICON)}><XIcon weight="bold" className="size-4.5" /></Button>
+          </PanelBar>
           <Frame key={artifact.index} artifact={artifact} frames={frames} onClose={onClose} />
         </DialogContent>
       ) : null}

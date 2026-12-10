@@ -395,6 +395,37 @@ async function overlays(browser, reduced) {
   return { menu, menuLabel, palette, calm, large };
 }
 
+// The parts the artifact screens follow (slice 30): the header and its two lines, the selected sidebar row, the code
+// surface, and the settings page's title and status word.
+async function artifactParts(browser) {
+  const chat = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  const parts = {
+    header: await partOf(chat.page, ".header"),
+    hdTitle: await partOf(chat.page, ".hd-title"),
+    hdModel: await partOf(chat.page, ".hd-model"),
+    hdIcon: await partOf(chat.page, ".hd-right .icon-btn .ico"),
+    sbChatSelected: await partOf(chat.page, '.sb-chat[aria-current="page"]'),
+    sbIndicator: await partOf(chat.page, ".sb-indicator"),
+    codeSurface: await partOf(chat.page, ".code"),
+    codePre: await partOf(chat.page, ".code pre"),
+  };
+  await chat.context.close();
+  const phone = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1 });
+  const phonePage = await phone.newPage();
+  await phonePage.goto(`${origin}/chat.html?${new URLSearchParams({ theme: "dark", accent: "pear" })}`);
+  await phonePage.evaluate(() => document.fonts.ready);
+  parts.headerPhone = await partOf(phonePage, ".header");
+  parts.hdTitlePhone = await partOf(phonePage, ".hd-title");
+  parts.hdPhoneButton = await partOf(phonePage, ".hd-phone");
+  await phone.close();
+  const settings = await open(browser, "settings.html", { theme: "dark", accent: "pear" });
+  parts.pageTitle = await partOf(settings.page, ".page-title");
+  parts.status = await partOf(settings.page, ".status");
+  parts.statusDot = await partOf(settings.page, ".status", "::before");
+  await settings.context.close();
+  return parts;
+}
+
 // Runs in the page: the animation, background and opacity of the label's ::after copy.
 function copyOf(selector) {
   const style = getComputedStyle(document.querySelector(selector), "::after");
@@ -999,6 +1030,9 @@ try {
   };
   await reducedSettings.context.close();
 
+  say("artifact parts");
+  const artifact = await artifactParts(browser);
+
   say("pages");
   const pages = {};
   for (const width of [1440, 375]) {
@@ -1032,7 +1066,7 @@ try {
     thread,
     focusRing,
     controls,
-    parts: { ...parts, tableFade, menu: motion.menu.parts, menuLabel: motion.menuLabel, palette: motion.palette, calmDialog: motion.calm.parts, largeDialog: motion.large.parts },
+    parts: { ...parts, ...artifact, tableFade, menu: motion.menu.parts, menuLabel: motion.menuLabel, palette: motion.palette, calmDialog: motion.calm.parts, largeDialog: motion.large.parts },
     menu: summarize(motion.menu),
     calmDialog: summarize(motion.calm),
     largeDialog: summarize(motion.large),
