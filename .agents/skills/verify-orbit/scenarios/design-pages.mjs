@@ -165,6 +165,11 @@ function readRows(min) {
 }
 
 // Runs in the page: each status word, its dot and where it sits.
+// Runs in the page: how many status dots are still running a color transition.
+function dotTransitions() {
+  return [...document.querySelectorAll("[data-status-dot]")].flatMap((dot) => dot.getAnimations()).filter((animation) => animation instanceof CSSTransition && animation.playState === "running").length;
+}
+
 function readStatuses() {
   // A shared link's title is its own status; it is read in its own step.
   return [...document.querySelectorAll('[data-slot="status"]')].filter((el) => !el.closest("[data-share-row]")).map((el) => {
@@ -348,6 +353,8 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
         const seen = new Map();
         for (const entry of PAGES) {
           await goto(target, entry.path);
+          // A dot changes color over --dur-4 when its state changes, so its color is read once that change has ended.
+          await eventually(() => target.evaluate(dotTransitions), (running) => running === 0, { timeoutMs: 5_000, what: `the status dots on ${entry.name} to finish changing color` });
           for (const status of await target.evaluate(readStatuses)) seen.set(`${entry.name}: ${status.word}`, status);
         }
         const c = checker();
