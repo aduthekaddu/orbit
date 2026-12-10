@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import {
-  BASE, UI, UI_WAIT, REPLY_WAIT, need, withScope, seedLineage, panelReady, chatKit, checker, styleIn, rowStyleIn, transitionOf, sameEasing,
+  BASE, UI, UI_WAIT, REPLY_WAIT, need, withScope, seedLineage, panelReady, chatKit, axTexts, checker, styleIn, rowStyleIn, transitionOf, sameEasing,
   color, shadow, composite, contrast, parseEasing,
 } from "../artifact-kit.mjs";
 
@@ -150,6 +150,11 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
         marks: node.querySelectorAll('svg[viewBox="0 0 24 24"]:has(ellipse[rx="10"][ry="4"])').length,
       };
     }, undefined, { timeout: LOOK_WAIT });
+    // Chromium's accessibility tree, since a reader that speaks generated content says a title the CSS draws twice a second time.
+    const title = (await card.locator("p").first().innerText()).trim();
+    const spoken = (await axTexts(page, card)).filter((text) => text.trim() === title);
+    const stillStreaming = await card.evaluate((node) => node.hasAttribute("data-streaming"));
+    step("the accessibility tree holds the streaming title once", stillStreaming && title !== "" && spoken.length === 1, `${JSON.stringify(title)} read ${spoken.length} times, streaming ${stillStreaming}`);
     step("one looping animation runs while a card streams", streaming.loops.length === 1, `${streaming.loops.length}: ${streaming.loops.join(", ")}`);
     step("the streaming title wears the shimmer", streaming.backgroundClip === "text" && streaming.animationName === "shimmer-text", `${streaming.backgroundClip} ${streaming.animationName}`);
     step("Open is disabled and no OrbitMark shows while streaming", streaming.disabled === true && streaming.marks === 0, JSON.stringify({ disabled: streaming.disabled, marks: streaming.marks }));
@@ -290,6 +295,20 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     step("Reload, Copy and Download are 32 square icon buttons, 2px apart", icons.problems.length === 0, icons.text());
     await rest();
     await shot("panel-tabs");
+  });
+
+  await section("rename keeps the header's tab order", async () => {
+    await UI.rename(aside).click();
+    const input = UI.titleInput(aside);
+    await need(input, "the rename field");
+    step("while the title is edited the header offers no Rename", await UI.rename(aside).count() === 0, `${await UI.rename(aside).count()} Rename buttons`);
+    await input.press("Tab");
+    const focus = await eventually(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? ""), (label) => label !== "Artifact title", { timeoutMs: UI_WAIT, what: "focus to leave the rename field" });
+    const tips = await page.locator('[data-slot="tooltip-content"]').count();
+    step("Tab from the rename field reaches Close, as before the restyle, and opens no tooltip", focus === "Close" && tips === 0, `focus on ${focus}, ${tips} tooltips`);
+    // A key press is the input now, and the tab mark jumps for it. A click gives the pointer back.
+    await UI.tab(aside, "Preview").click();
+    await rest();
   });
 
   await section("tab views", async () => {

@@ -471,3 +471,33 @@ export async function tapEdges(page, selector) {
   }
   return { count: points.length, found: [...new Set(found)] };
 }
+
+/**
+ * The text Chromium's accessibility tree holds under `locator`'s element, one entry per text node, as a screen reader that
+ * speaks CSS-generated content gets it. Reading the DOM or the CSS cannot see a title that a ::after draws a second time.
+ */
+export async function axTexts(page, locator) {
+  const cdp = await page.context().newCDPSession(page);
+  const mark = `probe-${Math.random().toString(36).slice(2)}`;
+  try {
+    await cdp.send("DOM.enable");
+    await cdp.send("Accessibility.enable");
+    await locator.evaluate((node, value) => node.setAttribute("data-ax-probe", value), mark);
+    const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-ax-probe="${mark}"]` });
+    const { node } = await cdp.send("DOM.describeNode", { nodeId });
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    const byId = new Map(nodes.map((entry) => [entry.nodeId, entry]));
+    const texts = [];
+    const walk = (entry) => {
+      if (!entry) return;
+      if (entry.role?.value === "StaticText" && !entry.ignored) texts.push(entry.name?.value ?? "");
+      for (const child of entry.childIds ?? []) walk(byId.get(child));
+    };
+    walk(nodes.find((entry) => entry.backendDOMNodeId === node.backendNodeId));
+    return texts;
+  } finally {
+    await locator.evaluate((element) => element.removeAttribute("data-ax-probe")).catch(() => {});
+    await cdp.detach().catch(() => {});
+  }
+}
