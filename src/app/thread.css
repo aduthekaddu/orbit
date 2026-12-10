@@ -90,6 +90,11 @@
        last 24px above it and publishes --dock-h. */
     scroll-padding-block: 0.5rem calc(var(--dock-h, 0px) + 0.5rem);
   }
+  /* While Jump to latest shows, its strip (24px above the dock, 44px tall) is opaque too, so a focused control scrolls
+     clear of it. */
+  .thread-pane:has([data-scroll-to-bottom]:enabled) .thread-scroll {
+    scroll-padding-block-end: calc(var(--dock-h, 0px) + 1.5rem + 2.75rem + 0.5rem);
+  }
 
   /* 100cqi is the pane (the thread root is the size container), so the column measures the same as the composer. */
   .thread-column {
