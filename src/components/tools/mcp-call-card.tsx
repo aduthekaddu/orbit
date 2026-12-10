@@ -7,7 +7,7 @@ import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { useAISDKChat } from "@assistant-ui/react-ai-sdk";
 import type { UIMessage } from "ai";
 import { CaretRightIcon, PlugsConnectedIcon } from "@phosphor-icons/react";
-import { ActivityLabel, activityBody, activityCaret, activityLine, activityOpen } from "@/components/chat/activity-line";
+import { ActivityLabel, activityBody, activityCaret, activityDetails, activityLine, activityOpen } from "@/components/chat/activity-line";
 import { useChatId } from "@/components/chat/chat-id";
 import { useReplyLink } from "@/components/chat/reply-link";
 import { Button } from "@/components/ui/button";
@@ -127,7 +127,7 @@ export function McpCallCardView({
         </ScrollFade>
       ) : null}
       {model.output !== undefined ? (
-        <details className={cn("group/line min-w-0 px-4 py-1", cardRule)}>
+        <details className={cn(activityDetails, "group/line min-w-0 px-4 py-1", cardRule)}>
           <summary className={cn(activityLine, activityOpen)}>
             Output
             <CaretRightIcon weight="bold" className={cn(activityCaret, "group-open/line:rotate-90")} />

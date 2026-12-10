@@ -10,7 +10,7 @@ export function GithubOutput({ output, input }: { output: unknown; input?: unkno
       {links.map((link) => (
         <li key={link.href} className={sourceRow}>
           <a href={link.href} target="_blank" rel="noopener noreferrer nofollow" className={sourceLink}>
-            <span className="min-w-0 truncate">{link.title}</span>
+            <span data-source-title className="tool-source-title">{link.title}</span>
           </a>
         </li>
       ))}

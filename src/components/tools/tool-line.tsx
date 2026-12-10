@@ -1,9 +1,9 @@
 "use client";
 
-import type { ComponentType, ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { BookmarkSimpleIcon, CaretRightIcon, GithubLogoIcon, WarningCircleIcon, WrenchIcon, type IconWeight } from "@phosphor-icons/react";
-import { ActivityLabel, activityBody, activityCaret, activityLine, activityMark, activityOpen, activityRunning, activityStill, activityText, splitCount } from "@/components/chat/activity-line";
+import { ActivityLabel, activityBody, activityCaret, activityDetails, activityLine, activityMark, activityOpen, activityRunning, activitySettle, activityStill, activityText, splitCount } from "@/components/chat/activity-line";
 import { summaryFor, type LineKind } from "@/lib/tools/metadata";
 import type { ToolRunEnd } from "@/lib/tools/run-status";
 import { parseSearchRun, type SearchRun } from "@/lib/tools/search-output";
@@ -78,6 +78,9 @@ export function ToolLine({ kind, props, end }: { kind: LineKind; props: ToolCall
   const { label, count } = splitCount(summary);
   const running = end.status === "running";
   const failed = end.status === "failed";
+  // A line that ran in this tab settles from the running ink when its call ends; a saved chat's line is at rest at once.
+  const [ranHere, setRanHere] = useState(running);
+  if (running && !ranHere) setRanHere(true);
   const search = parseSearchRun(kind === "search" ? props.result : undefined);
   const body = bodyFor(kind, props, end, search);
   const detail = savedText(props, end);
@@ -112,8 +115,8 @@ export function ToolLine({ kind, props, end }: { kind: LineKind; props: ToolCall
     );
   }
   return (
-    <details data-tool-name={props.toolName} open={failed} className="group/line my-2 -ml-0.5 min-w-0 first:mt-0">
-      <summary className={cn(activityLine, activityOpen, failed && "text-destructive hover:text-destructive group-open/line:text-destructive")}>{line}</summary>
+    <details data-tool-name={props.toolName} open={failed} className={cn(activityDetails, "group/line my-2 -ml-0.5 min-w-0 first:mt-0")}>
+      <summary className={cn(activityLine, activityOpen, ranHere && activitySettle, failed && "text-destructive hover:text-destructive group-open/line:text-destructive")}>{line}</summary>
       <div className={activityBody}>{body}</div>
     </details>
   );

@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 // The tool line: one line of quiet text with a 14px icon that opens a body in place, the way the reasoning line does
@@ -10,6 +9,12 @@ import { cn } from "@/lib/utils";
  * `activityStill` for no hover change.
  */
 export const activityLine = "tool-line";
+
+/** A search that finishes becomes a new line. It starts in the running ink and settles to its quiet one over `--dur-settle`. */
+export const activitySettle = "tool-line-settle";
+
+/** A `<details>` whose body opens in place: its height travels over `--dur-4` where the browser can animate to `auto`. */
+export const activityDetails = "tool-details";
 
 /** A line that is not a button: running, stopped, or with nothing to open. */
 export const activityStill = "tool-line-still";
@@ -37,15 +42,10 @@ export const activityText = "text-activity text-muted-foreground";
  * readable under it, in forced colors and in print. The copy fades in and out over `--dur-settle`. Its alt text is empty,
  * so a screen reader reads the label once.
  */
-export function ActivityLabel({ text, running, className, children, ...props }: { text: string; running: boolean; className?: string; children?: ReactNode } & Omit<React.ComponentProps<"span">, "children">) {
+export function ActivityLabel({ text, running, className, ...props }: { text: string; running: boolean; className?: string } & Omit<React.ComponentProps<"span">, "children">) {
   return (
-    <span
-      data-tool-label=""
-      data-text={text}
-      className={cn("tool-label", running && "tool-label-running", className)}
-      {...props}
-    >
-      {children ?? text}
+    <span {...props} data-tool-label="" data-text={text} className={cn("tool-label", running && "tool-label-running", className)}>
+      {text}
     </span>
   );
 }
