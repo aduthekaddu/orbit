@@ -124,15 +124,24 @@ const read = async (target, selector, pseudo) => normalize(await target.evaluate
 // The transition `property` an element runs, from the list its computed style holds.
 const transitionOf = (part, property) => part?.transitions[property] ?? part?.transitions.all ?? null;
 
-// Waits for every animation that has an end. A loop never finishes, so it is left out.
+// Waits until no animation that has an end is running. A loop never finishes, so it is left out. The wait is bounded and
+// names what still runs, so an animation that never ends fails the step instead of holding the CI job to its limit.
 const settled = (target) =>
-  target.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity)
-        .map((animation) => animation.finished.catch(() => null)),
-    ),
+  eventually(
+    () =>
+      target.evaluate(() =>
+        document
+          .getAnimations()
+          .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity)
+          .map((animation) => {
+            const element = animation.effect?.target;
+            const name = animation.animationName ?? animation.transitionProperty ?? "animation";
+            const where = element ? `${element.tagName.toLowerCase()}${animation.effect.pseudoElement ?? ""}.${String(element.className?.baseVal ?? element.className).slice(0, 80)}` : "no target";
+            return `${name} on ${where}`;
+          }),
+      ),
+    (running) => running.length === 0,
+    { timeoutMs: 15_000, what: "every animation with an end to finish" },
   );
 
 // Runs in the page: records every transition and animation that starts on an element matching `selector` (pseudo
