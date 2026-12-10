@@ -112,7 +112,7 @@ function ConnectionGroup({
       {list.status === "failed" ? (
         <div role="alert" className="flex items-center gap-2 px-2.5 py-1.5 text-meta text-destructive">
           <WarningCircleIcon weight="bold" className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1">{(list.failure.kind === "http" && list.failure.error) || "Could not load models."}</span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{(list.failure.kind === "http" && list.failure.error) || "Could not load models."}</span>
           <Button size="xs" onClick={onRetry}>
             Retry
           </Button>
@@ -153,7 +153,7 @@ function ModelRow({ model, current, layout, onPick }: { model: ListedModel; curr
       )}
     >
       <span className="min-w-0 flex-1 truncate">{model.id}</span>
-      <ModelBadges caps={model.caps} id={badgesId} className="text-tertiary group-hover/row:text-muted-foreground group-focus-visible/row:text-muted-foreground" />
+      <ModelBadges caps={model.caps} id={badgesId} weight="bold" className="text-tertiary group-hover/row:text-muted-foreground group-focus-visible/row:text-muted-foreground" />
       <CheckIcon weight="bold" aria-hidden className={cn("size-4 shrink-0", current ? "text-foreground" : "invisible")} />
     </button>
   );
