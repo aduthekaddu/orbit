@@ -162,6 +162,11 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
           ref={nav}
           aria-label="Prompts in this chat"
           className="group/map pointer-events-auto absolute top-1/2 right-2 z-10 hidden -translate-y-1/2 @[52rem]/room:block"
+          onFocus={(event) => {
+            // Keyboard focus that arrives from outside the map opens the list, on the trigger or on a row. A row that
+            // gets focus again after a blur would otherwise sit in a closed list and lose focus once it has hidden.
+            if (!event.currentTarget.contains(event.relatedTarget) && event.target.matches(":focus-visible")) setOpen(true);
+          }}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
           }}
@@ -182,10 +187,6 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
             aria-label="Prompts"
             aria-expanded={open}
             aria-controls={panelId}
-            onFocus={(event) => {
-              const fromRail = event.currentTarget.parentElement?.contains(event.relatedTarget);
-              if (!fromRail && event.currentTarget.matches(":focus-visible")) setOpen(true);
-            }}
             onClick={(event) => setOpen(event.detail === 0 || !open)}
             className="absolute -top-4 right-0 h-4 w-5 rounded-md"
           />
