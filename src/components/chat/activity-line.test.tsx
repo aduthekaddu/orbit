@@ -24,3 +24,14 @@ test("only a running label's copy shimmers", () => {
   assert.match(renderToStaticMarkup(<ActivityLabel text="Searching" running />), /tool-label-running/);
   assert.doesNotMatch(renderToStaticMarkup(<ActivityLabel text="Searched" running={false} />), /tool-label-running/);
 });
+
+test("the label's copy is always its text, whatever else a caller passes", () => {
+  const html = renderToStaticMarkup(<ActivityLabel text="Searching" running {...{ "data-text": "Stale" }} />);
+  assert.match(html, /data-text="Searching"[^>]*>Searching</);
+  assert.doesNotMatch(html, /Stale/);
+});
+
+test("a label takes its words from one text prop only", () => {
+  // @ts-expect-error children would let the label and its copy differ
+  assert.match(renderToStaticMarkup(<ActivityLabel text="Searching" running>Other</ActivityLabel>), /Searching/);
+});

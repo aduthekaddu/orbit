@@ -102,8 +102,14 @@ test("a finished search is one closed line that opens to its sources", () => {
   assert.match(html, /^<details data-tool-name="web_search"/);
   assert.doesNotMatch(html, /^<details[^>]* open/);
   assert.equal(line(html), "Searched the web, 3 sources|succeeded");
-  assert.equal(/<summary.*<\/summary>/s.exec(html)?.[0].match(/data-tile/g)?.length ?? 0, 0, "the closed summary holds no tiles");
-  assert.equal(html.match(/data-tile/g)?.length, 3, "the open list holds one tile per result");
+  const summary = /<summary.*<\/summary>/s.exec(html)?.[0];
+  assert.ok(summary, "the line has a summary to read");
+  assert.equal(summary.match(/data-tile/g)?.length ?? 0, 0, "the closed summary holds no tiles");
+  const body = /<\/summary>(<div.*)<\/details>$/s.exec(html)?.[1];
+  assert.ok(body, "the line has a body under its summary");
+  const rows = body.split("<li").slice(1);
+  assert.equal(rows.length, 3, "the open list has one row per result");
+  assert.deepEqual(rows.map((row) => row.match(/data-tile/g)?.length ?? 0), [1, 1, 1], "each result row holds one tile");
   assert.equal(html.match(/target="_blank"/g)?.length, 3);
   assert.doesNotMatch(html, /Web search|Succeeded/);
 });

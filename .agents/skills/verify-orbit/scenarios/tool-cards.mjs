@@ -34,6 +34,9 @@ function readLine(root) {
       hidden: tile.closest('[aria-hidden="true"]') !== null,
       background: getComputedStyle(tile).backgroundColor,
     })),
+    // The visible tiles in each result row of the open list, so a list that lost its tiles or put them all in one row is seen.
+    rowTiles: [...(body?.querySelectorAll("ul > li") ?? [])].map((row) => [...row.querySelectorAll("[data-tile]")].filter((tile) => tile.checkVisibility({ checkVisibilityCSS: true })).length),
+    hasSummary: summary !== null,
     height: Math.round((summary ?? root).getBoundingClientRect().height),
     coarse: matchMedia("(pointer: coarse)").matches,
     rootText: clean(root.innerText).slice(0, 120),
@@ -122,7 +125,7 @@ export default async function toolCards({ page, origin, step, shot }) {
     await shot("search-closed-1440");
     await openLine(search);
     const listed = await search.evaluate(readLine);
-    step("the open search list holds one tile per result, hidden from screen readers", listed.tiles.length === 3 && listed.tiles.every((tile) => !tile.inSummary && tile.hidden), JSON.stringify(listed.tiles));
+    step("the open search list holds one tile per result row, hidden from screen readers", listed.hasSummary && listed.body !== null && JSON.stringify(listed.rowTiles) === "[1,1,1]" && listed.tiles.every((tile) => !tile.inSummary && tile.hidden), JSON.stringify({ rows: listed.rowTiles, tiles: listed.tiles }));
     step("at least two search tiles have different colors", new Set(listed.tiles.map((tile) => tile.background)).size >= 2, JSON.stringify(listed.tiles.map((tile) => tile.background)));
     const opened = await links(search);
     step("opening the search line shows three links that open safely", opened.length === 3 && opened.every((link) => link.target === "_blank" && link.rel === SAFE_REL), JSON.stringify(opened));
@@ -188,11 +191,13 @@ export default async function toolCards({ page, origin, step, shot }) {
       const all = await phone.locator("[data-tool-name]").evaluateAll((roots, source) => roots.map((root) => new Function(`return (${source})`)()(root)), readLine.toString());
       step(`${view.name} touch: every tool line is at least 44px tall`, all.length === 3 && all.every((line) => line.height >= 44), `${all.map((line) => `${line.tag} ${line.height}px`).join(", ")}; pointer coarse ${all[0]?.coarse}`);
       const first = all[0];
-      step(`${view.name} touch: the closed search line holds no tile in its summary`, first !== undefined && !first.tiles.some((tile) => tile.inSummary), JSON.stringify(first?.tiles ?? []));
+      step(`${view.name} touch: the closed search line is a summary that holds no tile`, first !== undefined && first.hasSummary && !first.tiles.some((tile) => tile.inSummary), JSON.stringify(first?.tiles ?? []));
       step(`${view.name} touch: the page does not scroll sideways`, (await phone.evaluate(pageWidth)).scrollWidth <= view.width, JSON.stringify(await phone.evaluate(pageWidth)));
       await phoneSearch.scrollIntoViewIfNeeded();
       await shot(`search-closed-${view.name}`, phone);
       await openLine(phoneSearch, true);
+      const phoneListed = await phoneSearch.evaluate(readLine);
+      step(`${view.name} touch: each result row of the open list shows one tile`, phoneListed.body !== null && JSON.stringify(phoneListed.rowTiles) === "[1,1,1]", JSON.stringify(phoneListed.rowTiles));
       const tapped = await links(phoneSearch);
       step(`${view.name} touch: a tap opens the search line to three safe links`, tapped.length === 3 && tapped.every((link) => link.target === "_blank" && link.rel === SAFE_REL), JSON.stringify(tapped));
       step(`${view.name} touch: the open search line does not scroll the page sideways`, (await phone.evaluate(pageWidth)).scrollWidth <= view.width, JSON.stringify(await phone.evaluate(pageWidth)));

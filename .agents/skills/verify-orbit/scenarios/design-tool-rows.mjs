@@ -4,7 +4,7 @@ import path from "node:path";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { startMockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
 import { startMockSearxng } from "../../../../scripts/qa/mock-searxng.mjs";
-import { ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
+import { composite, contrast, ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
 
 // Slice 29: what a reply shows while and after tools run, against the core prototype's activity line, source list and
 // code block, as scripts/parity/extract-prototype.mjs read them into data/prototype-core.json. Every compare names the
@@ -149,6 +149,33 @@ function fitIn({ minLine }) {
       const clips = style.overflowX !== "visible" && node.scrollWidth > node.clientWidth + 1 && style.textOverflow !== "ellipsis" && !node.closest("[data-scroll-fade], [aria-label$=\"scroll\"]") && node.tagName !== "PRE" && node.tagName !== "CODE";
       if (clips && style.overflowX === "hidden") problems.push(`${name}: text cut in <${node.tagName.toLowerCase()}> (${node.scrollWidth} > ${node.clientWidth})`);
     }
+    // A source row: the title keeps room beside a long host, the snippet shows two lines and no part of a third, and
+    // on touch the link is 44 high, so a tap at the edge of a row opens that row.
+    const links = [...root.querySelectorAll("ul li a")].filter((node) => node.checkVisibility({ checkVisibilityCSS: true }));
+    for (const link of links) {
+      const title = link.querySelector("[data-source-title]");
+      const host = link.querySelector("[data-source-host]");
+      const box = link.getBoundingClientRect();
+      if (title && title.getBoundingClientRect().width < 48) problems.push(`${name}: a source title is squeezed to ${Math.round(title.getBoundingClientRect().width)} wide`);
+      if (host && host.getBoundingClientRect().right > box.right + 0.5) problems.push(`${name}: a source host runs out of its row (${Math.round(host.getBoundingClientRect().right)} > ${Math.round(box.right)})`);
+      if (minLine && box.height < minLine - 0.5) problems.push(`${name}: a source link is ${Math.round(box.height)} high, under ${minLine}`);
+    }
+    if (minLine) {
+      links.slice(0, -1).forEach((link, i) => {
+        const next = links[i + 1];
+        link.scrollIntoView({ block: "center" });
+        const a = link.getBoundingClientRect();
+        const b = next.getBoundingClientRect();
+        if (Math.abs(a.bottom - b.top) > 1) return;
+        const hit = document.elementFromPoint(a.left + a.width / 2, a.bottom - 3)?.closest("a");
+        if (hit !== link) problems.push(`${name}: a tap at the lower edge of a source row opens another row`);
+      });
+    }
+    for (const snippet of root.querySelectorAll("ul li p")) {
+      if (!snippet.checkVisibility({ checkVisibilityCSS: true })) continue;
+      const lineHeight = parseFloat(getComputedStyle(snippet).lineHeight);
+      if (snippet.clientHeight > lineHeight * 2 + 0.5) problems.push(`${name}: a snippet box is ${snippet.clientHeight} high for two ${lineHeight} lines, so part of a third line shows`);
+    }
     // The header of a card does not overlap its status.
     const header = root.querySelector(":scope > div");
     const status = root.querySelector('[role="status"]');
@@ -161,6 +188,38 @@ function fitIn({ minLine }) {
   }
   return problems;
 }
+
+// What a screen reader gets from an element, read from Chromium's accessibility tree: the element's own name, and the
+// text nodes under it, which the name of a status or a summary does not carry.
+async function axOf(target, selector) {
+  const cdp = await target.context().newCDPSession(target);
+  try {
+    await cdp.send("DOM.enable");
+    await cdp.send("Accessibility.enable");
+    const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+    const { node } = await cdp.send("DOM.describeNode", { nodeId });
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    const byId = new Map(nodes.map((entry) => [entry.nodeId, entry]));
+    const start = nodes.find((entry) => entry.backendDOMNodeId === node.backendNodeId);
+    if (!start) throw new Error(`${selector} is not in the accessibility tree`);
+    const texts = [];
+    const walk = (entry) => {
+      if (entry.role?.value === "StaticText") texts.push(entry.name?.value ?? "");
+      else for (const id of entry.childIds ?? []) walk(byId.get(id));
+    };
+    walk(start);
+    return { name: start.name?.value ?? "", texts };
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+}
+
+// Runs in the page: how many lines the first source title takes.
+const titleLinesIn = () => {
+  const title = document.querySelector("[data-source-title]");
+  return title ? Math.round(title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight)) : 0;
+};
 
 export default async function designToolRows({ page, origin, useProvider, step, shot }) {
   const browser = page.context().browser();
@@ -178,16 +237,23 @@ export default async function designToolRows({ page, origin, useProvider, step, 
   const prefs = (data) => page.request.patch(`${origin}/api/preferences`, { data });
   const saved = await (await page.request.get(`${origin}/api/preferences`)).json();
   const contexts = [];
-  const cleanups = [];
+  // Every change this run makes registers its undo as soon as the change exists. The undos run last in, first out, each
+  // one checked, so a throw in the middle of the setup leaves nothing behind and a refused undo fails the run.
+  const undo = [];
+  const track = (what, run) => undo.push({ what, run });
+  const expectOk = async (what, response) => {
+    if (!response.ok()) throw new Error(`${what} answered ${response.status()}`);
+  };
+  track("restore the preferences", () => prefs({ theme: saved.theme, textSize: saved.textSize, replyFont: saved.replyFont, chatWidth: saved.chatWidth, accent: ["pear", "cobalt", "ink"].includes(saved.accent) ? saved.accent : "pear" }).then((response) => expectOk("PATCH /api/preferences", response)));
   // The memory the remember line saves is removed when the scenario ends, so the memory scenario that follows finds none.
   const listMemories = async () => (await (await page.request.get(`${origin}/api/memories?q=${encodeURIComponent("Fly.io")}`)).json()).memories ?? [];
   const memoriesBefore = new Set((await listMemories()).map((memory) => memory.id));
-  cleanups.push(async () => {
-    for (const memory of await listMemories()) if (!memoriesBefore.has(memory.id)) await page.request.delete(`${origin}/api/memories/${memory.id}`);
+  track("remove the memory the remember line saved", async () => {
+    for (const memory of await listMemories()) if (!memoriesBefore.has(memory.id)) await expectOk(`DELETE /api/memories/${memory.id}`, await page.request.delete(`${origin}/api/memories/${memory.id}`));
   });
-  const mcp = await startMockMcp({ generic: true });
-  let searxng = await startMockSearxng();
-  const generic = mcp.generic;
+  let mcp = null;
+  let searxng = null;
+  let generic = null;
   let serverId = null;
   let storageState = null;
   const part = async (name, run) => {
@@ -200,10 +266,12 @@ export default async function designToolRows({ page, origin, useProvider, step, 
   const tokens = (theme) => FIXTURE.tokens[theme].pear;
   const curves = (theme) => ["--ease-out", "--ease-out-strong", "--ease-move", "--ease-standard", "--ease-pop"].map((name) => tokens(theme)[name]);
   const composerReady = (target) => eventually(() => target.getByPlaceholder("Ask anything").isEnabled(), Boolean, { timeoutMs: 15_000, what: "the composer to accept input" });
+  const trackChat = (id) => track(`delete chat ${id}`, async () => expectOk(`DELETE /api/chats/${id}`, await page.request.delete(`${origin}/api/chats/${id}`)));
   const newChat = async (target) => {
     const created = await target.request.post(`${origin}/api/chats`);
     if (created.status() !== 201) throw new Error(`POST /api/chats answered ${created.status()}`);
     const { id } = await created.json();
+    trackChat(id);
     await target.goto(`${origin}/c/${id}`);
     await composerReady(target);
     await target.evaluate(() => document.fonts.ready.then(() => true));
@@ -225,21 +293,37 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     await useProvider();
     await prefs(BASE);
     await page.setViewportSize({ width: 1440, height: 900 });
-    const settings = await page.request.put(`${origin}/api/admin/settings`, { data: { searxngUrl: searxng.url, tavilyApiKey: null } });
-    const github = await page.request.put(`${origin}/api/settings`, { data: { githubToken: mcp.token, githubMcpUrl: mcp.url } });
-    if (settings.status() !== 200 || github.status() !== 200) throw new Error(`fixture settings answered ${settings.status()} and ${github.status()}`);
+    // The settings this run changes are read first and put back as they were. A saved secret cannot be read back, so a
+    // run that finds one stops before it changes anything.
+    const priorAdmin = await (await page.request.get(`${origin}/api/admin/settings`)).json();
+    const priorGithub = await (await page.request.get(`${origin}/api/settings`)).json();
+    if (priorAdmin.tavilyKeySet || priorGithub.githubTokenSet) throw new Error("a Tavily key or a GitHub token is already saved here, and a saved secret cannot be read back to restore it");
+    mcp = await startMockMcp({ generic: true });
+    track("close the mock MCP server", () => mcp.close());
+    generic = mcp.generic;
+    searxng = await startMockSearxng();
+    track("close the mock SearXNG", async () => {
+      if (searxng) await searxng.close();
+    });
+    track("restore the search URL", async () => expectOk("PUT /api/admin/settings", await page.request.put(`${origin}/api/admin/settings`, { data: { searxngUrl: priorAdmin.searxngUrl ?? "" } })));
+    await expectOk("PUT /api/admin/settings", await page.request.put(`${origin}/api/admin/settings`, { data: { searxngUrl: searxng.url } }));
+    track("clear the GitHub token and restore its URL", async () => {
+      await expectOk("PUT /api/settings", await page.request.put(`${origin}/api/settings`, { data: { githubToken: null, githubMcpUrl: priorGithub.githubMcpUrl } }));
+    });
+    await expectOk("PUT /api/settings", await page.request.put(`${origin}/api/settings`, { data: { githubToken: mcp.token, githubMcpUrl: mcp.url } }));
     // The settings page's Check of the saved token, which makes GitHub available to the model once it passes.
     const checked = await page.request.post(`${origin}/api/settings/github/check`, { data: {} });
     const checkedBody = await checked.json();
     if (checked.status() !== 200 || checkedBody.ok !== true) throw new Error(`the GitHub check answered ${checked.status()} ${JSON.stringify(checkedBody).slice(0, 200)}`);
     // A remote tool server for the MCP card, set up through the API. Only the cards below are checked, not the setup.
+    // No other scenario uses this label, so a leftover of an earlier run of this one is removed by it.
     for (const leftover of (await (await page.request.get(`${origin}/api/mcp/servers`)).json()).servers) {
-      if (leftover.label === MCP_LABEL) await page.request.delete(`${origin}/api/mcp/servers/${leftover.id}`);
+      if (leftover.label === MCP_LABEL) await expectOk(`DELETE /api/mcp/servers/${leftover.id}`, await page.request.delete(`${origin}/api/mcp/servers/${leftover.id}`));
     }
     const added = await page.request.post(`${origin}/api/mcp/servers`, { data: { label: MCP_LABEL, url: generic.urls.bearer, authKind: "bearer", bearerToken: generic.bearer } });
     if (added.status() !== 201) throw new Error(`POST /api/mcp/servers answered ${added.status()}`);
     serverId = (await added.json()).id;
-    cleanups.push(() => page.request.delete(`${origin}/api/mcp/servers/${serverId}`));
+    track("delete the MCP server", async () => expectOk(`DELETE /api/mcp/servers/${serverId}`, await page.request.delete(`${origin}/api/mcp/servers/${serverId}`)));
     const tested = await page.request.post(`${origin}/api/mcp/servers/${serverId}/test`);
     if (tested.status() !== 200) throw new Error(`test answered ${tested.status()}`);
     const candidate = await tested.json();
@@ -253,7 +337,7 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     const live = await running.newPage();
     await newChat(live);
     await send(live, "[qa:search] slow orbit");
-    const slowSearch = live.locator('[data-tool-name="web_search"]').last();
+    const slowSearch = live.locator('[data-tool-name="web_search"]').first();
     await slowSearch.locator('[data-tool-status="running"]').waitFor(WAIT);
     await part("the search line while it runs", async () => {
       const P = FIXTURE.activity.dark;
@@ -267,15 +351,44 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         .ok(`border widths ${line.border.join("/")}, the pill's border is gone`, line.border.every((width) => width === 0));
       const after = (await label.count()) > 0 ? await read(label, "::after") : null;
       c.ok("no label element ([data-tool-label]) to carry the running band", after !== null);
-      if (after) c.equal("shimmer duration", after.animation.duration, P.running.copy.duration).equal("shimmer iterations", after.animation.iterations, "infinite");
+      if (after) {
+        c.equal("shimmer duration", after.animation.duration, P.running.copy.duration)
+          .equal("shimmer iterations", after.animation.iterations, "infinite")
+          .equal("shimmer easing", after.animation.easing, P.running.copy.easing)
+          .equal("shimmer band", after.image, P.running.copy.image)
+          .equal("shimmer band size", after.size, P.running.copy.size);
+        // A loop that runs once and stops would pass the checks above, so the band is read again once a lap is over.
+        const laps = () => label.first().evaluate((el) => document.getAnimations().find((animation) => animation.effect?.target === el && animation.effect.pseudoElement === "::after")?.effect.getComputedTiming().currentIteration ?? 0);
+        const lap = await eventually(laps, (count) => count >= 1, { timeoutMs: 6_000, what: "the running band to finish a lap" }).catch(() => null);
+        c.ok("the running band does not start a second lap", lap !== null);
+      }
       c.ok("a running line has no caret and does not open", (await slowSearch.locator("summary").count()) === 0 && (await slowSearch.locator("svg").count()) === 1);
       step("a running search line shimmers, opens nothing and shows no caret", c.problems.length === 0, c.text());
     });
-    // The search gives up after 8 seconds, so the running line is swept at three sizes; the finished lines get the full sweep.
-    await part("the sweep of the running line", async () => sweep(live, "running", step, { touch: false, quick: true }));
     await live.getByRole("button", { name: "Stop", exact: true }).click();
     await slowSearch.locator('[data-tool-status="cancelled"]').waitFor({ timeout: 15_000 });
     await done(live, 15_000);
+    // The search gives up after 8 seconds, so each size of the running sweep gets a search of its own and is read the
+    // moment its line runs: nothing waits in that window but one read and the Stop click. The stopped sweep below
+    // covers the lines this leaves behind.
+    await part("the sweep of the running line", async () => {
+      const failures = [];
+      for (const [width, height] of [[320, 375], [768, 812], [2560, 812]]) {
+        await live.setViewportSize({ width, height });
+        await send(live, "[qa:search] slow orbit");
+        const row = live.locator('[data-tool-name="web_search"]').last();
+        await row.locator('[data-tool-status="running"]').waitFor(WAIT);
+        const problems = await live.evaluate(fitIn, { minLine: 0 });
+        const stillRunning = await row.locator('[data-tool-status="running"]').count();
+        await live.getByRole("button", { name: "Stop", exact: true }).click();
+        await row.locator('[data-tool-status="cancelled"]').waitFor({ timeout: 15_000 });
+        await done(live, 15_000);
+        if (stillRunning === 0) failures.push(`${width}x${height}: the line had stopped running before it was read`);
+        else if (problems.length > 0) failures.push(`${width}x${height}: ${problems.slice(0, 3).join(", ")}`);
+      }
+      await live.setViewportSize({ width: 1440, height: 900 });
+      step("sizes (running): no sideways scroll, no cut text, no overlap at 3 sizes from 320 to 2560 wide", failures.length === 0, failures.join(" | "));
+    });
     await part("the stopped search line", async () => {
       const P = FIXTURE.activity.dark;
       const text = await slowSearch.getByRole("status").innerText();
@@ -296,8 +409,10 @@ export default async function designToolRows({ page, origin, useProvider, step, 
 
     // The code runs live in a chat of their own, saved through the server's write path: no sandbox is needed.
     const runsChat = await live.request.post(`${origin}/api/chats`);
+    await expectOk("POST /api/chats", runsChat);
     const { id: runsId } = await runsChat.json();
-    seedRuns(runsId, RUNS);
+    trackChat(runsId);
+    seedRuns(runsId, [...RUNS, LONG_SEARCH, ...GITHUB_LIST]);
     const runsUrl = `${origin}/c/${runsId}`;
     const code = live.locator('[data-tool-name="run_code"]').first();
     const failedRun = live.locator('[data-tool-name="run_code"]').nth(1);
@@ -307,6 +422,13 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       await composerReady(live);
       await live.evaluate(() => document.fonts.ready.then(() => true));
       await code.locator('[data-tool-status="succeeded"]').waitFor(WAIT);
+      await eventually(() => live.locator('[data-tool-name="run_code"]').count(), (count) => count === 2, { timeoutMs: 15_000, what: "both code runs to draw" });
+      for (const name of ["web_search", "github_list_issues"]) {
+        const root = live.locator(`[data-tool-name="${name}"]`).first();
+        await open(root);
+        await root.locator("ul li a").first().waitFor(WAIT);
+      }
+      await live.evaluate(() => document.fonts.ready.then(() => true));
     };
 
     // --- 2. Every finished state, in one chat ------------------------------------------------------------------------
@@ -317,9 +439,34 @@ export default async function designToolRows({ page, origin, useProvider, step, 
     const issues = page.locator('[data-tool-name="github_list_issues"]');
     await issues.locator('[data-tool-status="succeeded"]').waitFor(WAIT);
     await done(page, 30_000);
+    // The line a search finishes into is a new element, so its settle from the running ink is read the moment it appears.
+    await page.evaluate(() => {
+      window.__settled = [];
+      new MutationObserver((records) => {
+        for (const record of records) for (const added of record.addedNodes) {
+          if (!(added instanceof Element)) continue;
+          for (const el of [added, ...added.querySelectorAll("[data-tool-name]")]) {
+            if (!el.matches("details[data-tool-name='web_search']")) continue;
+            const summary = el.querySelector(":scope > summary");
+            window.__settled.push({ color: getComputedStyle(summary).color, animations: summary.getAnimations().map((animation) => `${animation.animationName ?? animation.transitionProperty}:${animation.effect.getComputedTiming().duration}`) });
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await send(page, "[qa:search] orbit");
     const search = page.locator('[data-tool-name="web_search"]').first();
     await search.locator('[data-tool-status="succeeded"]').waitFor(WAIT);
+    await part("a search that finishes settles into its quiet ink", async () => {
+      const P = FIXTURE.activity.dark;
+      const seen = await page.evaluate(() => window.__settled);
+      const first = seen[0];
+      const c = checker().ok("the finished line was never seen as it appeared", first !== undefined);
+      if (first) {
+        c.color("color as the line appears", parseColor(first.color), P.running.line.color)
+          .ok(`a 300ms settle runs on the line (${first.animations.join(", ") || "none"})`, first.animations.some((animation) => /^tool-settle:300$/.test(animation)));
+      }
+      step("a search that finishes settles from the running ink to the quiet ink over 300ms", c.problems.length === 0, c.text());
+    });
     await done(page, 30_000);
     await send(page, "[qa:remember] I keep every Docker image under 200 MB and deploy from a GitHub Action to Fly.io");
     const memory = page.locator('[data-tool-name="remember"]').last();
@@ -397,6 +544,11 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         step(`${where} the closed search line is the prototype's activity line (28 high, 14/22, quiet ink, caret, no pill)`, c.problems.length === 0, c.text());
         await shot(`search-closed-1440-${theme}`, search);
       });
+      if (theme === "dark") await part("what a screen reader reads on the search line", async () => {
+        const status = await axOf(page, '[data-tool-name="web_search"] [role="status"]');
+        const spoken = status.texts.join("").replace(/\s+/g, " ");
+        step(`the line is read as its words, with no drawn "·" in them (text nodes ${JSON.stringify(status.texts)})`, /^Searched the web ?, ?3 sources$/.test(spoken), spoken);
+      });
       await part(`${where} the search line hovered and open`, async () => {
         const line = lineOf_(search);
         await line.hover();
@@ -466,6 +618,11 @@ export default async function designToolRows({ page, origin, useProvider, step, 
         await settled(page);
         const hovered = await read(row);
         c.color("hovered row fill", hovered.background, P.sources.hover.background).color("hovered row color", hovered.color, P.sources.hover.color);
+        const hostHovered = await read(anchor.locator("[data-source-host]"));
+        const seen = contrast(hostHovered.color.slice(0, 3), composite(hovered.background, T["--bg-page"].slice(0, 3)));
+        c.ok(`the host on a hovered row has contrast ${round(seen)}, under 4.5`, seen >= 4.5);
+        const link = await axOf(page, '[data-tool-name="web_search"] ul li a');
+        c.equal("the link is named by its title", link.name, "Orbit guide");
         await page.mouse.move(2, 2);
         const tiles = await search.locator(":scope > div [data-tile]").count();
         c.equal("one tile per result in the open list", tiles, 3);
@@ -624,14 +781,29 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       await openRuns();
       await sweep(live, "code runs", step, { touch: false });
     });
+    await part("a source with no title is named by its host, and a long title keeps one line", async () => {
+      await openRuns();
+      const untitled = await axOf(live, '[data-tool-name="web_search"] ul li:nth-child(3) a');
+      step("a result with no title is named by its host once", untitled.name === "example.net", `name ${JSON.stringify(untitled.name)}`);
+      const lines = await live.evaluate(titleLinesIn);
+      step("a long source title keeps one line at the normal text size", lines === 1, `${lines} lines`);
+    });
     await prefs({ textSize: "xl" });
     await page.reload();
     await composerReady(page);
     await page.evaluate(() => document.fonts.ready.then(() => true));
+    for (const root of [search, failed, finishedSearch]) {
+      await root.locator("summary, div").first().waitFor(WAIT);
+      await open(root);
+    }
     await part("the sweep of the finished states at the largest text", async () => sweep(page, "finished xl", step, { touch: false, largest: true }));
     await part("the sweep of the code runs at the largest text", async () => {
       await openRuns();
       await sweep(live, "code runs xl", step, { touch: false, largest: true });
+      await live.setViewportSize({ width: 768, height: 812 });
+      const lines = await live.evaluate(titleLinesIn);
+      await live.setViewportSize({ width: 1440, height: 900 });
+      step("a long source title wraps to two lines at the largest text", lines === 2, `${lines} lines`);
     });
     await prefs({ textSize: "md" });
     // The preference reaches an open page late under load, so the page reloads to read at the normal size.
@@ -656,43 +828,76 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       if ((await output.count()) === 1) {
         const o = await read(output);
         c.len("output line height", o.height, 28).color("output line color", o.color, T["--ink-3"]);
+        // The output body opens like a tool line's: its height travels over --dur-4 where the browser can animate to auto.
+        const body = await finished.locator("details").first().evaluate((root) => {
+          const style = getComputedStyle(root, "::details-content");
+          return { transition: [style.transitionProperty, style.transitionDuration], supported: CSS.supports("interpolate-size", "allow-keywords") };
+        });
+        if (body.supported) {
+          const [properties, durations] = body.transition.map((list) => splitTop(list));
+          const at = properties.indexOf("block-size");
+          c.ok(`the output body has no block-size transition (${body.transition[0]})`, at >= 0);
+          if (at >= 0) c.len("output body block-size duration", ms(durations[at % durations.length]), FIXTURE.activity.dark.rest.body.transitions["grid-template-rows"].duration, 5);
+        }
       }
       step("a finished MCP call shows a success dot and an Output line in the activity style", c.problems.length === 0, c.text());
       await shot("mcp-card-finished-1440-dark", finished);
       await sweep(page, "MCP finished", step, { touch: false });
     });
 
-    // Touch: every line takes a 44px tap, and the open lines fit.
+    // Touch: every line takes a 44px tap, and the open lines fit. At the small text size the rem is 15px, so a 44px target
+    // sized in rem is 41px there; the loop reads at that size.
+    await prefs({ textSize: "sm" });
     for (const view of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
       const context = await makeContext({ storageState, viewport: view, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       contexts.push(context);
       const phone = await context.newPage();
       await phone.goto(page.url());
       await composerReady(phone);
-      await phone.locator('[data-tool-status="succeeded"]').first().waitFor(WAIT);
+      for (const selector of ['[data-tool-name="web_search"] [data-tool-status="succeeded"]', '[data-tool-name="remember"] [data-tool-status="succeeded"]', '[data-mcp-call]']) await phone.locator(selector).first().waitFor(WAIT);
       await part(`touch ${view.width}`, async () => {
         const problems = await phone.evaluate(fitIn, { minLine: 44 });
         step(`touch ${view.width}: every line is at least 44 high and nothing runs past the window`, problems.length === 0, problems.join("; "));
         const phoneSearch = phone.locator('[data-tool-name="web_search"]').first();
         const hover = await phoneSearch.evaluate((root) => matchMedia("(hover: hover)").matches);
-        step(`touch ${view.width}: the device has no hover, so no hover color applies`, hover === false, `hover media ${hover}`);
+        step(`touch ${view.width}: the device has no hover media`, hover === false, `hover media ${hover}`);
+        const summary = phoneSearch.locator(":scope > summary");
+        const resting = (await read(summary)).color;
+        await summary.hover();
+        await settled(phone);
+        const hovered = (await read(summary)).color;
+        step(`touch ${view.width}: a hover leaves the line's color as it was`, closeColor(resting, hovered), `resting ${resting.join(",")}, hovered ${hovered.join(",")}`);
+        await phone.mouse.move(0, 0);
         await phoneSearch.scrollIntoViewIfNeeded();
         await shot(`search-closed-${view.width}-dark`, phoneSearch);
         await phoneSearch.locator(":scope > summary").tap();
         await eventually(() => phoneSearch.evaluate((root) => root.open), Boolean, { timeoutMs: 5_000, what: "the phone's search line to open" });
         await settled(phone);
+        const openProblems = await phone.evaluate(fitIn, { minLine: 44 });
+        step(`touch ${view.width}: the open search list fits, and every row is 44 high`, openProblems.length === 0, openProblems.join("; "));
+        const tilesPerRow = await phoneSearch.locator(":scope > div ul li").evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll("[data-tile]")].filter((tile) => tile.checkVisibility({ checkVisibilityCSS: true })).length));
+        step(`touch ${view.width}: each result row of the open list shows one tile`, tilesPerRow.length === 3 && tilesPerRow.every((count) => count === 1), `tiles per row ${JSON.stringify(tilesPerRow)}`);
         await shot(`search-open-${view.width}-dark`, phoneSearch);
         await phone.locator("[data-mcp-call]").last().scrollIntoViewIfNeeded();
         await shot(`mcp-card-${view.width}-dark`, phone.locator("[data-mcp-call]").last());
         await phone.goto(runsUrl);
         await composerReady(phone);
         await phone.locator('[data-tool-name="run_code"]').first().scrollIntoViewIfNeeded();
+        for (const name of ["web_search", "github_list_issues"]) {
+          const root = phone.locator(`[data-tool-name="${name}"]`).first();
+          await root.waitFor(WAIT);
+          if (await root.evaluate((node) => node.matches("details:not([open])"))) await root.locator(":scope > summary").tap();
+          await eventually(() => root.evaluate((node) => node.open), Boolean, { timeoutMs: 5_000, what: `the phone's ${name} line to open` });
+          await root.locator("ul li a").first().waitFor(WAIT);
+        }
+        await settled(phone);
         const runsFit = await phone.evaluate(fitIn, { minLine: 44 });
         step(`touch ${view.width}: the code runs fit the window`, runsFit.length === 0, runsFit.join("; "));
         await shot(`code-card-${view.width}-dark`, phone.locator('[data-tool-name="run_code"]').first());
       });
       await context.close();
     }
+    await prefs({ textSize: "md" });
     await part("the touch shots in Light", async () => {
       await prefs({ theme: "light" });
       const context = await makeContext({ storageState, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -716,13 +921,16 @@ export default async function designToolRows({ page, origin, useProvider, step, 
       await context.close();
     });
   } finally {
-    await prefs({ theme: saved.theme, textSize: saved.textSize, replyFont: saved.replyFont, chatWidth: saved.chatWidth, accent: ["pear", "cobalt", "ink"].includes(saved.accent) ? saved.accent : "pear" }).catch(() => {});
-    for (const context of contexts) await context.close().catch(() => {});
-    for (const cleanup of cleanups) await Promise.resolve(cleanup()).catch(() => {});
-    if (searxng) await searxng.close();
-    await mcp.close();
-    await page.request.put(`${origin}/api/admin/settings`, { data: { searxngUrl: "", tavilyApiKey: null } }).catch(() => {});
-    await page.request.put(`${origin}/api/settings`, { data: { githubToken: null } }).catch(() => {});
+    const failures = [];
+    for (const context of contexts) await context.close().catch((error) => failures.push(`close a window: ${String(error.message).split("\n")[0]}`));
+    for (const { what, run } of undo.reverse()) {
+      try {
+        await run();
+      } catch (error) {
+        failures.push(`${what}: ${String(error.message).split("\n")[0]}`);
+      }
+    }
+    if (failures.length > 0) step("cleanup: every change the run made is undone", false, failures.join("; "));
   }
 }
 
@@ -739,6 +947,24 @@ function seedRuns(chatId, runs) {
     if ("error" in plan || !finishChatReply(plan, parts, redact)) process.exitCode = 1;
   `, chatId, JSON.stringify(runs)], { cwd: path.resolve(".verify/sandbox"), env: { ...process.env, ORBIT_DATA_DIR: path.resolve(".verify/sandbox/data") }, stdio: "pipe" });
 }
+
+// A finished search whose first result has a long host, a long title and a long snippet, and a list of GitHub rows: the
+// shapes that squeeze a source row.
+const LONG_HOST = "a-very-long-subdomain-name.another-long-segment.example-organization-site.co.uk";
+const LONG_SEARCH = {
+  type: "tool-web_search", toolCallId: "seed-search-long", state: "output-available", input: { query: "orbit" },
+  output: {
+    ok: true, query: "orbit", results: [
+      { title: "Orbit guide to the long and winding road of self hosted chat apps with a very long title that runs on", url: `https://${LONG_HOST}/guide`, snippet: "A guide to orbit and its long winding snippet. ".repeat(6).trim(), engine: "searxng" },
+      { title: "Space report", url: "https://example.org/space", snippet: "Space and science.", engine: "searxng" },
+      { title: "", url: "https://example.net/news", snippet: "", engine: "searxng" },
+    ],
+  },
+};
+const GITHUB_LIST = [{
+  type: "tool-github_list_issues", toolCallId: "seed-github", state: "output-available", input: { owner: "aduthekaddu", repo: "orbit" },
+  output: { structuredContent: [1, 2, 3].map((n) => ({ html_url: `https://github.com/aduthekaddu/orbit/issues/${n}`, title: `Issue ${n} with a title that is long enough to read` })) },
+}];
 
 const SOURCE = 'import sys\ndef show():\n    print("  indented ✓ héllo")\n    print("line two")\n    print("err ✗", file=sys.stderr)\nshow()';
 const RUNS = [
