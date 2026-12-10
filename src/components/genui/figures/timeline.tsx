@@ -276,10 +276,12 @@ export function TimelineDrawing({ props, shared }: DrawingProps) {
   }, [text.root]);
   const layout = useMemo(() => (width > 0 ? layoutOf(items, width, range, metrics) : null), [items, width, range, metrics]);
 
-  const [preview, setPreview] = useState<number | null>(null);
+  // Hover and focus each show an event; the hand wins while it is over one, then focus, then a pin.
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   const [stop, setStop] = useState(0);
-  const shown = preview ?? pinned;
+  const shown = hovered ?? focused ?? pinned;
   const nodes = useRef<(SVGGElement | null)[]>([]);
   const focusAt = (index: number) => {
     const to = Math.max(0, Math.min(items.length - 1, index));
@@ -349,7 +351,8 @@ export function TimelineDrawing({ props, shared }: DrawingProps) {
       event.preventDefault();
       setPinned((current) => (current === index ? null : index));
     } else if (event.key === "Escape") {
-      setPreview(null);
+      setHovered(null);
+      setFocused(null);
       setPinned(null);
     }
   };
@@ -357,6 +360,8 @@ export function TimelineDrawing({ props, shared }: DrawingProps) {
   const say = (item: Item) => (
     <>
       <strong>{`${longDate(item.date)}.`}</strong>
+      {/* Two events on one date would say the same words: the live region also says the title. */}
+      <span className="sr-only">{` ${item.event.title}.`}</span>
       {item.event.detail ? ` ${item.event.detail}` : null}
     </>
   );
@@ -436,6 +441,14 @@ export function TimelineDrawing({ props, shared }: DrawingProps) {
           const bottom = layout.mode === "across" ? Math.max(place.ly + 31 * metrics.k + 4, cy + 12) : Math.max(dateY + 6, top + 40);
           const hitX = layout.mode === "across" ? Math.min(place.lx, cx - 12) - 4 : 0;
           const hitW = layout.mode === "across" ? Math.max(place.lx + place.width, cx + 12) - Math.min(place.lx, cx - 12) + 8 : layout.width;
+          // Across, the label and the mark are each a target of their own: one area around both would cover the
+          // labels of other tiers that sit between them.
+          const hits = layout.mode === "across"
+            ? [
+              { x: place.lx - 4, y: place.ly - 4, width: place.width + 8, height: 31 * metrics.k + 8 },
+              { x: cx - 12, y: cy - 12, width: 24, height: 24 },
+            ]
+            : [{ x: hitX, y: top, width: hitW, height: bottom - top }];
           const mark = item.shape === "diamond"
             ? <path data-mark className="tl-mark" d={`M${px(cx)},${px(cy - 7)}L${px(cx + 7)},${px(cy)}L${px(cx)},${px(cy + 7)}L${px(cx - 7)},${px(cy)}Z`} />
             : item.shape === "square"
@@ -459,14 +472,14 @@ export function TimelineDrawing({ props, shared }: DrawingProps) {
               style={hue ? ({ "--hue": hue[0], "--edge": hue[1] } as React.CSSProperties) : undefined}
               onFocus={() => {
                 setStop(k);
-                setPreview(k);
+                setFocused(k);
               }}
-              onBlur={() => setPreview((current) => (current === k ? null : current))}
+              onBlur={() => setFocused((current) => (current === k ? null : current))}
               onPointerEnter={(event) => {
-                if (event.pointerType === "mouse") setPreview(k);
+                if (event.pointerType === "mouse") setHovered(k);
               }}
               onPointerLeave={(event) => {
-                if (event.pointerType === "mouse") setPreview((current) => (current === k ? null : current));
+                if (event.pointerType === "mouse") setHovered((current) => (current === k ? null : current));
               }}
               onClick={() => setPinned((current) => (current === k ? null : k))}
               onKeyDown={(event) => onKey(event, k)}
@@ -482,7 +495,7 @@ export function TimelineDrawing({ props, shared }: DrawingProps) {
               </text>
               <text data-event-date className="tl-date" x={px(titleX)} y={px(dateY)} textAnchor={anchor}>{place.dateText}</text>
               {mark}
-              <rect data-fig-skip className="tl-hit" x={px(hitX)} y={px(top)} width={px(hitW)} height={px(bottom - top)} />
+              {hits.map((hit, h) => <rect key={h} data-fig-skip className="tl-hit" x={px(hit.x)} y={px(hit.y)} width={px(hit.width)} height={px(hit.height)} />)}
             </g>
           );
         })}

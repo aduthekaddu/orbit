@@ -82,6 +82,8 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
   const [exits, setExits] = useState<Exit[]>([]);
   const exitCount = useRef(0);
   const back = useRef(false);
+  const [said, setSaid] = useState("");
+  const refocus = useRef(false);
 
   const apply = (move: CardsMove) => {
     const before = runRef.current;
@@ -91,6 +93,12 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
     setRun(next.run);
     if (next.answer) raiseAnswer(next.answer, onAnswer);
     back.current = move.kind === "step" && move.by === -1;
+    // A key can change the card while focus stays on a button whose name does not change: say the card.
+    const after = next.run;
+    if (after.phase === "study") setSaid(`${move.kind === "grade" ? (move.grade === "known" ? "Known. " : "Again. ") : ""}${cards[after.order[after.pos]].front}, ${after.pos + 1} of ${after.order.length}.`);
+    else setSaid(`${after.grades.filter((mark) => mark === "known").length} of ${total} known.`);
+    // Review and Start over leave the end, and the button that had focus goes with it: focus the deck.
+    if (move.kind === "restart" && figureRef.current?.contains(document.activeElement)) refocus.current = true;
     if (before.phase !== "study" || !(move.kind === "grade" || (move.kind === "step" && move.by === 1))) return;
     // The card that leaves the top plays its exit above the stack, unless the new pass still holds it in view, where CSS
     // carries it to its new slot.
@@ -106,6 +114,12 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
     if (!ended) return;
     if (figureRef.current?.contains(document.activeElement) || document.activeElement === document.body) endRef.current?.focus({ preventScroll: true });
   }, [ended]);
+
+  useLayoutEffect(() => {
+    if (!refocus.current || run.phase !== "study") return;
+    refocus.current = false;
+    deckRef.current?.focus({ preventScroll: true });
+  }, [run]);
 
   // A card coming back by the left arrow slides in from the left, turned 3 degrees.
   const top = run.phase === "study" ? run.order[run.pos] : null;
@@ -234,6 +248,7 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
             {strip}
           </>
         )}
+        <p aria-live="polite" className="sr-only">{said}</p>
       </div>
     </FigureFrame>
   );

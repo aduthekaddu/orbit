@@ -805,6 +805,11 @@
   cursor: default;
   text-rendering: geometricPrecision;
 }
+/* In its sideways scroller a finger must move the drawing both ways (the plot also takes a touch to drag its hairline). */
+.fig-hscroll .tl-svg,
+.fig-hscroll .pl-svg {
+  touch-action: pan-x pan-y;
+}
 .tl-line {
   stroke: color-mix(in srgb, var(--ink) 42%, transparent);
   stroke-width: 1.5;

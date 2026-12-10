@@ -63,7 +63,9 @@ export function QuizDrawing({ props, onAnswer }: DrawingProps) {
     } else if (move.kind === "next" || move.kind === "restart") {
       want.current = next.run.phase === "done" ? "end" : "row";
       setRow(0);
-      setSaid("");
+      // Focus lands on a row or an end button, whose name does not carry the new prompt or the score: say it.
+      const right = next.run.picks.filter((pick, k) => pick === questions[k].answer).length;
+      setSaid(next.run.phase === "done" ? `${right} of ${total} right.` : `Question ${next.run.at + 1} of ${total}. ${questions[next.run.at].prompt}`);
     }
   };
 
@@ -127,6 +129,11 @@ export function QuizDrawing({ props, onAnswer }: DrawingProps) {
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    // A held key repeats: without this, held Enter picks, goes on through Next, then picks on the next question.
+    if (event.repeat && (event.key === "Enter" || event.key.length === 1)) {
+      event.preventDefault();
+      return;
+    }
     const current = runRef.current;
     const key = event.key.toUpperCase();
     if (current.phase === "ask" && key.length === 1) {

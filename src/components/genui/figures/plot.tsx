@@ -30,8 +30,10 @@ const HUES = ["var(--data-1-edge)", "var(--data-2-edge)", "var(--data-3-edge)"];
 const LEAST_WIDTH = 200;
 const px = (value: number) => Number(value.toFixed(2));
 const minus = (text: string) => text.replace(/^-/, "−");
-/** A slider's value as the prototype prints it: two decimals. */
-const fmtK = (value: number) => minus((Math.round(value * 100) / 100).toFixed(2));
+/** Decimals that show each step of a slider: two, as the prototype prints, or more for a finer step, up to six. */
+const digitsOf = (param: Param) => Math.min(6, Math.max(2, Math.ceil(-Math.log10(param.step ?? (param.max - param.min) / 100) - 1e-9)));
+/** A slider's value at its step's precision. */
+const fmtK = (value: number, digits = 2) => minus(value.toFixed(digits));
 const fmtY = (value: number) => (!Number.isFinite(value) ? "—" : Math.abs(value) < 0.005 ? "0.00" : minus(value.toFixed(2)));
 const numbers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
 const fmtTick = (value: number) => minus(numbers.format(value));
@@ -56,31 +58,56 @@ function piText(value: number) {
 }
 
 /**
- * An expression as people write it, with the sliders' values in place: "2*pi/k" reads "2π ÷ 2.00". A slider's name is
- * replaced where it stands alone or before x; each value is marked so the equation can set it in bold.
+ * An expression as people write it, with the sliders' values in place: "2*pi/k" reads "2π ÷ 2.00" and "k*x" reads
+ * "2.00x". A product is written without its sign only after a number, π or ")" and before a name or "(", so names never
+ * run together ("x*k" reads "x × 2.00"). Each value is marked so the equation can set it in bold.
  */
 function pretty(source: string, params: Param[], values: Record<string, number>): (string | { value: string })[] {
-  const text = source.replace(/\*(?=[A-Za-z(])/g, "").replace(/\s*\*\s*/g, " × ").replace(/\s*\/\s*/g, " ÷ ").replace(/(?<![A-Za-z_])pi(?![A-Za-z_])/g, "π");
-  const names = params.map((param) => param.name).sort((p, q) => q.length - p.length);
-  if (!names.length) return [text];
-  const pattern = new RegExp(`(?<![A-Za-z_])(${names.map((name) => name.replace(/[^A-Za-z_]/g, "")).join("|")})(?![A-Za-wyz_])`, "g");
+  const tokens = source.match(/[A-Za-z_]+|\d+\.?\d*|\.\d+|\s+|\S/g) ?? [];
+  const byName = new Map(params.map((param) => [param.name, param]));
   const parts: (string | { value: string })[] = [];
-  let at = 0;
-  for (const match of text.matchAll(pattern)) {
-    if (match.index > at) parts.push(text.slice(at, match.index));
-    parts.push({ value: fmtK(values[match[1]]) });
-    at = match.index + match[0].length;
-  }
-  if (at < text.length) parts.push(text.slice(at));
-  return parts;
+  const push = (part: string | { value: string }) => {
+    const last = parts.at(-1);
+    if (typeof part === "string" && typeof last === "string") parts[parts.length - 1] = last + part;
+    else parts.push(part);
+  };
+  const solid = (k: number, by: number) => {
+    for (let i = k + by; i >= 0 && i < tokens.length; i += by) if (!/^\s+$/.test(tokens[i])) return tokens[i];
+    return "";
+  };
+  tokens.forEach((token, k) => {
+    if (/^\s+$/.test(token)) {
+      if (!/^[*/]$/.test(solid(k, -1)) && !/^[*/]$/.test(solid(k, 1))) push(token);
+    } else if (token === "*") {
+      const before = solid(k, -1), after = solid(k, 1);
+      const quantity = /^[\d.]/.test(before) || before === "pi" || before === ")" || byName.has(before);
+      push(quantity && /^[A-Za-z_(]/.test(after) && !byName.has(after) ? "" : " × ");
+    } else if (token === "/") push(" ÷ ");
+    else if (token === "pi") push("π");
+    else {
+      // A label may write a product as people do, "kx": a slider's name joined to x.
+      const name = byName.has(token) ? token : token.endsWith("x") && byName.has(token.slice(0, -1)) ? token.slice(0, -1) : null;
+      if (name === null) push(token);
+      else {
+        push({ value: fmtK(values[name], digitsOf(byName.get(name)!)) });
+        if (name !== token) push("x");
+      }
+    }
+  });
+  return parts.length ? parts : [source];
 }
 const plain = (parts: (string | { value: string })[]) => parts.map((part) => (typeof part === "string" ? part : part.value)).join("");
+
+/** The furthest from 0 an automatic y range reaches, so its span and every scale step stay finite. */
+const Y_LIMIT = 1e300;
 
 /** The y range a plot with no `y` shows: what its curves take at the sliders' first values, outliers left out. */
 function autoRange(trees: PlotNode[], values: Record<string, number>, x: [number, number]): [number, number] {
   const ys: number[] = [];
   for (const tree of trees) for (const piece of samplePlot(tree, values, x, Infinity, 120)) for (const point of piece) ys.push(point.y);
   if (!ys.length) return [-1, 1];
+  // A range wider than about 1e308 has a span that is not a number: the ends are held well inside it.
+  for (let i = 0; i < ys.length; i++) ys[i] = Math.max(-Y_LIMIT, Math.min(Y_LIMIT, ys[i]));
   ys.sort((p, q) => p - q);
   const low = ys[Math.floor((ys.length - 1) * 0.02)], high = ys[Math.ceil((ys.length - 1) * 0.98)];
   if (high - low < 1e-9) return low === 0 ? [-1, 1] : [low - Math.abs(low) * 0.1, high + Math.abs(high) * 0.1];
@@ -149,7 +176,17 @@ export function PlotDrawing({ props, shared }: DrawingProps) {
     if (!layout) return [];
     const span = yRange[1] - yRange[0];
     const clamp = (value: number) => Math.max(-layout.H * 2, Math.min(layout.H * 3, value));
-    return trees.map((tree) => samplePlot(tree, values, x, span).map((piece) => piece.map((point, i) => `${i ? "L" : "M"}${px(layout.X(point.x))},${px(clamp(layout.Y(point.y)))}`).join("")).join(""));
+    // A point whose place is not a number ends its piece, so no path ever holds NaN.
+    const placed = (piece: { x: number; y: number }[]) => {
+      const runs: string[][] = [[]];
+      for (const point of piece) {
+        const sx = layout.X(point.x), sy = clamp(layout.Y(point.y));
+        if (Number.isFinite(sx) && Number.isFinite(sy)) runs[runs.length - 1].push(`${runs[runs.length - 1].length ? "L" : "M"}${px(sx)},${px(sy)}`);
+        else if (runs[runs.length - 1].length) runs.push([]);
+      }
+      return runs.filter((run) => run.length > 1).map((run) => run.join("")).join("");
+    };
+    return trees.map((tree) => samplePlot(tree, values, x, span).map(placed).join(""));
   }, [layout, trees, values, x, yRange]);
   const readout = readoutTree ? evalPlot(readoutTree, values) : null;
 
@@ -200,8 +237,11 @@ export function PlotDrawing({ props, shared }: DrawingProps) {
   const onKey = (event: KeyboardEvent<SVGSVGElement>) => {
     const step = pi ? Math.PI / 24 : (x[1] - x[0]) / 48;
     const at = hover?.x ?? x[0];
-    const to = ({ ArrowRight: at + step, ArrowLeft: at - step, PageUp: at + step * 6, PageDown: at - step * 6, Home: x[0], End: x[1] } as Record<string, number>)[event.key];
-    if (to !== undefined) {
+    const to = ({ ArrowRight: at + step, ArrowLeft: at - step, PageUp: at + step * 6, PageDown: at - step * 6 } as Record<string, number>)[event.key];
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      showAt(event.key === "Home" ? x[0] : x[1], true);
+    } else if (to !== undefined) {
       event.preventDefault();
       showAt(Math.round(to / step) * step, true);
     } else if (event.key === "Escape") hide();
@@ -255,7 +295,7 @@ export function PlotDrawing({ props, shared }: DrawingProps) {
   const title = spec.title ?? null;
   const clipId = `plot-clip-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
   const readoutSentence = spec.readout && readout !== null ? ` ${spec.readout.label} ${fmtY(readout)}.` : "";
-  const label = `Plot of ${labels.join(" and ")}${params.length ? ` with ${params.map((param) => `${param.label ?? param.name} = ${fmtK(values[param.name])}`).join(", ")}` : ""}.${readoutSentence}`;
+  const label = `Plot of ${labels.join(" and ")}${params.length ? ` with ${params.map((param) => `${param.label ?? param.name} = ${fmtK(values[param.name], digitsOf(param))}`).join(", ")}` : ""}.${readoutSentence}`;
   const pre = client && !drawn && !prefersReducedMotion();
   const narrow = stepOf(width || 480) === "narrow";
 
@@ -306,6 +346,12 @@ export function PlotDrawing({ props, shared }: DrawingProps) {
         if (event.pointerType === "mouse") return;
         if (touch.current) clearTimeout(touch.current);
         touch.current = setTimeout(hide, 1500);
+      }}
+      onPointerCancel={(event) => {
+        // The browser took the touch over to scroll: no pointerup follows.
+        if (event.pointerType === "mouse") return;
+        if (touch.current) clearTimeout(touch.current);
+        hide();
       }}
       onFocus={(event) => {
         if (event.currentTarget.matches(":focus-visible")) showAt(hover?.x ?? (x[0] + x[1]) / 4, true);
@@ -407,11 +453,11 @@ export function PlotDrawing({ props, shared }: DrawingProps) {
                   max={param.max}
                   step={step}
                   value={value}
-                  aria-valuetext={`${param.label ?? param.name} = ${fmtK(value)}`}
+                  aria-valuetext={`${param.label ?? param.name} = ${fmtK(value, digitsOf(param))}`}
                   style={{ "--fill": `${((value - param.min) / (param.max - param.min)) * 100}%` } as CSSProperties}
                   onChange={(event) => setParam(param, Number(event.currentTarget.value))}
                 />
-                <output data-plot-value data-snap className="pl-val">{fmtK(value)}</output>
+                <output data-plot-value data-snap className="pl-val">{fmtK(value, digitsOf(param))}</output>
               </label>
             );
           })}
