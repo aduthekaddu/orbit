@@ -188,6 +188,8 @@ export default async function artifacts({ page, origin, step, shot }) {
   await error.first().waitFor();
   step("runtime error is shown under the preview", true);
   await shot("error");
+  const fix = await panel.getByRole("button", { name: "Fix", exact: true }).evaluate((node) => ({ height: node.getBoundingClientRect().height, fill: getComputedStyle(node).backgroundColor }));
+  step("Fix is the neutral 32 high button, as before the restyle", Math.abs(fix.height - 32) <= 0.5, JSON.stringify(fix));
   await panel.getByRole("button", { name: "Fix", exact: true }).click();
   step("Fix fills the composer with the runtime error", (await composer.inputValue()).includes("Artifact exploded"));
   await close();

@@ -86,7 +86,7 @@ function ArtifactPreview({ artifact, onClose, onFix }: { artifact: Artifact; onC
           </ScrollFade>
           {onFix ? (
             <div className="px-3 pb-3">
-              <Button size="xs" onClick={() => onFix(message)}>Fix</Button>
+              <Button variant="outline" onClick={() => onFix(message)}>Fix</Button>
             </div>
           ) : null}
         </div>
@@ -232,7 +232,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
           <PanelTitle title={title}><KindLine kind={artifact.kind} version={versioned ? stored?.number : undefined} /></PanelTitle>
         )}
         <div className="flex shrink-0 items-center gap-0.5">
-          {stored ? (
+          {stored && rename.status !== "editing" ? (
             <IconAction label="Rename artifact">
               <Button
                 ref={renameButton}

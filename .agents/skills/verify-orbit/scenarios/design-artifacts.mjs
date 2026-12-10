@@ -141,7 +141,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     // One read in the page: the reply streams for about 3 seconds, and a slow runner outlives it between separate reads.
     const streaming = await card.evaluate((node) => {
       const loops = document.getAnimations().filter((a) => node.contains(a.effect?.target) && a.effect?.getComputedTiming().iterations === Infinity).map((a) => a.animationName ?? a.constructor.name);
-      const light = getComputedStyle(node.querySelector("p"), "::after");
+      const light = getComputedStyle(node.querySelector("p > [aria-hidden]"));
       return {
         loops,
         backgroundClip: light.backgroundClip,

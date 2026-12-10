@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useChatId } from "@/components/chat/chat-id";
+import { cn } from "@/lib/utils";
 import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
 import { ErrorLine, PanelBar, PanelTitle, ROW_RULE, TOUCH_ICON } from "./panel-chrome";
 import { useArtifact, WIDE_SCREEN } from "./use-artifact";

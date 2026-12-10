@@ -5,7 +5,6 @@ import type { MouseEvent, Ref } from "react";
 import type { ArtifactKind } from "@/lib/artifacts/detect";
 import { KindLine } from "@/components/artifacts/panel-chrome";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 export const KIND_ICON: Record<ArtifactKind, Icon> = { html: BrowserIcon, svg: FileSvgIcon, react: AtomIcon };
 
@@ -35,8 +34,11 @@ export function ArtifactCard({ kind, title, version, streaming, onOpen, onPreloa
         <KindIcon weight="bold" className="size-4.5" />
       </div>
       <div className="min-w-0 flex-1">
-        {/* While the reply streams, the light of the running label (the activity line's shimmer) crosses the title. */}
-        <p data-text={title} className={cn("relative truncate text-sm font-ui-strong text-foreground", streaming && "after:pointer-events-none after:absolute after:inset-0 after:truncate after:content-[attr(data-text)] after:shimmer-text")}>{title}</p>
+        {/* While the reply streams, the light of the running label (the activity line's shimmer) crosses the title. The light is a copy of the title that assistive technology skips, so the title is read once. */}
+        <p className="relative truncate text-sm font-ui-strong text-foreground">
+          {title}
+          {streaming ? <span aria-hidden className="pointer-events-none absolute inset-0 truncate select-none shimmer-text">{title}</span> : null}
+        </p>
         <p className="truncate text-meta text-tertiary"><KindLine kind={kind} version={version} /></p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
