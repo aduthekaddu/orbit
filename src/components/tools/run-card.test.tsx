@@ -29,7 +29,8 @@ function render(overrides: Record<string, unknown>) {
 }
 
 function line(html: string) {
-  const match = /<span([^>]*role="status"[^>]*)>(.*?)<\/span>/s.exec(html);
+  // The status span holds the label span, a hidden ", " and the count span.
+  const match = /<span([^>]*role="status"[^>]*)>((?:<span[^>]*>.*?<\/span>)+)<\/span>/s.exec(html);
   assert.ok(match, "the line has a status");
   const status = /data-tool-status="([a-z]+)"/.exec(match[1])?.[1];
   return `${match[2].replace(/<[^>]+>/g, "")}|${status}`;
@@ -101,7 +102,14 @@ test("a finished search is one closed line that opens to its sources", () => {
   assert.match(html, /^<details data-tool-name="web_search"/);
   assert.doesNotMatch(html, /^<details[^>]* open/);
   assert.equal(line(html), "Searched the web, 3 sources|succeeded");
-  assert.equal(/<summary.*<\/summary>/s.exec(html)?.[0].match(/data-tile="/g)?.length, 3);
+  const summary = /<summary.*<\/summary>/s.exec(html)?.[0];
+  assert.ok(summary, "the line has a summary to read");
+  assert.equal(summary.match(/data-tile/g)?.length ?? 0, 0, "the closed summary holds no tiles");
+  const body = /<\/summary>(<div.*)<\/details>$/s.exec(html)?.[1];
+  assert.ok(body, "the line has a body under its summary");
+  const rows = body.split("<li").slice(1);
+  assert.equal(rows.length, 3, "the open list has one row per result");
+  assert.deepEqual(rows.map((row) => row.match(/data-tile/g)?.length ?? 0), [1, 1, 1], "each result row holds one tile");
   assert.equal(html.match(/target="_blank"/g)?.length, 3);
   assert.doesNotMatch(html, /Web search|Succeeded/);
 });
@@ -275,8 +283,8 @@ test("a GitHub list line links rows that have no html_url through the tool input
     status: { type: "complete" },
   });
   assert.equal(line(html), "List issues on GitHub, 2 results|succeeded");
-  assert.match(html, /href="https:\/\/github.com\/aduthekaddu\/orbit\/issues\/12"[^>]*>Queue lock</);
-  assert.match(html, /href="https:\/\/github.com\/aduthekaddu\/orbit\/issues\/13"[^>]*>Retry budget</);
+  assert.match(html, /href="https:\/\/github.com\/aduthekaddu\/orbit\/issues\/12"[^>]*>(?:<span[^>]*>)?Queue lock</);
+  assert.match(html, /href="https:\/\/github.com\/aduthekaddu\/orbit\/issues\/13"[^>]*>(?:<span[^>]*>)?Retry budget</);
   assert.doesNotMatch(html, /base64/);
 });
 

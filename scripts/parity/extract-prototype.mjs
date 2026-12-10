@@ -426,6 +426,87 @@ async function artifactParts(browser) {
   return parts;
 }
 
+// Runs in the page: the animation, background and opacity of the label's ::after copy.
+function copyOf(selector) {
+  const style = getComputedStyle(document.querySelector(selector), "::after");
+  return {
+    name: style.animationName,
+    duration: style.animationDuration,
+    easing: style.animationTimingFunction,
+    iterations: style.animationIterationCount,
+    image: style.backgroundImage,
+    size: style.backgroundSize,
+    opacity: Number(style.opacity),
+    transition: { property: style.transitionProperty, duration: style.transitionDuration, easing: style.transitionTimingFunction },
+  };
+}
+
+// The activity line and the source list (slice 29), read from chat.html: the second activity (the web search) at rest,
+// hovered and opened by a click, and the first one set to running the way the page's
+// own script does.
+async function activity(browser, theme) {
+  const { context, page } = await open(browser, "chat.html", { theme, accent: "pear" });
+  const act = (n, rest) => `#reply-1 .activity > .act:nth-of-type(${n})${rest ? ` ${rest}` : ""}`;
+  const line = act(2, ".act-line");
+  const withMotion = async (selector, pseudo) => withTransitions(await boxOf(page, selector, pseudo));
+  const rest = {
+    line: { ...(await partOf(page, line)), transitions: (await withMotion(line)).transitions },
+    count: await partOf(page, act(2, ".act-count")),
+    countMark: await partOf(page, act(2, ".act-count"), "::before"),
+    caret: { ...(await partOf(page, act(2, ".act-caret"))), transitions: (await withMotion(act(2, ".act-caret"))).transitions },
+    icon: await partOf(page, act(2, ".ico")),
+    body: await withMotion(act(2, ".act-body")),
+    content: await withMotion(act(2, ".act-content")),
+    caretRotate: await page.evaluate((selector) => getComputedStyle(document.querySelector(selector)).rotate, act(2, ".act-caret")),
+  };
+  await page.locator(line).hover();
+  await page.evaluate(settled);
+  const hover = { line: await partOf(page, line), count: await partOf(page, act(2, ".act-count")), caret: await partOf(page, act(2, ".act-caret")) };
+  await page.locator(line).click();
+  await page.waitForSelector(`${act(2, "")}[data-open]`);
+  await page.evaluate(settled);
+  await page.mouse.move(0, 0);
+  await page.evaluate(settled);
+  const opened = {
+    line: await partOf(page, line),
+    count: await partOf(page, act(2, ".act-count")),
+    caret: await partOf(page, act(2, ".act-caret")),
+    caretRotate: await page.evaluate((selector) => getComputedStyle(document.querySelector(selector)).rotate, act(2, ".act-caret")),
+    content: await partOf(page, act(2, ".act-content")),
+    contentOpacity: await page.evaluate((selector) => Number(getComputedStyle(document.querySelector(selector)).opacity), act(2, ".act-content")),
+    rows: await page.evaluate((selector) => getComputedStyle(document.querySelector(selector)).gridTemplateRows, act(2, ".act-body")),
+  };
+  const sources = {
+    list: await partOf(page, act(2, ".sources")),
+    row: await partOf(page, act(2, ".source")),
+    title: await partOf(page, act(2, ".src-title")),
+    domain: await partOf(page, act(2, ".src-domain")),
+    favicon: await partOf(page, act(2, ".source img")),
+    motion: await withMotion(act(2, ".source")),
+  };
+  await page.locator(act(2, ".source")).first().hover();
+  await page.evaluate(settled);
+  sources.hover = await partOf(page, act(2, ".source"));
+  await page.mouse.move(0, 0);
+  await page.evaluate((selector) => document.querySelector(selector).setAttribute("data-state", "running"), act(1, ""));
+  await page.mouse.move(0, 0);
+  await page.waitForFunction((selector) => getComputedStyle(document.querySelector(selector), "::after").opacity === "1", act(1, ".act-label"));
+  const running = { line: await partOf(page, act(1, ".act-line")), copy: await page.evaluate(copyOf, act(1, ".act-label")) };
+  const code = { head: await partOf(page, ".code-head"), lang: await partOf(page, ".code-lang"), card: await partOf(page, ".code"), pre: await partOf(page, ".code pre") };
+  await context.close();
+  return { rest, hover, open: opened, sources, running, code };
+}
+
+// The settings page's status word and its dot, the pattern the code and MCP cards reuse.
+async function statusWord(browser, theme) {
+  const { context, page } = await open(browser, "settings.html", { theme, accent: "pear" });
+  const word = await partOf(page, '.status[data-status="working"]');
+  const dot = await partOf(page, '.status[data-status="working"]', "::before");
+  const dotError = await partOf(page, '.status[data-status="unreachable"]', "::before");
+  await context.close();
+  return { word, dot, dotError };
+}
+
 // Runs in the page: the transitions an element runs in its current state, from computed style.
 function transitionsIn({ selector, pseudo }) {
   const el = document.querySelector(selector);
@@ -989,6 +1070,8 @@ try {
     menu: summarize(motion.menu),
     calmDialog: summarize(motion.calm),
     largeDialog: summarize(motion.large),
+    activity: { dark: await activity(browser, "dark"), light: await activity(browser, "light") },
+    status: { dark: await statusWord(browser, "dark"), light: await statusWord(browser, "light") },
     reducedMotion: {
       menu: { enter: reducedMotion.menu.enter, exit: reducedMotion.menu.exit },
       calmDialog: { enter: reducedMotion.calm.enter, exit: reducedMotion.calm.exit, backdrop: reducedMotion.calm.backdrop },

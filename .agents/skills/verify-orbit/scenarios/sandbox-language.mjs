@@ -29,6 +29,13 @@ async function inspect(card) {
       headerFits: header.scrollWidth <= header.clientWidth + 1,
       sourceColor: node.querySelector("pre") ? surface(node.querySelector("pre")) : null,
       outputColor: node.querySelector("[data-code-stdout], [data-code-stderr]") ? surface(node.querySelector("[data-code-stdout], [data-code-stderr]")) : null,
+      outputRule: (() => {
+        for (let current = node.querySelector("[data-code-stdout], [data-code-stderr]"); current && current !== node; current = current.parentElement) {
+          const width = parseFloat(getComputedStyle(current).borderTopWidth);
+          if (width > 0) return width;
+        }
+        return 0;
+      })(),
     };
   });
 }
@@ -71,7 +78,7 @@ export default async function sandboxLanguage({ page, origin, useProvider, step,
   for (let index = starts[rejected]; index < starts[rejected + 1]; index += 1) bare = bare && (await inspect(cards.nth(index))).language === null;
   step("every card of the rejected Ruby call shows no language", bare, `${starts[rejected + 1] - starts[rejected]} cards`);
   const python = await inspect(cards.first());
-  step("the source and the output sit on different surfaces", python.sourceColor !== null && python.outputColor !== null && python.sourceColor !== python.outputColor, `source ${python.sourceColor}, output ${python.outputColor}`);
+  step("the source and the output are regions of one surface, the output hung from a 1px rule", python.sourceColor !== null && python.sourceColor === python.outputColor && python.outputRule === 1, `source ${python.sourceColor}, output ${python.outputColor}, rule ${python.outputRule}px`);
   await cards.first().evaluate((node) => node.scrollIntoView({ block: "center" }));
   await shot("python");
   await cards.nth(1).evaluate((node) => node.scrollIntoView({ block: "center" }));
