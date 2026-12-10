@@ -30,10 +30,9 @@ const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [
   { file: "src/components/ui/menu-surface.ts", contains: "z-50 rounded-lg bg-popover", reason: "the menu, popover and select panel; menu and select rows draw an inset outline, popover controls show theirs" },
   { file: "src/components/ui/sheet.tsx", contains: "fixed inset-x-0 bottom-0 z-50", reason: "the sheet panel; its controls show the outline" },
   { file: "src/components/genui/registry.tsx", contains: "} outline-none", reason: "the editable code inside a frame that marks focus with has-[[role=textbox]:focus] on its border" },
-  { file: "src/components/chat/composer.tsx", contains: "block max-h-60 min-h-12", reason: WRAPPER },
+  { file: "src/components/chat/composer.tsx", contains: "cmp-input text-field outline-none", reason: WRAPPER },
   { file: "src/components/chat/message-editor.tsx", contains: "block max-h-[60vh] min-h-24", reason: EDITOR },
-  { file: "src/components/chat/messages.tsx", contains: "block max-h-60 max-w-full resize-none", reason: EDITOR },
-  { file: "src/components/chat/model-picker-panel.tsx", contains: "h-9 min-w-0 flex-1 bg-transparent text-field outline-none", reason: WRAPPER },
+  { file: "src/components/chat/messages.tsx", contains: "cmp-input text-field outline-none", reason: WRAPPER },
   { file: "src/components/chat/code-block.tsx", contains: "block max-h-[60vh] min-h-20", reason: EDITOR },
   { file: "src/components/shell/command-palette.tsx", contains: "h-full min-w-0 flex-1 bg-transparent text-field", reason: "the palette's search field shows a caret, as every search box in a dialog does" },
 ];

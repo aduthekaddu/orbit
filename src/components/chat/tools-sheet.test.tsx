@@ -7,6 +7,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import { eventually } from "@/lib/eventually.mjs";
 import type { ToolView } from "@/lib/tools/status";
 import { ToolsPanel } from "./tools-panel";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { createToolsStore, ToolsProvider, ToolsTrigger, type AvailableTool } from "./tools-sheet";
 
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "b1" };
@@ -25,9 +26,11 @@ function Shell({ store, tools, children }: { store: ToolsStore; tools: Available
   return (
     <AppRouterContext.Provider value={router}>
       <PathnameContext.Provider value="/c/chat-1">
-        <ToolsProvider store={store} availableTools={tools}>
-          {children}
-        </ToolsProvider>
+        <TooltipProvider>
+          <ToolsProvider store={store} availableTools={tools}>
+            {children}
+          </ToolsProvider>
+        </TooltipProvider>
       </PathnameContext.Provider>
     </AppRouterContext.Provider>
   );
@@ -88,7 +91,8 @@ function trigger(html: string) {
   const [tag] = startTags(html, /\sdata-tools-trigger=/);
   assert.ok(tag, "the trigger renders");
   const button = outer(html, html.indexOf(tag));
-  return { tag, label: attr(tag, "aria-label"), dots: startTags(button, /\bbg-brand\b/) };
+  const [count] = startTags(button, /\bcmp-count\b/);
+  return { tag, label: attr(tag, "aria-label"), dots: startTags(button, /\bbg-brand\b/), count: count ? textOf(outer(button, button.indexOf(count))) : null };
 }
 
 // --- Network -------------------------------------------------------------------------------------
@@ -225,23 +229,25 @@ test("both layouts link to the Tools page under the switches", () => {
 
 // --- Trigger --------------------------------------------------------------------------------------
 
-test("the trigger reads Tools with no dot while every available tool is on", () => {
-  const { tag, label, dots } = trigger(paintTrigger(saved()));
+test("the trigger reads Tools with no count and no dot while every available tool is on", () => {
+  const { tag, label, dots, count } = trigger(paintTrigger(saved()));
   assert.match(tag, /^<button[^>]*\stype="button"/);
   assert.equal(label, "Tools");
+  assert.equal(count, null);
   assert.deepEqual(dots, []);
 });
 
-test("the trigger counts the available tools this chat turned off and shows the sun dot", () => {
-  const { label, dots } = trigger(paintTrigger(saved(["web_search", "memory"])));
+test("the trigger counts the available tools this chat turned off as a quiet N off, with no accent dot", () => {
+  const { label, dots, count } = trigger(paintTrigger(saved(["web_search", "memory"])));
   assert.equal(label, "Tools (2 off)");
-  assert.equal(dots.length, 1);
-  assert.equal(attr(dots[0], "aria-hidden"), "true");
+  assert.equal(count, "2 off");
+  assert.deepEqual(dots, []);
 });
 
 test("a tool turned off in this chat but no longer available does not count", () => {
-  const { label, dots } = trigger(paintTrigger(saved(["github"]), TOOLS.filter((tool) => tool.id !== "github")));
+  const { label, dots, count } = trigger(paintTrigger(saved(["github"]), TOOLS.filter((tool) => tool.id !== "github")));
   assert.equal(label, "Tools");
+  assert.equal(count, null);
   assert.deepEqual(dots, []);
 });
 

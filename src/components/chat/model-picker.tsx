@@ -1,15 +1,18 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { CaretDownIcon } from "@phosphor-icons/react";
+import { buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
 import { listOf, loadedList, useModelLists, type ModelLists } from "@/components/use-model-lists";
 import type { PickableConnection } from "@/lib/connections";
-import type { Effort } from "@/lib/effort";
 import type { ModelChoice } from "@/lib/model-choice";
+import { EFFORT_LABELS, type Effort } from "@/lib/effort";
 import { choiceLabel, modelLevels } from "@/lib/model-picker";
 import { UNKNOWN_CAPS, type Caps } from "@/lib/file-chips";
+import { cn } from "@/lib/utils";
 import { PickerPanel } from "./model-picker-panel";
 
 export type Picker = {
@@ -101,8 +104,13 @@ export function choiceLevels({ choice, connections, lists, known }: Picker): Eff
   return known?.connectionId === choice.connectionId && known.model === choice.model ? known.levels : null;
 }
 
-const chipClass =
-  "min-w-0 cursor-pointer rounded-full border px-2 py-0.5 font-mono text-meta text-muted-foreground transition-colors duration-150 ease-out hover:border-border-strong hover:text-foreground data-[state=open]:border-border-strong data-[state=open]:text-foreground";
+// The quiet model control (proto/core/css/composer.css .cmp-model): the ghost button's look, the name, ` · ` and the
+// effort, then a caret. Only it gives way in the row: the effort hides under 400px of composer, then the name ends in an
+// ellipsis. The text stays `model · Effort`, so the label reads the same as the reply's.
+const chipClass = cn(
+  buttonVariants({ variant: "ghost" }),
+  "cmp-btn cmp-model h-[var(--cmp-ctl,2rem)] min-w-0 shrink gap-1 pr-2 pl-2.5 font-ui",
+);
 
 export function ModelChip() {
   const picker = useContext(PickerContext);
@@ -110,7 +118,7 @@ export function ModelChip() {
   if (!picker) return <span />;
   const { choice, connections, load, open, setOpen } = picker;
   const levels = choiceLevels(picker);
-  const label = choice ? choiceLabel(choice.model, levels?.length === 0 ? null : choice.effort) : "Model";
+  const effort = choice && levels?.length !== 0 ? choice.effort : null;
 
   function openChange(next: boolean) {
     setOpen(next);
@@ -119,7 +127,17 @@ export function ModelChip() {
 
   const chip = (
     <button type="button" data-model-chip className={chipClass}>
-      <span className="block truncate">{label}</span>
+      {/* One inline label, so the text and innerText read `model · Effort`; it ends in an ellipsis when narrow. */}
+      <span className="model-label">
+        {choice ? choice.model : "Model"}
+        {effort ? (
+          <>
+            <span className="model-dot">{" · "}</span>
+            <span className="model-effort">{EFFORT_LABELS[effort]}</span>
+          </>
+        ) : null}
+      </span>
+      <CaretDownIcon weight="bold" aria-hidden className="size-3.5" />
     </button>
   );
 
@@ -127,7 +145,7 @@ export function ModelChip() {
     return (
       <Popover open={open} onOpenChange={openChange}>
         <PopoverTrigger asChild>{chip}</PopoverTrigger>
-        <PopoverContent side="top" align="start" collisionPadding={8} data-model-picker="popover" className="flex max-h-[min(var(--spacing-picker-height),var(--radix-popover-content-available-height))] w-picker flex-col overflow-hidden">
+        <PopoverContent side="top" align="end" collisionPadding={8} data-model-picker="popover" className="flex max-h-[min(var(--spacing-picker-height),var(--radix-popover-content-available-height))] w-picker flex-col overflow-hidden">
           <PickerPanel layout="popover" />
         </PopoverContent>
       </Popover>
