@@ -49,8 +49,8 @@
     --cmp-rest: calc(2 * var(--cmp-pad) + 1.5rem + var(--cmp-bar-gap) + var(--cmp-ctl));
     --dock-h: calc(var(--cmp-rest) + var(--dock-gap));
     /* Centred on the empty composer, or higher on a short pane so the three recent chats (10px under it) end 16px
-       above the edge. */
-    --lift: max((100cqh - var(--cmp-rest)) / 2 - var(--dock-gap), 1.625rem + 3 * var(--row-h) - var(--dock-gap));
+       above the edge; never so high that a grown composer (a long draft, chips) leaves the pane. */
+    --lift: max(0px, min(max((100cqh - var(--cmp-rest)) / 2 - var(--dock-gap), 1.625rem + 3 * var(--row-h) - var(--dock-gap)), 100cqh - var(--dock-h) - 0.5rem));
   }
 
   /* The thread fades out over 24px where the composer begins, and the gap under it and the gutters beside it hold the
@@ -135,6 +135,18 @@
   .composer[data-refused],
   .composer[data-refused]:has(textarea:focus) {
     box-shadow: inset 0 0 0 1.5px var(--status-warning);
+  }
+  /* The warning ring looks the same with and without focus, and forced colors paint no shadow, so the keyboard's focus
+     is the outline the focus decision names. */
+  .composer[data-refused]:has(textarea:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (forced-colors: active) {
+    .composer:has(textarea:focus-visible) {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
   }
   /* No connection or model yet: no surface, a dashed line. */
   .composer[data-unready] {
@@ -333,6 +345,10 @@
   .cmp-count {
     color: var(--ink-3);
   }
+  /* The hover and open fills lift the count to --ink-2 for AA. */
+  .cmp-btn:is(:hover, :active, [aria-expanded="true"]) .cmp-count {
+    color: var(--ink-2);
+  }
   .cmp-model {
     flex: 0 1 auto;
     min-width: 0;
@@ -387,10 +403,14 @@
       justify-content: center;
     }
   }
+  /* The effort is clipped to nothing, not removed, so the text and the button's name stay `model · Effort`. */
   @container composer (width < 25rem) {
     .cmp-model .model-dot,
     .cmp-model .model-effort {
-      display: none;
+      display: inline-block;
+      width: 0;
+      overflow: hidden;
+      vertical-align: top;
     }
   }
 
@@ -405,6 +425,14 @@
     }
     .cmp-input {
       padding-inline: 0.25rem;
+    }
+  }
+  /* Retry and Remove are each a 44px target side by side, so a tap near one edge never lands on the other. */
+  @media (pointer: coarse) {
+    .file-chip .chip-x {
+      width: var(--spacing-touch);
+      height: var(--spacing-touch);
+      margin-block: calc((2.5rem - var(--spacing-touch)) / 2);
     }
   }
   /* ---------- Phone width: 12px from the bottom edge ---------- */
