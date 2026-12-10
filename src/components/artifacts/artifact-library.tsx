@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { rememberArtifactCode } from "./artifact-diff";
 import { ArtifactList } from "./artifact-list";
 import { ArtifactPanel, type RenameResult } from "./artifact-panel";
-import { ErrorLine, PanelBar } from "./panel-chrome";
+import { ErrorLine, PanelBar, TOUCH_ICON } from "./panel-chrome";
 import { versionSummary } from "./artifact-versions";
 
 const WIDE_SCREEN = "(min-width: 1024px)";
@@ -154,7 +154,7 @@ function openedRow(root: HTMLElement | null) {
 function BackBar({ onBack }: { onBack: () => void }) {
   return (
     <PanelBar className="lg:hidden">
-      <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className="shrink-0 max-[720px]:size-10"><ArrowLeftIcon weight="bold" className="size-4.5" /></Button>
+      <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className={cn("shrink-0 max-[720px]:size-10", TOUCH_ICON)}><ArrowLeftIcon weight="bold" className="size-4.5" /></Button>
     </PanelBar>
   );
 }

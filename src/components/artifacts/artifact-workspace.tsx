@@ -10,7 +10,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useChatId } from "@/components/chat/chat-id";
 import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
-import { ErrorLine, PanelBar, PanelTitle, ROW_RULE } from "./panel-chrome";
+import { ErrorLine, PanelBar, PanelTitle, ROW_RULE, TOUCH_ICON } from "./panel-chrome";
 import { useArtifact, WIDE_SCREEN } from "./use-artifact";
 
 // The panel's preview, code, versions and diff load the first time an artifact opens in a chat.
@@ -22,7 +22,7 @@ function ArtifactHeader({ title, onClose }: { title: string; onClose: () => void
   return (
     <PanelBar>
       <PanelTitle title={title} />
-      <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="shrink-0 max-[720px]:size-10"><XIcon weight="bold" className="size-4.5" /></Button>
+      <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className={cn("shrink-0 max-[720px]:size-10", TOUCH_ICON)}><XIcon weight="bold" className="size-4.5" /></Button>
     </PanelBar>
   );
 }

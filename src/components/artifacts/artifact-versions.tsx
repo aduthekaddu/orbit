@@ -26,7 +26,7 @@ export function ArtifactVersions({ versions, currentId, onSelect }: {
 }) {
   if (versions.length < 2) return null;
   return (
-    <ScrollFade axis="x" fade={PANEL_FADE} className={cn("h-9 shrink-0", ROW_RULE)} scrollerClassName="h-full">
+    <ScrollFade axis="x" fade={PANEL_FADE} className={cn("h-9 shrink-0 pointer-coarse:h-11", ROW_RULE)} scrollerClassName="h-full">
       <div role="group" aria-label="Versions" className="flex h-full w-max items-center gap-1 px-3">
         {versions.map((version) => {
           const current = version.id === currentId;
@@ -37,7 +37,7 @@ export function ArtifactVersions({ versions, currentId, onSelect }: {
               size="xs"
               aria-current={current ? "true" : undefined}
               onClick={() => { if (!current) onSelect?.(version); }}
-              className={cn("tabular-nums", current && "bg-fill-selected text-foreground hover:not-disabled:bg-fill-selected")}
+              className={cn("tabular-nums pointer-coarse:min-w-11", current && "bg-fill-selected text-foreground hover:not-disabled:bg-fill-selected")}
             >
               {`v${version.number}`}
             </Button>

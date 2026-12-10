@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { ArtifactDiff } from "./artifact-diff";
 import { ArtifactFrame } from "./artifact-frame";
 import { ArtifactVersions } from "./artifact-versions";
-import { ErrorLine, KindLine, PANEL_FADE, PanelBar, PanelTitle, ROW_RULE } from "./panel-chrome";
+import { ErrorLine, KindLine, PANEL_FADE, PanelBar, PanelTitle, ROW_RULE, TOUCH_ICON } from "./panel-chrome";
 import { PanelTabs } from "./panel-tabs";
 import { useArtifactTheme } from "./use-artifact-theme";
 
@@ -203,7 +203,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
       <PanelBar>
         {onBack ? (
-          <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className="shrink-0 lg:hidden max-[720px]:size-10"><ArrowLeftIcon weight="bold" className="size-4.5" /></Button>
+          <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} className={cn("shrink-0 lg:hidden max-[720px]:size-10", TOUCH_ICON)}><ArrowLeftIcon weight="bold" className="size-4.5" /></Button>
         ) : null}
         {rename.status === "editing" ? (
           <Input
@@ -241,7 +241,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
                 // Radix opens no tooltip for a prevented focus. It would cover the versions strip and take its clicks.
                 onFocus={(event) => { if (quietFocus.current) event.preventDefault(); }}
                 onClick={() => { if (rename.status !== "saving") startRename(); }}
-                className="max-[720px]:size-10"
+                className={cn("max-[720px]:size-10", TOUCH_ICON)}
               >
                 <PencilSimpleIcon weight="bold" className="size-4.5" />
               </Button>
@@ -253,7 +253,7 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
             </Button>
           ) : null}
           {onClose ? (
-            <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="max-[720px]:size-10"><XIcon weight="bold" className="size-4.5" /></Button>
+            <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className={cn("max-[720px]:size-10", TOUCH_ICON)}><XIcon weight="bold" className="size-4.5" /></Button>
           ) : null}
         </div>
       </PanelBar>
@@ -265,15 +265,15 @@ export function ArtifactPanel({ artifact, stored, onClose, onFix, onSelectVersio
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <span aria-live="polite" className="sr-only">{copied ? "Copied" : failed ? "Copy failed" : ""}</span>
           <IconAction label="Reload">
-            <Button variant="ghost" size="icon" onClick={() => setRevision((current) => current + 1)}><ArrowClockwiseIcon weight="bold" /></Button>
+            <Button variant="ghost" size="icon" onClick={() => setRevision((current) => current + 1)} className={TOUCH_ICON}><ArrowClockwiseIcon weight="bold" /></Button>
           </IconAction>
           <IconAction label={copyLabel}>
-            <Button variant="ghost" size="icon" onClick={() => copy(artifact.code)}>
+            <Button variant="ghost" size="icon" onClick={() => copy(artifact.code)} className={TOUCH_ICON}>
               {copied ? <CheckIcon weight="bold" /> : failed ? <WarningCircleIcon weight="bold" className="text-destructive" /> : <CopyIcon weight="bold" />}
             </Button>
           </IconAction>
           <IconAction label="Download">
-            <Button variant="ghost" size="icon" onClick={download}><DownloadSimpleIcon weight="bold" /></Button>
+            <Button variant="ghost" size="icon" onClick={download} className={TOUCH_ICON}><DownloadSimpleIcon weight="bold" /></Button>
           </IconAction>
         </div>
       </div>

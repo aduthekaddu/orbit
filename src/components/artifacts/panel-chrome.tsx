@@ -9,6 +9,12 @@ import { cn } from "@/lib/utils";
  */
 export const ROW_RULE = "shadow-[inset_0_-1px_0_var(--line)]";
 
+/**
+ * On touch a control keeps a 44 by 44 hit area, drawn by the base layer's ::after. Icon buttons 2px apart would share
+ * pixels and the later one would take a tap meant for the first, so on a coarse pointer an icon button is 44 square.
+ */
+export const TOUCH_ICON = "pointer-coarse:size-11";
+
 /** The color a scroller in the panel fades into: the sheet's surface, else the page. */
 export const PANEL_FADE = "var(--panel-fade, var(--bg-page))";
 
