@@ -174,7 +174,7 @@ export function ArtifactDiff({ current, versions }: { current: { id: string; cod
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className={cn("flex h-9 shrink-0 items-center gap-1.5 px-3", ROW_RULE)}>
+      <div className={cn("flex h-9 shrink-0 items-center gap-1.5 px-3 pointer-coarse:h-11", ROW_RULE)}>
         {baseIsOlder ? picker : open}
         <ArrowRightIcon aria-hidden weight="regular" className="size-3.5 shrink-0 text-muted-foreground" />
         {baseIsOlder ? open : picker}

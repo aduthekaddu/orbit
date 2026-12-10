@@ -151,7 +151,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
       };
     }, undefined, { timeout: LOOK_WAIT });
     // Chromium's accessibility tree, since a reader that speaks generated content says a title the CSS draws twice a second time.
-    const title = (await card.locator("p").first().innerText()).trim();
+    const title = ((await card.getByRole("button", { name: /^Open / }).getAttribute("aria-label")) ?? "").replace(/^Open /, "").trim();
     const spoken = (await axTexts(page, card)).filter((text) => text.trim() === title);
     const stillStreaming = await card.evaluate((node) => node.hasAttribute("data-streaming"));
     step("the accessibility tree holds the streaming title once", stillStreaming && title !== "" && spoken.length === 1, `${JSON.stringify(title)} read ${spoken.length} times, streaming ${stillStreaming}`);
