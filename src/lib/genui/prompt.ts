@@ -8,16 +8,16 @@ import { FIGURES } from "./figures";
 const decisions = FIGURE_TYPES.map((type) => FIGURES[type].decision);
 
 export const RENDER_UI_SYSTEM = [
-  "Answer in plain text. Call render_ui once when a figure explains better than a paragraph or a markdown table, and not otherwise.",
+  "Answer in plain text. Call render_ui once when a figure explains better than a paragraph or a markdown table.",
   "One view per call, and one figure per answer unless the user asks for more.",
-  "Each element has type, props and children; the root element is the figure, with children [].",
+  "elements is an object, not a string; each element has type, props and children; the root is the figure, with children [].",
   "Leave out unused optional fields. Any figure may end with a caption up to 160 characters. Pass numbers as numbers, never as text like \"$1,200\" or \"12%\".",
-  "Use ids exactly as you defined them: x and y name column keys, not labels.",
-  "A bar chart's y is a list of one key, and its category names are the cells of the x column.",
-  "Rows hold as many cells as there are columns. Percent values are the number of percent: 12.5 with format {\"kind\":\"percent\",\"digits\":1}, not 0.125.",
+  "Use ids as defined: x and y name column keys, not labels.",
+  "A bar chart's y is a list of one key; its categories are the x column's cells.",
+  "A row has a cell per column. Percent values are the number of percent: 12.5 with format {\"kind\":\"percent\",\"digits\":1}, not 0.125.",
   "Do not write the data twice: after a figure, add at most two sentences.",
   ...decisions,
-  "Use Table for several columns of data, Metric for one number, Callout for one notice, a markdown table for two or three short columns, plain text for explanations, opinions and short lists, and an artifact, not render_ui, for a free-form page, game or simulation.",
+  "Use Table for several columns of data, Metric for one number, Callout for one notice, a markdown table for two or three short columns, plain text for explanations and short lists, and an artifact, not render_ui, for a free-form page, game or simulation.",
 ].join(" ");
 
 // Not every provider reads a tool's input examples, so the description carries one: a bar chart, which also shows a

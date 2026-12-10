@@ -119,6 +119,20 @@ test("the system text names the length limits a real model overran: a caption's 
   assert.match(RENDER_UI_SYSTEM, /values up to 60 characters/);
 });
 
+test("the system text names what a real model overran on the five new figures: a verdict's reason, a product, elements as text", async () => {
+  // figures-real on 25c: Compare refused for a reason over 200 characters, Plot for sin(2x), Timeline for elements sent as a string.
+  const compare = structuredClone(FIGURES.Compare.examples[0]) as { root: string; elements: Record<string, { props: { verdict: { reason: string } } }> };
+  const withReason = (length: number) => {
+    const spec = structuredClone(compare);
+    spec.elements[spec.root].props.verdict.reason = "x".repeat(length);
+    return parseRenderSpec(spec, "new").ok;
+  };
+  assert.deepEqual([withReason(200), withReason(201)], [true, false], "a reason of 200 characters is accepted and 201 refused");
+  assert.match(FIGURES.Compare.decision, /reason up to 200 characters/);
+  assert.match(FIGURES.Plot.decision, /2\*x, not 2x/);
+  assert.match(RENDER_UI_SYSTEM, /elements is an object, not a string/);
+});
+
 test("the contract states what admission holds numbers and cells to: whole indexes and counts, cells of up to 6 characters", async () => {
   const branches = (await advertised()).properties?.elements?.additionalProperties?.anyOf ?? [];
   const props = (type: string) => branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props;

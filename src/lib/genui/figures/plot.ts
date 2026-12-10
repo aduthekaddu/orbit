@@ -81,7 +81,7 @@ export const plot: FigureDef = {
   schema: plotProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "plot",
   artifactNouns: ["function plot"],
-  decision: "Use Plot for up to 3 functions of x and 4 sliders, using numbers, x, slider names, + - * / ^, sin cos tan sqrt abs exp ln log, pi and e.",
+  decision: "Use Plot for up to 3 functions of x and 4 sliders, using numbers, x, slider names, + - * / ^ (write 2*x, not 2x), sin cos tan sqrt abs exp ln log, pi and e.",
   examples: [
     { root: "p", elements: { p: { type: "Plot", props: { x: [0, 6.28], xTicks: "pi", functions: [{ expr: "sin(k*x)" }], params: [{ name: "k", min: 1, max: 4, value: 2 }] }, children: [] } } },
   ],

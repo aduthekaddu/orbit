@@ -59,7 +59,7 @@ export const compare: FigureDef = {
   schema: compareProps.superRefine(check) as z.ZodType<Record<string, unknown>>,
   noun: "comparison",
   artifactNouns: ["comparison"],
-  decision: "Use Compare for 2 to 5 options on up to 12 criteria; values hold one value per option, in option order.",
+  decision: "Use Compare for 2 to 5 options on up to 12 criteria; values hold one value per option, in option order; a verdict reason up to 200 characters.",
   examples: [
     { root: "m", elements: { m: { type: "Compare", props: { options: [{ id: "a", name: "A" }, { id: "b", name: "B" }], criteria: [{ label: "Price", values: ["$10", "$12"], best: "a" }], verdict: { option: "a", reason: "Cheaper." } }, children: [] } } },
   ],
