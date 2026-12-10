@@ -227,6 +227,7 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
               turns={turns}
               current={position.current}
               onPick={jump}
+              tabbable={open}
               className="max-h-[60vh] overflow-y-auto rounded-lg bg-popover p-1 shadow-float scrollbar-thin"
             />
           </div>
@@ -286,6 +287,7 @@ function PromptList({
   current,
   onPick,
   listRef,
+  tabbable = true,
   className,
   rowClassName,
 }: {
@@ -293,6 +295,8 @@ function PromptList({
   current: number;
   onPick: (index: number) => void;
   listRef?: RefObject<HTMLUListElement | null>;
+  /** False while the list is closed, so Tab skips rows that are still fading out. A pointer still reaches them. */
+  tabbable?: boolean;
   className: string;
   rowClassName?: string;
 }) {
@@ -302,6 +306,7 @@ function PromptList({
         <li key={turn.id}>
           <button
             type="button"
+            tabIndex={tabbable ? undefined : -1}
             onClick={() => onPick(index)}
             aria-current={index === current ? "location" : undefined}
             className={cn(
