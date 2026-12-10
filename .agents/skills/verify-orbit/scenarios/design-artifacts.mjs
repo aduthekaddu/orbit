@@ -65,6 +65,8 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
       { timeoutMs: 15_000, what: "every animation with an end to finish" },
     );
   const rest = () => page.mouse.move(NEUTRAL.x, NEUTRAL.y);
+  // Progress lines for the CI job that hangs after the library search (issue 507). Removed once the cause is known.
+  const trace = (what) => console.log(`trace ${what} ${new Date().toISOString()}`);
   // A computed color the page paints with the accent, anywhere in `locator`'s subtree, at rest.
   const accentUses = (locator, accent) => locator.evaluate((root, want) => {
     const found = [];
@@ -624,6 +626,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     const line = await look(main.getByText("No matching artifacts", { exact: true }));
     const quiet = checker().len("size", line.fontSize, 14).len("line height", line.lineHeight, 20).color("color (--ink-2)", color(line.color), TOK["--ink-2"]);
     step("No matching artifacts is a quiet 14/20 line", quiet.problems.length === 0, quiet.text());
+    trace("clear the search");
     await searchbox.fill("");
   });
 
@@ -631,18 +634,24 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     const main = page.getByRole("main");
     const open = main.locator('[data-artifact-row][aria-current="true"]');
     const other = main.locator("[data-artifact-row]:not([aria-current=\"true\"])").first();
+    trace("wait for a row that is not open");
     await need(other, "a row that is not open");
     // The date is the span after the title in the row's first line.
     const dateOf = (row) => row.locator("span.truncate").first().locator("xpath=following-sibling::span[1]");
     const problems = [];
     try {
       for (const theme of ["dark", "dim", "light"]) {
+        trace(`set ${theme}`);
         await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
         for (const [state, row] of [["resting", other], ["hovered", other], ["selected", open]]) {
+          trace(`${theme} ${state}: ${state === "hovered" ? "hover" : "rest"}`);
           if (state === "hovered") await row.hover();
           else await rest();
+          trace(`${theme} ${state}: settle`);
           await settle();
+          trace(`${theme} ${state}: read`);
           const [bag, date] = [await look(row), await look(dateOf(row))];
+          trace(`${theme} ${state}: page color`);
           const page_ = color(await row.evaluate((node) => {
             let up = node.parentElement;
             while (up && getComputedStyle(up).backgroundColor === "rgba(0, 0, 0, 0)") up = up.parentElement;
