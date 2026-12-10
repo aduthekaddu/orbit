@@ -22,7 +22,8 @@ function readSidebar({ title, hold, pointer }) {
     sameElement: link !== null && link === window.__heldRowLink,
     hydrated: link !== null && Object.keys(link).some((key) => key.startsWith("__reactProps")),
     hovered: row?.matches(":hover") ?? false,
-    actionsShown: actions !== null && getComputedStyle(actions).display !== "none",
+    // The button is always in the tab order and waits at no strength until the row is hovered (slice 26).
+    actionsShown: actions !== null && getComputedStyle(actions).display !== "none" && Number(getComputedStyle(actions).opacity) > 0.5,
   };
 }
 

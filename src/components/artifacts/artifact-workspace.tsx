@@ -124,19 +124,20 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
       />
     </FeatureBoundary>
   ) : null;
-  const stale = context?.refreshFailed ? (
-    <ErrorLine className={ROW_RULE} action={<Button onClick={() => context.refresh()}>Retry</Button>}>Could not refresh artifacts</ErrorLine>
+  // Above the thread the line starts clear of the sidebar (--offset). In the panel it spans the panel.
+  const stale = (className?: string) => context?.refreshFailed ? (
+    <ErrorLine className={cn(ROW_RULE, className)} action={<Button onClick={() => context.refresh()}>Retry</Button>}>Could not refresh artifacts</ErrorLine>
   ) : null;
   return (
     <div className="flex h-full min-h-0 min-w-0">
       <div ref={chat} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* With the panel closed the failure shows above the thread, since an edit in the thread started the refresh. */}
-        {artifact ? null : stale}
+        {artifact ? null : stale("ps-[calc(var(--offset,0px)+1rem)]")}
         <div className="min-h-0 flex-1">{children}</div>
       </div>
       {artifact && wide ? (
         <aside aria-label="Artifact" className="flex h-full min-w-[380px] basis-[45%] shrink-0 flex-col border-l bg-background">
-          {stale}
+          {stale()}
           <div className="min-h-0 flex-1">{panel}</div>
         </aside>
       ) : null}
@@ -154,7 +155,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
             focusComposer();
           }} className="h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)]! [--panel-fade:var(--bg-raised)]">
             <SheetTitle className="sr-only">Artifact</SheetTitle>
-            {stale}
+            {stale()}
             <div className="min-h-0 flex-1">{panel}</div>
           </SheetContent>
         ) : null}

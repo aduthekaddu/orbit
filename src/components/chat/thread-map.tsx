@@ -15,7 +15,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 export type PromptsPlace = "rail" | "header" | "strip";
 
 /**
- * Exactly one control shows. The rail needs a thread 52rem wide, a container query on the thread, so ThreadMap reads
+ * Exactly one control shows. The rail needs 52rem beside the sidebar, a container query on that room, so ThreadMap reads
  * whether the rail is displayed instead of repeating that width. Without the rail, the button goes in the header while
  * the header shows. From 768px with the sidebar open the header is hidden, so the button goes in the strip.
  */
@@ -156,78 +156,81 @@ export function ThreadMap({ viewport, stripSlot, reveal }: {
 
   return (
     <>
-      <nav
-        ref={nav}
-        aria-label="Prompts in this chat"
-        className="group/map absolute top-1/2 right-2 z-10 hidden -translate-y-1/2 @[52rem]/thread:block"
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-        }}
-        onPointerLeave={() => setHoverDismissed(false)}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          const hovering = event.currentTarget.matches(":hover");
-          if (!open && (!hovering || hoverDismissed)) return;
-          event.preventDefault();
-          setHoverDismissed(hovering);
-          setOpen(false);
-          trigger.current?.focus();
-        }}
-      >
-        <button
-          ref={trigger}
-          type="button"
-          aria-label="Prompts"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onFocus={(event) => {
-            const fromRail = event.currentTarget.parentElement?.contains(event.relatedTarget);
-            if (!fromRail && event.currentTarget.matches(":focus-visible")) setOpen(true);
+      {/* The rail measures the room beside the shell's sidebar: the thread spans the pane under it. */}
+      <div className="pointer-events-none absolute inset-y-0 right-0 left-(--offset) @container/room">
+        <nav
+          ref={nav}
+          aria-label="Prompts in this chat"
+          className="group/map pointer-events-auto absolute top-1/2 right-2 z-10 hidden -translate-y-1/2 @[52rem]/room:block"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
           }}
-          onClick={(event) => setOpen(event.detail === 0 || !open)}
-          className="absolute -top-4 right-0 h-4 w-5 rounded-md"
-        />
-        <ol
-          ref={rail}
-          tabIndex={-1}
-          className="flex max-h-[60vh] flex-col items-end gap-2 overflow-y-auto py-2 pr-1 pl-4 scrollbar-none"
+          onPointerLeave={() => setHoverDismissed(false)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            const hovering = event.currentTarget.matches(":hover");
+            if (!open && (!hovering || hoverDismissed)) return;
+            event.preventDefault();
+            setHoverDismissed(hovering);
+            setOpen(false);
+            trigger.current?.focus();
+          }}
         >
-          {turns.map((turn, index) => (
-            <li key={turn.id} className="flex h-0.5 items-center">
-              <span
-                className={cn(
-                  "block h-0.5 rounded-full transition-[width,background-color] duration-(--dur-3) ease-out",
-                  index === position.current
-                    ? "w-5 bg-foreground"
-                    : position.visible[index]
-                      ? "w-4 bg-muted-foreground"
-                      : "w-3 bg-tertiary",
-                )}
-              />
-            </li>
-          ))}
-        </ol>
-        <div
-          id={panelId}
-          className={cn(
-            "absolute top-1/2 right-full w-72 -translate-y-1/2 pr-2 transition-[opacity,translate,visibility] duration-(--dur-3) ease-out-strong",
-            open
-              ? "visible translate-x-0 opacity-100"
-              : cn(
-                  "pointer-events-none invisible translate-x-1 opacity-0",
-                  !hoverDismissed &&
-                    "group-hover/map:pointer-events-auto group-hover/map:visible group-hover/map:translate-x-0 group-hover/map:opacity-100",
-                ),
-          )}
-        >
-          <PromptList
-            turns={turns}
-            current={position.current}
-            onPick={jump}
-            className="max-h-[60vh] overflow-y-auto rounded-lg bg-popover p-1 shadow-float scrollbar-thin"
+          <button
+            ref={trigger}
+            type="button"
+            aria-label="Prompts"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onFocus={(event) => {
+              const fromRail = event.currentTarget.parentElement?.contains(event.relatedTarget);
+              if (!fromRail && event.currentTarget.matches(":focus-visible")) setOpen(true);
+            }}
+            onClick={(event) => setOpen(event.detail === 0 || !open)}
+            className="absolute -top-4 right-0 h-4 w-5 rounded-md"
           />
-        </div>
-      </nav>
+          <ol
+            ref={rail}
+            tabIndex={-1}
+            className="flex max-h-[60vh] flex-col items-end gap-2 overflow-y-auto py-2 pr-1 pl-4 scrollbar-none"
+          >
+            {turns.map((turn, index) => (
+              <li key={turn.id} className="flex h-0.5 items-center">
+                <span
+                  className={cn(
+                    "block h-0.5 rounded-full transition-[width,background-color] duration-(--dur-3) ease-out",
+                    index === position.current
+                      ? "w-5 bg-foreground"
+                      : position.visible[index]
+                        ? "w-4 bg-muted-foreground"
+                        : "w-3 bg-tertiary",
+                  )}
+                />
+              </li>
+            ))}
+          </ol>
+          <div
+            id={panelId}
+            className={cn(
+              "absolute top-1/2 right-full w-72 -translate-y-1/2 pr-2 transition-[opacity,translate,visibility] duration-(--dur-3) ease-out-strong",
+              open
+                ? "visible translate-x-0 opacity-100"
+                : cn(
+                    "pointer-events-none invisible translate-x-1 opacity-0",
+                    !hoverDismissed &&
+                      "group-hover/map:pointer-events-auto group-hover/map:visible group-hover/map:translate-x-0 group-hover/map:opacity-100",
+                  ),
+            )}
+          >
+            <PromptList
+              turns={turns}
+              current={position.current}
+              onPick={jump}
+              className="max-h-[60vh] overflow-y-auto rounded-lg bg-popover p-1 shadow-float scrollbar-thin"
+            />
+          </div>
+        </nav>
+      </div>
       {/* A thread too narrow for the rail gets a button that opens the same list in a bottom sheet. A pick closes the
           sheet first and jumps once focus is free to leave it, so the prompt keeps focus instead of the button. */}
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>

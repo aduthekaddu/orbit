@@ -60,9 +60,6 @@ const LEFTOVERS: Leftover[] = [
   { file: "src/components/share/shared-thread.tsx", name: /^font-mono$/, slice: "32" },
   { file: "src/components/auth/auth-demo.css", name: /^#/, slice: "32" },
   { file: "src/app/icon.svg", name: /^#/, slice: "26" },
-  // The active row's brand bar in the sidebar. The brand dots that later slices also drop (thread map
-  // 27, tools sheet 26, the select's check 24b) are plain bg-brand, which Send uses too, so the scan cannot list them.
-  { file: "src/components/chat/chat-row-menu.tsx", name: /before:bg-brand/, slice: "26" },
   // The sandboxed artifact document sets its own --background, --ring and the rest from ARTIFACT_THEME_TOKENS.
   { file: "src/lib/artifacts/document.ts", name: /^--/, slice: "none: the frame's own variables" },
   { file: "src/lib/artifacts/document.test.ts", name: /^--/, slice: "none: the frame's own variables" },
