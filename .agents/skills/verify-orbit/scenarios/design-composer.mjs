@@ -357,6 +357,11 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
     await eventually(() => target.locator('form button[aria-label^="Remove "]').count(), (count) => count >= before + files.length, { timeoutMs: 15_000, what: "the chips to show" });
     await eventually(() => target.evaluate(() => !document.querySelector("form li .shimmer")), Boolean, { timeoutMs: 15_000, what: "the uploads to finish" });
   };
+  // Takes the staged files off the draft, so none stays staged when the window closes.
+  const clearChips = async (target) => {
+    for (const remove of await target.locator('form button[aria-label^="Remove "]').all().then((all) => all.reverse())) await remove.evaluate((el) => el.click());
+    await eventually(() => target.locator('form button[aria-label^="Remove "]').count(), (count) => count === 0, { timeoutMs: 10_000, what: "the chips to go" });
+  };
 
   try {
     await prefs(BASE);
@@ -562,6 +567,7 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       c.ok("a chip arrives with no animation", arrived);
       if (arrived) c.ms("chip arrival", arrived.duration, P.chipIn.duration).equal("chip arrives from opacity", arrived.opacity, P.chipIn.fromOpacity).ok(`chip arrives from ${arrived.scale}`, String(arrived.scale).includes(P.chipIn.fromScale));
       await shot("chips-1440-dark", chipping);
+      await clearChips(chipping);
       await chipping.close();
       step("chips: 40px, radius 12, an ink 4% fill and a 1px ring, a 28px badge, the name in 500 on one line, 11.5/14 meta, a 24px remove, 6px apart and 8px above the text, arriving over 220ms from 0.96", c.problems.length === 0, c.text());
     });
@@ -572,6 +578,7 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       const refusing = await open();
       await goto(refusing, chatPath);
       const huge = "word ".repeat(12_000);
+      await attach(refusing, FILES.slice(0, 1));
       const answered = refusing.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/chat");
       await composerOf(refusing).fill(huge);
       await composerOf(refusing).press("Enter");
@@ -584,11 +591,16 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       const icon = await read(probe(refusing, "notice-icon"));
       const bar = await read(probe(refusing, "attach"));
       c.equal("status", status, 413).ring("refused ring", form.boxShadow, P.overLimit.boxShadow);
+      c.equal("the refused text is back in the field", await composerOf(refusing).inputValue(), huge);
+      c.equal("the refused file is back in the draft", await refusing.getByRole("button", { name: `Remove ${FILES[0].name}`, exact: true }).count(), 1);
+      c.equal("Send keeps its name after a refusal", await refusing.getByRole("button", { name: "Send", exact: true }).count(), 1);
+      c.equal("no Stop shows after a refusal", await refusing.getByRole("button", { name: "Stop", exact: true }).count(), 0);
       c.len("notice text size", notice.fontSize, P.warn.fontSize).len("notice line height", notice.lineHeight, P.warn.lineHeight).color("notice ink", notice.color, P.warn.color).len("notice padding top", notice.padding[0], P.warn.padding[0]).ring("notice rule", notice.boxShadow, P.warn.boxShadow);
       c.ok("the notice holds no icon", icon);
       if (icon) c.len("notice icon", icon.width, P.warnIcon.width).color("notice icon ink", icon.color, P.warnIcon.color);
       c.ok(`the notice is not above the bottom row (notice ${round(notice.bottom)}, bar ${round(bar.top)})`, notice.bottom <= bar.top + 0.5);
       await shot("refused-1440-dark", refusing);
+      await clearChips(refusing);
       await composerOf(refusing).fill("");
       await refusing.close();
       step("refused: the reason sits in a ruled row above the bottom row in 12.5/16 ink-2 with a 14px warning icon, and the ring turns 1.5px --status-warning", c.problems.length === 0, c.text());
@@ -652,19 +664,26 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
         const seen = await narrow.evaluate(() => {
           const form = document.querySelector('[data-design-probe~="form"]');
           const attach = document.querySelector('[data-design-probe~="attach"]');
+          const tools = document.querySelector("[data-tools-trigger]");
           const model = document.querySelector('[data-design-probe~="model"]');
           const effort = model ? [...model.querySelectorAll("span")].find((span) => / · /.test(span.textContent) || span.textContent.trim() === "·") : null;
           return {
             composer: form.getBoundingClientRect().width,
             words: (attach?.innerText ?? "").trim() === "Attach",
             name: attach?.getAttribute("aria-label"),
-            effort: model ? / · /.test(model.innerText) : false,
+            toolsWords: (tools?.innerText ?? "").trim() === "Tools",
+            toolsName: tools?.getAttribute("aria-label"),
+            effort: Boolean(model?.querySelector(".model-effort")?.getBoundingClientRect().width),
+            inner: model?.innerText ?? "",
             hasDot: Boolean(effort),
             text: model?.textContent ?? "",
           };
         });
-        c.equal(`Attach shows its word at ${view.width} (${Math.round(seen.composer)}px)`, seen.words, view.words).equal(`Attach is named at ${view.width}`, seen.name, "Attach files").equal(`the model shows its effort at ${view.width} (${Math.round(seen.composer)}px)`, seen.effort, view.effort);
+        c.equal(`Attach shows its word at ${view.width} (${Math.round(seen.composer)}px)`, seen.words, view.words).equal(`Attach is named at ${view.width}`, seen.name, "Attach files").equal(`Tools shows its word at ${view.width}`, seen.toolsWords, view.words).equal(`Tools is named at ${view.width}`, seen.toolsName, "Tools").equal(`the model shows its effort at ${view.width} (${Math.round(seen.composer)}px)`, seen.effort, view.effort);
         c.ok(`the model control's text is "${seen.text}" at ${view.width}, not model · Effort`, / · /.test(seen.text));
+        // The effort is clipped, not removed: innerText (chat-manage reads it) and the button's name keep it.
+        c.ok(`the model control's innerText is "${seen.inner}" at ${view.width}, not model · Effort`, / · \S/.test(seen.inner) && !seen.inner.includes("\n"));
+        c.ok(`the model button's accessible name at ${view.width} lacks its effort`, (await narrow.getByRole("button", { name: / · Medium$/ }).count()) === 1);
         await shot(`steps-${view.width}`, narrow);
         await narrow.close();
       }
@@ -689,7 +708,16 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       c.lens("composer padding", form.padding, P.phone.composer.padding).len("text side padding", input.padding[3], P.phone.input.padding[3]).len("Attach height", attachButton.height, P.phone.button.height).len("Attach width", attachButton.width, P.phone.button.height).len("bar under the text", attachButton.top - input.bottom, P.phone.bar.margin[0]);
       c.len("Send size", sendButton.width, P.phone.send.width).len("Send radius", sendButton.radius, P.phone.send.radius).len("dock gap", gap, P.phone.dock.bottom);
       c.ok(`remove reaches ${removeHit?.width ?? 0}px`, (removeHit?.width ?? 0) >= P.phone.remove.width - 0.5);
+      const missed = await phone.evaluate(() => {
+        const remove = document.querySelector('form button[aria-label^="Remove "]').getBoundingClientRect();
+        const y = remove.top + remove.height / 2;
+        const lost = [];
+        for (let offset = -19; offset <= 19; offset += 2) if (!document.elementFromPoint(remove.left + remove.width / 2 + offset, y)?.closest('button[aria-label^="Remove "]')) lost.push(offset);
+        return lost;
+      });
+      c.ok(`a tap ${missed.join(", ")}px from the centre of Remove misses it, though it reaches 40px`, missed.length === 0);
       await shot("phone-375-dark", phone);
+      await clearChips(phone);
       await phone.close();
       step("phone: 12px padding, 40px controls, a 40px Send with radius 10, the text 4px in, 8px from the text to the row and 12px from the bottom edge", c.problems.length === 0, c.text());
     });
@@ -832,12 +860,24 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       const keyboard = await open({ viewport: { width: 375, height: 420 }, hasTouch: true, isMobile: true });
       await goto(keyboard, chatPath);
       await composerOf(keyboard).fill(FIVE_LINES);
-      await settle(keyboard);
-      const onScreen = await keyboard.evaluate(() => {
-        const box = document.querySelector("[data-chat-composer]").closest("form").getBoundingClientRect();
-        return { top: box.top, bottom: box.bottom, height: innerHeight };
-      });
-      if (onScreen.top < 0 || onScreen.bottom > onScreen.height) failures.push(`375x420: the composer runs off screen (${Math.round(onScreen.top)} to ${Math.round(onScreen.bottom)} in ${onScreen.height})`);
+      for (const textSize of ["md", "xl"]) {
+        await keyboard.evaluate((size) => { document.documentElement.dataset.textSize = size; }, textSize);
+        await settle(keyboard);
+        const onScreen = await keyboard.evaluate(() => {
+          const box = document.querySelector("[data-chat-composer]").closest("form").getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom, height: innerHeight };
+        });
+        if (onScreen.top < 0 || onScreen.bottom > onScreen.height) failures.push(`375x420 ${textSize}: the composer runs off screen (${Math.round(onScreen.top)} to ${Math.round(onScreen.bottom)} in ${onScreen.height})`);
+        for (const [trigger, selector] of [["[data-model-chip]", "[data-model-picker]"], ["[data-tools-trigger]", "[data-tools-sheet]"]]) {
+          await keyboard.locator(trigger).first().click();
+          const panel = keyboard.locator(selector);
+          await panel.waitFor();
+          await settle(keyboard);
+          failures.push(...(await keyboard.evaluate(auditFloating, selector)).map((problem) => `375x420 ${textSize} ${selector} ${problem}`));
+          await keyboard.keyboard.press("Escape");
+          await panel.waitFor({ state: "hidden" });
+        }
+      }
       await shot("keyboard-375x420", keyboard);
       await composerOf(keyboard).fill("");
       await keyboard.close();

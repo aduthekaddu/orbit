@@ -20,14 +20,20 @@ async function topOf(page, messageId) {
   return page.evaluate((id) => document.querySelector(`[data-message-id="${id}"]`)?.getBoundingClientRect().top ?? null, messageId);
 }
 
-// The reply's end sits above the docked composer and below the top of the thread.
+// The reply's end sits below the top of the thread and clear of the dock's fade, which starts 24px above the composer.
+// The reader settles on the end after the first paint, so this waits for it.
 const endOnScreen = (page, messageId) =>
-  page.evaluate((id) => {
-    const box = document.querySelector(`[data-message-id="${id}"]`)?.getBoundingClientRect();
-    const composer = document.querySelector("[data-chat-composer]")?.closest("form")?.getBoundingClientRect();
-    const top = document.querySelector("[data-message-id]")?.closest("[class*='overflow-y-auto']")?.getBoundingClientRect().top ?? 0;
-    return Boolean(box && composer) && box.bottom > top && box.bottom <= composer.top + 2;
-  }, messageId);
+  eventually(
+    () =>
+      page.evaluate((id) => {
+        const box = document.querySelector(`[data-message-id="${id}"]`)?.getBoundingClientRect();
+        const fade = document.querySelector("[data-composer-dock]")?.firstElementChild?.getBoundingClientRect();
+        const top = document.querySelector("[data-message-id]")?.closest("[class*='overflow-y-auto']")?.getBoundingClientRect().top ?? 0;
+        return Boolean(box && fade) && box.bottom > top && box.bottom <= fade.top + 2;
+      }, messageId),
+    Boolean,
+    { timeoutMs: 5_000, what: "the reply's end to clear the composer's fade" },
+  ).then(() => true, () => false);
 
 export default async function longChatWindow({ page, origin, step, shot }) {
   const { id } = await (await page.request.post(`${origin}/api/chats`)).json();
