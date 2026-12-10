@@ -20,13 +20,13 @@ async function topOf(page, messageId) {
   return page.evaluate((id) => document.querySelector(`[data-message-id="${id}"]`)?.getBoundingClientRect().top ?? null, messageId);
 }
 
-// The reply's end sits above the Jump to latest strip and below the top of the thread.
+// The reply's end sits above the docked composer and below the top of the thread.
 const endOnScreen = (page, messageId) =>
   page.evaluate((id) => {
     const box = document.querySelector(`[data-message-id="${id}"]`)?.getBoundingClientRect();
-    const strip = document.querySelector("[data-jump-strip]")?.getBoundingClientRect();
+    const composer = document.querySelector("[data-chat-composer]")?.closest("form")?.getBoundingClientRect();
     const top = document.querySelector("[data-message-id]")?.closest("[class*='overflow-y-auto']")?.getBoundingClientRect().top ?? 0;
-    return Boolean(box && strip) && box.bottom > top && box.bottom <= strip.top + 2;
+    return Boolean(box && composer) && box.bottom > top && box.bottom <= composer.top + 2;
   }, messageId);
 
 export default async function longChatWindow({ page, origin, step, shot }) {
@@ -53,7 +53,7 @@ export default async function longChatWindow({ page, origin, step, shot }) {
     opened > 0 && opened <= saved / 2 && (await page.locator(`[data-message-id="${ids[0]}"]`).count()) === 0,
     `${opened} of ${saved} mounted`,
   );
-  step("the reply at the end of the chat is on screen above the jump strip", await endOnScreen(page, ids.at(-1)));
+  step("the reply at the end of the chat is on screen above the composer", await endOnScreen(page, ids.at(-1)));
   await shot("opened");
   const earlier = page.getByRole("button", { name: "Earlier messages", exact: true });
   step("a reloaded long chat offers its earlier messages as a button", (await earlier.count()) === 1);

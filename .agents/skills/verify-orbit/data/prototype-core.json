@@ -20705,30 +20705,30 @@
       "zIndex": "auto",
       "translate": "none",
       "color": [
-        28,
-        27,
-        25,
+        141,
+        139,
+        130,
         1
       ],
       "caretColor": [
-        28,
-        27,
-        25,
+        141,
+        139,
+        130,
         1
       ],
       "background": [
-        200,
-        220,
-        108,
-        1
+        238,
+        236,
+        230,
+        0.12
       ],
       "boxShadow": [],
       "opacity": 1,
       "scale": "none",
       "textDecorationColor": [
-        28,
-        27,
-        25,
+        141,
+        139,
+        130,
         1
       ],
       "transitions": {

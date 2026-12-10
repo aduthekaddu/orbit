@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { ComposerPrimitive, useAui, useAuiEvent, useAuiState } from "@assistant-ui/react";
-import { ArrowClockwiseIcon, CaretDownIcon, PaperclipIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, CaretDownIcon, PaperclipIcon, WarningCircleIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { ATTACH_ACCEPT, FILE_LIMITS, fileUrl } from "@/lib/files/limits";
 import {
   attachable,
@@ -20,6 +20,8 @@ import {
 } from "@/lib/file-chips";
 import { useDesktop } from "@/components/use-desktop";
 import { useChoiceCaps, useOpenModelPicker } from "@/components/chat/model-picker";
+import { buttonVariants } from "@/components/ui/button";
+import { WordTip } from "@/components/chat/icon-action";
 import { cn } from "@/lib/utils";
 import { FileTile, useObjectUrl } from "./file-tile";
 import type { UploadAdapter } from "./upload-adapter";
@@ -125,18 +127,25 @@ export function useComposerFiles() {
 
 export type ComposerFiles = ReturnType<typeof useComposerFiles>;
 
-const roundButton =
-  "relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition-colors duration-150 ease-out hover:border-border-strong hover:text-foreground disabled:pointer-events-none disabled:opacity-50";
+// The ghost button's look at the composer's size (proto/core/css/composer.css .cmp-btn): 32px, 40px on touch, an icon
+// and a word that gives way to the icon alone under 500px of composer.
+export const composerButtonClass = cn(
+  buttonVariants({ variant: "ghost" }),
+  "cmp-btn h-[var(--cmp-ctl,2rem)] gap-1.5 pr-2.5 pl-2 font-ui [&_svg]:size-4 @max-[31.25rem]/composer:w-[var(--cmp-ctl,2rem)] @max-[31.25rem]/composer:px-0",
+);
 
 /** The native file picker. Paste and drop reach the same adapter. */
-export function AttachButton({ files, disabled = false, className }: { files: ComposerFiles; disabled?: boolean; className?: string }) {
+export function AttachButton({ files, disabled = false }: { files: ComposerFiles; disabled?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   if (!files.enabled) return null;
   return (
     <>
-      <button type="button" aria-label="Attach files" disabled={disabled} onClick={() => input.current?.click()} className={cn(roundButton, className)}>
-        <PaperclipIcon weight="regular" className="size-4" />
-      </button>
+      <WordTip label="Attach files">
+        <button type="button" aria-label="Attach files" disabled={disabled} onClick={() => input.current?.click()} className={composerButtonClass}>
+          <PaperclipIcon weight="bold" aria-hidden />
+          <span className="cmp-word">Attach</span>
+        </button>
+      </WordTip>
       <input
         ref={input}
         type="file"
@@ -158,7 +167,7 @@ export function AttachButton({ files, disabled = false, className }: { files: Co
 export function DropTarget({ files }: { files: ComposerFiles }) {
   if (!files.dragging) return null;
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-border-strong bg-popover/90 text-sm text-foreground">
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border border-dashed border-border-strong bg-card/90 text-sm text-foreground">
       Drop files
     </div>
   );
@@ -175,28 +184,27 @@ function blockedCount(chips: readonly DraftChip[], caps: ComposerFiles["caps"]) 
 export function DraftAttachments({ files }: { files: ComposerFiles }) {
   const desktop = useDesktop();
   const [expanded, setExpanded] = useState(false);
-  const { chips, caps, problem } = files;
-  if (chips.length === 0 && !problem) return null;
+  const { chips, caps } = files;
+  if (chips.length === 0) return null;
   const allowances = chipAllowances(chips);
   const foldable = !desktop && chips.length > 2;
   const failed = blockedCount(chips, caps);
   const shown = !foldable || expanded;
   return (
-    <div className="flex flex-col gap-2 px-2.5 pt-2.5">
-      {problem ? <p role="alert" className="px-1 text-meta text-destructive">{problem}</p> : null}
+    <div className="cmp-files-box">
       {foldable ? (
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className={cn("flex min-h-touch items-center gap-1.5 self-start rounded-md px-2 text-meta", failed > 0 ? "text-destructive" : "text-muted-foreground")}
+          className={cn(composerButtonClass, "h-auto min-h-touch w-auto px-2 text-meta", failed > 0 ? "text-destructive" : "text-muted-foreground")}
         >
           <span aria-live="polite" className="tabular-nums">{chips.length} files{failed > 0 ? `, ${failed} failed` : ""}</span>
-          <CaretDownIcon weight="regular" className={cn("size-3.5 transition-transform duration-150 ease-out", expanded && "rotate-180")} />
+          <CaretDownIcon weight="bold" className={cn("size-3.5 transition-transform duration-(--dur-2) ease-out", expanded && "rotate-180")} />
         </button>
       ) : null}
-      {shown && chips.length > 0 ? (
-        <ul className="flex flex-wrap gap-2">
+      {shown ? (
+        <ul className="cmp-files">
           <ComposerPrimitive.Attachments>
             {({ attachment }) => {
               const index = chips.findIndex((chip) => chip.id === attachment.id);
@@ -210,23 +218,20 @@ export function DraftAttachments({ files }: { files: ComposerFiles }) {
   );
 }
 
-const iconButton =
-  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-fill-hover hover:text-foreground pointer-coarse:size-11 [&_svg]:size-3.5";
-
 function ChipMeta({ chip, block, allowance }: { chip: DraftChip; block: ChipBlock | null; allowance: { included: number; total: number } | null }) {
   const openPicker = useOpenModelPicker();
-  if (block?.type === "busy") return <span className="text-muted-foreground">Uploading</span>;
-  if (block?.type === "failed") return <span role="alert" className="text-destructive">{block.message}</span>;
-  if (block?.type === "legacy") return <span role="alert" className="text-destructive">Older attachment</span>;
-  if (block?.type === "gone") return <span role="alert" className="text-destructive">{block.state === "deleted" ? "File deleted" : "File missing"}</span>;
+  if (block?.type === "busy") return <span className="file-meta">Uploading</span>;
+  if (block?.type === "failed") return <span role="alert" className="file-meta">{block.message}</span>;
+  if (block?.type === "legacy") return <span role="alert" className="file-meta">Older attachment</span>;
+  if (block?.type === "gone") return <span role="alert" className="file-meta">{block.state === "deleted" ? "File deleted" : "File missing"}</span>;
   if (block?.type === "capability") {
     return (
-      <span role="alert" className="text-destructive">
+      <span role="alert" className="file-meta">
         {CAPABILITY_COPY[block.kind][block.supported === false ? "false" : "null"]}
         {openPicker ? (
           <>
             {" · "}
-            <button type="button" onClick={openPicker} className="cursor-pointer rounded-sm text-foreground underline decoration-brand underline-offset-2">
+            <button type="button" onClick={openPicker} className="cursor-pointer rounded-sm text-foreground underline decoration-(--accent-soft) underline-offset-2">
               Choose model
             </button>
           </>
@@ -237,7 +242,7 @@ function ChipMeta({ chip, block, allowance }: { chip: DraftChip; block: ChipBloc
   const size = chip.source === "upload" && chip.state.status === "ready" ? chip.state.receipt.size : chip.source === "kept" ? chip.known?.size ?? null : null;
   const partial = allowance && allowance.included < allowance.total;
   return (
-    <span className="tabular-nums text-muted-foreground">
+    <span className="file-meta">
       {partial ? `${formatCount(allowance.included)} of ${formatCount(allowance.total)} characters` : size !== null ? formatSize(size) : null}
     </span>
   );
@@ -249,21 +254,32 @@ function DraftChipRow({ chip, block, allowance, file }: { chip: DraftChip; block
   const local = useObjectUrl(chip.source === "upload" && chip.kind === "image" ? file : null);
   const preview = chip.source === "kept" && chip.kind === "image" && chip.known?.state === "sent" ? `${fileUrl(chip.fileId)}?preview=1` : local;
   return (
-    <li className="relative flex w-64 max-w-full min-w-0 items-center gap-2.5 rounded-xl border bg-sunken py-1.5 pr-1 pl-1.5">
-      <FileTile kind={chip.kind} src={preview} muted={block !== null && block.type !== "busy" && block.type !== "capability"} />
-      <div className="flex min-w-0 flex-1 flex-col text-meta">
-        <span className="line-clamp-2 break-all text-foreground">{chip.name}</span>
+    <li className="file-chip">
+      <FileTile kind={chip.kind} src={preview} muted={block !== null && block.type !== "busy" && block.type !== "capability"} className="size-7 rounded-md border-0 bg-fill-selected text-muted-foreground [&_svg]:size-4" />
+      <div className="file-text">
+        <span className="file-name">{chip.name}</span>
         <ChipMeta chip={chip} block={block} allowance={allowance} />
       </div>
       {block?.type === "failed" && block.retry && adapter ? (
-        <button type="button" aria-label={`Retry ${chip.name}`} onClick={() => adapter.retry(chip.id)} className={iconButton}>
-          <ArrowClockwiseIcon weight="regular" />
+        <button type="button" aria-label={`Retry ${chip.name}`} onClick={() => adapter.retry(chip.id)} className="chip-x">
+          <ArrowClockwiseIcon weight="bold" />
         </button>
       ) : null}
-      <button type="button" aria-label={`Remove ${chip.name}`} onClick={() => void aui.attachment.remove()} className={iconButton}>
-        <XIcon weight="regular" />
+      <button type="button" aria-label={`Remove ${chip.name}`} onClick={() => void aui.attachment.remove()} className="chip-x">
+        <XIcon weight="bold" />
       </button>
       {block?.type === "busy" ? <span aria-hidden className="shimmer absolute inset-x-3 bottom-0 h-0.5 rounded-full" /> : null}
     </li>
+  );
+}
+
+/** One line above the bottom row: a refused send's reason (a warning), a file's or a Stop's failure (an error). */
+export function ComposerNotice({ kind, children }: { kind: "warning" | "error"; children: ReactNode }) {
+  const Icon = kind === "warning" ? WarningIcon : WarningCircleIcon;
+  return (
+    <p role="alert" data-kind={kind} className="cmp-warn">
+      <Icon weight="bold" aria-hidden />
+      <span className="min-w-0">{children}</span>
+    </p>
   );
 }

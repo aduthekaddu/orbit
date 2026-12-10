@@ -60,7 +60,8 @@ test("a chat with a live reply renders on the server without reading browser sto
 
 test("the composer chip names the chat's model and effort and opens the picker instead of leaving the chat", () => {
   const html = firstPaint(saved);
-  assert.match(html, /<button type="button" data-model-chip="true"[^>]*aria-haspopup="dialog"[^>]*>.*claude-opus-5-5 · High/);
+  // The chip's name, dot and effort are spans; its text reads model · Effort.
+  assert.match(html.replace(/<\/?span[^>]*>/g, ""), /<button type="button" data-model-chip="true"[^>]*aria-haspopup="dialog"[^>]*>claude-opus-5-5 · High</);
   assert.doesNotMatch(html, /href="\/settings"/);
 });
 

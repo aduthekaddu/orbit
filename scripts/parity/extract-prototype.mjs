@@ -889,6 +889,11 @@ async function composerParts(browser) {
   out.modelName = await composerPart(page, "#model-btn .model-name");
   out.modelDot = await composerPart(page, "#model-btn .dot");
   out.modelCaret = await composerPart(page, "#model-btn .ico");
+  // The chip in chat.html enables Send, so the empty state is set on the button itself.
+  await page.evaluate(() => {
+    document.querySelector("#send").disabled = true;
+  });
+  await page.evaluate(settled);
   out.sendDisabled = await composerPart(page, "#send");
   await page.locator("#prompt").fill("A question");
   await page.waitForSelector("#send:not(:disabled)");

@@ -19,10 +19,11 @@ const CSS_EASE = { kind: "cubic-bezier", points: [0.25, 0.1, 0.25, 1] };
 const CURVES = ["--ease-out", "--ease-out-strong", "--ease-move", "--ease-standard", "--ease-pop"].map((name) => TOKENS[name]);
 const MARKDOWN = "[qa:markdown] Write a deploy guide for Orbit.";
 const LAST_WORDS = "only a guess about the future";
-const FIVE_LINES = ["A question that runs to five lines,", "so the field grows,", "and the thread above it", "still shows four lines", "of the reply."].join("\n");
+const FIVE_LINES = ["A question that runs to five lines,", "with https://example.com/a/very/long/path/that/keeps/going/and/going/without/any/space/at/all", "and Pneumonoultramicroscopicsilicovolcanoconiosisandmorelettersthatneverbreak", "so the thread above it", "still shows four lines."].join("\n");
 const FILES = [
   { name: "budget-2026.csv", mimeType: "text/csv", buffer: Buffer.from("month,amount\nJan,200\nFeb,200\n") },
-  { name: "a-very-long-file-name-that-keeps-going-past-the-chip-width-quarterly-report-final-v2.txt", mimeType: "text/plain", buffer: Buffer.from("notes\n") },
+  // A long name, and a PDF the mock's reasoning model cannot read, so its chip shows a long reason with Choose model.
+  { name: "a-very-long-file-name-that-keeps-going-past-the-chip-width-quarterly-report-final-v2.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n") },
 ];
 
 const round = (value) => Math.round(value * 100) / 100;
@@ -201,7 +202,7 @@ function scrollerOf() {
 }
 
 // Runs in the page: what the size sweep checks for the composer at one window and text size.
-function auditComposer({ touch }) {
+function auditComposer({ touch, fourLines = true }) {
   const problems = [];
   const form = document.querySelector("[data-chat-composer]")?.closest("form");
   if (!form) return ["no composer"];
@@ -259,7 +260,7 @@ function auditComposer({ touch }) {
     for (let node = document.querySelector("[data-message-id]")?.parentElement; node; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
     return null;
   })();
-  if (scroller) {
+  if (scroller && fourLines) {
     const top = Math.max(scroller.getBoundingClientRect().top, headerBottom);
     const line = parseFloat(getComputedStyle(document.querySelector(".font-reply") ?? document.body).lineHeight) || 26;
     if (box.top - top < 4 * line - 0.5) problems.push(`only ${Math.round(box.top - top)}px of thread above the composer, under four lines of ${line}px`);
@@ -277,10 +278,16 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
   const contexts = [];
   const chats = [];
   let storageState = null;
+  // DESIGN_COMPOSER_THROTTLE=6 slows every window's CPU that many times, as a slow CI runner does.
+  const throttle = Number(process.env.DESIGN_COMPOSER_THROTTLE ?? 0);
+  const slow = async (target) => {
+    if (throttle > 1) await (await target.context().newCDPSession(target)).send("Emulation.setCPUThrottlingRate", { rate: throttle });
+    return target;
+  };
   const open = async (options = {}) => {
     const context = await browser.newContext({ storageState, viewport: { width: 1440, height: 900 }, ...options });
     contexts.push(context);
-    return context.newPage();
+    return slow(await context.newPage());
   };
   // DESIGN_COMPOSER_ONLY=bar,chips runs only the named parts, for a quick look while restyling.
   const only = process.env.DESIGN_COMPOSER_ONLY?.split(",").map((name) => name.trim());
@@ -411,12 +418,12 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
           dockH,
           threadEnd: parseFloat(getComputedStyle(thread).paddingBottom),
           scrollPadding: parseFloat(getComputedStyle(scroller).scrollPaddingBottom),
-          mask: getComputedStyle(scroller).maskImage,
+          fade: form.closest("[data-composer-dock]") ? getComputedStyle(form.closest("[data-composer-dock]")).backgroundImage : "none",
         };
       });
       c.ok("the composer sits inside the thread's scroller, not in a dock over it", !placed.inside).len("dock gap to the pane's bottom", placed.gap, P.dock.bottom).len("dock column width", placed.width, P.column.width);
       c.ok(`--dock-h is not published (${placed.dockH})`, Number.isFinite(placed.dockH)).len("--dock-h (composer height + gap)", placed.dockH, placed.height + P.dock.bottom, 1);
-      c.len("thread end padding (dock + 32)", placed.threadEnd, placed.dockH + 32, 1).len("scroll padding (dock + 8)", placed.scrollPadding, placed.dockH + 8, 1).ok(`the thread does not fade where the composer begins (${placed.mask})`, /gradient/.test(placed.mask));
+      c.len("thread end padding (dock + 32)", placed.threadEnd, placed.dockH + 32, 1).len("scroll padding (dock + 8)", placed.scrollPadding, placed.dockH + 8, 1).ok(`the thread does not fade where the composer begins (${placed.fade})`, /gradient/.test(placed.fade));
       // Typing more lines grows the composer upward and --dock-h follows.
       await composerOf(tab).fill("one\ntwo\nthree\nfour");
       await settle(tab);
@@ -712,18 +719,18 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       if (short.recentsBottom !== null) c.len("recent chats end 16px above the edge on a short pane", short.paneBottom - short.recentsBottom, 16, 1);
       await fresh.setViewportSize({ width: 1440, height: 900 });
       await settle(fresh);
-      // The first send: the composer keeps its element and moves to its dock over --dur-6 on --ease-move.
+      // The first send: the composer keeps its element and fades in at its dock over --dur-3, with no travel.
       await fresh.evaluate(() => {
+        window.__firstForm = document.querySelector("[data-chat-composer]").closest("form");
         window.__dockMoves = [];
-        const form = document.querySelector("[data-chat-composer]").closest("form");
-        window.__firstForm = form;
-        for (let node = form; node; node = node.parentElement) {
-          node.addEventListener("transitionrun", (event) => {
-            if (event.target !== node) return;
-            const style = getComputedStyle(node);
-            window.__dockMoves.push({ property: event.propertyName, duration: style.transitionDuration, easing: style.transitionTimingFunction });
-          });
-        }
+        new MutationObserver(() => {
+          for (const animation of document.getAnimations()) {
+            const target = animation.effect?.target;
+            if (!target?.matches?.("[data-composer-dock]") || window.__dockMoves.some((move) => move.name === animation.animationName)) continue;
+            const [from] = animation.effect.getKeyframes();
+            window.__dockMoves.push({ name: animation.animationName ?? animation.transitionProperty, duration: animation.effect.getComputedTiming().duration, from: { opacity: from.opacity ?? null, translate: from.translate ?? null, transform: from.transform ?? null } });
+          }
+        }).observe(document.querySelector("[data-composer-dock]"), { attributes: true });
       });
       await composerOf(fresh).fill("[qa:plain] The first message.");
       await composerOf(fresh).press("Enter");
@@ -731,16 +738,13 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       await fresh.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
       await settle(fresh);
       const after = await fresh.evaluate(() => ({ same: document.querySelector("[data-chat-composer]")?.closest("form") === window.__firstForm, moves: window.__dockMoves }));
-      const move = after.moves.find((entry) => entry.property === "translate" || entry.property === "transform");
-      c.ok("the first send swaps the composer for another one", after.same).ok(`the composer does not travel to its dock (${JSON.stringify(after.moves)})`, move);
-      if (move) {
-        const durations = move.duration.split(",").map((value) => parseFloat(value) * (value.trim().endsWith("ms") ? 1 : 1000));
-        c.ok(`the move runs ${move.duration}, not ${TOKENS["--dur-6"]}`, durations.some((value) => Math.abs(value - parseFloat(TOKENS["--dur-6"])) <= 5)).ok(`the move runs on ${move.easing}, not --ease-move`, move.easing.split(/,\s*(?![^(]*\))/).some((easing) => sameEasing(parseEasing(easing), TOKENS["--ease-move"])));
-      }
+      const fade = after.moves.find((move) => move.from.opacity !== null);
+      c.ok("the first send swaps the composer for another one", after.same).ok(`the composer does not fade in at its dock (${JSON.stringify(after.moves)})`, fade).ok(`the composer travels (${JSON.stringify(after.moves)})`, after.moves.every((move) => !move.from.translate && !move.from.transform));
+      if (fade) c.ms("the fade", fade.duration, parseFloat(TOKENS["--dur-3"]));
       const docked = await place();
       c.len("docked gap", docked.paneBottom - docked.bottom, P.dock.bottom);
       await fresh.close();
-      step("lift: an empty chat shows the one docked composer lifted to the middle of the pane, the recent chats 10px under it, ending 16px above a short pane's edge; the first send moves that same composer to its dock over --dur-6 on --ease-move", c.problems.length === 0, c.text());
+      step("lift: an empty chat shows the one docked composer lifted to the middle of the pane, the recent chats 10px under it, ending 16px above a short pane's edge; the first send fades that same composer in at its dock over --dur-3", c.problems.length === 0, c.text());
     });
 
     // 11. The inline editor of a sent message: the composer's surface at the bubble's width.
@@ -787,7 +791,9 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
                 if (scroller) scroller.scrollTop = scroller.scrollHeight;
               });
               await settle(sizer);
-              const problems = await sizer.evaluate(auditComposer, { touch });
+              // Five lines and a chip row do not fit with four lines of the thread in 375px; the pass below checks
+              // that height with the text alone.
+              const problems = await sizer.evaluate(auditComposer, { touch, fourLines: height !== 375 });
               if (height === 812) {
                 const chip = sizer.locator("[data-model-chip]").first();
                 await chip.click();
@@ -802,6 +808,20 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
               if (problems.length) failures.push(`${label}: ${[...new Set(problems)].slice(0, 3).join("; ")}`);
               console.log(`sizes ${label}: ${problems.length ? [...new Set(problems)].slice(0, 4).join("; ") : "ok"}`);
             }
+          }
+        }
+        // The short pane with the text alone: the field gives way so four lines of the thread stay.
+        for (const remove of await sizer.locator('form button[aria-label^="Remove "]').all().then((all) => all.reverse())) await remove.click();
+        await eventually(() => sizer.locator('form button[aria-label^="Remove "]').count(), (count) => count === 0, { timeoutMs: 5_000, what: "the chips to go" });
+        for (const width of widths) {
+          for (const textSize of ["md", "xl"]) {
+            await sizer.setViewportSize({ width, height: 375 });
+            await sizer.evaluate((size) => { document.documentElement.dataset.textSize = size; }, textSize);
+            await settle(sizer);
+            const problems = await sizer.evaluate(auditComposer, { touch });
+            const label = `${width}x375 ${textSize}, text only`;
+            if (problems.length) failures.push(`${label}: ${[...new Set(problems)].slice(0, 3).join("; ")}`);
+            console.log(`sizes ${label}: ${problems.length ? [...new Set(problems)].slice(0, 4).join("; ") : "ok"}`);
           }
         }
         await sizer.evaluate(() => { document.documentElement.dataset.textSize = "md"; });

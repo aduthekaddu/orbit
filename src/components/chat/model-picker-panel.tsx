@@ -6,6 +6,8 @@ import { CheckIcon, MagnifyingGlassIcon, WarningCircleIcon } from "@phosphor-ico
 import { EffortGrid } from "@/components/effort-grid";
 import { ModelBadges } from "@/components/model-badges";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { menuLabel } from "@/components/ui/menu-surface";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listOf, loadedList } from "@/components/use-model-lists";
 import type { PickableConnection } from "@/lib/connections";
@@ -30,23 +32,21 @@ export function PickerPanel({ layout }: { layout: Layout }) {
   return (
     <>
       {rowCount > SEARCH_AFTER_ROWS ? (
-        <div className="border-b p-2">
-          <div className="flex items-center gap-2 rounded-md border bg-sunken px-2.5 focus-within:border-border-strong">
-            <MagnifyingGlassIcon weight="regular" className="size-3.5 shrink-0 text-muted-foreground" />
-            <input
-              type="search"
-              data-model-search
-              aria-label="Search models"
-              placeholder="Search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              autoComplete="off"
-              className="h-9 min-w-0 flex-1 bg-transparent text-field outline-none placeholder:text-muted-foreground"
-            />
-          </div>
+        <div className="relative p-1 pb-0">
+          <MagnifyingGlassIcon weight="bold" aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-tertiary" />
+          <Input
+            type="search"
+            data-model-search
+            aria-label="Search models"
+            placeholder="Search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            autoComplete="off"
+            className="pl-8"
+          />
         </div>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1 scrollbar-thin">
         {connections.length === 0 ? (
           <div className="flex justify-center p-3">
             {canManageConnections ? (
@@ -69,11 +69,14 @@ export function PickerPanel({ layout }: { layout: Layout }) {
           />
         ))}
       </div>
-      <div className="border-t p-2">
-        <EffortGrid aria-label="Effort" value={choice?.effort ?? DEFAULT_EFFORT} levels={levels} onChange={(effort) => choice && choose({ ...choice, effort })} className={layout === "sheet" ? "[&>button]:h-touch" : undefined} />
+      <div className="border-t border-border p-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-1.5 pr-1 pl-2.5">
+          <span aria-hidden className="text-sm text-foreground">Effort</span>
+          <EffortGrid aria-label="Effort" value={choice?.effort ?? DEFAULT_EFFORT} levels={levels} onChange={(effort) => choice && choose({ ...choice, effort })} className={layout === "sheet" ? "[&>button]:h-touch" : undefined} />
+        </div>
       </div>
-      <div className="flex justify-end border-t px-2 py-1.5">
-        <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground">
+      <div className="flex justify-end border-t border-border p-1">
+        <Button asChild variant="ghost" size="xs" className="pointer-coarse:h-10">
           <Link href="/settings#models">Manage</Link>
         </Button>
       </div>
@@ -103,24 +106,24 @@ function ConnectionGroup({
   const models = loaded ? shownModels(loaded, query) : [];
   return (
     <section aria-labelledby={headingId} data-connection-group={connection.id} className="py-1">
-      <h3 id={headingId} className="truncate px-2 pt-1 pb-1.5 text-meta text-muted-foreground">
+      <h3 id={headingId} className={cn(menuLabel, "truncate")}>
         {connection.label}
       </h3>
       {list.status === "failed" ? (
-        <div role="alert" className="flex items-center gap-2 px-2 py-1 text-meta text-destructive">
-          <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
+        <div role="alert" className="flex items-center gap-2 px-2.5 py-1.5 text-meta text-destructive">
+          <WarningCircleIcon weight="bold" className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1">{(list.failure.kind === "http" && list.failure.error) || "Could not load models."}</span>
-          <Button variant="outline" size="xs" onClick={onRetry}>
+          <Button size="xs" onClick={onRetry}>
             Retry
           </Button>
         </div>
       ) : !loaded ? (
-        <div role="status" aria-label="Loading models" className="flex flex-col gap-2 px-2 py-1.5">
+        <div role="status" aria-label="Loading models" className="flex flex-col gap-2 px-2.5 py-2">
           <Skeleton className="h-4 w-3/5" />
           <Skeleton className="h-4 w-2/5" />
         </div>
       ) : models.length === 0 ? (
-        <p className="px-2 py-1.5 text-meta text-muted-foreground">No models</p>
+        <p className="px-2.5 py-1.5 text-meta text-muted-foreground">No models</p>
       ) : (
         <ul>
           {models.map((model) => (
@@ -145,13 +148,13 @@ function ModelRow({ model, current, layout, onPick }: { model: ListedModel; curr
       aria-describedby={badgesId}
       onClick={onPick}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-150 ease-out hover:bg-fill-hover focus-visible:bg-fill-selected focus-visible:outline-offset-[-2px]",
+        "group/row flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground hover:bg-fill-selected focus-visible:bg-fill-selected focus-visible:-outline-offset-2",
         layout === "sheet" ? "min-h-touch" : "min-h-8",
       )}
     >
       <span className="min-w-0 flex-1 truncate">{model.id}</span>
-      <ModelBadges caps={model.caps} id={badgesId} />
-      <CheckIcon weight="regular" aria-hidden className={cn("size-3.5 shrink-0", current ? "text-foreground" : "invisible")} />
+      <ModelBadges caps={model.caps} id={badgesId} className="text-tertiary group-hover/row:text-muted-foreground group-focus-visible/row:text-muted-foreground" />
+      <CheckIcon weight="bold" aria-hidden className={cn("size-4 shrink-0", current ? "text-foreground" : "invisible")} />
     </button>
   );
 }

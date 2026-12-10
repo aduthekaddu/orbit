@@ -429,9 +429,10 @@ function auditThread({ touch }) {
       }
     }
   }
-  // At least four reply lines stay visible above the composer.
-  if (footer) {
-    const room = footer.getBoundingClientRect().top - port.top;
+  // At least four reply lines stay visible above the docked composer.
+  const composer = document.querySelector("[data-chat-composer]")?.closest("form");
+  if (composer) {
+    const room = composer.getBoundingClientRect().top - port.top;
     const line = parseFloat(getComputedStyle(document.querySelector(".font-reply") ?? document.body).lineHeight) || 26;
     if (room < 4 * line - 0.5) problems.push(`only ${Math.round(room)}px of thread above the composer, under four lines of ${line}px`);
   }
