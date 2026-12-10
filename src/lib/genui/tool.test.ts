@@ -233,3 +233,49 @@ test("the examples for the new figures parse, one per figure", () => {
     }
   }
 });
+
+test("Compare's verdict reason is advertised with its 200-character limit", async () => {
+  const schema = await advertised();
+  const compare = (schema.properties?.elements?.additionalProperties?.anyOf ?? []).find((branch) => branch.properties?.type?.const === "Compare");
+  const reason = (compare?.properties?.props?.properties?.verdict as { properties?: { reason?: { maxLength?: number } } } | undefined)?.properties?.reason;
+  assert.equal(reason?.maxLength, 200, `the reason is advertised as ${JSON.stringify(reason)}`);
+});
+
+test("an element map a model sends as a JSON string is decoded once, checked as an object and stored as one", async () => {
+  const validate = asSchema(renderUiTool.inputSchema).validate!;
+  const spec = structuredClone(FIGURES.Timeline.examples[0]) as { root: string; elements: Record<string, unknown> };
+  const checked = await validate({ root: spec.root, elements: JSON.stringify(spec.elements) });
+  assert.equal(checked.success, true);
+  const value = checked.success ? (checked.value as { elements: unknown }) : null;
+  assert.deepEqual(value?.elements, spec.elements, "the decoded object is what goes on to execute and storage");
+  const result = await run(value);
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual((result as { spec?: { elements?: unknown } }).spec?.elements && typeof (result as { spec: { elements: unknown } }).spec.elements, "object");
+
+  // The decoded object meets every check an object would: a bad element is refused with its name.
+  const bad = { ...spec.elements, [spec.root]: { ...(spec.elements[spec.root] as object), type: "Nope" } };
+  const refused = await run(((await validate({ root: spec.root, elements: JSON.stringify(bad) })) as { value?: unknown }).value);
+  assert.equal(refused.ok, false);
+  assert.match(refused.error ?? "", new RegExp(`elements\\.${spec.root}\\.type: unknown component Nope`));
+
+  // Text that is not an object, or is over the 100,000-character cap, is not decoded and is refused as before.
+  for (const elements of ["not json", "[1,2]", `{"t":"${"a".repeat(100_000)}"}`]) {
+    const out = await run(((await validate({ root: "t", elements })) as { value?: unknown }).value);
+    assert.equal(out.ok, false, elements.slice(0, 20));
+    assert.match(out.error ?? "", /elements: expected an object of elements, not string/);
+  }
+});
+
+test("a stored reply with its element map as a string is still refused: only a new call is decoded", () => {
+  const spec = FIGURES.Timeline.examples[0] as { root: string; elements: Record<string, unknown> };
+  const stored = parseRenderSpec({ root: spec.root, elements: JSON.stringify(spec.elements) }, "stored");
+  assert.equal(stored.ok, false);
+});
+
+test("the general lines hold for every figure: column keys and number-only text are a chart's rules", () => {
+  const sentences = RENDER_UI_SYSTEM.split(/(?<=\.) /);
+  for (const sentence of sentences.filter((line) => /column keys/.test(line))) assert.match(sentence, /chart/i, `"${sentence}" reads as a rule for Plot's x and y too`);
+  // Compare's example holds "$10": a line that bans such text must say which fields it means.
+  const banned = sentences.find((line) => line.includes('"$1,200"'));
+  assert.match(banned ?? "", /number field|chart|row/i, `"${banned}" bans the text Compare's example uses`);
+});
