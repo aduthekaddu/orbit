@@ -490,12 +490,13 @@ function promptControls(page) {
     const shown = (node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden";
     const rail = document.querySelector('nav[aria-label="Prompts in this chat"]');
     const buttons = [...document.querySelectorAll('button[aria-label="Prompts"]')].filter((button) => !button.closest("nav") && shown(button));
-    const aside = document.querySelector("aside");
+    // The sidebar's panel slides to a 56px rail and stays in its 264px column, so its right edge is what it covers.
+    const panel = document.querySelector('aside [data-slot="sidebar-panel"]');
     const thread = window.__viewportOf(document.querySelector("[data-turn-id]"));
     return {
       rail: Boolean(rail && shown(rail)),
       buttons: buttons.map((button) => (button.closest("header") ? "header" : button.closest("[data-jump-strip]") ? "strip" : "elsewhere")),
-      sidebar: aside ? Math.round(aside.getBoundingClientRect().width) : 0,
+      sidebar: panel && panel.getClientRects().length ? Math.max(0, Math.round(panel.getBoundingClientRect().right)) : 0,
       thread: thread ? Math.round(thread.getBoundingClientRect().width) : 0,
     };
   });
@@ -507,16 +508,17 @@ async function settledControls(page, expected) {
   return eventually(() => promptControls(page), (controls) => exactlyOne(controls) && expected(controls), { timeoutMs: 3_000, what: "the prompt controls to settle" }).catch(() => promptControls(page));
 }
 
-// The tick rail needs a thread 52rem wide. Narrower, a Prompts button opens the same list in the sheet: in the header
-// while the header shows, and in the Jump to latest strip while the open sidebar hides the header (768px and up).
+// The tick rail needs a thread 52rem wide. Narrower, a Prompts button opens the same list in the sheet, in the header,
+// which shows at every width (slice 26). The collapsed sidebar is a 56px rail.
+const RAIL = 56;
 async function checkPromptsWidths(page, { step, shot }) {
   const sidebarToggle = async (name) => {
     await page.getByRole("button", { name, exact: true }).first().click();
   };
   try {
     await page.setViewportSize({ width: 1024, height: 768 });
-    const open = await settledControls(page, (controls) => controls.sidebar > 0 && !controls.rail);
-    step("1024 with the sidebar open: the rail does not fit and exactly one Prompts button shows", open.sidebar > 0 && !open.rail && exactlyOne(open), JSON.stringify(open));
+    const open = await settledControls(page, (controls) => controls.sidebar > RAIL && !controls.rail);
+    step("1024 with the sidebar open: the rail does not fit and exactly one Prompts button shows", open.sidebar > RAIL && !open.rail && exactlyOne(open), JSON.stringify(open));
     await shot("prompts-1024");
     const sheet = page.getByRole("dialog", { name: "Prompts" });
     let opened = false;
@@ -536,17 +538,18 @@ async function checkPromptsWidths(page, { step, shot }) {
     step("1024 with the sidebar open: the Prompts button opens the sheet and a pick focuses the prompt", opened && rows >= 5 && Boolean(landed), `sheet ${opened}, rows ${rows}, landed ${JSON.stringify(landed)}`);
 
     await sidebarToggle("Close sidebar");
-    const closed = await settledControls(page, (controls) => controls.sidebar === 0);
-    step("1024 with the sidebar closed: the thread fits the rail and no Prompts button shows", closed.sidebar === 0 && closed.rail && closed.buttons.length === 0, JSON.stringify(closed));
+    // The panel reaches the rail as the pane's own move ends, and the thread takes its new width a frame later.
+    const closed = await settledControls(page, (controls) => controls.sidebar <= RAIL && controls.rail);
+    step("1024 with the sidebar closed: the thread fits the rail and no Prompts button shows", closed.sidebar <= RAIL && closed.rail && closed.buttons.length === 0, JSON.stringify(closed));
     await page.setViewportSize({ width: 800, height: 1024 });
     const narrow = await settledControls(page, (controls) => !controls.rail);
     step("800 with the sidebar closed: the header Prompts button shows instead of the rail", !narrow.rail && narrow.buttons.length === 1 && narrow.buttons[0] === "header", JSON.stringify(narrow));
   } finally {
     await page.setViewportSize({ width: 1440, height: 900 });
-    if ((await promptControls(page)).sidebar === 0) await sidebarToggle("Open sidebar");
+    if ((await promptControls(page)).sidebar <= RAIL) await sidebarToggle("Open sidebar");
   }
-  const back = await settledControls(page, (controls) => controls.sidebar > 0 && controls.rail);
-  step("1440 with the sidebar open again: the rail shows and no Prompts button does", back.sidebar > 0 && back.rail && back.buttons.length === 0, JSON.stringify(back));
+  const back = await settledControls(page, (controls) => controls.sidebar > RAIL && controls.rail);
+  step("1440 with the sidebar open again: the rail shows and no Prompts button does", back.sidebar > RAIL && back.rail && back.buttons.length === 0, JSON.stringify(back));
 }
 
 async function checkPrompts(page, { label, touch, step, shot }) {

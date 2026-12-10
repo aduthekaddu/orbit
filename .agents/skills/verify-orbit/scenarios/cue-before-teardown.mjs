@@ -58,7 +58,7 @@ async function holdNavigation(page) {
 
 // Records, for each frame after the next click or key press, whether a visible wait shows and what state the palette,
 // the chat menu sheet and the desktop menu are in. The wait is `aria-busy` on a visible `cue`, a selector inside
-// `scope`, or, with `cue` null, a visible busy orbit mark inside `scope`.
+// `scope`, or, with `cue` null, a visible busy mark inside `scope` (the shimmering wordmark since slice 26, an orbit mark before).
 function arm(page, { scope, cue }) {
   return page.evaluate(({ scope, cue }) => {
     const probe = { clicked: false, frames: [] };
@@ -78,7 +78,7 @@ function arm(page, { scope, cue }) {
       if (window.__order !== probe) return;
       if (probe.clicked && probe.frames.length < 60) {
         const root = document.querySelector(scope);
-        const nodes = cue === null ? [...(root?.querySelectorAll('[class*="animate-orbit-x"]') ?? [])] : [...(root?.querySelectorAll(cue) ?? [])].filter((node) => node.getAttribute("aria-busy") === "true");
+        const nodes = cue === null ? [...(root?.querySelectorAll('a[data-home-link][aria-busy="true"] [data-slot="sidebar-wordmark"], [class*="animate-orbit-x"]') ?? [])] : [...(root?.querySelectorAll(cue) ?? [])].filter((node) => node.getAttribute("aria-busy") === "true");
         probe.frames.push({
           waiting: nodes.some(visible),
           palette: stateOf(document.querySelector("[cmdk-root]")?.closest('[role="dialog"]')),

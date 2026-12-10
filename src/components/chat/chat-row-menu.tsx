@@ -1,12 +1,14 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import Link, { type LinkProps } from "next/link";
 import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { afterPaint } from "@/lib/after-paint";
 import type { listChats } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { menuSeparator } from "@/components/ui/menu-surface";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger, useSheetClose } from "@/components/ui/sheet";
 import { useLeaving } from "@/components/shell/leaving";
 import { useCoarsePointer } from "@/components/use-coarse-pointer";
@@ -46,17 +48,11 @@ export function focusChatRow(id: string) {
   }
 }
 
-function RowTrigger({ className, ...props }: React.ComponentProps<"button">) {
+// proto/core/css/sidebar.css .sb-menu-btn: always in the tab order, shown on hover, focus or while its menu is open.
+function RowTrigger({ returning, ...props }: React.ComponentProps<"button"> & { returning: boolean }) {
   return (
-    <button
-      type="button"
-      {...props}
-      className={cn(
-        "mr-0.5 size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground data-[state=open]:grid data-[state=open]:text-foreground pointer-coarse:mr-0 pointer-coarse:grid pointer-coarse:size-11",
-        className,
-      )}
-    >
-      <DotsThreeIcon weight="regular" className="size-3.5" />
+    <button type="button" data-row-menu="" data-returning={returning || undefined} {...props}>
+      <DotsThreeIcon weight="bold" className="size-4" />
     </button>
   );
 }
@@ -108,12 +104,15 @@ function SheetActions({ label, active, onChoose, choose, run, noteInput }: {
 export const ChatRow = memo(function ChatRow({
   chat,
   active,
+  writing = false,
   onNavigate,
   onRename,
   onDelete,
 }: {
   chat: ChatSummary;
   active: boolean;
+  /** A reply is being written in this chat. */
+  writing?: boolean;
   onNavigate?: (href: string, event: NavigateEvent) => void;
   onRename: (chat: ChatSummary, title: string) => void;
   onDelete: (chat: ChatSummary, active: boolean, input: DeleteInput) => void;
@@ -199,24 +198,25 @@ export const ChatRow = memo(function ChatRow({
     setRenaming(false);
   }
 
-  const trigger = <RowTrigger aria-label={`Actions for ${label}`} className={cn(active || returning ? "grid" : "hidden group-hover/row:grid group-focus-within/row:grid")} />;
+  const trigger = <RowTrigger aria-label={`Actions for ${label}`} returning={returning} />;
 
   return (
     <div
       data-chat-row={chat.id}
+      // The row's states as attributes, so its styles need no :has() over every row of a long list.
+      data-active={active || undefined}
+      data-menu-open={menuOpen || undefined}
+      data-writing={(writing && !renaming) || undefined}
       className={cn(
-        "group/row relative flex shrink-0 items-center rounded-md transition-colors",
+        "relative shrink-0",
         // A dialog that closes over the phone drawer restyles every row under it. Rows off screen skip that, so the
-        // wait after a palette pick or a delete shows as quickly with hundreds of chats as with a few. The sizes are
-        // the link's padding plus its line, and the clip margin keeps the focus ring.
-        "[content-visibility:auto] [contain-intrinsic-block-size:auto_--spacing(8)] pointer-coarse:[contain-intrinsic-block-size:auto_--spacing(11)] [overflow-clip-margin:var(--focus-reach)]",
-        active
-          ? "bg-fill-selected text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
-          : cn("text-muted-foreground hover:bg-fill-hover hover:text-foreground", (menuOpen || pending) && "bg-fill-selected text-foreground", pending && "transition-none"),
+        // wait after a palette pick or a delete shows as quickly with hundreds of chats as with a few. The size is the
+        // row's height, and the clip margin keeps the focus ring.
+        "[content-visibility:auto] [contain-intrinsic-block-size:auto_var(--row-h)] [overflow-clip-margin:var(--focus-reach)]",
       )}
     >
       {renaming ? (
-        <input
+        <Input
           ref={input}
           aria-label="Chat title"
           data-chat-rename=""
@@ -234,7 +234,7 @@ export const ChatRow = memo(function ChatRow({
             }
           }}
           onBlur={() => endRename(true, false)}
-          className="mx-0.5 h-8 min-w-0 flex-1 rounded-md border bg-sunken px-2 text-field text-foreground placeholder:text-muted-foreground pointer-coarse:h-11"
+          className="h-(--row-h) px-(--row-pad)"
         />
       ) : (
         <Link
@@ -242,13 +242,16 @@ export const ChatRow = memo(function ChatRow({
           href={href}
           onNavigate={onNavigate && ((event) => onNavigate(href, event))}
           data-chat-link={chat.id}
+          data-slot="sidebar-row"
           aria-current={active ? "page" : undefined}
           aria-busy={pending || undefined}
-          className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-sm pointer-coarse:py-3"
         >
-          {label}
+          <span data-slot="row-label" className="min-w-0 flex-1 truncate">
+            {label}
+          </span>
         </Link>
       )}
+      {writing && !renaming ? <span data-slot="live-dot" aria-hidden /> : null}
       {renaming ? null : coarse ? (
         <Sheet open={menuOpen} onOpenChange={setMenu}>
           <SheetTrigger asChild>{trigger}</SheetTrigger>
@@ -262,18 +265,20 @@ export const ChatRow = memo(function ChatRow({
           <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
           <DropdownMenuContent align="start" onCloseAutoFocus={closeAutoFocus} {...noteInput}>
             {CHAT_ACTIONS.map(({ action, label: actionLabel, Icon }) => (
-              <DropdownMenuItem
-                key={action}
-                onSelect={(event) => {
-                  // Radix closes the menu when an item is selected. Deleting the open chat shows its wait first, and `choose` closes the menu after that frame.
-                  if (action === "delete" && active) event.preventDefault();
-                  choose(action);
-                }}
-                variant={action === "delete" ? "destructive" : "default"}
-              >
-                <Icon weight="bold" className="size-4" />
-                {actionLabel}
-              </DropdownMenuItem>
+              <Fragment key={action}>
+                {action === "delete" ? <div role="separator" className={menuSeparator} /> : null}
+                <DropdownMenuItem
+                  onSelect={(event) => {
+                    // Radix closes the menu when an item is selected. Deleting the open chat shows its wait first, and `choose` closes the menu after that frame.
+                    if (action === "delete" && active) event.preventDefault();
+                    choose(action);
+                  }}
+                  variant={action === "delete" ? "destructive" : "default"}
+                >
+                  <Icon weight="bold" className="size-4" />
+                  {actionLabel}
+                </DropdownMenuItem>
+              </Fragment>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
