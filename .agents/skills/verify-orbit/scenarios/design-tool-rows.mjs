@@ -525,7 +525,8 @@ export default async function designToolRows({ page, origin, useProvider, step, 
           const countStyle = await read(count);
           const mark = await read(count, "::before");
           c.color("count color", countStyle.color, P.rest.count.color)
-            .equal("count mark", mark.content, '"·"')
+            .equal("count mark", mark.content.replace(/ \/ ""$/, ""), '"·"')
+            .ok(`the count mark has an empty alt text, so it is not read aloud (${mark.content})`, / \/ ""$/.test(mark.content))
             .lens("count mark margin", mark.margin, P.rest.countMark.margin);
           const text = await line.getByRole("status").evaluate((node) => node.textContent.replace(/\s+/g, " ").trim());
           c.equal("summary text", text, "Searched the web, 3 sources");
