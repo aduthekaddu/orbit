@@ -6,9 +6,12 @@ import { XIcon } from "@phosphor-icons/react";
 import { useAui } from "@assistant-ui/react";
 import type { ArtifactVersionSummary } from "@/lib/artifacts/store";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useChatId } from "@/components/chat/chat-id";
+import { cn } from "@/lib/utils";
 import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
+import { ErrorLine, PanelBar, PanelTitle, ROW_RULE, TOUCH_ICON } from "./panel-chrome";
 import { useArtifact, WIDE_SCREEN } from "./use-artifact";
 
 // The panel's preview, code, versions and diff load the first time an artifact opens in a chat.
@@ -18,10 +21,10 @@ export const preloadArtifactPanel = artifactPanel.preload;
 /** The panel's header before the panel's code arrives, so a reader can leave however slow the download is. */
 function ArtifactHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <div className="flex shrink-0 items-center gap-1 border-b p-2">
-      <h2 className="min-w-0 flex-1 truncate pl-1 text-sm font-medium">{title}</h2>
-      <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="pointer-coarse:size-11"><XIcon /></Button>
-    </div>
+    <PanelBar>
+      <PanelTitle title={title} />
+      <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className={cn("shrink-0 max-[720px]:size-10", TOUCH_ICON)}><XIcon weight="bold" className="size-4.5" /></Button>
+    </PanelBar>
   );
 }
 
@@ -38,10 +41,22 @@ function inRename(event: Event) {
   return event.target instanceof HTMLElement && event.target.closest("[data-artifact-rename]") !== null;
 }
 
-/** The phone dialog takes focus itself on open. Focusing its first button, Rename, would open that tooltip over the tabs. */
+/** The phone sheet takes focus itself on open. Focusing its first button, Rename, would open that tooltip over the tabs. */
 function focusSelf(event: Event) {
   event.preventDefault();
   (event.currentTarget as HTMLElement).focus();
+}
+
+/** DialogContent gives focus back to what opened it, and SheetContent expects a trigger to do that. This sheet has none. */
+function useOpener() {
+  const opener = useRef<Element | null>(null);
+  return {
+    remember: () => { opener.current = document.activeElement; },
+    restore: () => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+    },
+  };
 }
 
 export function ArtifactWorkspace({ children }: { children: ReactNode }) {
@@ -50,6 +65,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
   const chatId = useChatId();
   const chat = useRef<HTMLDivElement>(null);
   const focusAfterClose = useRef(false);
+  const opener = useOpener();
   const context = useArtifact();
   const artifact = context?.artifact;
   const wide = useSyncExternalStore(subscribeWidth, isWideScreen, () => false);
@@ -82,7 +98,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
     else router.push(`/c/${chatId}?m=${encodeURIComponent(version.messageId)}&artifact=${encodeURIComponent(version.key)}`);
   }
 
-  // The phone dialog keeps showing the last artifact while it plays its exit animation.
+  // The phone sheet keeps showing the last artifact while it plays its exit animation.
   const [lastShown, setLastShown] = useState(artifact);
   if (artifact && artifact !== lastShown) setLastShown(artifact);
   const shown = artifact ?? lastShown;
@@ -91,7 +107,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
     <FeatureBoundary
       chrome={<ArtifactHeader title="Artifact" onClose={() => close?.()} />}
       loading={
-        <div className="flex h-full min-h-0 flex-col bg-card">
+        <div className="flex h-full min-h-0 flex-col">
           <ArtifactHeader title="Artifact" onClose={() => close?.()} />
           <FeatureLoading />
         </div>
@@ -108,37 +124,40 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
       />
     </FeatureBoundary>
   ) : null;
-  const stale = context?.refreshFailed ? (
-    <div role="alert" className="flex shrink-0 items-center gap-3 border-b bg-card py-2 ps-[calc(var(--offset,0px)+0.75rem)] pe-3 text-sm text-destructive">
-      <span className="min-w-0 flex-1">Could not refresh artifacts</span>
-      <Button variant="outline" size="sm" onClick={() => context.refresh()} className="pointer-coarse:h-11">Retry</Button>
-    </div>
+  // Above the thread the line starts clear of the sidebar (--offset). In the panel it spans the panel.
+  const stale = (className?: string) => context?.refreshFailed ? (
+    <ErrorLine className={cn(ROW_RULE, className)} action={<Button onClick={() => context.refresh()}>Retry</Button>}>Could not refresh artifacts</ErrorLine>
   ) : null;
   return (
     <div className="flex h-full min-h-0 min-w-0">
       <div ref={chat} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* With the panel closed the failure shows above the thread, since an edit in the thread started the refresh. */}
-        {artifact ? null : stale}
+        {artifact ? null : stale("ps-[calc(var(--offset,0px)+1rem)]")}
         <div className="min-h-0 flex-1">{children}</div>
       </div>
       {artifact && wide ? (
-        <aside aria-label="Artifact" className="flex h-full min-w-[380px] basis-[45%] shrink-0 flex-col border-l">
-          {stale}
+        <aside aria-label="Artifact" className="flex h-full min-w-[380px] basis-[45%] shrink-0 flex-col border-l bg-background">
+          {stale()}
           <div className="min-h-0 flex-1">{panel}</div>
         </aside>
       ) : null}
+      {/* The panel owns its history entry (use-artifact), so this is the sheet's surface on a plain dialog root: a Sheet root would add a second entry.
+          The sheet's own 80dvh cap is a class tailwind-merge does not know, so the 100dvh - 2rem cap needs `!` to replace it. */}
       <Dialog open={Boolean(artifact) && !wide} onOpenChange={(open) => { if (!open) close?.(); }}>
         {!wide && shown ? (
-          <DialogContent showCloseButton={false} aria-describedby={undefined} onOpenAutoFocus={focusSelf} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
-            if (!focusAfterClose.current) return;
+          <SheetContent onOpenAutoFocus={(event) => { opener.remember(); focusSelf(event); }} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
+            if (!focusAfterClose.current) {
+              opener.restore();
+              return;
+            }
             event.preventDefault();
             focusAfterClose.current = false;
             focusComposer();
-          }} className="inset-0 top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none">
-            <DialogTitle className="sr-only">Artifact</DialogTitle>
-            {stale}
+          }} className="h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)]! [--panel-fade:var(--bg-raised)]">
+            <SheetTitle className="sr-only">Artifact</SheetTitle>
+            {stale()}
             <div className="min-h-0 flex-1">{panel}</div>
-          </DialogContent>
+          </SheetContent>
         ) : null}
       </Dialog>
     </div>

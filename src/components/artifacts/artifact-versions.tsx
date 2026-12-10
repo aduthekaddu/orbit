@@ -2,8 +2,10 @@
 
 import { z } from "zod";
 import type { ArtifactVersionSummary } from "@/lib/artifacts/store";
+import { Button } from "@/components/ui/button";
 import { ScrollFade } from "@/components/ui/scroll-fade";
 import { cn } from "@/lib/utils";
+import { PANEL_FADE, ROW_RULE } from "./panel-chrome";
 
 export const versionSummary = z.object({
   id: z.string(),
@@ -16,7 +18,7 @@ export const versionSummary = z.object({
   updatedAt: z.string(),
 }) satisfies z.ZodType<ArtifactVersionSummary>;
 
-/** `v1`, `v2`, `v3`, always on screen while a lineage has more than one version. */
+/** `v1`, `v2`, `v3`, always on screen while a lineage has more than one version. The open one is on the selected fill. */
 export function ArtifactVersions({ versions, currentId, onSelect }: {
   versions: ArtifactVersionSummary[];
   currentId: string;
@@ -24,23 +26,21 @@ export function ArtifactVersions({ versions, currentId, onSelect }: {
 }) {
   if (versions.length < 2) return null;
   return (
-    <ScrollFade axis="x" fade="var(--bg-raised)" className="shrink-0 border-b">
-      <div role="group" aria-label="Versions" className="flex w-max items-center gap-1 px-2 py-1.5">
+    <ScrollFade axis="x" fade={PANEL_FADE} className={cn("h-9 shrink-0 pointer-coarse:h-11", ROW_RULE)} scrollerClassName="h-full">
+      <div role="group" aria-label="Versions" className="flex h-full w-max items-center gap-1 px-3">
         {versions.map((version) => {
           const current = version.id === currentId;
           return (
-            <button
+            <Button
               key={version.id}
-              type="button"
+              variant="ghost"
+              size="xs"
               aria-current={current ? "true" : undefined}
               onClick={() => { if (!current) onSelect?.(version); }}
-              className={cn(
-                "tabular-nums flex h-7 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-meta transition-colors duration-150 ease-out pointer-coarse:h-11 pointer-coarse:min-w-11",
-                current ? "border-border-strong bg-card text-foreground" : "border-transparent text-muted-foreground hover:bg-fill-hover hover:text-foreground",
-              )}
+              className={cn("tabular-nums pointer-coarse:min-w-11", current && "bg-fill-selected text-foreground hover:not-disabled:bg-fill-selected")}
             >
               {`v${version.number}`}
-            </button>
+            </Button>
           );
         })}
       </div>
