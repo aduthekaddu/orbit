@@ -124,15 +124,24 @@ const read = async (target, selector, pseudo) => normalize(await target.evaluate
 // The transition `property` an element runs, from the list its computed style holds.
 const transitionOf = (part, property) => part?.transitions[property] ?? part?.transitions.all ?? null;
 
-// Waits for every animation that has an end. A loop never finishes, so it is left out.
+// Waits until no animation that has an end is running. A loop never finishes, so it is left out. The wait is bounded and
+// names what still runs, so an animation that never ends fails the step instead of holding the CI job to its limit.
 const settled = (target) =>
-  target.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity)
-        .map((animation) => animation.finished.catch(() => null)),
-    ),
+  eventually(
+    () =>
+      target.evaluate(() =>
+        document
+          .getAnimations()
+          .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity)
+          .map((animation) => {
+            const element = animation.effect?.target;
+            const name = animation.animationName ?? animation.transitionProperty ?? "animation";
+            const where = element ? `${element.tagName.toLowerCase()}${animation.effect.pseudoElement ?? ""}.${String(element.className?.baseVal ?? element.className).slice(0, 80)}` : "no target";
+            return `${name} on ${where}`;
+          }),
+      ),
+    (running) => running.length === 0,
+    { timeoutMs: 15_000, what: "every animation with an end to finish" },
   );
 
 // Runs in the page: records every transition and animation that starts on an element matching `selector` (pseudo
@@ -983,11 +992,19 @@ export default async function designShell({ page, origin, step, shot, useProvide
       await resized.setViewportSize({ width: 721, height: 900 });
       const closed = await resized.getByRole("dialog", { name: "Chats" }).waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
       c.ok("resizing from 720 to 721 with the drawer open closes the drawer", closed);
-      const covered = await resized.evaluate(() => {
-        const hit = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-        return Boolean(hit?.closest('[data-slot="dialog-overlay"], [data-radix-dialog-overlay]')) || getComputedStyle(document.body).pointerEvents === "none";
-      });
-      c.ok("nothing covers or blocks the page after the resize", !covered);
+      // The overlay fades out and the body takes pointer events back after the drawer leaves, so this waits for that end
+      // state and reports what still blocks the page if it never comes.
+      const blocker = () =>
+        resized.evaluate(() => {
+          const hit = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+          if (hit?.closest('[data-slot="dialog-overlay"], [data-radix-dialog-overlay]')) return "an overlay at the page's center";
+          return getComputedStyle(document.body).pointerEvents === "none" ? "pointer-events: none on the body" : "";
+        });
+      const blocked = await eventually(blocker, (found) => found === "", { timeoutMs: 5_000, what: "the page to take pointer events after the resize" }).then(
+        () => "",
+        (error) => String(error.message),
+      );
+      c.ok(`nothing covers or blocks the page after the resize${blocked ? `: ${blocked}` : ""}`, blocked === "");
       step("breakpoint: the sidebar, the open button, the offset and the page margin switch together at 721px, also at a 20px browser text size", c.problems.length === 0, c.text());
     });
 

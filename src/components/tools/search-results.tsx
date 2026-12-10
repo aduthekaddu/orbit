@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { domainTile } from "@/lib/tools/domain-tile";
 import type { SearchRun } from "@/lib/tools/search-output";
 import { cn } from "@/lib/utils";
@@ -20,21 +21,33 @@ export function DomainTile({ url, className }: { url: string; className?: string
   );
 }
 
+/** One result: a row of a tile, the title that is the link and its host, with the snippet under it. */
+export const sourceRow =
+  "group/source rounded-md px-2 text-muted-foreground transition-colors duration-(--dur-1) hover:bg-fill-hover hover:text-foreground";
+export const sourceLink = "flex min-h-8.5 min-w-0 items-center gap-2.5 rounded-md pointer-coarse:min-h-touch focus-visible:outline-offset-[-2px]";
+
 export function SearchResults({ run }: { run: SearchRun }) {
-  if (run.state === "invalid") return <p className="text-sm text-destructive">Search returned an invalid result</p>;
-  if (run.state === "failed") return <p className="text-sm text-destructive">{run.error}</p>;
+  const id = useId();
+  if (run.state === "invalid") return <p className="text-activity text-destructive">Search returned an invalid result</p>;
+  if (run.state === "failed") return <p className="text-activity text-destructive">{run.error}</p>;
   return (
-    <ul className="space-y-3">
-      {run.results.map((result) => {
+    <ul className="-ml-2 flex flex-col">
+      {run.results.map((result, index) => {
         const domain = new URL(result.url).hostname.replace(/^www\./, "");
         return (
-          <li key={result.url} className="flex min-w-0 gap-3">
-            <DomainTile url={result.url} className="size-7 rounded-md text-meta" />
-            <div className="min-w-0 text-sm">
-              <a href={result.url} target="_blank" rel="noopener noreferrer nofollow" className="break-words text-foreground underline decoration-brand/50 underline-offset-4 hover:decoration-brand">{result.title || domain}</a>
-              <p className="mt-0.5 truncate text-meta text-muted-foreground">{domain}</p>
-              {result.snippet && <p className="mt-1 break-words text-meta text-muted-foreground">{result.snippet}</p>}
-            </div>
+          <li key={result.url} className={sourceRow}>
+            {/* The link is named by its title, or by the host when there is no title. The host is its description. */}
+            <a href={result.url} target="_blank" rel="noopener noreferrer nofollow" aria-labelledby={`${id}-t${index}`} aria-describedby={result.title ? `${id}-h${index}` : undefined} className={sourceLink}>
+              <DomainTile url={result.url} className="size-4 rounded-[4px] text-[0.625rem] leading-none" />
+              <span id={`${id}-t${index}`} data-source-title className="tool-source-title">{result.title || domain}</span>
+              <span id={`${id}-h${index}`} data-source-host className="tool-source-host">{domain}</span>
+            </a>
+            {/* The padding sits outside the clamped paragraph, so no part of a third line shows in it. */}
+            {result.snippet && (
+              <div className="pb-1.5 pl-[1.625rem]">
+                <p className="line-clamp-2 text-meta break-words">{result.snippet}</p>
+              </div>
+            )}
           </li>
         );
       })}
