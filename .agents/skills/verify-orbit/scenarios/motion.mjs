@@ -190,7 +190,8 @@ export default async function motion({ page, origin, useProvider, step, shot }) 
       await measure("header button hover", [hovered("Share button")], () => hover(tab.getByRole("button", { name: "Share", exact: true })));
       await measure("Search button hover", [hovered("Search button")], () => hover(search));
       await measure("sidebar link hover", [hovered("Tools link")], () => hover(tab.getByRole("link", { name: "Tools", exact: true })));
-      await measure("sidebar row hover", [hovered("inactive chat row")], () => hover(tab.locator(`[data-chat-row="${other}"]`)));
+      // The row's link holds its fill and its text color (slice 26), so the hover's transitions run there.
+      await measure("sidebar row hover", [hovered("inactive chat row")], () => hover(tab.locator(`[data-chat-row="${other}"] [data-chat-link]`)));
     }
 
     if (view.reduced) {

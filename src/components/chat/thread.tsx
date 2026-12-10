@@ -105,13 +105,14 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
           turnAnchor="top"
           topAnchorMessageClamp={clamp}
           scrollToBottomOnInitialize={scrollToBottomOnLoad}
+          data-pane-move="half"
           className="thread-scroll flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin"
         >
           {view === "empty" ? (
             <EmptyState />
           ) : (
             <>
-              <div data-pane-move="half" className="thread-column thread">
+              <div className="thread-column thread">
                 {view === "loading" ? (
                   <MessagesSkeleton />
                 ) : (
@@ -131,7 +132,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
                         data-scroll-to-bottom
                         className={cn(
                           buttonVariants({ variant: "default", size: "xs" }),
-                          "bg-card text-muted-foreground shadow-float inset-ring-0 [transition:opacity_var(--dur-3)_var(--ease-out),color_var(--dur-1)_var(--ease-out),scale_var(--dur-2)_var(--ease-out)] hover:text-foreground disabled:pointer-events-none disabled:opacity-0 pointer-coarse:h-10",
+                          "translate-x-[calc(var(--offset,0px)/2)] bg-card text-muted-foreground shadow-float inset-ring-0 [transition:opacity_var(--dur-3)_var(--ease-out),color_var(--dur-1)_var(--ease-out),scale_var(--dur-2)_var(--ease-out)] hover:text-foreground disabled:pointer-events-none disabled:opacity-0 pointer-coarse:h-10",
                         )}
                       >
                         <ArrowDownIcon weight="bold" className="size-3.5" />

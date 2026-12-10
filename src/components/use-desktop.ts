@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-export const DESKTOP_QUERY = "(min-width: 48rem)";
+// Tailwind's md: breakpoint (globals.css): 721px, the first width above the phone step.
+export const DESKTOP_QUERY = "(min-width: 45.0625rem)";
 
 function subscribe(callback: () => void) {
   const media = window.matchMedia(DESKTOP_QUERY);

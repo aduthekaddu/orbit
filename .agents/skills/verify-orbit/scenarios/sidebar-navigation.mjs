@@ -81,9 +81,10 @@ function seedOlderChats(owner) {
 }
 
 // Starts a per-frame record at the next pointerdown or keydown. `link` is the tapped link inside `scope`. It shows the wait
-// while it has `aria-busy` and a fill it did not have before the tap, or, with `cue: "mark"`, while an orbit mark in
-// `scope` is busy. The page has arrived once the URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an
-// `arrive.selector` match, or, with `arrive.closed`, once the drawer is off screen. With `arrive.draft` the URL is a
+// while it has `aria-busy` and a fill it did not have before the tap, or, with `cue: "mark"`, while the home link in
+// `scope` is busy and the wordmark looks different from at rest (the shimmer, or its static busy color under reduced
+// motion), or, before slice 26, an orbit mark there is. The page has arrived once the
+// URL is `arrive.path` and `main` shows the `arrive.heading` h1 or an `arrive.selector` match, or, with `arrive.closed`, once the drawer is off screen. With `arrive.draft` the URL is a
 // new draft's instead, whose id is not known before the tap.
 function arm(page, { scope, link, arrive, cue = "link" }) {
   return page.evaluate(({ scope, link, arrive, cue }) => {
@@ -114,9 +115,17 @@ function arm(page, { scope, link, arrive, cue = "link" }) {
       if (arrive.heading) return [...main.querySelectorAll("h1")].some((h1) => h1.textContent.trim() === arrive.heading);
       return main.querySelector(arrive.selector) !== null;
     };
-    // A chat row draws its fill on the row around the link, so the link's parent counts too.
-    const fills = (node) => (node ? [node, node.parentElement].map((part) => getComputedStyle(part).backgroundColor).join() : "");
+    // A row may draw its fill on the row around the link, or on a layer under its text (`::before`), so the link's
+    // parent and both layers count.
+    const fills = (node) => (node ? [node, node.parentElement].flatMap((part) => [getComputedStyle(part).backgroundColor, getComputedStyle(part, "::before").backgroundColor]).join() : "");
     const idleFill = fills(document.querySelector(scope)?.querySelector(link));
+    // The wordmark's own look at rest, to tell a visible busy mark from the home link's `aria-busy` alone.
+    const wordmark = () => document.querySelector(scope)?.querySelector('a[data-home-link] [data-slot="sidebar-wordmark"]');
+    const idleWordmark = wordmark() ? getComputedStyle(wordmark()).color : null;
+    const marked = (node) => {
+      const word = wordmark();
+      return onScreen(node) && (!word || getComputedStyle(word).color !== idleWordmark || word.getAnimations().length > 0);
+    };
     let last = null;
     const tick = () => {
       if (window.__probe !== probe) {
@@ -126,12 +135,12 @@ function arm(page, { scope, link, arrive, cue = "link" }) {
       if (probe.t0 !== null) {
         const t = performance.now() - probe.t0;
         const tapped = document.querySelector(scope)?.querySelector(link);
-        const mark = document.querySelector(scope)?.querySelector('[class*="animate-orbit-x"]');
+        const mark = document.querySelector(scope)?.querySelector('a[data-home-link][aria-busy="true"], [class*="animate-orbit-x"]');
         const frame = {
           t: Math.round(t),
           dt: last === null ? 0 : t - last,
           drawer: onScreen(document.querySelector('[role="dialog"]')),
-          busy: cue === "mark" ? onScreen(mark) : tapped?.getAttribute("aria-busy") === "true" && fills(tapped) !== idleFill && onScreen(tapped),
+          busy: cue === "mark" ? marked(mark) : tapped?.getAttribute("aria-busy") === "true" && fills(tapped) !== idleFill && onScreen(tapped),
           moved: location.pathname + location.search !== probe.from,
           arrived: arrived(),
         };
@@ -245,7 +254,7 @@ async function paletteTap(page, { item, linkSelector, arrive, label, step }) {
   return check(await settle(page), { label, step });
 }
 
-// Issue 334. Delete in the open chat's row menu opens a draft. The row leaves at once, so the drawer's orbit mark is
+// Issue 334. Delete in the open chat's row menu opens a draft. The row leaves at once, so the drawer's busy home link is
 // the cue, and the rows under it move up.
 async function deleteOpenChat(page, { chat, label, step }) {
   const drawer = await openDrawer(page);
@@ -284,7 +293,7 @@ const chatArrival = (chat) => ({ path: chat.path, selector: "textarea[data-chat-
 const backTo = (chat) => ({ linkSelector: footerLink(chat.path), arrive: chatArrival(chat) });
 const draftArrival = { draft: true, selector: "textarea[data-chat-composer]" };
 
-async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
+async function phoneRun({ page, origin, step, shot }, { a, b, doomed, reducedChat }) {
   const phone = await page.context().browser().newContext(PHONE);
   await phone.addCookies(await page.context().cookies());
   const target = await phone.newPage();
@@ -402,6 +411,13 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed }) {
       await idle("the Undo navigations to finish");
       await deleteOpenChat(target, { chat: doomed, label: "phone delete the open chat", step });
       await idle("the delete's navigation to finish");
+      // Under reduced motion the wordmark does not shimmer, so the wait shows as its static busy color.
+      await target.emulateMedia({ reducedMotion: "reduce" });
+      await drawerTap(target, { ...backTo(reducedChat), label: "phone reduced motion chat row", step });
+      await idle("the reduced motion chat to open");
+      await deleteOpenChat(target, { chat: reducedChat, label: "phone reduced motion delete the open chat", step });
+      await idle("the reduced motion delete's navigation to finish");
+      await target.emulateMedia({ reducedMotion: null });
     } finally {
       await fast();
     }
@@ -452,10 +468,12 @@ export default async function sidebarNavigation(context) {
   const a = await seedChat(page, origin, `drawer-older-${stamp}`);
   // Deleted on the phone, so it is older than `b`, the chat the home link opens.
   const doomed = await seedChat(page, origin, `drawer-deleted-${stamp}`);
+  // Deleted on the phone under reduced motion.
+  const reducedChat = await seedChat(page, origin, `drawer-reduced-${stamp}`);
   const b = await seedChat(page, origin, `drawer-newer-${stamp}`);
   const removeOlderChats = seedOlderChats(a);
   try {
-    await phoneRun(context, { a, b, doomed });
+    await phoneRun(context, { a, b, doomed, reducedChat });
     await desktopRun(context, { a });
   } finally {
     removeOlderChats();

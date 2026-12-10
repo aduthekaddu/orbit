@@ -109,7 +109,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
     </FeatureBoundary>
   ) : null;
   const stale = context?.refreshFailed ? (
-    <div role="alert" className="flex shrink-0 items-center gap-3 border-b bg-card px-3 py-2 text-sm text-destructive">
+    <div role="alert" className="flex shrink-0 items-center gap-3 border-b bg-card py-2 ps-[calc(var(--offset,0px)+0.75rem)] pe-3 text-sm text-destructive">
       <span className="min-w-0 flex-1">Could not refresh artifacts</span>
       <Button variant="outline" size="sm" onClick={() => context.refresh()} className="pointer-coarse:h-11">Retry</Button>
     </div>

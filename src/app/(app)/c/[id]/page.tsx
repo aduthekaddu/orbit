@@ -61,7 +61,7 @@ export default async function ChatPage({
       title = resolved.reason === "no-model" && connections.length > 0 ? "Choose a model" : "Provider unavailable";
     }
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto pt-[8vh] scrollbar-thin">
+      <div data-pane-move="half" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto pt-[8vh] scrollbar-thin">
         <div className="w-40 animate-rise">
           <LazyFigure name="plug" />
         </div>
@@ -79,7 +79,8 @@ export default async function ChatPage({
     ...mcpSheetTools(listServerViews(session.user.id)),
   ];
   return (
-    <div className="min-h-0 flex-1">
+    // The thread places itself with --offset (stage 27), so the chat page spans the pane and its scroller moves.
+    <div data-pane-frame="" className="min-h-0 flex-1">
       {/* After another tab signs in as someone else, a refresh renders here in place. The account in the key gives the
           new account its own composer, so it never shows the previous account's text. */}
       <ChatPanel

@@ -1,10 +1,10 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { NotePencilIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
+import { ListIcon, NotePencilIcon } from "@phosphor-icons/react";
 import { z } from "zod";
 import { afterPaint } from "@/lib/after-paint";
 import { forgetOtherAccounts } from "@/lib/composer-drafts";
@@ -21,7 +21,7 @@ import { DESKTOP_QUERY } from "@/components/use-desktop";
 import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, type ChatDeleteEvent } from "./chat-delete";
 import { CommandPalette } from "./command-palette";
 import { ChatListContext } from "./chat-list";
-import { HeaderSlotContext } from "./header-slot";
+import { ChatShellContext, headerButton, headerIcon, HeaderSlotContext, type ChatShell } from "./header-slot";
 import { createLeaving, LeavingContext } from "./leaving";
 import { ShortcutKbd, useShortcuts } from "./shortcuts";
 import type { Today } from "./chat-groups";
@@ -79,6 +79,23 @@ function withTitle(chat: ChatSummary, edit: TitleEdit | undefined): ChatSummary 
   return edit && edit.base === chat.title ? { ...chat, title: edit.title } : chat;
 }
 
+type Pane = "full" | "rail";
+
+// The parts a collapse or an expansion moves, and the animations that move them.
+type PaneMove = { parts: HTMLElement[]; animations: Animation[] };
+
+// A length token as the browser holds it ("16.5rem"), in px at the current root size.
+function lengthPx(text: string) {
+  const value = parseFloat(text);
+  return text.trim().endsWith("rem") ? value * parseFloat(getComputedStyle(document.documentElement).fontSize) : value;
+}
+
+// A duration token as the browser holds it ("320ms" or ".32s"), in ms.
+function durationMs(text: string) {
+  const value = parseFloat(text);
+  return text.trim().endsWith("ms") ? value : value * 1000;
+}
+
 const PAGE_TITLES: Readonly<Record<string, string | undefined>> = { "/settings": "Settings", "/memory": "Memory", "/tools": "Tools", "/artifacts": "Artifacts", "/files": "Files" };
 
 export function AppShell({
@@ -103,8 +120,11 @@ export function AppShell({
   const pathname = usePathname();
   // Another account's unsent text does not stay on a browser this account signed in to.
   useEffect(() => forgetOtherAccounts(accountId), [accountId]);
-  // `animate` turns on at the first toggle, so the server-rendered state never slides on load.
-  const [sidebar, setSidebar] = useState({ collapsed: initialCollapsed, animate: false });
+  const [collapsed, setCollapsedState] = useState(initialCollapsed);
+  // The pane's geometry: it follows `collapsed` once the collapse motion has ended.
+  const [pane, setPane] = useState<Pane>(initialCollapsed ? "rail" : "full");
+  const shell = useRef<HTMLDivElement>(null);
+  const paneMove = useRef<PaneMove | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // The control whose page is on its way. The controls that show it subscribe, so a tap does not render the shell.
   const [leaving] = useState(createLeaving);
@@ -112,6 +132,13 @@ export function AppShell({
   const [navigations, setNavigations] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  const [modelSlot, setModelSlot] = useState<HTMLElement | null>(null);
+  // The chat whose reply is being written, as its open ChatPanel reports it.
+  const [writing, setWritingChat] = useState<string | null>(null);
+  const setWriting = useCallback((chatId: string, on: boolean) => {
+    setWritingChat((current) => (on ? chatId : current === chatId ? null : current));
+  }, []);
+  const chatShell = useMemo<ChatShell>(() => ({ modelSlot, setWriting }), [modelSlot, setWriting]);
 
   const [titleEdits, setTitleEdits] = useState<ReadonlyMap<string, TitleEdit>>(() => new Map());
   const latestRename = useRef(new Map<string, number>());
@@ -167,10 +194,60 @@ export function AppShell({
     return () => query.removeEventListener("change", close);
   }, []);
 
-  function setCollapsed(collapsed: boolean) {
-    saveSidebarCookie(SIDEBAR_COOKIE, collapsed ? "collapsed" : "open");
-    setSidebar({ collapsed, animate: true });
+  function setCollapsed(next: boolean) {
+    saveSidebarCookie(SIDEBAR_COOKIE, next ? "collapsed" : "open");
+    setCollapsedState(next);
   }
+
+  // The pane keeps its geometry while the panel slides: its parts move by transform (the title by the whole change, a
+  // page by half, so a centered column stays centered), and the offset snaps once the motion ends. Nothing inside the
+  // thread lays out between frames (proto/core/js/sidebar.js movePane). A reversal starts from where each part is
+  // drawn. While the layout is the rail's, the title keeps the width the open sidebar will leave it, so it never
+  // passes under the page's buttons on its way.
+  const toPane: Pane = collapsed ? "rail" : "full";
+  useLayoutEffect(() => {
+    const root = shell.current;
+    if (!root) return;
+    const running = paneMove.current;
+    const drawn = new Map((running?.parts ?? []).map((part) => [part, new DOMMatrixReadOnly(getComputedStyle(part).transform).m41]));
+    running?.animations.forEach((animation) => animation.cancel());
+    running?.parts.forEach((part) => part.style.removeProperty("margin-right"));
+    paneMove.current = null;
+    if (!running && root.dataset.pane === toPane) return;
+    const style = getComputedStyle(root);
+    const px = (name: string) => lengthPx(style.getPropertyValue(name));
+    const dx = toPane === "rail" ? px("--rail-w") - px("--sidebar-w") : px("--sidebar-w") - px("--rail-w");
+    const phone = !window.matchMedia(DESKTOP_QUERY).matches;
+    if (phone || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setPane(toPane);
+      return;
+    }
+    const timing = { duration: durationMs(style.getPropertyValue("--dur-5")), easing: style.getPropertyValue("--ease-move").trim() };
+    const parts = [...root.querySelectorAll<HTMLElement>("[data-pane-move], #content > :not([data-pane-frame])")];
+    const stays = root.dataset.pane === toPane;
+    const animations: Animation[] = [];
+    for (const part of parts) {
+      const whole = part.dataset.paneMove === "full" ? dx : dx / 2;
+      const from = drawn.get(part) ?? 0;
+      const to = stays ? 0 : whole;
+      if (root.dataset.pane === "rail" && part.dataset.paneMove === "full") part.style.marginRight = "var(--sidebar-w)";
+      if (Math.abs(to - from) < 0.5) continue;
+      const share = Math.min(1, Math.abs(to - from) / Math.abs(whole));
+      animations.push(part.animate({ transform: [`translateX(${from}px)`, `translateX(${to}px)`] }, { ...timing, duration: timing.duration * share }));
+    }
+    const move: PaneMove = { parts, animations };
+    paneMove.current = move;
+    Promise.all(animations.map((animation) => animation.finished)).then(
+      () => {
+        if (paneMove.current !== move) return;
+        paneMove.current = null;
+        if (!stays) flushSync(() => setPane(toPane));
+        parts.forEach((part) => part.style.removeProperty("margin-right"));
+        animations.forEach((animation) => animation.cancel());
+      },
+      () => {},
+    );
+  }, [toPane]);
 
   useEffect(() => {
     const timeZone = browserTimeZone();
@@ -183,7 +260,7 @@ export function AppShell({
   }
 
   function toggleSidebar() {
-    if (window.matchMedia(DESKTOP_QUERY).matches) setCollapsed(!sidebar.collapsed);
+    if (window.matchMedia(DESKTOP_QUERY).matches) setCollapsed(!collapsed);
     else setDrawerOpen((open) => !open);
   }
 
@@ -415,12 +492,12 @@ export function AppShell({
       <Notices>
         {deletes.pending ? <UndoToast key={deletes.pending.chat.id} chatId={deletes.pending.chat.id} onUndo={undoDelete} onPausedChange={setUndoPaused} /> : null}
         {deletes.failed ? (
-          <TimedAlert key={`delete:${deletes.failed.id}`} onDone={() => dispatchDelete({ type: "dismiss" })}>
+          <TimedAlert key={`delete:${deletes.failed.id}`} id={`delete:${deletes.failed.id}`} onDone={() => dispatchDelete({ type: "dismiss" })}>
             Could not delete
           </TimedAlert>
         ) : null}
         {renameFailure ? (
-          <TimedAlert key={`rename:${renameFailure}`} onDone={() => setRenameFailure(0)}>
+          <TimedAlert key={`rename:${renameFailure}`} id={`rename:${renameFailure}`} onDone={() => setRenameFailure(0)}>
             Could not rename
           </TimedAlert>
         ) : null}
@@ -437,29 +514,53 @@ export function AppShell({
     onRename: renameChat,
     onDelete: deleteChat,
     beforeSignOut: settleDeletes,
+    writing,
     onNavigate: followLink,
   };
 
+  // The header's hairline follows the first 12px the page's own scroller moves (proto/core/css/header.css). A scroll
+  // timeline would do this in CSS, but its animation never finishes, and every check that waits for animations to end
+  // would wait for ever. The scroller is the first target in the page that scrolls up and down: a code block or a table
+  // scrolls sideways and says nothing about the page. The 12px is resolved once, not on every scroll event.
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const line = header.current;
+    const content = document.getElementById("content");
+    if (!line || !content) return;
+    const reach = lengthPx("0.75rem");
+    let scroller: HTMLElement | null = null;
+    line.style.setProperty("--header-line", "0");
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !content.contains(target)) return;
+      if (target !== scroller) {
+        if (target.scrollWidth > target.clientWidth || target.closest("[data-message-role]")) return;
+        scroller = target;
+      }
+      line.style.setProperty("--header-line", String(Math.min(1, scroller.scrollTop / reach)));
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+  }, [pathname]);
+
+  const isChat = pathname.startsWith("/c/");
   return (
     <LeavingContext.Provider value={leaving}>
       <HeaderSlotContext.Provider value={headerSlot}>
-        <div className="flex h-dvh overflow-hidden bg-background">
+        <ChatShellContext.Provider value={chatShell}>
+        <div ref={shell} data-slot="app-shell" data-sidebar={collapsed ? "collapsed" : "open"} data-pane={pane} className="fixed inset-0 overflow-hidden bg-background">
           <a
             href="#content"
             onClick={skipToContent}
-            className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-lg focus:border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-float"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-[max(0.5rem,env(safe-area-inset-left))] focus:top-[max(0.5rem,env(safe-area-inset-top))] focus:z-[70] focus:rounded-md focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:text-foreground focus:shadow-float"
           >
-            {pathname.startsWith("/c/") ? "Skip to chat" : "Skip to content"}
+            {isChat ? "Skip to chat" : "Skip to content"}
           </a>
-          <aside
-            inert={sidebar.collapsed}
-            className={cn(
-              "hidden shrink-0 overflow-hidden md:block",
-              sidebar.animate && "transition-[width] duration-200 ease-out",
-              sidebar.collapsed ? "w-0" : "w-64 border-r",
-            )}
-          >
-            <Sidebar {...sidebarProps} onCollapse={() => setCollapsed(true)} />
+          {/* The panel slides to the rail by translate; the 264px column stays and lets the pane take the events. */}
+          <aside className="pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-(--sidebar-w) overflow-hidden md:block">
+            <div data-slot="sidebar-panel" className="pointer-events-auto absolute inset-0 overflow-hidden bg-sidebar shadow-[inset_-1px_0_0_var(--line)]">
+              <Sidebar {...sidebarProps} rail={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+            </div>
           </aside>
 
           <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -467,6 +568,7 @@ export function AppShell({
               <DialogOverlay className="md:hidden" />
               <DialogPrimitive.Content
                 aria-describedby={undefined}
+                data-slot="sidebar-drawer"
                 onOpenAutoFocus={(event) => {
                   // Focusing the first button would pop its tooltip over the drawer.
                   event.preventDefault();
@@ -476,7 +578,7 @@ export function AppShell({
                   // Escape in a rename field cancels the rename and keeps the drawer open.
                   if (event.target instanceof HTMLElement && event.target.closest("[data-chat-rename]")) event.preventDefault();
                 }}
-                className="fixed inset-y-0 left-0 z-50 border-r bg-background shadow-float outline-none duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
+                className="fixed inset-y-0 left-0 z-50 w-[min(19rem,86vw)] bg-sidebar pb-[env(safe-area-inset-bottom)] shadow-float outline-none duration-(--dur-5) ease-out-strong data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=closed]:duration-(--dur-4) data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
               >
                 <DialogTitle className="sr-only">Chats</DialogTitle>
                 <Sidebar {...sidebarProps} />
@@ -485,25 +587,26 @@ export function AppShell({
             </DialogPortal>
           </Dialog>
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className={cn("flex h-11 shrink-0 items-center gap-1.5 border-b px-2", !sidebar.collapsed && "md:hidden")}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" onClick={openSidebar} aria-label="Open sidebar" className="text-muted-foreground hover:text-foreground">
-                    <SidebarSimpleIcon weight="light" className="size-[18px]" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="flex items-center gap-2">
-                  Open sidebar <ShortcutKbd name="sidebar" />
-                </TooltipContent>
-              </Tooltip>
-              <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
-              {/* Page actions, such as the thread's Prompts button on phones, render here. */}
+          <div data-slot="pane" className="absolute inset-0 flex flex-col">
+            <header ref={header} data-slot="chat-header" className="relative z-10 flex h-12 shrink-0 items-center gap-0.5 bg-background px-1 md:h-(--header-h) md:pr-3 md:pl-4">
+              <Button variant="ghost" size="icon" onClick={openSidebar} aria-label="Open sidebar" className={cn(headerButton, "md:hidden")}>
+                <ListIcon weight="bold" className={headerIcon} />
+              </Button>
+              {/* The title keeps its place when another page changes the buttons beside it, so a page arriving shifts
+                  nothing; the prototype's phone title is centered. */}
+              <div data-slot="header-left" data-pane-move="full" className="flex min-w-0 flex-1 flex-col items-start px-1 md:px-0">
+                {/* A page that is not a chat holds its own heading on desktop, so its title shows here only on a phone. */}
+                <h1 data-slot="header-title" className={cn("max-w-full truncate text-title font-title text-foreground max-md:text-[0.9375rem]", !isChat && "md:hidden")}>
+                  {title}
+                </h1>
+                <div ref={setModelSlot} data-slot="header-model" className="hidden max-w-full truncate text-meta text-tertiary empty:hidden md:block" />
+              </div>
+              {/* Page actions, such as the chat's Share and Files and the thread's Prompts button, render here. */}
               <div ref={setHeaderSlot} className="contents" />
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" onClick={newChat} aria-label="New chat" className="text-muted-foreground hover:text-foreground">
-                    <NotePencilIcon weight="light" className="size-[18px]" />
+                  <Button variant="ghost" size="icon" onClick={newChat} aria-label="New chat" className={cn(headerButton, "md:hidden")}>
+                    <NotePencilIcon weight="bold" className={headerIcon} />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="flex items-center gap-2">
@@ -529,6 +632,7 @@ export function AppShell({
 
           {drawerOpen ? null : notices}
         </div>
+        </ChatShellContext.Provider>
       </HeaderSlotContext.Provider>
     </LeavingContext.Provider>
   );

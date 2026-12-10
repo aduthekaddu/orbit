@@ -35,7 +35,7 @@ const NO_OUTLINE: { file: string; contains: string; reason: string }[] = [
   { file: "src/components/chat/messages.tsx", contains: "block max-h-60 max-w-full resize-none", reason: EDITOR },
   { file: "src/components/chat/model-picker-panel.tsx", contains: "h-9 min-w-0 flex-1 bg-transparent text-field outline-none", reason: WRAPPER },
   { file: "src/components/chat/code-block.tsx", contains: "block max-h-[60vh] min-h-20", reason: EDITOR },
-  { file: "src/components/shell/command-palette.tsx", contains: "h-12 flex-1 bg-transparent text-field outline-none", reason: "the palette's search field shows a caret, as every search box in a dialog does" },
+  { file: "src/components/shell/command-palette.tsx", contains: "h-full min-w-0 flex-1 bg-transparent text-field", reason: "the palette's search field shows a caret, as every search box in a dialog does" },
 ];
 
 // True when a class list turns the base outline off, bare or under a focus variant, with no other mark beside it.

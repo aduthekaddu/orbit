@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BrainIcon, CubeIcon, GearSixIcon, PaperclipIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, WarningCircleIcon, WrenchIcon } from "@phosphor-icons/react";
+import { BooksIcon, BrainIcon, CubeIcon, GearSixIcon, MagnifyingGlassIcon, NotePencilIcon, ShieldCheckIcon, SidebarSimpleIcon, SignOutIcon, SlidersHorizontalIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { forgetDrafts } from "@/lib/composer-drafts";
 import { homePath, newDraftId } from "@/lib/home-path";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
@@ -12,10 +12,9 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { OrbitMark } from "@/components/orbit-mark";
 import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
 import { subscribeToday, todaySnapshot } from "@/components/shell/today";
-import { ShortcutKbd } from "@/components/shell/shortcuts";
+import { ShortcutKbd, type ShortcutName } from "@/components/shell/shortcuts";
 import { useAnyLeaving, useLeaving } from "@/components/shell/leaving";
 import { preloadPalette } from "@/components/shell/command-palette";
 import { ChatRow, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "./chat-row-menu";
@@ -25,72 +24,82 @@ function useToday(serverToday: Today | null) {
   return useSyncExternalStore(subscribeToday, todaySnapshot, () => serverToday);
 }
 
-const footerLinkClass =
-  "flex h-8 items-center gap-2 rounded-md px-1.5 text-sm transition-colors pointer-coarse:h-11";
+// A row's shortcut, shown on hover or focus (proto/core/css/sidebar.css .hint): plain small text, no box.
+const rowKbd = "ml-auto p-0 inset-ring-0";
 
-function HomeLink({ href, onNavigate }: { href: string; onNavigate: (href: string, event: NavigateEvent) => void }) {
+// A rail tooltip opens 18px to the right of the row's icon (proto/core/js/tooltip.js). The row keeps its full width in
+// the rail, so the offset reaches back from the row's right edge: the row is the sidebar less its padding, and its icon
+// ends 26px into it, so the gap is 1.125rem - (16.5rem - 1rem - 1.625rem).
+const RAIL_TIP_REM = 1.125 - (16.5 - 1 - 1.625);
+
+function railTipOffset() {
+  if (typeof document === "undefined") return 0;
+  return RAIL_TIP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+}
+
+/** A row's tooltip, which only the rail shows, where the row's label is hidden. */
+function RailTip({ rail, label, shortcut, children }: { rail: boolean; label: string; shortcut?: ShortcutName; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      {rail ? (
+        <TooltipContent side="right" sideOffset={railTipOffset()} className="flex items-center gap-2">
+          {label}
+          {shortcut ? <ShortcutKbd name={shortcut} /> : null}
+        </TooltipContent>
+      ) : null}
+    </Tooltip>
+  );
+}
+
+const DESTINATIONS = [
+  { href: "/memory", label: "Memory", Icon: BrainIcon },
+  { href: "/tools", label: "Tools", Icon: SlidersHorizontalIcon },
+  { href: "/artifacts", label: "Artifacts", Icon: CubeIcon },
+  // The library drawing, so it never reads as the header's chat files or the composer's attach.
+  { href: "/files", label: "Files", Icon: BooksIcon },
+  { href: "/settings", label: "Settings", Icon: GearSixIcon },
+] as const;
+
+function HomeLink({ href, rail, onNavigate }: { href: string; rail: boolean; onNavigate: (href: string, event: NavigateEvent) => void }) {
   const leaving = useLeaving(href);
   const anyLeaving = useAnyLeaving();
+  // While any page opened from here is on its way the wordmark shimmers, and the home link is busy.
   return (
     <Link
       href={href}
       data-home-link=""
       onNavigate={(event) => onNavigate(href, event)}
-      aria-busy={leaving || undefined}
-      className={cn("mr-auto flex items-center gap-2 rounded-md px-1 py-1", leaving && "bg-fill-selected")}
+      aria-busy={anyLeaving || undefined}
+      tabIndex={rail ? -1 : undefined}
+      className={cn("-mx-1 rounded-md px-1 text-wordmark font-heading tracking-[-0.01em] text-foreground", leaving && "bg-fill-selected")}
     >
-      <OrbitMark className="size-5" busy={anyLeaving} />
-      <span className="text-sm font-medium tracking-tight">orbit</span>
+      <span data-slot="sidebar-wordmark" className={cn(anyLeaving && "shimmer-text")}>Orbit</span>
     </Link>
   );
 }
 
-function NewChatButton({ onClick }: { onClick: () => void }) {
+// RailTip's trigger passes its props and ref to the row, so the row spreads them.
+function NewChatRow(props: React.ComponentProps<"button">) {
   const leaving = useLeaving("/new");
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onClick}
-          aria-label="New chat"
-          aria-busy={leaving || undefined}
-          className={cn("text-muted-foreground hover:text-foreground", leaving && "bg-fill-selected text-foreground transition-none")}
-        >
-          <NotePencilIcon weight="light" className="size-[18px]" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="flex items-center gap-2">
-        New chat <ShortcutKbd name="newChat" />
-      </TooltipContent>
-    </Tooltip>
+    <button {...props} type="button" data-slot="sidebar-row" data-rail-item="" aria-label="New chat" aria-busy={leaving || undefined}>
+      <NotePencilIcon weight="bold" className="size-4 shrink-0" />
+      <span data-slot="row-label" className="min-w-0 flex-1 truncate text-left">New chat</span>
+      <ShortcutKbd name="newChat" className={rowKbd} />
+    </button>
   );
 }
 
-function FooterLink({ href, label, Icon, onNavigate }: {
-  href: string;
-  label: string;
-  Icon: typeof BrainIcon;
-  onNavigate: (href: string, event: NavigateEvent) => void;
-}) {
+function DestinationLink({ href, label, Icon, onNavigate, ...props }: Omit<React.ComponentProps<"a">, "href"> & { href: string; label: string; Icon: typeof BrainIcon; onNavigate: (href: string, event: NavigateEvent) => void }) {
   const pathname = usePathname();
   const leaving = useLeaving(href);
   return (
-    <Link
-      href={href}
-      onNavigate={(event) => onNavigate(href, event)}
-      aria-current={pathname === href ? "page" : undefined}
-      aria-busy={leaving || undefined}
-      className={cn(
-        footerLinkClass,
-        pathname === href || leaving ? "bg-fill-selected text-foreground" : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
-        // A press shows at once. A fade would keep the old fill on screen for the first frames after the tap.
-        leaving && "transition-none",
-      )}
-    >
-      <Icon weight="light" className="size-[18px] shrink-0" />
-      {label}
+    <Link {...props} href={href} data-slot="sidebar-row" data-rail-item="" onNavigate={(event) => onNavigate(href, event)} aria-current={pathname === href ? "page" : undefined} aria-busy={leaving || undefined}>
+      <Icon weight="bold" className="size-4 shrink-0" />
+      <span data-slot="row-label" className="min-w-0 flex-1 truncate">
+        {label}
+      </span>
     </Link>
   );
 }
@@ -105,7 +114,9 @@ export function Sidebar({
   onRename,
   onDelete,
   beforeSignOut,
-  onCollapse,
+  onToggle,
+  rail = false,
+  writing = null,
   onNavigate,
 }: {
   chats: ChatSummary[];
@@ -119,7 +130,12 @@ export function Sidebar({
   onDelete: (chat: ChatSummary, input: DeleteInput) => void;
   /** Runs before Sign out ends the session. */
   beforeSignOut: () => Promise<boolean>;
-  onCollapse?: () => void;
+  /** Collapses the desktop sidebar to its rail, or opens it from there. The phone drawer has no toggle. */
+  onToggle?: () => void;
+  /** The desktop sidebar is collapsed to its rail. */
+  rail?: boolean;
+  /** The chat whose reply is being written, which shows a dot on its row. */
+  writing?: string | null;
   /** Called when a link is followed, including the current page's. `event.preventDefault()` takes the navigation over. */
   onNavigate: (href: string, event: NavigateEvent) => void;
 }) {
@@ -152,43 +168,62 @@ export function Sidebar({
     remove: (chat: ChatSummary, active: boolean, input: DeleteInput) => latest.current.remove(chat, active, input),
   }));
 
+  const toggleLabel = rail ? "Open sidebar" : "Close sidebar";
   return (
-    <div className="flex h-full w-64 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-14">
-        <HomeLink href={homeHref} onNavigate={onNavigate} />
-        {onCollapse && (
+    <div data-slot="sidebar-body" className="flex h-full flex-col px-(--sidebar-pad)">
+      <div data-slot="sidebar-top" className="flex h-(--header-h) shrink-0 items-center justify-between pl-(--row-pad) max-md:h-14">
+        <HomeLink href={homeHref} rail={rail} onNavigate={onNavigate} />
+        {onToggle && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" onClick={onCollapse} aria-label="Close sidebar" className="text-muted-foreground hover:text-foreground">
-                <SidebarSimpleIcon weight="light" className="size-[18px]" />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onToggle}
+                aria-label={toggleLabel}
+                data-sidebar-collapse=""
+                // The press, color and fill of a button, and the rail's 4px nudge on the sidebar's own curve.
+                style={{ transition: "color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), scale var(--dur-2) var(--ease-out), translate var(--dur-5) var(--ease-move)" }}
+              >
+                <SidebarSimpleIcon weight="bold" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom" className="flex items-center gap-2">
-              Close sidebar <ShortcutKbd name="sidebar" />
+            {/* To the right, over the empty top bar, so it never covers New chat or Search below it. */}
+            <TooltipContent side="right" className="flex items-center gap-2">
+              {toggleLabel} <ShortcutKbd name="sidebar" />
             </TooltipContent>
           </Tooltip>
         )}
-        <NewChatButton onClick={onNewChat} />
       </div>
 
-      <button
-        type="button"
-        onClick={onSearch}
-        onPointerEnter={preloadPalette}
-        onFocus={preloadPalette}
-        className="mx-2 flex h-8 pointer-coarse:h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-sunken pr-1.5 pl-2.5 text-sm text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
-      >
-        <MagnifyingGlassIcon weight="regular" className="size-3.5" />
-        <span className="flex-1 text-left">Search</span>
-        <ShortcutKbd name="palette" />
-      </button>
+      <div className="flex shrink-0 flex-col">
+        <RailTip rail={rail} label="New chat" shortcut="newChat">
+          <NewChatRow onClick={onNewChat} />
+        </RailTip>
+        <RailTip rail={rail} label="Search" shortcut="palette">
+          <button
+            type="button"
+            data-slot="sidebar-row"
+            data-rail-item=""
+            data-row="search"
+            aria-haspopup="dialog"
+            onClick={onSearch}
+            onPointerEnter={preloadPalette}
+            onFocus={preloadPalette}
+          >
+            <MagnifyingGlassIcon weight="bold" className="size-4 shrink-0" />
+            <span data-slot="row-label" className="min-w-0 flex-1 truncate text-left">Search</span>
+            <ShortcutKbd name="palette" className={rowKbd} />
+          </button>
+        </RailTip>
+      </div>
 
       {/* Headings and rows are siblings in one list, so a regroup after hydration (a first visit, a new zone, or midnight)
-          gives no row a new parent and React keeps every row. With the 1px gap, mt-3.75 keeps 16px between groups. */}
-      <nav className="scrollbar-thin mt-3 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto scroll-py-2 px-2 pb-3">
+          gives no row a new parent and React keeps every row. */}
+      <nav inert={rail} className="-mx-(--sidebar-pad) flex min-h-0 flex-1 scroll-py-2 flex-col overflow-x-hidden overflow-y-auto px-(--sidebar-pad) pb-3 scrollbar-thin">
         {groups.flatMap((group) => [
           group.label && (
-            <h2 key={group.label} className="mt-3.75 px-2.5 pb-1 text-meta font-medium text-muted-foreground first:mt-0">
+            <h2 key={group.label} className="shrink-0 px-(--row-pad) pt-5 pb-1.5 text-[length:max(0.75rem,12px)] leading-4 font-label text-tertiary">
               {group.label}
             </h2>
           ),
@@ -200,6 +235,7 @@ export function Sidebar({
                 key={chat.id}
                 chat={chat}
                 active={active}
+                writing={writing === chat.id}
                 onNavigate={rowHandlers.navigate}
                 onRename={rowHandlers.rename}
                 onDelete={rowHandlers.remove}
@@ -209,32 +245,27 @@ export function Sidebar({
         ])}
       </nav>
 
-      <div className="flex shrink-0 flex-col gap-px border-t p-2">
-        {(
-          [
-            { href: "/memory", label: "Memory", Icon: BrainIcon },
-            { href: "/tools", label: "Tools", Icon: WrenchIcon },
-            { href: "/artifacts", label: "Artifacts", Icon: CubeIcon },
-            { href: "/files", label: "Files", Icon: PaperclipIcon },
-            { href: "/settings", label: "Settings", Icon: GearSixIcon },
-            ...(role === "admin" ? [{ href: "/admin", label: "Admin", Icon: ShieldCheckIcon }] : []),
-          ] as const
-        ).map(({ href, label, Icon }) => (
-          <FooterLink key={href} href={href} label={label} Icon={Icon} onNavigate={onNavigate} />
+      <div data-slot="sidebar-foot" className="-mx-(--sidebar-pad) flex shrink-0 flex-col px-(--sidebar-pad) pt-3 pb-2">
+        {[...DESTINATIONS, ...(role === "admin" ? [{ href: "/admin", label: "Admin", Icon: ShieldCheckIcon } as const] : [])].map(({ href, label, Icon }) => (
+          <RailTip key={href} rail={rail} label={label}>
+            <DestinationLink href={href} label={label} Icon={Icon} onNavigate={onNavigate} />
+          </RailTip>
         ))}
-        <div className="mt-1 flex items-center gap-2 pl-1.5">
-          <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border bg-card text-meta font-medium text-foreground uppercase">
+        <div data-slot="sidebar-account" className="relative mt-1 flex h-11 items-center gap-2.5 pr-0 pl-(--row-pad) pointer-coarse:h-12 max-md:h-12">
+          <span aria-hidden data-slot="avatar" className="-ml-[0.1875rem] grid size-[1.375rem] shrink-0 place-items-center rounded-full bg-foreground/14 text-[length:max(0.71875rem,12px)] leading-none font-title text-foreground uppercase transition-opacity duration-(--dur-2)">
             {email.charAt(0)}
           </span>
-          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{email}</span>
-          <SignOut beforeSignOut={beforeSignOut} />
+          <span data-slot="account-email" className="min-w-0 flex-1 truncate text-foreground">
+            {email}
+          </span>
+          <SignOut beforeSignOut={beforeSignOut} rail={rail} />
         </div>
       </div>
     </div>
   );
 }
 
-function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
+function SignOut({ beforeSignOut, rail }: { beforeSignOut: () => Promise<boolean>; rail: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [tip, setTip] = useState(false);
@@ -285,19 +316,21 @@ function SignOut({ beforeSignOut }: { beforeSignOut: () => Promise<boolean> }) {
               variant="ghost"
               size="icon"
               aria-label="Sign out"
+              data-sign-out=""
               onBlur={() => {
                 quietTip.current = false;
               }}
               onPointerEnter={() => {
                 quietTip.current = false;
               }}
-              className="text-muted-foreground hover:text-foreground"
+              className="text-tertiary"
             >
-              <SignOutIcon weight="light" className="size-[18px]" />
+              <SignOutIcon weight="bold" />
             </Button>
           </DialogTrigger>
         </TooltipTrigger>
-        <TooltipContent side="right">Sign out</TooltipContent>
+        {/* Above, as the foot's controls open (proto/core/js/tooltip.js); in the rail it opens to the right. */}
+        <TooltipContent side={rail ? "right" : "top"}>Sign out</TooltipContent>
       </Tooltip>
       <DialogContent
         aria-describedby={undefined}
