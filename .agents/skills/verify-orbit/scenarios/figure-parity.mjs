@@ -355,6 +355,8 @@ export default async function figureParity({ page, origin, step, shot }) {
           console.log(`${name} ${kind} headRow: app ${measured.headRow}, prototype ${expected.headRow} (#486)`);
           delete expected.headRow;
         }
+        // The plan gives Plot a Data action the prototype lacks (docs/slices/25.md, 25c Turn 2 step 6).
+        if (kind === "plot") expected.actions = ["Data", ...expected.actions];
         compare(step, `${name} ${kind}`, measured, expected);
         await app.locator(`${PART} ${FIGURE}`).first().screenshot({ path: path.join(process.cwd(), ".verify/evidence/figure-parity", `${kind}-rest-${name}.png`) }).catch(() => {});
         if (!touch && view[kind].hover) {

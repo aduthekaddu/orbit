@@ -880,8 +880,7 @@
         "winWeight": 600,
         "checks": 6,
         "recFill": "color(srgb 0.123451 0.156706 0.194039)",
-        "scrolls": false,
-        "hover": {}
+        "scrolls": false
       },
       "timeline": {
         "figureWidth": 736,
@@ -2224,8 +2223,7 @@
         "winWeight": 600,
         "checks": 6,
         "recFill": "color(srgb 0.872157 0.905412 0.935843)",
-        "scrolls": false,
-        "hover": {}
+        "scrolls": false
       },
       "timeline": {
         "figureWidth": 736,

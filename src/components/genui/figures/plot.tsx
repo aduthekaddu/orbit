@@ -12,6 +12,7 @@ import { stepOf, useElementWidth } from "../use-figure-size";
 import { useFigureText } from "../use-figure-text";
 import { tokenMs, traceIn } from "./diagram-draw";
 import { diagramTextWidth } from "./diagram-text";
+import { fitText } from "./measure";
 import type { DrawingProps } from "./index";
 import { Num } from "./num";
 
@@ -267,6 +268,13 @@ export function PlotDrawing({ props, shared }: DrawingProps) {
     </Button>
   ) : null;
 
+  // A curve's name keeps to its column (or, under 520 px, to the plot) and ends in an ellipsis; Data has it whole.
+  const fitted = layout ? labels.map((label) => fitText(label, layout.phone ? Math.max(40, layout.W - layout.m.l - layout.m.r - 28) : layout.m.r - 26, labelSize, 600)) : labels;
+  // A tick label at either end moves in so it stays inside the drawing.
+  const edgeX = (vx: number, label: string) => {
+    const half = diagramTextWidth(label, tick, 450) / 2 + 1;
+    return layout ? Math.min(Math.max(vx, half), layout.W - half) : vx;
+  };
   const drawing = layout ? (
     <svg
       ref={svgRef}
@@ -328,7 +336,7 @@ export function PlotDrawing({ props, shared }: DrawingProps) {
             return (
               <g key={value}>
                 {vx > layout.m.l + 1 ? <line className="pl-grid" x1={vx} x2={vx} y1={layout.m.t} y2={layout.H - layout.m.b} /> : null}
-                <text className="fig-tick" x={vx} y={layout.H - layout.m.b + 20} textAnchor="middle">{tickLabel}</text>
+                <text className="fig-tick" x={edgeX(vx, tickLabel)} y={layout.H - layout.m.b + 20} textAnchor="middle">{tickLabel}</text>
               </g>
             );
           })}
@@ -338,8 +346,8 @@ export function PlotDrawing({ props, shared }: DrawingProps) {
         {curves.map((d, i) => <path key={i} data-curve data-mark className="pl-curve" d={d} style={{ stroke: HUES[i] }} />)}
       </g>
       <g>
-        {labels.map((name, i) => {
-          const widest = Math.max(...labels.map((one) => diagramTextWidth(one, labelSize, 600)));
+        {fitted.map((name, i) => {
+          const widest = Math.max(...fitted.map((one) => diagramTextWidth(one, labelSize, 600)));
           let lx: number, ly: number, kx: number;
           if (layout.phone) {
             ly = layout.m.t + 13 + i * 17;

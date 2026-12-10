@@ -39,10 +39,27 @@ const EXITS: Record<Exit["kind"], Keyframe[]> = {
 /** The largest size, from `base` down to `least`, at which `text` fits `lines` lines of `width`: a long face shrinks. */
 function fitSize(text: string, width: number, height: number, base: number, least: number) {
   for (let size = base; size > least; size -= 2) {
-    const lines = Math.ceil((diagramTextWidth(text, size, 650) * 1.08) / Math.max(1, width));
-    if (lines * size * 1.2 <= height) return size;
+    if (lineCount(text, width, size, 650) * size * 1.2 <= height) return size;
   }
   return least;
+}
+
+/** How many lines `text` takes when it wraps at spaces, and inside a word wider than `room`, as the face name does. */
+function lineCount(text: string, room: number, size: number, weight: number) {
+  const width = (part: string) => diagramTextWidth(part, size, weight) * 1.04;
+  let lines = 1;
+  let line = "";
+  for (const word of text.split(" ")) {
+    const next = line ? `${line} ${word}` : word;
+    if (width(next) <= room) {
+      line = next;
+      continue;
+    }
+    if (line) lines++;
+    lines += Math.floor(width(word) / Math.max(1, room));
+    line = word;
+  }
+  return lines;
 }
 
 export function CardsDrawing({ props, onAnswer }: DrawingProps) {
@@ -127,10 +144,14 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
   const wordBase = (narrow ? 36 : 44) * scale;
   const faceRoom = deckHeight - (narrow ? 64 : 72);
   const exampleSize = (narrow ? 14 : 15) * scale;
+  const labelExtra = (side: "front" | "back") => {
+    const name = (side === "front" ? spec.front : spec.back) ?? (side === "front" ? "Front" : "Back");
+    return width ? (lineCount(name, width - 36, 12 * scale, 500) - 1) * 16 * scale : 0;
+  };
   const sizeOf = (card: Card, side: "front" | "back") => {
     if (!width) return wordBase;
     const exampleLines = side === "back" && card.example ? Math.ceil((diagramTextWidth(card.example, exampleSize, 450) * 1.08) / Math.max(1, Math.min(inner, 380))) : 0;
-    const room = faceRoom - (exampleLines ? exampleLines * exampleSize * 1.47 + 10 : 0);
+    const room = faceRoom - labelExtra(side) - (exampleLines ? exampleLines * exampleSize * 1.47 + 10 : 0);
     return fitSize(side === "front" ? card.front : card.back, inner, room, wordBase, Math.max(16, 18 * scale));
   };
   const name = (card: Card, flipped: boolean) => (flipped ? `${card.front}: ${card.back}.${card.example ? ` ${card.example}` : ""}` : card.front);
@@ -141,12 +162,12 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
 
   const face = (card: Card, flipped: boolean) => (
     <div data-card-inner className="fc-inner">
-      <div data-card-front className="fc-face fc-front" aria-hidden={flipped ? true : undefined}>
+      <div data-card-front className="fc-face fc-front" style={{ "--fc-label-extra": `${labelExtra("front")}px` } as CSSProperties} aria-hidden={flipped ? true : undefined} data-fig-skip={flipped ? "" : undefined}>
         <span data-card-label className="fc-label">{spec.front ?? "Front"}</span>
         <span data-card-word className="fc-word" style={{ fontSize: sizeOf(card, "front") }}>{card.front}</span>
         <span className="fc-hint"><ArrowsCounterClockwiseIcon weight="bold" aria-hidden className="size-3.5" /></span>
       </div>
-      <div data-card-back className="fc-face fc-back" aria-hidden={flipped ? undefined : true}>
+      <div data-card-back className="fc-face fc-back" style={{ "--fc-label-extra": `${labelExtra("back")}px` } as CSSProperties} aria-hidden={flipped ? undefined : true} data-fig-skip={flipped ? undefined : ""}>
         <span data-card-label className="fc-label">{spec.back ?? "Back"}</span>
         <span data-card-meaning className="fc-meaning" style={{ fontSize: sizeOf(card, "back") }}>{card.back}</span>
         {card.example ? <span data-card-example className="fc-example">{card.example}</span> : null}
@@ -192,7 +213,7 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
                 if (card === undefined) return null;
                 const flipped = slot === 0 && run.phase === "study" && run.flipped;
                 return (
-                  <div key={`card-${card}`} data-card data-slot={slot} data-flipped={flipped ? "" : undefined} data-mark={slot === 0 ? "" : undefined} aria-hidden className={cn("fc-card", flipped && "flipped")}>
+                  <div key={`card-${card}`} data-card data-slot={slot} data-flipped={flipped ? "" : undefined} data-mark={slot === 0 ? "" : undefined} data-fig-skip={slot === 0 ? undefined : ""} aria-hidden className={cn("fc-card", flipped && "flipped")}>
                     {face(cards[card], flipped)}
                   </div>
                 );

@@ -412,7 +412,6 @@ async function handle(page, id) {
     await page.keyboard.press(id === "timeline" ? "ArrowRight" : "End");
     return;
   }
-  if (id === "compare") return;
   const svg = page.locator(id === "flow" ? '#flow .flow-node[data-id="app"]' : `#${id} svg.plot, #${id} svg.fig-svg`).first();
   const box = await svg.boundingBox();
   if (id === "flow") await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -445,7 +444,8 @@ try {
       await page.waitForFunction((id) => !document.querySelector(`#${id} .pre, #${id} .st-pre`), id);
       await page.waitForFunction((id) => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity).length === 0, id);
       result[id] = await page.evaluate(measure, id);
-      if (!view.touch) {
+      // A comparison has nothing under the hand: its winners and verdict show at rest.
+      if (!view.touch && id !== "compare") {
         await handle(page, id);
         await page.waitForFunction(() => document.getAnimations().filter((a) => a.playState === "running").length === 0);
         result[id].hover = await page.evaluate(hovered, id);

@@ -1,5 +1,5 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { ask, chatIdOf, FIGURE, instrument, PART, settled, shareChat, stopSharing } from "../figure-kit.mjs";
+import { ask, chatIdOf, drawAll, FIGURE, instrument, PART, settled, shareChat, stopSharing } from "../figure-kit.mjs";
 
 // The quiz, the deck, the comparison, the timeline and the plot by hand, key and touch, on one page that holds all
 // five ([qa:fig-lessons]): picks and their feedback, the flip and the stack, the held criterion column, the focused
@@ -229,8 +229,11 @@ async function timeline(page, step, shot) {
   step("eight events across, labels alternating above and below, none overlapping", across.mode === "across" && across.events === 8 && across.sides.join() === "up,down,up,down,up,down,up,down" && across.overlaps === 0, JSON.stringify(across));
   const event = (title) => drawing.locator("[data-event]").filter({ has: page.locator("[data-event-title]", { hasText: title }) }).first();
   await event("Apollo 11 lands").hover();
-  const hovered = { status: await status(figure), on: await drawing.locator("[data-event][data-on] [data-event-title]").allTextContents(), others: await opacity(drawing.locator("[data-event]:not([data-on])")) };
-  step("a hovered event darkens and shows its day and detail in the status line, and the rest drop to 0.5", hovered.status === "July 20, 1969. Neil Armstrong and Buzz Aldrin walk on the Sea of Tranquility while Michael Collins circles above." && JSON.stringify(hovered.on) === '["Apollo 11 lands"]' && hovered.others.length === 7 && hovered.others.every((value) => value === 0.5), JSON.stringify(hovered));
+  const readHovered = async () => ({ status: await status(figure), on: await drawing.locator("[data-event][data-on] [data-event-title]").allTextContents(), others: await opacity(drawing.locator("[data-event]:not([data-on])")) });
+  const hoverShown = (read) => read.status === "July 20, 1969. Neil Armstrong and Buzz Aldrin walk on the Sea of Tranquility while Michael Collins circles above." && JSON.stringify(read.on) === '["Apollo 11 lands"]' && read.others.length === 7 && read.others.every((value) => value === 0.5);
+  // The rest fade over a transition, so the state is read until it settles.
+  const hovered = await eventually(readHovered, hoverShown, { timeoutMs: 5_000, what: "the hovered event's status and the faded rest" }).catch(readHovered);
+  step("a hovered event darkens and shows its day and detail in the status line, and the rest drop to 0.5", hoverShown(hovered), JSON.stringify(hovered));
   await page.mouse.move(0, 0);
   // One tab stop; arrows, Home and End move and speak; Escape clears.
   step("the timeline is one tab stop", across.stops === 1, `${across.stops} stops`);
@@ -341,7 +344,8 @@ async function reload(page, step) {
   await page.reload();
   await lesson(page, "plot").waitFor({ timeout: 30_000 }).catch(() => {});
   await settled(page);
-  const fresh = await page.evaluate(() => {
+  // A drawing mounts once it is near the view, and the chat opens at its end: read until every lesson has drawn.
+  const readFresh = () => page.evaluate(() => {
     const figure = (kind) => document.querySelector(`[data-figure="${kind}"]`);
     return {
       quiz: figure("quiz")?.querySelector("[data-quiz-count]")?.textContent.trim() ?? null,
@@ -352,6 +356,8 @@ async function reload(page, step) {
       plot: figure("plot")?.querySelector("[data-plot-value]")?.textContent.trim() ?? null,
     };
   });
+  await drawAll(page);
+  const fresh = await eventually(readFresh, (read) => Object.values(read).every((value) => value !== null), { timeoutMs: 15_000, what: "every lesson drawn after the reload" }).catch(readFresh);
   step("a reload starts every lesson over", JSON.stringify(fresh) === JSON.stringify({ quiz: "1 of 5", picked: 0, cards: "Card 1 of 10", known: "Known 0", timeline: 0, plot: "2.00" }), JSON.stringify(fresh));
 }
 

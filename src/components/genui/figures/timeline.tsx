@@ -30,7 +30,7 @@ const LEAST_WIDTH = 240;
 
 type Item = { source: number; event: Event; date: TimelineDate; t: number; kind: number; shape: Shape; dateText: string };
 type Metrics = { label: number; tick: number; k: number };
-type Placed = { cx: number; cy: number; lx: number; ly: number; side: "up" | "down" | null; lines: string[]; width: number };
+type Placed = { cx: number; cy: number; lx: number; ly: number; side: "up" | "down" | null; lines: string[]; dateText: string; width: number };
 type Tick = { x: number; label: string | null; labelX: number };
 type Layout =
   | { mode: "across"; width: number; height: number; x0: number; x1: number; axisY: number; placed: Placed[]; ticks: Tick[] }
@@ -115,7 +115,8 @@ function axisTicks(a: number, b: number, X: (t: number) => number, width: number
   let bounds: { t: number; label: string }[] = [];
   if (spanYears >= 2) {
     const step = years.find((each) => spanYears / each <= room) ?? 5000;
-    for (let y = Math.ceil(a / step) * step; y <= b + 1e-9; y += step) bounds.push({ t: yearStart(y), label: y < 0 ? `−${-y}` : String(y) });
+    // `a` and `b` are day counts over 365.2425, so a year's first day sits up to a few days off a whole number.
+    for (let y = Math.ceil((a - 0.01) / step) * step; y <= b + 0.01; y += step) bounds.push({ t: yearStart(y), label: y < 0 ? `−${-y}` : String(y) });
   } else {
     // Months across a short range, with the year on January and on the first label; days across a very short one.
     const first = readTimelineDate(yearText(Math.floor(a))).ok ? Math.floor(a) : 0;
@@ -160,6 +161,14 @@ const yearStart = (year: number) => {
   return read.ok ? yearOf(read.date.start) : year;
 };
 
+/** `text` cut to `room` with an ellipsis, for the one line of an event's date and kind. */
+function fitLine(text: string, room: number, measure: (text: string) => number) {
+  if (measure(text) <= room) return text;
+  let cut = text.length - 1;
+  while (cut > 1 && measure(`${text.slice(0, cut).trimEnd()}…`) > room) cut--;
+  return `${text.slice(0, cut).trimEnd()}…`;
+}
+
 /** Words of a title in lines no wider than `room`, a word wider than the room cut by characters. */
 function wrap(text: string, room: number, measure: (text: string) => number) {
   const lines: string[] = [];
@@ -197,7 +206,7 @@ function layoutOf(items: Item[], width: number, range: [TimelineDate, TimelineDa
       const side = fit.sides[i];
       const tier = fit.spots[i].tier;
       const ly = side === "up" ? axisY - up0 - tier * TIER - LBL : axisY + down0 + tier * TIER;
-      return { cx: fit.X(item.t), cy: axisY, lx: fit.spots[i].lx, ly, side, lines: [item.event.title], width: labelWidth(item, metrics) };
+      return { cx: fit.X(item.t), cy: axisY, lx: fit.spots[i].lx, ly, side, lines: [item.event.title], dateText: item.dateText, width: labelWidth(item, metrics) };
     });
     const stems = placed.filter((place) => place.side === "down").map((place) => place.cx);
     const height = axisY + down0 + (fit.downN - 1) * TIER + LBL + 4;
@@ -222,7 +231,8 @@ function layoutOf(items: Item[], width: number, range: [TimelineDate, TimelineDa
       cy = before.cy + Math.max(rowH, span > 3 * rowH ? 2 * rowH : span);
       if (span > 3 * rowH) breaks.push([before.cy + 14, cy - 14]);
     }
-    placed.push({ cx: left, cy, lx, ly: cy - 15, side: null, lines, width: Math.max(...lines.map((one) => diagramTextWidth(one, metrics.label, 600)), diagramTextWidth(item.dateText, metrics.tick, 450)) });
+    const dateText = fitLine(item.dateText, room, (text) => diagramTextWidth(text, metrics.tick, 450));
+    placed.push({ cx: left, cy, lx, ly: cy - 15, side: null, lines, dateText, width: Math.max(...lines.map((one) => diagramTextWidth(one, metrics.label, 600)), diagramTextWidth(dateText, metrics.tick, 450)) });
     before = { cy, t: item.t, height };
   }
   const last = placed.at(-1);
@@ -422,7 +432,8 @@ export function TimelineDrawing({ props, shared }: DrawingProps) {
           const titleY = layout.mode === "across" ? place.ly + 12 * metrics.k : cy + 4;
           const dateY = layout.mode === "across" ? place.ly + 27 * metrics.k : cy + 4 + (place.lines.length - 1) * lineHeight + 15 * metrics.k;
           const top = layout.mode === "across" ? Math.min(place.ly - 4, cy - 12) : cy - 14;
-          const bottom = layout.mode === "across" ? Math.max(place.ly + 31 * metrics.k + 4, cy + 12) : dateY + 6;
+          // Down the page a row is at least 40 px tall, a touch target, and rows sit 46 px or more apart.
+          const bottom = layout.mode === "across" ? Math.max(place.ly + 31 * metrics.k + 4, cy + 12) : Math.max(dateY + 6, top + 40);
           const hitX = layout.mode === "across" ? Math.min(place.lx, cx - 12) - 4 : 0;
           const hitW = layout.mode === "across" ? Math.max(place.lx + place.width, cx + 12) - Math.min(place.lx, cx - 12) + 8 : layout.width;
           const mark = item.shape === "diamond"
@@ -469,7 +480,7 @@ export function TimelineDrawing({ props, shared }: DrawingProps) {
               <text data-event-title className="tl-title" x={px(titleX)} y={px(titleY)} textAnchor={anchor}>
                 {place.lines.length === 1 ? place.lines[0] : place.lines.map((line, i) => <tspan key={i} x={px(titleX)} dy={i ? px(lineHeight) : 0}>{line}</tspan>)}
               </text>
-              <text data-event-date className="tl-date" x={px(titleX)} y={px(dateY)} textAnchor={anchor}>{item.dateText}</text>
+              <text data-event-date className="tl-date" x={px(titleX)} y={px(dateY)} textAnchor={anchor}>{place.dateText}</text>
               {mark}
               <rect data-fig-skip className="tl-hit" x={px(hitX)} y={px(top)} width={px(hitW)} height={px(bottom - top)} />
             </g>

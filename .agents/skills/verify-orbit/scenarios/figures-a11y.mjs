@@ -16,11 +16,15 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     return;
   }
   await settled(page);
+  // A drawing mounts within a screen and a half of the viewport, and the gallery is taller than that: draw them all.
+  await drawAll(page);
 
-  const named = await page.locator(`${PART} ${FIGURE}`).evaluateAll((nodes) => nodes.map((node) => {
+  const readNames = () => page.locator(`${PART} ${FIGURE}`).evaluateAll((nodes) => nodes.map((node) => {
     const by = node.getAttribute("aria-labelledby");
     return { figure: node.getAttribute("data-figure"), name: by ? document.getElementById(by)?.textContent ?? "" : node.getAttribute("aria-label") ?? "" };
   }));
+  const allNamed = (list) => list.length === 12 && list.every((entry) => entry.name.trim().length > 0);
+  const named = await eventually(readNames, allNamed, { timeoutMs: 15_000, what: "every figure named by its title" }).catch(readNames);
   step("every figure is named by its title", named.length === 12 && named.every((entry) => entry.name.trim().length > 0), JSON.stringify(named));
   await ask(page, origin, "[qa:fig-untitled] Figures with no title.");
   await settled(page);
@@ -208,8 +212,9 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     }).filter((entry) => entry.moving || entry.duration > 100), MOVING.source);
     const atLoad = await animations();
     step("reduced motion: nothing moves or runs past 100 ms when the figures draw in", atLoad.length === 0, JSON.stringify(atLoad).slice(0, 300));
-    const bars = calm.locator(`${PART} ${FIGURE}[data-chart="bar"] [data-mark]`);
-    await bars.nth(1).hover();
+    // A drawing mounts within a screen and a half of the viewport, and the gallery is taller than that: draw them all.
+    await drawAll(calm);
+    await calm.locator(`${PART} ${FIGURE}[data-chart="bar"] [data-mark]`).nth(1).hover();
     await calm.locator(`${PART} ${FIGURE}[data-figure="parts"] [data-mark]`).first().hover();
     await calm.locator(`${PART} ${FIGURE}[data-chart="line"]`).getByRole("radio", { name: "Log" }).click();
     const afterInteraction = await animations();
