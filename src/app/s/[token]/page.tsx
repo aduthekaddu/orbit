@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { OrbitMark } from "@/components/orbit-mark";
+import { Wordmark } from "@/components/auth/auth-shell";
 import { SharedPage } from "@/components/share/shared-thread";
 import { shareByToken } from "@/lib/share/store";
 
@@ -25,13 +25,10 @@ export default async function SharedChatPage({ params }: SharePageProps) {
   const { snapshot, updatedAt } = share;
   return (
     <main className="min-h-full bg-background text-foreground">
-      <header className="border-b">
-        <div className="mx-auto flex h-12 w-full max-w-chat items-center gap-2 px-4 text-meta text-muted-foreground">
-          <OrbitMark tone="mono" className="size-4" />
-          Shared chat
-        </div>
+      <header data-share-bar="" className="sticky top-0 z-10 flex h-12 items-center bg-background px-4">
+        <Wordmark />
       </header>
-      <div className="mx-auto w-full max-w-chat min-w-0 px-4 pt-10 pb-16">
+      <div className="px-(--gutter) pt-10 pb-24">
         <SharedPage
           snapshot={snapshot}
           artifacts={{ token }}

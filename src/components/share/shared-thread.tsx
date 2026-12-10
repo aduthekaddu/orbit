@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, typ
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Element, ElementContent } from "hast";
-import { PaperclipIcon } from "@phosphor-icons/react";
+import { FileIcon, WrenchIcon } from "@phosphor-icons/react";
 import { z } from "zod";
 import { artifactKey } from "@/lib/artifacts/detect";
 import { extractArtifactBlocks } from "@/lib/artifacts/extract";
@@ -65,7 +65,7 @@ function CodeBlock({ node, cardFor, onOpen }: { node: Element | undefined; cardF
   return (
     <>
       <div className={codeHeaderClass}>
-        <span className="font-mono text-meta text-muted-foreground">{language || "text"}</span>
+        <span className="code-lang">{language || "text"}</span>
       </div>
       <HighlightedCode code={textOf(code)} language={language} />
     </>
@@ -90,7 +90,8 @@ function ReplyText({ text, messageId, textOrdinal, cards, onOpen }: {
   );
 }
 
-const chip = "inline-flex h-7 w-fit max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-sunken px-2.5 text-meta text-muted-foreground";
+/** A tool call or a file as the thread's activity line, read-only: 14/22 tertiary text with a 14px icon, no caret. */
+const line = "flex w-fit max-w-full min-w-0 items-center gap-2 text-activity text-tertiary";
 
 const TOOL_LINE = {
   succeeded: (label: string) => label,
@@ -106,7 +107,7 @@ function MessageView({ message, cards, onOpen }: { message: ShareMessage; cards:
       case "text": {
         const ordinal = textOrdinal++;
         return user ? (
-          <div key={index} className="max-w-[85%] min-w-0 rounded-2xl border bg-card px-3.5 py-2 text-prose break-words whitespace-pre-wrap">{part.text}</div>
+          <div key={index} className="bubble max-w-[85%] min-w-0 whitespace-pre-wrap">{part.text}</div>
         ) : (
           <ReplyText key={index} text={part.text} messageId={message.id} textOrdinal={ordinal} cards={cards} onOpen={onOpen} />
         );
@@ -114,9 +115,9 @@ function MessageView({ message, cards, onOpen }: { message: ShareMessage; cards:
       case "widget":
         return <div key={index} className="min-w-0"><FigureHost.Provider value={SHARED_FIGURES}><ReadOnlyWidget spec={part.spec} /></FigureHost.Provider></div>;
       case "tool":
-        return <p key={index} className={chip}><span className="truncate">{TOOL_LINE[part.outcome](part.label)}</span></p>;
+        return <p key={index} data-shared-line="" className={line}><WrenchIcon aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{TOOL_LINE[part.outcome](part.label)}</span></p>;
       case "file":
-        return <p key={index} className={chip}><PaperclipIcon weight="regular" aria-hidden className="size-3.5 shrink-0" />File not shared</p>;
+        return <p key={index} data-shared-line="" className={line}><FileIcon aria-hidden className="size-3.5 shrink-0" />File not shared</p>;
     }
   });
   return (
@@ -172,10 +173,10 @@ export function SharedThread({ snapshot, artifacts }: { snapshot: ShareSnapshot;
   const late = snapshot.messages.findIndex((message) => message.parts.some((part) => part.type === "widget" && DATA_HEIGHT.has(part.spec.elements[part.spec.root]?.type ?? "")));
   const split = late < 0 ? snapshot.messages.length : late;
   return (
-    <div className="relative flex w-full min-w-0 flex-col gap-8">
+    <div className="relative flex w-full min-w-0 flex-col gap-10">
       {snapshot.messages.slice(0, split).map((message) => <MessageView key={message.id} message={message} cards={cards} onOpen={onOpen} />)}
       {split < snapshot.messages.length ? (
-        <div data-shared-later className={cn("flex w-full min-w-0 flex-col gap-8", !client && "invisible absolute inset-x-0 top-full")}>
+        <div data-shared-later className={cn("flex w-full min-w-0 flex-col gap-10", !client && "invisible absolute inset-x-0 top-full")}>
           {snapshot.messages.slice(split).map((message) => <MessageView key={message.id} message={message} cards={cards} onOpen={onOpen} />)}
         </div>
       ) : null}
@@ -195,10 +196,10 @@ export function SharedPage({ snapshot, artifacts, heading: Heading, meta }: {
   meta: ReactNode;
 }) {
   return (
-    <article className="mx-auto flex w-full max-w-chat min-w-0 flex-col gap-8">
+    <article className="mx-auto flex w-full max-w-chat min-w-0 flex-col gap-7">
       <header className="flex min-w-0 flex-col gap-1.5">
-        <Heading className="text-h2 font-semibold tracking-tight text-balance break-words">{snapshot.title}</Heading>
-        <p className="text-meta text-muted-foreground">{meta}</p>
+        <Heading className="text-h1 text-foreground text-balance wrap-anywhere">{snapshot.title}</Heading>
+        <p data-share-meta="" className="text-meta text-tertiary">{meta}</p>
       </header>
       <SharedThread snapshot={snapshot} artifacts={artifacts} />
     </article>
