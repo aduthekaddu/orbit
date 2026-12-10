@@ -373,6 +373,8 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   const view = selection.explicit ? "detail" : "list";
   return (
     <div ref={root} data-view={view} className="flex h-full min-h-0 min-w-0 flex-1">
+      {/* An open artifact hides the list pane and its title from 721 to 1023 wide. The phone's title is the shell's, and two panes show their own. */}
+      {view === "detail" ? <h1 className="sr-only max-md:hidden lg:hidden">Artifacts</h1> : null}
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col lg:w-80 lg:flex-none lg:shrink-0 lg:border-r", view === "detail" && "max-lg:hidden")}>
         <div className="flex shrink-0 flex-col px-4 pt-7 pb-3 max-md:pt-3">
           <h1 className="text-h1 text-foreground max-md:hidden">Artifacts</h1>
