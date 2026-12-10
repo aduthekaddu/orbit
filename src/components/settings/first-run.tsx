@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Section } from "@/components/page/section";
 import { useModelLists } from "@/components/use-model-lists";
 import type { ModelDefaults, PickableConnection } from "@/lib/connections";
 import type { ResolvedChoice } from "@/lib/model-choice";
@@ -27,21 +28,19 @@ export function FirstRun({ reason, initialConnections, defaults, canManageConnec
   }, [firstIds, load]);
 
   if (!canManageConnections && (connections.length === 0 || reason === "key-unreadable")) {
-    return <p className="text-sm text-muted-foreground">Ask the admin to check the provider connection.</p>;
+    return <p className="mt-2 text-sm text-muted-foreground">Ask the admin to check the provider connection.</p>;
   }
   if (connections.length === 0) {
     return (
-      <section aria-labelledby="first-connection-heading" className="rounded-xl border bg-card p-5">
-        <h2 id="first-connection-heading" className="mb-4 text-sm font-medium">
-          Add connection
-        </h2>
+      <Section heading="Add connection" headingId="first-connection-heading">
         <ConnectionForm
+          nameOnRequest
           onSaved={(connection) => {
             setConnections([connection]);
             load(connection.id);
           }}
         />
-      </section>
+      </Section>
     );
   }
   if (canManageConnections && reason === "key-unreadable") {
