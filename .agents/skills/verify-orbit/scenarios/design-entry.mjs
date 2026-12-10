@@ -89,7 +89,8 @@ function widerThanColumn() {
   const column = document.querySelector("[data-entry-column]");
   if (!column) return ["no [data-entry-column]"];
   const width = column.getBoundingClientRect().width;
-  return [...document.querySelectorAll("main *")].filter((el) => !el.contains(column) && el.getBoundingClientRect().width > width + 1).map((el) => `${el.tagName.toLowerCase()} ${Math.round(el.getBoundingClientRect().width)}px`);
+  // The wordmark's row spans the page above the column; anything else that wide is a pane or a drawing.
+  return [...document.querySelectorAll("main *")].filter((el) => !el.contains(column) && !el.matches("[data-entry-wordmark]") && !el.querySelector("[data-entry-wordmark]") && el.getBoundingClientRect().width > width + 1).map((el) => `${el.tagName.toLowerCase()} ${Math.round(el.getBoundingClientRect().width)}px`);
 }
 
 export default async function designEntry({ page, origin, useProvider, signInMember, step, shot }) {
@@ -362,7 +363,7 @@ export default async function designEntry({ page, origin, useProvider, signInMem
           c.ok("no Back to chats link", back !== null);
           if (back && h1) c.len("title to Back to chats", back.top - h1.bottom, 24).color("Back to chats fill", back.background, entry("dark").btn.background);
         } else {
-          const sentence = await box(target, "main p");
+          const sentence = await box(target, "[data-entry-column] p");
           c.type("sentence", sentence, { fontSize: 14, lineHeight: 20, fontWeight: 450, color: t["--ink-2"] });
           if (sentence && h1) c.len("title to sentence", sentence.top - h1.bottom, 8).ok(`the sentence has no width limit (max-width ${sentence.maxWidth})`, sentence.maxWidth !== "none" && sentence.width <= parseFloat(sentence.maxWidth) + 0.5);
           c.equal("links or buttons", await target.locator("main a, main button").count(), 0);
