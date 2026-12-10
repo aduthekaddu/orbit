@@ -50,7 +50,20 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
   }
   const look = (locator, pseudo) => locator.first().evaluate(styleIn, pseudo ?? null, { timeout: LOOK_WAIT });
   const rowOf = (locator) => locator.first().evaluate(rowStyleIn, undefined, { timeout: LOOK_WAIT });
-  const settle = () => page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => null))));
+  // Waits until no animation with an end is running, bounded, and names what still runs on a timeout: awaiting each
+  // animation's `finished` held a CI job to its 45 minute limit when one never resolved.
+  const settle = () =>
+    eventually(
+      () =>
+        page.evaluate(() =>
+          document
+            .getAnimations()
+            .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().activeDuration !== Infinity)
+            .map((a) => `${a.animationName ?? a.transitionProperty ?? "animation"} on ${a.effect?.target?.tagName?.toLowerCase() ?? "no target"}${a.effect?.pseudoElement ?? ""}`),
+        ),
+      (running) => running.length === 0,
+      { timeoutMs: 15_000, what: "every animation with an end to finish" },
+    );
   const rest = () => page.mouse.move(NEUTRAL.x, NEUTRAL.y);
   // A computed color the page paints with the accent, anywhere in `locator`'s subtree, at rest.
   const accentUses = (locator, accent) => locator.evaluate((root, want) => {
