@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 // The prototype's 28px icon button in the thread (reply.css .reply-foot .icon-btn): radius 6, a 16px icon, 40px on touch.
@@ -15,6 +15,20 @@ export function IconAction({ label, children }: { label: string; children: React
   return (
     <Tooltip>
       <TooltipTrigger asChild aria-label={label}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A composer button that shows its name as a word while its composer is wide, and as a tooltip once the word is hidden. */
+export function WordTip({ label, children }: { label: string; children: ReactElement }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && trigger.current?.querySelector(".cmp-word")?.checkVisibility() !== true)}>
+      <TooltipTrigger asChild ref={trigger}>
         {children}
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>

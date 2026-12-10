@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 import { z } from "zod";
-import { PlusIcon } from "@phosphor-icons/react";
+import { SlidersHorizontalIcon } from "@phosphor-icons/react";
+import { composerButtonClass } from "@/components/files/draft-attachments";
+import { WordTip } from "./icon-action";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
@@ -212,7 +214,7 @@ export function useToolsState(store: ToolsStore) {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
 
-/** The composer's + button. It opens a popover on desktop and a bottom sheet on phones. */
+/** The composer's Tools button. It opens a popover on desktop and a bottom sheet on phones. */
 export function ToolsTrigger() {
   const tools = useContext(ToolsContext);
   return tools ? <Trigger {...tools} /> : null;
@@ -224,22 +226,21 @@ function Trigger({ store, availableTools }: Tools) {
   const [open, setOpen] = useState(false);
   const offCount = availableTools.filter((tool) => isOff(state, tool.id)).length;
 
+  const label = offCount > 0 ? `Tools (${offCount} off)` : "Tools";
   const button = (
-    <button
-      type="button"
-      data-tools-trigger
-            aria-label={offCount > 0 ? `Tools (${offCount} off)` : "Tools"}
-      className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-muted-foreground transition-colors duration-150 ease-out hover:border-border-strong hover:text-foreground data-[state=open]:border-border-strong data-[state=open]:text-foreground"
-    >
-      <PlusIcon weight="regular" className="size-4" />
-      {offCount > 0 ? <span aria-hidden className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-brand" /> : null}
+    <button type="button" data-tools-trigger aria-label={label} className={composerButtonClass}>
+      <SlidersHorizontalIcon weight="bold" aria-hidden />
+      <span className="cmp-word">Tools</span>
+      {offCount > 0 ? <span className="cmp-count tabular-nums">{offCount} off</span> : null}
     </button>
   );
 
   if (desktop) {
     return (
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>{button}</PopoverTrigger>
+        <WordTip label={label}>
+          <PopoverTrigger asChild>{button}</PopoverTrigger>
+        </WordTip>
         <PopoverContent
           side="top"
           align="start"
@@ -255,7 +256,9 @@ function Trigger({ store, availableTools }: Tools) {
   }
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>{button}</SheetTrigger>
+      <WordTip label={label}>
+        <SheetTrigger asChild>{button}</SheetTrigger>
+      </WordTip>
       <SheetContent data-tools-sheet="sheet">
         <SheetTitle className="border-b px-4 py-3">Tools</SheetTitle>
         <ToolsPanel layout="sheet" />

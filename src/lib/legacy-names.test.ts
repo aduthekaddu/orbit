@@ -55,7 +55,6 @@ const CODE_FACE: { file: string; contains: string }[] = [
 
 const LEFTOVERS: Leftover[] = [
   { file: "src/app/globals.css", name: /--hairline-/, slice: "26, 27, 31, 32 (the slice that removes the last hairline figure)" },
-  { file: "src/components/chat/model-picker.tsx", name: /^font-mono$/, slice: "28" },
   { file: "src/components/share/shared-thread.tsx", name: /^font-mono$/, slice: "32" },
   { file: "src/components/auth/auth-demo.css", name: /^#/, slice: "32" },
   { file: "src/app/icon.svg", name: /^#/, slice: "26" },

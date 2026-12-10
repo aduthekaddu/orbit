@@ -2,9 +2,9 @@
 
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { WarningCircleIcon } from "@phosphor-icons/react";
 import { toolIcon } from "@/components/tools/tool-icon";
 import { Alert } from "@/components/page/failure";
+import { ComposerNotice } from "@/components/files/draft-attachments";
 import { canTest, FixLink, movesFocus, StatusWord, TestButton, useToolTest } from "@/components/tools/tool-status";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -43,9 +43,9 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   };
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-thin">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1 scrollbar-thin">
         {availableTools.length === 0 ? (
-          <p className="px-3 py-3 text-meta text-muted-foreground">No tools available</p>
+          <p className="px-2.5 py-1.5 text-meta text-muted-foreground">No tools available</p>
         ) : (
           <ul>
             {availableTools.map((tool) => (
@@ -63,16 +63,11 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
             ))}
           </ul>
         )}
-        {state.failed ? (
-          <div role="alert" className="flex items-center gap-2 px-2 py-1.5 text-meta text-destructive">
-            <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-            Could not save tools.
-          </div>
-        ) : null}
-        {current.failed ? <Alert text="Could not read tools." /> : null}
+        {state.failed ? <ComposerNotice kind="error">Could not save tools.</ComposerNotice> : null}
+        {current.failed ? <ComposerNotice kind="error">Could not read tools.</ComposerNotice> : null}
       </div>
-      <div className="flex justify-end border-t px-2 py-1.5">
-        <Button asChild variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground max-sm:min-h-touch">
+      <div className="flex justify-end border-t border-border p-1">
+        <Button asChild variant="ghost" size="xs" className="pointer-coarse:h-10 max-sm:min-h-touch">
           <Link href="/tools">Tools</Link>
         </Button>
       </div>
@@ -149,16 +144,16 @@ function ToolSwitch({
   // always in the same order, so Test stays the same button, with focus, when Text search only turns into Failing.
   const attention = tool.view && needsAttention(tool.view) ? tool.view : null;
   return (
-    <li className={cn("flex flex-col rounded-md px-2", attention && "gap-1.5 pb-2")}>
-      <div className={cn("flex items-center gap-3", layout === "sheet" ? "min-h-touch" : "min-h-9 pointer-coarse:min-h-touch")}>
+    <li className={cn("flex flex-col rounded-md px-2.5 transition-colors duration-(--dur-1) hover:bg-fill-selected", attention && "gap-1.5 pb-2")}>
+      <div className={cn("flex items-center gap-3", layout === "sheet" ? "min-h-touch" : "min-h-8 pointer-coarse:min-h-10")}>
         <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
-          <Icon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
+          <Icon weight="bold" className="size-4 shrink-0 text-muted-foreground" />
           <span id={`${id}-label`} className="truncate">{tool.label}</span>
         </label>
         <Switch ref={toggle} id={id} aria-labelledby={`${id}-label`} checked={on} disabled={locked} onCheckedChange={onChange} />
       </div>
       {attention ? (
-        <div className="flex min-w-0 flex-col gap-1.5 pl-6.5">
+        <div className="flex min-w-0 flex-col gap-1.5 pl-6.5 text-meta">
           <StatusWord status={attention.status} />
           {attention.status.state === "failing" ? <Alert text={attention.status.error} /> : null}
           <ToolChecks view={attention} onTested={onTested} />

@@ -42,7 +42,9 @@ export const metadata: Metadata = {
 
 export async function generateViewport(): Promise<Viewport> {
   const { theme } = await appearanceForRequest();
-  return { themeColor: themeColorFor(theme), colorScheme: colorSchemeFor(theme) };
+  // The layout viewport shrinks with an on-screen keyboard where the browser supports it, so the docked composer stays
+  // above the keyboard.
+  return { themeColor: themeColorFor(theme), colorScheme: colorSchemeFor(theme), interactiveWidget: "resizes-content" };
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
