@@ -515,7 +515,9 @@ async function narrowest(page, url, step) {
   await page.goto(url);
   await lesson(page, "plot").waitFor({ timeout: 30_000 }).catch(() => {});
   await hostWidth(page, 120);
-  const read = await page.evaluate(() => {
+  await drawAll(page);
+  // A slow runner draws the five after the load: read once all five are ready and the two scrollers are laid out.
+  const measure = () => page.evaluate(() => {
     const figures = [...document.querySelectorAll('[data-tool-name="render_ui"] [data-figure]')];
     return {
       negative: figures.flatMap((figure) => [...figure.querySelectorAll("*")].filter((node) => {
@@ -529,6 +531,7 @@ async function narrowest(page, url, step) {
       pan: figures.flatMap((figure) => [...figure.querySelectorAll(".fig-hscroll svg")].map((svg) => ({ figure: figure.getAttribute("data-figure"), touch: getComputedStyle(svg).touchAction }))),
     };
   });
+  const read = await eventually(measure, (one) => one.drawn.length === 5 && one.drawn.every((state) => state === "ready") && ["plot", "timeline"].every((kind) => one.pan.some((each) => each.figure === kind)), { timeoutMs: 20_000, what: "the five figures drawn at 120 px" }).catch(measure);
   await hostWidth(page, null);
   step("at 120 px no figure draws a negative size", read.negative.length === 0 && read.drawn.length === 5 && read.drawn.every((state) => state === "ready"), JSON.stringify(read.negative));
   step("at 120 px a figure wider than its host scrolls in a focusable, named scroller, and the page does not scroll sideways", read.wide.every((scroller) => scroller.focusable && scroller.named) && !read.page, JSON.stringify(read));
