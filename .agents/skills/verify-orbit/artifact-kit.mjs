@@ -457,6 +457,7 @@ export function edgeProbeIn({ selector, inset = 2, mode = "hit" }) {
  */
 export async function tapEdges(page, selector) {
   const points = await page.evaluate(edgeProbeIn, { selector, mode: "points" });
+  if (points.some((point) => typeof point !== "object")) throw new Error(points.join("; "));
   const found = [];
   try {
     for (const point of points) {

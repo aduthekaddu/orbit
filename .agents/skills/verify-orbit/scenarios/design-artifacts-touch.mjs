@@ -46,7 +46,7 @@ async function run({ page, origin, step, shot }, scope) {
     for (const width of HIT_WIDTHS) {
       await touch.setViewportSize({ width, height: 812 });
       await touch.goto(`${origin}/c/${chatId}`);
-      await need(UI.cards(touch).last(), "the artifact card on touch");
+      await need(touch.locator("[data-artifact-card]").last(), "the artifact card on touch");
       const card = await touch.evaluate(edgeProbeIn, { selector: "[data-artifact-card]" });
       step(`${width}: a tap inside the edges of Edit and Open reaches the control it aims at`, card.length === 0, card.slice(0, 3).join(" | "));
       if (TAP_WIDTHS.includes(width)) {
