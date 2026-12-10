@@ -9,6 +9,30 @@ import { BASE, UI, UI_WAIT, WIDTHS, need, withScope, seedLineage, probeIn } from
 const LABEL = { zero: "no rows", one: "one row", forty: "forty rows", boom: "a failed load" };
 const XL_WIDTHS = [320, 375, 768, 1440];
 const FORTY = 40;
+// The widths either side of the 720px break where the shell's header title shows or the page column's title does.
+const EDGE_WIDTHS = [720, 721];
+
+/**
+ * Issue 500: the shell header and the page column each held a level-1 heading on a phone. The page must hold one visible
+ * level-1 heading and one in the accessibility tree, and both read "Artifacts".
+ */
+async function headingProblems(target) {
+  const accessible = await eventually(() => target.getByRole("heading", { level: 1 }).allTextContents(), (texts) => texts.length > 0,
+    { timeoutMs: UI_WAIT, what: "a level-1 heading on the Artifacts page" });
+  const visible = await target.evaluate(() => [...document.querySelectorAll("h1")].filter((heading) => {
+    const box = heading.getBoundingClientRect();
+    if (box.width <= 1 || box.height <= 1) return false;
+    for (let node = heading; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden" || node.getAttribute("aria-hidden") === "true") return false;
+    }
+    return true;
+  }).map((heading) => (heading.textContent ?? "").trim()));
+  const problems = [];
+  if (accessible.length !== 1 || accessible[0].trim() !== "Artifacts") problems.push(`accessible level-1 headings ${JSON.stringify(accessible)}`);
+  if (visible.length !== 1 || visible[0] !== "Artifacts") problems.push(`visible level-1 headings ${JSON.stringify(visible)}`);
+  return problems;
+}
 
 function item(index) {
   const id = `fake-${index}`;
@@ -94,16 +118,14 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
   const empty = await member.newPage();
   const found = [];
   try {
-    for (const width of WIDTHS) {
+    for (const width of [...WIDTHS, ...EDGE_WIDTHS]) {
       await empty.setViewportSize({ width, height: 812 });
       await empty.goto(`${origin}/artifacts`);
       await need(empty.getByText("No artifacts", { exact: true }), "No artifacts");
       const list = await empty.evaluate(probeIn, { selector: "main", touch: false });
       if (list.length) found.push(`${width}: ${list.slice(0, 2).join("; ")}`);
-      // Issue 500: the shell header and the page column each held a level-1 heading on a phone.
-      const titles = await eventually(() => empty.getByRole("heading", { level: 1 }).allTextContents(), (texts) => texts.length > 0,
-        { timeoutMs: 10000, what: "the empty Artifacts page's level-1 heading" });
-      if (titles.length !== 1 || titles[0] !== "Artifacts") found.push(`${width}: level-1 headings ${JSON.stringify(titles)}`);
+      const headings = await headingProblems(empty);
+      if (headings.length) found.push(`${width}: ${headings.join("; ")}`);
     }
     await shot("library-empty-320", empty);
   } finally {
@@ -111,6 +133,18 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
   }
   step("an account with no artifacts: no sideways scroll, clip or overlap and one level-1 heading at 9 widths", found.length === 0, found.slice(0, 3).join(" | "));
 
+  // The list and the detail of an account that has artifacts, either side of 720px.
+  const headingFound = [];
+  for (const width of EDGE_WIDTHS) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const [state, path] of [["list", "/artifacts"], ["detail", `/artifacts?id=${encodeURIComponent(fixture.openId)}`]]) {
+      await page.goto(`${origin}${path}`);
+      await need(UI.search(main).or(page.getByRole("button", { name: "Back", exact: true })), `the ${state} at ${width}`);
+      const headings = await headingProblems(page);
+      if (headings.length) headingFound.push(`${state} at ${width}: ${headings.join("; ")}`);
+    }
+  }
+  step("Artifacts has one visible and one accessible level-1 heading at 720 and 721 in the list and the detail", headingFound.length === 0, headingFound.slice(0, 3).join(" | "));
   await scope.setPrefs(BASE);
   const browser = page.context().browser();
   const coarse = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });

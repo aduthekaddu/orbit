@@ -1,3 +1,4 @@
+import { eventually } from "../../../../src/lib/eventually.mjs";
 import { BASE, UI, UI_WAIT, WIDTHS, HEIGHTS, need, withScope, seedLineage, panelReady, probeIn, panelSelector, styleIn } from "../artifact-kit.mjs";
 
 // Slice 30: the size sweep of docs/slices/30.md for the card, the panel beside the thread and the phone sheet. Widths
@@ -10,6 +11,7 @@ import { BASE, UI, UI_WAIT, WIDTHS, HEIGHTS, need, withScope, seedLineage, panel
 const LONG_TITLE = `Long artifact title ${"with many words ".repeat(6)}`.slice(0, 80).trim();
 const COARSE_WIDTHS = [320, 375, 768, 1024];
 const SHEET_HEIGHT_FLOOR = 120;
+const SHORT_XL_WIDTHS = [320, 375, 480, 768, 1024];
 
 export default function designArtifactsSizes(context) {
   return withScope(context, (scope) => run(context, scope));
@@ -20,7 +22,12 @@ async function run({ page, origin, step, shot }, scope) {
   await scope.setPrefs(BASE);
   const fixture = await seedLineage(page, origin, scope);
   await fixture.rename(LONG_TITLE);
-  const sizes = [...WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ width, height, textSize: "md" }))), ...WIDTHS.map((width) => ({ width, height: 812, textSize: "xl" }))];
+  const sizes = [
+    ...WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ width, height, textSize: "md" }))),
+    ...WIDTHS.map((width) => ({ width, height: 812, textSize: "xl" })),
+    // The short sheet at the large text size, where the header, versions and tabs take the most of 343px.
+    ...SHORT_XL_WIDTHS.map((width) => ({ width, height: 375, textSize: "xl" })),
+  ];
   const problems = new Map();
   const note = (state, size, found) => {
     if (found.length === 0) return;
@@ -81,6 +88,20 @@ async function run({ page, origin, step, shot }, scope) {
       note("rename open", size, await probe(selector));
       await input.press("Escape");
       await input.waitFor({ state: "detached", timeout: UI_WAIT });
+      // The field detaches whether Escape cancels the rename or closes the panel, so the panel must still answer: a click
+      // on Code reaches it, the address keeps the artifact, and focus is back on Rename.
+      const stays = [];
+      const focusLabel = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? "");
+      await eventually(focusLabel, (label) => label === "Rename artifact", { timeoutMs: UI_WAIT, what: "focus back on Rename" }).catch(async () => stays.push(`focus is on ${await focusLabel()}, not Rename`));
+      try {
+        await UI.tab(page, "Code").click({ timeout: UI_WAIT });
+        await eventually(() => UI.tab(page, "Code").getAttribute("aria-selected"), (selected) => selected === "true", { timeoutMs: UI_WAIT, what: "Code to be selected after Escape" });
+        await UI.tab(page, "Preview").click({ timeout: UI_WAIT });
+      } catch (error) {
+        stays.push(`the panel did not answer after Escape in the rename field: ${error.message.split("\n")[0]}`);
+      }
+      if (!(await page.evaluate(() => new URL(location.href).searchParams.has("artifact")))) stays.push("the address lost ?artifact=");
+      note("Escape in the rename field cancels the rename and leaves the panel open", size, stays);
       if (sheet && size.height === 375) {
         const room = await page.evaluate(() => {
           const sheetNode = document.querySelector('[role="dialog"]');
@@ -93,7 +114,7 @@ async function run({ page, origin, step, shot }, scope) {
     }
   }
 
-  const states = ["card and thread", "the page", "header: an 80 character title never overlaps its buttons", "Preview tab", "Code tab", "Diff tab", "the tab row keeps its actions inside the panel", "rename open", "the 375 high sheet keeps its header, tabs and 120px of body"];
+  const states = ["card and thread", "the page", "header: an 80 character title never overlaps its buttons", "Preview tab", "Code tab", "Diff tab", "the tab row keeps its actions inside the panel", "rename open", "the 375 high sheet keeps its header, tabs and 120px of body", "Escape in the rename field cancels the rename and leaves the panel open"];
   for (const state of states) {
     const list = problems.get(state) ?? [];
     step(`${state}: no sideways scroll, clip or overlap at 9 widths, 2 heights, md and xl`, list.length === 0, `${list.length} sizes: ${list.slice(0, 3).join(" | ")}`);

@@ -374,6 +374,22 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     await UI.tab(aside, "Preview").click();
   });
 
+  await section("Escape closes the Compare list before the panel", async () => {
+    await UI.tab(aside, "Diff").click();
+    const diff = UI.tabpanel(aside, "Diff");
+    await need(diff.locator('[data-diff-line="added"]').first(), "an added diff line");
+    const compare = diff.getByRole("combobox", { name: "Compare with", exact: true });
+    await compare.click();
+    const list = page.getByRole("listbox");
+    await need(list, "the Compare list");
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "detached", timeout: UI_WAIT });
+    const stays = await eventually(() => page.evaluate(() => new URL(location.href).searchParams.has("artifact")), Boolean, { timeoutMs: UI_WAIT, what: "the artifact in the address after Escape" });
+    const focus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "");
+    step("Escape on the open Compare list closes the list only, keeps the panel and the address, and returns focus to Compare", stays && await aside.isVisible() && focus === "Compare with", `address ${stays}, focus on ${focus}`);
+    await UI.tab(aside, "Preview").click();
+  });
+
   await section("diff tints keep 4.5:1 in every theme", async () => {
     await UI.tab(aside, "Diff").click();
     const diff = UI.tabpanel(aside, "Diff");
@@ -418,18 +434,19 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     await send("[qa:artifact-html]");
     const refused = (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Refused" }) });
     const rowsUrl = `${origin}/api/chats/${chatId}/artifacts`;
+    const alert = page.getByRole("alert").filter({ hasText: "Could not refresh artifacts" });
+    // The route stays until the alert shows, so a refresh that starts after the editor hides still gets the refusal.
     await page.route(rowsUrl, refused);
     try {
-      await chatKit(page, origin).reply.getByRole("button", { name: "Edit code", exact: true }).click();
+      await chatKit(page, origin, scope).reply.getByRole("button", { name: "Edit code", exact: true }).click();
       const editor = page.getByRole("textbox", { name: "Edit html block", exact: true });
       await editor.fill((await editor.inputValue()).replace("Artifact HTML", "Artifact refreshed"));
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await editor.waitFor({ state: "hidden" });
+      await need(alert, "the refresh alert");
     } finally {
       await page.unroute(rowsUrl, refused);
     }
-    const alert = page.getByRole("alert").filter({ hasText: "Could not refresh artifacts" });
-    await need(alert, "the refresh alert");
     const box = await look(alert);
     const dot = await look(alert.locator("span").first(), "::before").catch(() => null);
     const retry = await look(alert.getByRole("button", { name: "Retry", exact: true }));
@@ -488,6 +505,17 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
       .len("icon button size (prototype .hd-phone)", icon.width, P.hdPhoneButton.width).len("icon button height", icon.height, P.hdPhoneButton.height);
     step("the phone header is 48 high with 40px icon buttons", phone.problems.length === 0, phone.text());
     await shot("sheet");
+    // Escape with the Compare list open closes the list and leaves the sheet and its address alone.
+    await UI.tab(sheet, "Diff").click();
+    await need(sheet.locator('[data-diff-line="added"]').first(), "an added diff line in the sheet");
+    await sheet.getByRole("combobox", { name: "Compare with", exact: true }).click();
+    const compareList = page.getByRole("listbox");
+    await need(compareList, "the Compare list in the sheet");
+    await page.keyboard.press("Escape");
+    await compareList.waitFor({ state: "detached", timeout: UI_WAIT });
+    const sheetStays = await eventually(() => page.evaluate(() => new URL(location.href).searchParams.has("artifact")), Boolean, { timeoutMs: UI_WAIT, what: "the artifact in the address after Escape on the phone" });
+    step("Escape on the open Compare list closes the list only and keeps the sheet and its address", sheetStays && await sheet.isVisible(), `address ${sheetStays}`);
+    await UI.tab(sheet, "Preview").click();
     const out = page.evaluate(async () => {
       const content = document.querySelector('[data-slot="sheet-content"], [data-slot="dialog-content"]');
       const found = [];
@@ -548,7 +576,8 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     step("rows are 56 high with radius 8, the open one on the selected fill", rows.problems.length === 0, rows.text());
     const marks = await look(open, "::before");
     step("the open row has no accent rule", marks.content === "none" || marks.content === "normal" || marks.content === '""' && marks.width === 0, `before content ${marks.content} width ${marks.width}`);
-    const [openTitle, otherTitle] = [await look(open.locator("span").filter({ hasText: /^Ledger design$/ }).first()), await look(other.locator("span").filter({ hasText: /\S/ }).nth(1))];
+    // The title span itself: its wrapper inherits a weight and would pass whatever the title has.
+    const [openTitle, otherTitle] = [await look(open.locator("span.truncate").first()), await look(other.locator("span.truncate").first())];
     const weights = checker()
       .equal("open title weight (prototype selected row)", openTitle.fontWeight, P.sbChatSelected.fontWeight)
       .equal("other title weight", otherTitle.fontWeight, 450)
@@ -579,6 +608,39 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     const quiet = checker().len("size", line.fontSize, 14).len("line height", line.lineHeight, 20).color("color (--ink-2)", color(line.color), TOK["--ink-2"]);
     step("No matching artifacts is a quiet 14/20 line", quiet.problems.length === 0, quiet.text());
     await searchbox.fill("");
+  });
+
+  await section("library dates keep 4.5:1 in every theme", async () => {
+    const main = page.getByRole("main");
+    const open = main.locator('[data-artifact-row][aria-current="true"]');
+    const other = main.locator("[data-artifact-row]:not([aria-current=\"true\"])").first();
+    await need(other, "a row that is not open");
+    // The date is the span after the title in the row's first line.
+    const dateOf = (row) => row.locator("span.truncate").first().locator("xpath=following-sibling::span[1]");
+    const problems = [];
+    try {
+      for (const theme of ["dark", "dim", "light"]) {
+        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        for (const [state, row] of [["resting", other], ["hovered", other], ["selected", open]]) {
+          if (state === "hovered") await row.hover();
+          else await rest();
+          await settle();
+          const [bag, date] = [await look(row), await look(dateOf(row))];
+          const page_ = color(await row.evaluate((node) => {
+            let up = node.parentElement;
+            while (up && getComputedStyle(up).backgroundColor === "rgba(0, 0, 0, 0)") up = up.parentElement;
+            return getComputedStyle(up).backgroundColor;
+          }));
+          const fill = composite(color(bag.background), page_.slice(0, 3));
+          const ratio = contrast(composite(color(date.color), fill), fill);
+          if (!(ratio >= 4.5)) problems.push(`${theme} ${state} ${ratio.toFixed(2)}:1`);
+        }
+      }
+    } finally {
+      await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+      await rest();
+    }
+    step("the date on a resting, hovered and selected row keeps 4.5:1 in Dark, Dim and Light", problems.length === 0, problems.join("; "));
   });
 
   await section("library failure, loading and empty states", async () => {

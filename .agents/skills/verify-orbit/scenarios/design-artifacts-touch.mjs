@@ -1,5 +1,5 @@
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { BASE, UI, UI_WAIT, REPLY_WAIT, need, withScope, chatKit, panelReady, edgeProbeIn, tapEdges } from "../artifact-kit.mjs";
+import { BASE, UI, UI_WAIT, REPLY_WAIT, need, withScope, chatKit, panelReady, edgeProbeIn, probeIn, tapEdges } from "../artifact-kit.mjs";
 
 // Review of the artifact stage: a finger gets the control it aims at. On a coarse pointer every control keeps a 44 by 44
 // hit area, drawn by the base layer's ::after, so two controls 2px apart share pixels and the later one takes a tap
@@ -72,6 +72,9 @@ async function run({ page, origin, step, shot }, scope) {
         if (view === "Diff") await need(touch.locator('[data-diff-line="added"]').first(), "a diff line on touch");
         const found = await touch.evaluate(edgeProbeIn, { selector });
         step(`${width}: ${view}: a tap inside the edges of every control reaches that control`, found.length === 0, found.slice(0, 3).join(" | "));
+        // With nine versions the row scrolls, so the page must still not scroll sideways or overlap.
+        const layout = await touch.evaluate(probeIn, { selector, touch: true });
+        step(`${width}: ${view}: no sideways scroll, clip or overlap with nine versions`, layout.length === 0, layout.slice(0, 3).join(" | "));
       }
       await UI.tab(touch, "Preview").tap();
       if (TAP_WIDTHS.includes(width)) {
