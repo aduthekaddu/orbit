@@ -147,7 +147,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
         </ThreadPrimitive.Viewport>
         {/* One composer for the empty chat and the thread, so the first send moves it to its dock with its text and
             focus. */}
-        <ComposerDock empty={view === "empty"} scroller={viewport} below={<RecentChats />}>
+        <ComposerDock empty={view === "empty"} below={<RecentChats />}>
           <Composer ready={ready} needsOwnConnection={needsOwnConnection} />
         </ComposerDock>
         {view === "messages" ? <LazyThreadMap viewport={viewport} stripSlot={promptsSlot} reveal={messageWindow.reveal} /> : null}

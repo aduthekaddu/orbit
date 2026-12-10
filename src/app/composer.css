@@ -58,16 +58,24 @@
   .composer-dock {
     position: absolute;
     z-index: 5;
-    /* Clear of the scroller's gutters, so its scrollbar stays in sight; the dock measures them (composer-dock.tsx). */
-    inset-inline: var(--scroll-gutter, 0px);
+    inset-inline: 0;
     bottom: 0;
-    padding-block: 1.5rem var(--dock-gap);
-    background: linear-gradient(to bottom, transparent, var(--bg-page) 1.5rem);
     pointer-events: none;
+  }
+  /* The fade keeps clear of the scroller's gutters, as the scroller does, so its scrollbar stays in sight. */
+  .composer-dock[data-phase="chat"] {
+    overflow: hidden;
+    scrollbar-gutter: stable both-edges;
+    scrollbar-width: thin;
+  }
+  .dock-layer {
+    padding-block: 1.5rem var(--dock-gap);
+  }
+  .composer-dock[data-phase="chat"] .dock-layer {
+    background: linear-gradient(to bottom, transparent, var(--bg-page) 1.5rem);
   }
   .composer-dock[data-phase="empty"] {
     translate: 0 calc(-1 * var(--lift));
-    background: none;
   }
   /* The first send drops the lift: the composer fades in at its dock. The travel over --dur-6 is deferred, since a
      Stop that moves for 520ms cannot be pressed at once (docs/slices/28.md, the lift's gate). */

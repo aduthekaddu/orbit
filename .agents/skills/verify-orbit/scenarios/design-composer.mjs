@@ -418,7 +418,7 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
           dockH,
           threadEnd: parseFloat(getComputedStyle(thread).paddingBottom),
           scrollPadding: parseFloat(getComputedStyle(scroller).scrollPaddingBottom),
-          fade: form.closest("[data-composer-dock]") ? getComputedStyle(form.closest("[data-composer-dock]")).backgroundImage : "none",
+          fade: form.closest(".dock-layer") ? getComputedStyle(form.closest(".dock-layer")).backgroundImage : "none",
         };
       });
       c.ok("the composer sits inside the thread's scroller, not in a dock over it", !placed.inside).len("dock gap to the pane's bottom", placed.gap, P.dock.bottom).len("dock column width", placed.width, P.column.width);
@@ -856,13 +856,29 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
           await goto(sharp, `/c/${await newChat()}`);
           await shot(`empty-resting-${tag}`, sharp);
           await goto(sharp, chatPath);
+          // The composer alone, like the prototype's crops: the form and the air around it.
+          const crop = async () => {
+            const box = await composerOf(sharp).locator("xpath=ancestor::form[1]").boundingBox();
+            const x = Math.max(0, box.x - 42);
+            const y = Math.max(0, box.y - 40);
+            return { x, y, width: Math.min(view.width - x, box.width + 84), height: Math.min(view.height - y, box.height + 80) };
+          };
           await shot(`composer-empty-${tag}`, sharp);
+          await shot(`composer-empty-crop-${tag}`, sharp, { clip: await crop() });
           await composerOf(sharp).click();
           await settle(sharp);
           await shot(`composer-focused-${tag}`, sharp);
+          await shot(`composer-focused-crop-${tag}`, sharp, { clip: await crop() });
           await composerOf(sharp).fill(FIVE_LINES);
           await settle(sharp);
           await shot(`composer-text-${tag}`, sharp);
+          await shot(`composer-text-crop-${tag}`, sharp, { clip: await crop() });
+          // A refused send: the reason and the warning ring.
+          await composerOf(sharp).fill("word ".repeat(12_000));
+          await composerOf(sharp).press("Enter");
+          await sharp.getByText("Message is too long.").waitFor({ timeout: 15_000 });
+          await quiet(sharp);
+          await shot(`composer-refused-crop-${tag}`, sharp, { clip: await crop() });
           await composerOf(sharp).fill("");
           await quiet(sharp);
           await sharp.locator("[data-model-chip]").first().click();
@@ -877,6 +893,17 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
           await shot(`menu-tools-${tag}`, sharp);
           await sharp.keyboard.press("Escape");
           await sharp.locator("[data-tools-sheet]").waitFor({ state: "hidden" });
+          // Stop while a reply runs.
+          await goto(sharp, `/c/${await newChat()}`);
+          await composerOf(sharp).fill("[qa:slow] Count slowly.");
+          await composerOf(sharp).press("Enter");
+          const stop = sharp.getByRole("button", { name: "Stop", exact: true });
+          await stop.waitFor({ timeout: 15_000 });
+          await sharp.mouse.move(1, 1);
+          await settle(sharp);
+          await shot(`composer-stop-crop-${tag}`, sharp, { clip: await crop() });
+          await stop.click();
+          await stop.waitFor({ state: "hidden", timeout: 15_000 });
           await sharp.context().close();
         }
       }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * The composer's dock (proto/core/css/composer.css .composer-dock): over the thread's pane, outside its scroller, 20px
@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
  * composer's height and that gap, which the thread uses for its end padding and scroll padding. An empty chat lifts the
  * same dock to the middle of the pane with the recent chats under it (empty.css), and the first send drops the lift.
  */
-export function ComposerDock({ empty, scroller, below, children }: { empty: boolean; scroller: RefObject<HTMLElement | null>; below?: ReactNode; children: ReactNode }) {
+export function ComposerDock({ empty, below, children }: { empty: boolean; below?: ReactNode; children: ReactNode }) {
   const dock = useRef<HTMLDivElement>(null);
   // A dock that leaves the empty phase plays its move once; under reduced motion that is a fade.
   const [wasEmpty, setWasEmpty] = useState(empty);
@@ -23,22 +23,18 @@ export function ComposerDock({ empty, scroller, below, children }: { empty: bool
   useLayoutEffect(() => {
     const element = dock.current;
     const pane = element?.parentElement;
+    const layer = element?.firstElementChild;
     const form = element?.querySelector("form");
-    if (!element || !pane || !form) return;
-    const measure = () => {
-      pane.style.setProperty("--dock-h", `${Math.round(form.offsetHeight + parseFloat(getComputedStyle(element).paddingBottom))}px`);
-      const view = scroller.current;
-      if (view) pane.style.setProperty("--scroll-gutter", `${Math.max(0, (view.offsetWidth - view.clientWidth) / 2)}px`);
-    };
-    const observer = new ResizeObserver(measure);
+    if (!element || !pane || !layer || !form) return;
+    const observer = new ResizeObserver(() => {
+      pane.style.setProperty("--dock-h", `${Math.round(form.offsetHeight + parseFloat(getComputedStyle(layer).paddingBottom))}px`);
+    });
     observer.observe(form);
-    if (scroller.current) observer.observe(scroller.current);
     return () => {
       observer.disconnect();
       pane.style.removeProperty("--dock-h");
-      pane.style.removeProperty("--scroll-gutter");
     };
-  }, [scroller]);
+  }, []);
   return (
     <div
       ref={dock}
@@ -48,13 +44,15 @@ export function ComposerDock({ empty, scroller, below, children }: { empty: bool
       data-moved={moved ? "" : undefined}
       className="composer-dock"
     >
-      <div data-pane-move="half" className="dock-col">
-        {children}
-        {below && (empty || leaving) ? (
-          <div className="dock-recents" data-off={empty ? undefined : ""} inert={!empty} onTransitionEnd={() => setLeaving(false)} onTransitionCancel={() => setLeaving(false)}>
-            {below}
-          </div>
-        ) : null}
+      <div className="dock-layer">
+        <div data-pane-move="half" className="dock-col">
+          {children}
+          {below && (empty || leaving) ? (
+            <div className="dock-recents" data-off={empty ? undefined : ""} inert={!empty} onTransitionEnd={() => setLeaving(false)} onTransitionCancel={() => setLeaving(false)}>
+              {below}
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );
