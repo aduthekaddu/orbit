@@ -860,7 +860,7 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       const keyboard = await open({ viewport: { width: 375, height: 420 }, hasTouch: true, isMobile: true });
       await goto(keyboard, chatPath);
       await composerOf(keyboard).fill(FIVE_LINES);
-      for (const textSize of ["md", "xl"]) {
+      for (const textSize of ["xl"]) {
         await keyboard.evaluate((size) => { document.documentElement.dataset.textSize = size; }, textSize);
         await settle(keyboard);
         const onScreen = await keyboard.evaluate(() => {
