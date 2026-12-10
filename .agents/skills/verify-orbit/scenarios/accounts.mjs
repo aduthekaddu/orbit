@@ -387,14 +387,14 @@ export default async function accounts({ page, origin, step, shot, mockUrl, seed
     await community.goto(`${origin}/signup`);
     await signup(community, communityEmail);
     await community.getByRole("button", { name: "OpenAI-compatible", exact: true }).click();
-    await community.getByLabel("Base URL", { exact: true }).fill("http://10.0.0.1/v1");
+    await community.getByLabel("Server address", { exact: true }).fill("http://10.0.0.1/v1");
     await community.getByLabel("API key", { exact: true }).fill("test-key-not-real");
     let added = apiResponse(community, "/api/connections", "POST");
     await community.getByRole("button", { name: "Add", exact: true }).click();
     assert.equal((await added).status(), 400, "Community refuses a private provider URL");
     await community.getByRole("alert").filter({ hasText: "Use a public URL." }).waitFor();
     await shot("community-private-url", community);
-    await community.getByLabel("Base URL", { exact: true }).fill(mockUrl);
+    await community.getByLabel("Server address", { exact: true }).fill(mockUrl);
     added = apiResponse(community, "/api/connections", "POST");
     await community.getByRole("button", { name: "Add", exact: true }).click();
     assert.equal((await added).status(), 201, "Community may add the local mock provider in the verify sandbox");

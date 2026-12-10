@@ -250,7 +250,7 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     const editConnectionButton = connectionRow.getByRole("button", { name: /^Edit / });
     await editConnectionButton.click();
     const editConnection = page.getByRole("dialog", { name: "Edit connection" });
-    await opened(page, editConnection, "Edit connection opens on the Label input with no tooltip", "Label", "connection-edit");
+    await opened(page, editConnection, "Edit connection opens on the Name input with no tooltip", "Name", "connection-edit");
     const selected = await page.evaluate(() => {
       const input = document.activeElement;
       return input instanceof HTMLInputElement && input.value.length > 0 && input.selectionStart === 0 && input.selectionEnd === input.value.length;

@@ -28,7 +28,7 @@ const REGIONS = {
   "/artifacts": [D("searchbox", /^Search artifacts$/), D("radio", /^All$/), D("button", /^Rename artifact$/), D("link", /^Open in chat$/), D("button", /^Download$/), D("iframe", /^Artifact preview$/), ...SIDEBAR],
   "/admin": [D("combobox", /^Hosting mode$/), D("textbox", /^SearXNG URL$/), D("textbox", /^Tavily key$/), D("button", /^Save$/), D("combobox", /^Hour$/), ...SIDEBAR],
   memoryEditor: [D("textbox", /^Memory$/), D("combobox", /^Kind$/), D("button", /^Save$/), D("button", /^Cancel$/)],
-  connection: [D("textbox", /^Label$/), D("textbox", /^Base URL$/), D("textbox", /^API key$/), D("button", /^Cancel$/), D("button", /^Save$/), D("button", /^Close$/)],
+  connection: [D("textbox", /^Name$/), D("textbox", /^Server address$/), D("textbox", /^API key$/), D("button", /^Cancel$/), D("button", /^Save$/), D("button", /^Close$/)],
 };
 
 // Controls that mark focus without the ring, each with why.

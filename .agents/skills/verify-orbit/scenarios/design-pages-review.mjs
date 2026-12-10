@@ -192,7 +192,7 @@ export default async function designPagesReview({ page, origin, mockUrl, useProv
       const add = target.locator("#connections").getByRole("button", { name: "Add", exact: true });
       await add.click();
       await target.locator('[data-connection-kind="openai-compatible"]').click();
-      await target.getByLabel("Label", { exact: true }).fill("stale draft");
+      await target.getByLabel("Name", { exact: true }).fill("stale draft");
       await target.keyboard.press("Escape");
       await target.locator('[data-slot="dialog-content"]').waitFor({ state: "detached", timeout: 5_000 });
       await add.click();
@@ -227,8 +227,8 @@ export default async function designPagesReview({ page, origin, mockUrl, useProv
       const add = target.locator("#connections").getByRole("button", { name: "Add", exact: true });
       await add.click();
       await target.locator('[data-connection-kind="openai-compatible"]').click();
-      await target.getByLabel("Label", { exact: true }).fill("Review connection");
-      await target.getByLabel("Base URL", { exact: true }).fill(mockUrl);
+      await target.getByLabel("Name", { exact: true }).fill("Review connection");
+      await target.getByLabel("Server address", { exact: true }).fill(mockUrl);
       await target.getByLabel("API key", { exact: true }).fill("test-key-not-real");
       await target.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
       await target.locator('[data-slot="dialog-content"]').waitFor({ state: "detached", timeout: 10_000 });

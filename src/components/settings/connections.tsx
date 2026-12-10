@@ -278,7 +278,7 @@ export function ConnectionForm({
   const nameRow = (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={`${ids}-label`}>
-        Label
+        Name
       </Label>
       <Input
         ref={nameField}
@@ -307,7 +307,7 @@ export function ConnectionForm({
       {kind === "openai-compatible" ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${ids}-base-url`}>
-            Base URL
+            Server address
           </Label>
           <Input
             data-autofocus={nameOnRequest ? "" : undefined}
