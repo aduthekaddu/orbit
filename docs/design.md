@@ -68,7 +68,6 @@ Other `@theme` values keep their names: `max-w-page` (42.5rem), `w-picker` (24re
   - Accent bars and dots: the tools sheet (slice 28) and the artifact list (30).
   - The orange `src/app/icon.svg` and `src/app/favicon.ico`: slice 26.
   - The old palette in `auth-demo.css` and the vendored `src/vendor/stageshow`: slice 32.
-  - The callout classes in `genui/registry.tsx`: slice 25.
 
 ## Motion
 
