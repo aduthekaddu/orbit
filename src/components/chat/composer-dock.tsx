@@ -26,10 +26,17 @@ export function ComposerDock({ empty, below, children }: { empty: boolean; below
     const layer = element?.firstElementChild;
     const form = element?.querySelector("form");
     if (!element || !pane || !layer || !form) return;
-    const observer = new ResizeObserver(() => {
-      pane.style.setProperty("--dock-h", `${Math.round(form.offsetHeight + parseFloat(getComputedStyle(layer).paddingBottom))}px`);
-    });
+    let published = "";
+    const publish = () => {
+      const next = `${Math.round(form.offsetHeight + parseFloat(getComputedStyle(layer).paddingBottom))}px`;
+      if (next === published) return;
+      published = next;
+      pane.style.setProperty("--dock-h", next);
+    };
+    // The layer's box holds the gap under the form, so a change of the gap alone is seen too.
+    const observer = new ResizeObserver(publish);
     observer.observe(form);
+    observer.observe(layer, { box: "border-box" });
     return () => {
       observer.disconnect();
       pane.style.removeProperty("--dock-h");
