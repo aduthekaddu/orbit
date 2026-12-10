@@ -9,6 +9,7 @@ import { KIND_ICON } from "@/components/chat/artifact-card";
 import { chatLabel } from "@/components/chat/chat-row-menu";
 import { cn } from "@/lib/utils";
 import { formatDay, useInBrowser } from "@/components/browser-date";
+import { ErrorLine } from "./panel-chrome";
 import type { CursorList } from "@/components/use-cursor-list";
 
 function KindLine({ item }: { item: ArtifactListItem }) {
@@ -41,19 +42,17 @@ function ArtifactRow({ item, selected, inBrowser, onOpen }: { item: ArtifactList
           onOpen(item);
         }}
         className={cn(
-          "relative flex min-h-touch items-center gap-3 rounded-md px-2.5 py-2 transition-colors duration-150 ease-out",
-          selected
-            ? "bg-fill-selected text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
-            : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
+          "group flex min-h-14 items-center gap-3 rounded-md px-2 transition-colors duration-(--dur-1) ease-out",
+          selected ? "bg-fill-selected text-foreground" : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >
-        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-sunken text-muted-foreground">
-          <KindIcon weight="light" className="size-[18px]" />
+        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-fill-hover text-muted-foreground">
+          <KindIcon weight="bold" className="size-4.5" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-baseline gap-2">
-            <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{item.title}</span>
-            <span className="tabular-nums shrink-0 text-meta text-muted-foreground">{inBrowser ? formatDay(item.updatedAt) : null}</span>
+            <span className={cn("min-w-0 flex-1 truncate text-sm text-foreground", selected ? "font-ui-strong" : "font-ui")}>{item.title}</span>
+            <span className={cn("tabular-nums shrink-0 text-meta transition-colors duration-(--dur-1) ease-out group-hover:text-muted-foreground", selected ? "text-muted-foreground" : "text-tertiary")}>{inBrowser ? formatDay(item.updatedAt) : null}</span>
           </span>
           <span className="flex min-w-0 gap-1 text-meta text-muted-foreground">
             <span className="shrink-0"><KindLine item={item} /></span>
@@ -77,19 +76,16 @@ export function ArtifactList({ list, filtered, selectedLineageId, onOpen, onRetr
   const inBrowser = useInBrowser();
   if (list.status === "failed") {
     return (
-      <div role="alert" className="flex items-center gap-3 px-3 py-2 text-sm text-destructive">
-        <span className="min-w-0 flex-1">Could not load artifacts</span>
-        <Button variant="outline" size="sm" onClick={onRetry} className="pointer-coarse:h-11">Retry</Button>
-      </div>
+      <ErrorLine action={<Button onClick={onRetry}>Retry</Button>}>Could not load artifacts</ErrorLine>
     );
   }
   const items = list.status === "done" || list.status === "revalidating" ? list.data.items : [];
   if (list.status !== "done" && items.length === 0) {
     return (
-      <div aria-busy="true" className="flex flex-col gap-1 px-2.5 py-2">
+      <div aria-busy="true" className="flex flex-col gap-px px-2">
         <span role="status" className="sr-only">Loading artifacts</span>
         {[0, 1, 2].map((index) => (
-          <div key={index} className="flex items-center gap-3 py-2">
+          <div key={index} className="flex h-14 items-center gap-3 px-2">
             <Skeleton className="size-8 shrink-0" />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <Skeleton className="h-3.5 w-2/3" />
@@ -101,23 +97,20 @@ export function ArtifactList({ list, filtered, selectedLineageId, onOpen, onRetr
     );
   }
   if (list.status === "done" && items.length === 0) {
-    return <p className="px-3 py-2 text-sm text-muted-foreground">{filtered ? "No matching artifacts" : "No artifacts"}</p>;
+    return <p className="px-4 py-2 text-sm text-muted-foreground">{filtered ? "No matching artifacts" : "No artifacts"}</p>;
   }
   return (
     <>
-      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px px-1 transition-opacity duration-150 ease-out", list.status === "revalidating" && "opacity-60")}>
+      <ul aria-busy={list.status === "revalidating"} className={cn("flex flex-col gap-px px-2 transition-opacity duration-(--dur-2) ease-out", list.status === "revalidating" && "opacity-60")}>
         {items.map((item) => (
           <ArtifactRow key={item.lineageId} item={item} selected={item.lineageId === selectedLineageId} inBrowser={inBrowser} onOpen={onOpen} />
         ))}
       </ul>
       {list.status === "done" && list.data.more === "failed" ? (
-        <div role="alert" className="flex items-center gap-3 px-3 py-2 text-sm text-destructive">
-          <span className="min-w-0 flex-1">Could not load artifacts</span>
-          <Button variant="outline" size="sm" onClick={onShowMore} className="pointer-coarse:h-11">Retry</Button>
-        </div>
+        <ErrorLine action={<Button onClick={onShowMore}>Retry</Button>}>Could not load artifacts</ErrorLine>
       ) : list.status === "done" && list.data.nextCursor !== null ? (
-        <div className="px-1 py-2">
-          <Button variant="ghost" size="sm" disabled={list.data.more === "loading"} onClick={onShowMore} className="w-full text-muted-foreground pointer-coarse:h-11">Show more</Button>
+        <div className="px-2 py-2">
+          <Button variant="ghost" size="xs" disabled={list.data.more === "loading"} onClick={onShowMore} className="w-full">Show more</Button>
         </div>
       ) : null}
     </>

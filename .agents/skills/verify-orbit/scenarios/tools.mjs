@@ -218,15 +218,16 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     );
   const toolSwitch = (container, name) => container.getByRole("switch", { name, exact: true });
 
-  // The dot is the one aria-hidden mark on the trigger painted with --accent.
-  const sunDot = (target) =>
+  // Stage 28: the trigger shows how many tools are off as a quiet "N off" after its word, and no accent dot.
+  const offMark = (target) =>
     trigger(target).evaluate((button) => {
       const probe = document.createElement("span");
       probe.style.backgroundColor = "var(--accent)";
       document.body.append(probe);
       const sun = getComputedStyle(probe).backgroundColor;
       probe.remove();
-      return [...button.querySelectorAll("[aria-hidden]")].some((element) => element.tagName.toLowerCase() !== "svg" && getComputedStyle(element).backgroundColor === sun && element.getBoundingClientRect().width > 0);
+      const dot = [...button.querySelectorAll("*")].some((element) => element.tagName.toLowerCase() !== "svg" && getComputedStyle(element).backgroundColor === sun && element.getBoundingClientRect().width > 0);
+      return { count: button.innerText.replace(/\s+/g, " ").trim(), dot };
     });
 
   async function chatOrder() {
@@ -497,11 +498,11 @@ export default async function tools({ page, origin, step, shot, useProvider, see
     await toolSwitch(tray, "Web search").click();
     const draftOff = (await toolSwitch(tray, "Web search").getAttribute("aria-checked")) === "false";
     const draftLabel = await trigger(page).getAttribute("aria-label");
-    const draftDot = await sunDot(page);
+    const draftMark = await offMark(page);
     step(
-      "turning Web search off in a draft sends no PATCH and marks + with the sun dot",
-      draftOff && chatPatches.length === patchesBefore && draftLabel === "Tools (1 off)" && draftDot,
-      `off ${draftOff}, PATCHes ${chatPatches.length - patchesBefore}, label ${draftLabel}, dot ${draftDot}`,
+      "turning Web search off in a draft sends no PATCH and marks Tools with 1 off and no accent dot",
+      draftOff && chatPatches.length === patchesBefore && draftLabel === "Tools (1 off)" && draftMark.count === "Tools 1 off" && !draftMark.dot,
+      `off ${draftOff}, PATCHes ${chatPatches.length - patchesBefore}, label ${draftLabel}, mark ${JSON.stringify(draftMark)}`,
     );
     // The switch slides for 150ms after a click; shoot its settled state.
     await tray.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished)));

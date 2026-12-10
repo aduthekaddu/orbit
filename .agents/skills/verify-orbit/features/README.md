@@ -54,6 +54,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [History search](./search.md) finds a message from the command palette and titles a new chat.
 - [Artifacts](./artifacts.md) previews HTML, SVG and React, checks frame isolation, and restores the selected preview after reload.
 - [Artifacts page](./artifacts-page.md) links artifact versions, renames and diffs them, and checks the private `/artifacts` library on desktop and phones.
+- [Artifact design](./artifact-design.md) compares the artifact card, panel, phone sheet and library with the core prototype's parts and sweeps them over widths, heights and text sizes.
 - [Files](./files.md) attaches files by paste, drop, and picker, retries a failed upload, opens the Files panel, and checks the upload size limits through the proxy.
 - [Share links](./share.md) previews a non-head branch with a file, an MCP call, a widget and an artifact, publishes it after a stale 409, reads it signed out and as another account, updates, expires, renews, and revokes it on desktop and phones.
 - [Phone Back](./phone-back.md) checks that browser Back closes each bottom sheet on a phone and stays in the chat, and that other closes leave no extra Back step.

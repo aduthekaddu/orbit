@@ -29,7 +29,7 @@ import { useEditTarget } from "./chat-id";
 import { useReturnFocus } from "./use-return-focus";
 import { BranchPicker } from "./branch-picker";
 import { COPIED_MS } from "./use-copy";
-import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
+import { AttachButton, ComposerNotice, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
 import { FileContextLine } from "@/components/files/file-context";
 import { MessageAttachments } from "@/components/files/message-attachments";
 
@@ -330,11 +330,11 @@ function UserEditComposer({ busy }: { busy: boolean }) {
   };
   return (
     <MessagePrimitive.Root className="msg-person mx-auto flex w-full max-w-chat justify-end">
-      {/* The composer's look (proto/core/css/composer.css .composer) at the bubble's size. */}
+      {/* The composer's surface, chips and text (src/app/composer.css) at the bubble's width. */}
       <ComposerPrimitive.Root
         {...files.dropHandlers}
         onSubmit={submit}
-        className="relative flex w-[85%] max-w-full min-w-[min(16rem,100%)] flex-col overflow-hidden rounded-xl bg-card inset-ring inset-ring-line transition-shadow duration-(--dur-1) ease-out has-[textarea:focus]:inset-ring-(--line-focus)"
+        className="composer flex w-[85%] max-w-full min-w-[min(16rem,100%)] flex-col @container/composer"
       >
         <DraftAttachments files={files} />
         <ComposerPrimitive.Input
@@ -345,12 +345,17 @@ function UserEditComposer({ busy }: { busy: boolean }) {
           aria-label="Edit message"
           addAttachmentOnPaste={false}
           onPaste={files.onPaste}
-          className="block max-h-60 max-w-full resize-none bg-transparent px-3.5 pt-3 text-field outline-none field-sizing-content scrollbar-thin"
+          className="cmp-input text-field outline-none scrollbar-thin"
         />
-        <div className="flex items-center justify-end gap-1.5 px-2.5 pt-1.5 pb-2.5">
-          <AttachButton files={files} disabled={busy} className="mr-auto size-7" />
-          <ComposerPrimitive.Cancel onClick={() => editTarget(null)} className={buttonVariants({ variant: "ghost", size: "xs" })}>Cancel</ComposerPrimitive.Cancel>
-          <ComposerPrimitive.Send disabled={busy || !files.ready} onClick={submit} className={buttonVariants({ variant: "primary", size: "xs" })}>Send</ComposerPrimitive.Send>
+        {files.problem ? <ComposerNotice kind="error">{files.problem}</ComposerNotice> : null}
+        <div className="cmp-bar">
+          <div className="cmp-left">
+            <AttachButton files={files} disabled={busy} />
+          </div>
+          <div className="cmp-right">
+            <ComposerPrimitive.Cancel onClick={() => editTarget(null)} className={buttonVariants({ variant: "ghost", className: "pointer-coarse:h-10" })}>Cancel</ComposerPrimitive.Cancel>
+            <ComposerPrimitive.Send disabled={busy || !files.ready} onClick={submit} className={buttonVariants({ variant: "primary", className: "pointer-coarse:h-10" })}>Send</ComposerPrimitive.Send>
+          </div>
         </div>
         <DropTarget files={files} />
       </ComposerPrimitive.Root>

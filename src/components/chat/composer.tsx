@@ -3,20 +3,23 @@
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import Link from "next/link";
 import { AuiIf, ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
-import { ArrowUpIcon, StopIcon } from "@phosphor-icons/react";
-import { Button } from "@/components/ui/button";
+import { ArrowUpIcon } from "@phosphor-icons/react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { composerKeyAction } from "@/lib/composer-keys";
 import { cn } from "@/lib/utils";
-import { AttachButton, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
+import { AttachButton, ComposerNotice, DraftAttachments, DropTarget, useComposerFiles } from "@/components/files/draft-attachments";
 import { DraftLeavesUndoFocus } from "@/components/shell/undo-toast";
+import { IconAction } from "./icon-action";
 import { ModelChip } from "./model-picker";
 import { preloadReplyCode } from "./message-parts";
 import { useReplyLink } from "./reply-link";
 import { useTakeBack } from "./take-back";
 import { ToolsTrigger } from "./tools-sheet";
 
-const roundAction =
-  "flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-[background-color,color,scale] duration-150 ease-out hover:bg-primary/90 enabled:active:scale-90 disabled:bg-card disabled:text-muted-foreground/60";
+// Send is the primary button (the accent), Stop the ink square; both 32px with radius 8, 40px with radius 10 on touch.
+const sendClass = cn(buttonVariants({ variant: "primary", size: "icon" }), "cmp-send size-[var(--cmp-ctl,2rem)] rounded-[var(--cmp-send-r,var(--r-8))] transition-[background-color,color,scale] duration-(--dur-2)");
+const stopClass =
+  "cmp-send inline-flex cursor-pointer items-center justify-center bg-primary text-primary-foreground transition-[background-color,color,scale] duration-(--dur-2) select-none motion-safe:active:not-disabled:scale-(--press-scale) disabled:cursor-default disabled:opacity-50";
 
 const noSubscribe = () => () => {};
 
@@ -51,6 +54,12 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
     if (!window.matchMedia("(pointer: coarse)").matches) input.current?.focus();
     void reply.stop?.();
   };
+  const notices = [
+    refused ? { kind: "warning" as const, text: refused } : null,
+    files.problem ? { kind: "error" as const, text: files.problem } : null,
+    files.notice ? { kind: "error" as const, text: files.notice } : null,
+    reply.stopError ? { kind: "error" as const, text: reply.stopError } : null,
+  ].filter((notice) => notice !== null);
   return (
     <ComposerPrimitive.Root
       {...files.dropHandlers}
@@ -58,14 +67,11 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
       onSubmit={(event) => {
         if (!files.ready) event.preventDefault();
       }}
-      className={cn(
-        "relative rounded-2xl border bg-card transition-[border-color,background-color] duration-200 ease-out focus-within:border-border-strong focus-within:bg-popover",
-        !ready && "border-dashed bg-transparent shadow-none",
-      )}
+      data-refused={refused ? "" : undefined}
+      data-unready={ready ? undefined : ""}
+      className="composer"
     >
-      {needsOwnConnection && <p className="px-4 pt-3 text-sm text-muted-foreground">Connect your own provider to keep chatting.</p>}
-      {files.notice ? <p role="alert" className="px-4 pt-3 text-meta text-destructive">{files.notice}</p> : null}
-      {refused ? <p role="alert" className="px-4 pt-3 text-meta text-destructive">{refused}</p> : null}
+      {needsOwnConnection && <p className="cmp-note text-sm">Connect your own provider to keep chatting.</p>}
       <DraftAttachments files={files} />
       <ComposerPrimitive.Input
         ref={setInput}
@@ -85,31 +91,41 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
         onFocus={() => setTakesFocus(true)}
         addAttachmentOnPaste={false}
         onPaste={files.onPaste}
-        className="block max-h-60 min-h-12 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-field outline-none scrollbar-thin placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:placeholder:text-muted-foreground/50"
+        className="cmp-input text-field outline-none scrollbar-thin"
       />
-      <div className="flex items-center justify-between gap-2 px-2.5 pb-2.5">
+      {notices.map((notice) => (
+        <ComposerNotice key={`${notice.kind}:${notice.text}`} kind={notice.kind}>
+          {notice.text}
+        </ComposerNotice>
+      ))}
+      <div className="cmp-bar">
         {needsOwnConnection ? (
-          <Button asChild variant="outline" size="sm" className="pointer-coarse:h-11">
+          <Button asChild size="sm" className="ml-2 pointer-coarse:h-11">
             <Link href="/settings#connections">Add connection</Link>
           </Button>
         ) : (
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="cmp-left">
             <AttachButton files={files} disabled={!canCompose} />
             <ToolsTrigger />
-            <ModelChip />
           </div>
         )}
-        {reply.stopError && <p role="alert" className="text-meta text-destructive">{reply.stopError}</p>}
-        <AuiIf condition={(state) => state.thread.isRunning || reconnecting || stopping}>
-          <button type="button" aria-label="Stop" className={roundAction} disabled={!reply.canStop} onClick={stop}>
-            <StopIcon weight="fill" className="size-3.5" />
-          </button>
-        </AuiIf>
-        <AuiIf condition={(state) => !state.thread.isRunning && !reconnecting && !stopping}>
-          <ComposerPrimitive.Send aria-label="Send" disabled={!canCompose || !files.ready} className={roundAction}>
-            <ArrowUpIcon weight="regular" className="size-4" />
-          </ComposerPrimitive.Send>
-        </AuiIf>
+        <div className="cmp-right">
+          {needsOwnConnection ? null : <ModelChip />}
+          <AuiIf condition={(state) => state.thread.isRunning || reconnecting || stopping}>
+            <IconAction label="Stop">
+              <button type="button" className={stopClass} disabled={!reply.canStop} onClick={stop}>
+                <span aria-hidden className="cmp-stop-sq" />
+              </button>
+            </IconAction>
+          </AuiIf>
+          <AuiIf condition={(state) => !state.thread.isRunning && !reconnecting && !stopping}>
+            <IconAction label="Send">
+              <ComposerPrimitive.Send disabled={!canCompose || !files.ready} className={sendClass}>
+                <ArrowUpIcon weight="bold" className="size-4" />
+              </ComposerPrimitive.Send>
+            </IconAction>
+          </AuiIf>
+        </div>
       </div>
       <DropTarget files={files} />
     </ComposerPrimitive.Root>

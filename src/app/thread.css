@@ -86,8 +86,14 @@
   .thread-scroll {
     scrollbar-gutter: stable both-edges;
     overflow-anchor: auto;
-    /* The fade over the last 24px above a docked composer and the scroll padding that keeps focus clear of it come
-       with the dock (stage 28), which publishes --dock-h; the composer is in the thread's footer until then. */
+    /* Focus never lands under the docked composer; 8px holds a ring. The dock (composer.css) draws the fade over the
+       last 24px above it and publishes --dock-h. */
+    scroll-padding-block: 0.5rem calc(var(--dock-h, 0px) + 0.5rem);
+  }
+  /* While Jump to latest shows, its strip (24px above the dock, 44px tall) is opaque too, so a focused control scrolls
+     clear of it. */
+  .thread-pane:has([data-scroll-to-bottom]:enabled) .thread-scroll {
+    scroll-padding-block-end: calc(var(--dock-h, 0px) + 1.5rem + 2.75rem + 0.5rem);
   }
 
   /* 100cqi is the pane (the thread root is the size container), so the column measures the same as the composer. */
@@ -98,7 +104,7 @@
     translate: calc(var(--offset, 0px) / 2) 0;
   }
 
-  /* The end pads by the dock and 32px once a dock exists, and by nothing until then. */
+  /* The end pads by the dock and 32px, so the last block scrolls clear of the composer and its fade. */
   .thread {
     display: flow-root;
     padding-block: 1.75rem calc(var(--dock-h, -2rem) + 2rem);

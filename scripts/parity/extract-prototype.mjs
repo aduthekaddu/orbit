@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Reads the numbers the app must match from the core prototype and writes them, with the SHA-256 of every prototype
 // file the browser read, to .agents/skills/verify-orbit/data/prototype-core.json. The design-tokens and
-// design-primitives, design-thread and design-entry browse scenarios compare the running app with this file.
+// design-primitives, design-thread, design-composer and design-entry browse scenarios compare the running app with this file.
 //
 //   node scripts/parity/extract-prototype.mjs /home/ubuntu/orbit-redesign/proto/core
 //
@@ -437,6 +437,37 @@ async function overlays(browser, reduced) {
   );
   await context.close();
   return { menu, menuLabel, palette, calm, large };
+}
+
+// The parts the artifact screens follow (slice 30): the header and its two lines, the selected sidebar row, the code
+// surface, and the settings page's title and status word.
+async function artifactParts(browser) {
+  const chat = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  const parts = {
+    header: await partOf(chat.page, ".header"),
+    hdTitle: await partOf(chat.page, ".hd-title"),
+    hdModel: await partOf(chat.page, ".hd-model"),
+    hdIcon: await partOf(chat.page, ".hd-right .icon-btn .ico"),
+    sbChatSelected: await partOf(chat.page, '.sb-chat[aria-current="page"]'),
+    sbIndicator: await partOf(chat.page, ".sb-indicator"),
+    codeSurface: await partOf(chat.page, ".code"),
+    codePre: await partOf(chat.page, ".code pre"),
+  };
+  await chat.context.close();
+  const phone = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1 });
+  const phonePage = await phone.newPage();
+  await phonePage.goto(`${origin}/chat.html?${new URLSearchParams({ theme: "dark", accent: "pear" })}`);
+  await phonePage.evaluate(() => document.fonts.ready);
+  parts.headerPhone = await partOf(phonePage, ".header");
+  parts.hdTitlePhone = await partOf(phonePage, ".hd-title");
+  parts.hdPhoneButton = await partOf(phonePage, ".hd-phone");
+  await phone.close();
+  const settings = await open(browser, "settings.html", { theme: "dark", accent: "pear" });
+  parts.pageTitle = await partOf(settings.page, ".page-title");
+  parts.status = await partOf(settings.page, ".status");
+  parts.statusDot = await partOf(settings.page, ".status", "::before");
+  await settings.context.close();
+  return parts;
 }
 
 // Runs in the page: the animation, background and opacity of the label's ::after copy.
@@ -930,6 +961,231 @@ async function threadParts(browser) {
   return { ...out, phone: phoneParts, empty: emptyParts };
 }
 
+// Runs in the page: what a composer check compares, for the first element that matches.
+function composerStyleOf({ selector, pseudo }) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  const style = getComputedStyle(el, pseudo ?? null);
+  const rect = el.getBoundingClientRect();
+  const px = (value) => parseFloat(value) || 0;
+  return {
+    width: pseudo ? px(style.width) : rect.width,
+    height: pseudo ? px(style.height) : rect.height,
+    minHeight: px(style.minHeight),
+    maxHeight: px(style.maxHeight),
+    maxWidth: px(style.maxWidth),
+    padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(px),
+    margin: [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft].map(px),
+    gap: px(style.columnGap),
+    radius: px(style.borderTopLeftRadius),
+    fontSize: px(style.fontSize),
+    lineHeight: px(style.lineHeight),
+    fontWeight: Number(style.fontWeight),
+    display: style.display,
+    bottom: px(style.bottom),
+    zIndex: style.zIndex,
+    translate: style.translate,
+    color: style.color,
+    caretColor: style.caretColor,
+    background: style.backgroundColor,
+    boxShadow: style.boxShadow,
+    opacity: Number(style.opacity),
+    scale: style.scale,
+    textDecorationColor: style.textDecorationColor,
+    transition: [style.transitionProperty, style.transitionDuration, style.transitionTimingFunction],
+    animation: [style.animationName, style.animationDuration, style.animationTimingFunction],
+  };
+}
+
+async function composerPart(page, selector, pseudo) {
+  const raw = await page.evaluate(composerStyleOf, { selector, pseudo });
+  if (!raw) throw new Error(`no ${selector}${pseudo ?? ""} in the prototype`);
+  const [properties, durations, easings] = raw.transition.map((list) => splitTop(list));
+  const transitions = Object.fromEntries(properties.map((property, i) => [property, { duration: ms(durations[i % durations.length]), easing: parseEasing(easings[i % easings.length]) }]));
+  const { transition, animation, ...rest } = raw;
+  const animated = animation[0] !== "none" ? { name: animation[0], duration: ms(animation[1]), easing: parseEasing(animation[2]) } : null;
+  return { ...rest, color: parseColor(raw.color), caretColor: parseColor(raw.caretColor), background: parseColor(raw.background), textDecorationColor: parseColor(raw.textDecorationColor), boxShadow: parseShadow(raw.boxShadow), transitions, animation: animated };
+}
+
+async function atRest(page) {
+  await page.waitForSelector("#send");
+  if ((await page.getAttribute("#send", "data-mode")) === "stop") await page.locator("#send").click();
+  await page.waitForSelector('#send[data-mode="send"]');
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(0, 0);
+}
+
+// The composer (composer.css), its dock, its menus (#menu-model and #menu-tools) and the lift on empty.html (empty.css),
+// at 1440 by 900 in Dark, with the parts that change on a phone at 375 by 812.
+async function composerParts(browser) {
+  const { context, page } = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  // The second reply streams in; Stop ends it, so the composer is at rest in its Send state.
+  await atRest(page);
+  await page.evaluate(settled);
+  const out = {};
+  out.dock = await composerPart(page, ".composer-dock");
+  out.column = await composerPart(page, ".dock-col");
+  out.composer = await composerPart(page, ".composer");
+  out.input = await composerPart(page, ".cmp-input");
+  out.placeholder = await composerPart(page, ".cmp-input", "::placeholder");
+  out.files = await composerPart(page, ".cmp-files");
+  out.chip = await composerPart(page, ".file-chip");
+  out.badge = await composerPart(page, ".file-chip .file-badge");
+  out.badgeIcon = await composerPart(page, ".file-chip .file-badge .ico");
+  out.name = await composerPart(page, ".file-chip .file-name");
+  out.meta = await composerPart(page, ".file-chip .file-meta");
+  out.remove = await composerPart(page, ".file-chip .chip-x");
+  out.removeIcon = await composerPart(page, ".file-chip .chip-x .ico");
+  out.bar = await composerPart(page, ".cmp-bar");
+  out.left = await composerPart(page, ".cmp-left");
+  out.right = await composerPart(page, ".cmp-right");
+  out.button = await composerPart(page, "#attach-btn");
+  out.buttonIcon = await composerPart(page, "#attach-btn .ico");
+  out.model = await composerPart(page, "#model-btn");
+  out.modelName = await composerPart(page, "#model-btn .model-name");
+  out.modelDot = await composerPart(page, "#model-btn .dot");
+  out.modelCaret = await composerPart(page, "#model-btn .ico");
+  // The chip in chat.html enables Send, so the empty state is set on the button itself.
+  await page.evaluate(() => {
+    document.querySelector("#send").disabled = true;
+  });
+  await page.evaluate(settled);
+  out.sendDisabled = await composerPart(page, "#send");
+  await page.locator("#prompt").fill("A question");
+  await page.waitForSelector("#send:not(:disabled)");
+  await page.evaluate(settled);
+  out.send = await composerPart(page, "#send");
+  out.sendIcon = await composerPart(page, "#send .ico");
+  out.focused = await composerPart(page, ".composer");
+  await page.locator("#attach-btn").hover();
+  await page.evaluate(settled);
+  out.buttonHover = await composerPart(page, "#attach-btn");
+  await page.locator("#send").hover();
+  await page.evaluate(settled);
+  out.sendHover = await composerPart(page, "#send");
+  await page.mouse.move(0, 0);
+  // Stop: the same button in its stop mode.
+  await page.evaluate(() => {
+    const send = document.querySelector("#send");
+    send.dataset.mode = "stop";
+    send.disabled = false;
+  });
+  await page.evaluate(settled);
+  out.stop = await composerPart(page, "#send");
+  out.stopSquare = await composerPart(page, "#send .stop-sq");
+  await page.locator("#send").hover();
+  await page.evaluate(settled);
+  out.stopHover = await composerPart(page, "#send");
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => {
+    document.querySelector("#send").dataset.mode = "send";
+  });
+  // A chip arriving.
+  out.chipIn = await page.evaluate(() => {
+    const chip = document.querySelector(".file-chip").cloneNode(true);
+    chip.classList.add("arriving");
+    document.querySelector("#cmp-files").append(chip);
+    const animation = chip.getAnimations().find((a) => a.animationName);
+    const [from] = animation.effect.getKeyframes();
+    const result = { name: animation.animationName, duration: animation.effect.getComputedTiming().duration, easing: getComputedStyle(chip).animationTimingFunction, fromOpacity: Number(from.opacity), fromScale: from.scale };
+    chip.remove();
+    return result;
+  });
+  out.chipIn.easing = parseEasing(out.chipIn.easing);
+  // Over the limit: the warning ring and the line under the text.
+  await page.evaluate(() => {
+    const input = document.querySelector("#prompt");
+    input.value = "x".repeat(100_001);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.waitForSelector(".composer.over-limit");
+  await page.evaluate(settled);
+  out.overLimit = await composerPart(page, ".composer");
+  out.warn = await composerPart(page, ".cmp-warn");
+  out.warnIcon = await composerPart(page, ".cmp-warn .ico");
+  await page.locator("#prompt").fill("");
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.evaluate(settled);
+  // The field's height limit: 8 lines, fewer on a short screen.
+  out.inputMax = {};
+  for (const height of [900, 560, 420]) {
+    await page.setViewportSize({ width: 1440, height });
+    out.inputMax[height] = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#prompt")).maxHeight));
+  }
+  await page.setViewportSize(VIEWPORT);
+  // The bottom row giving way by the composer's own width.
+  out.steps = {};
+  for (const width of [736, 499, 399]) {
+    out.steps[width] = await page.evaluate((width) => {
+      const column = document.querySelector(".dock-col");
+      column.style.width = `${width}px`;
+      const shown = (selector) => getComputedStyle(document.querySelector(selector)).display !== "none";
+      return { composer: document.querySelector(".composer").getBoundingClientRect().width, words: shown("#attach-btn .cmp-word"), effort: shown("#model-btn .model-effort"), attachWidth: document.querySelector("#attach-btn").getBoundingClientRect().width };
+    }, width);
+  }
+  await page.evaluate(() => document.querySelector(".dock-col").style.removeProperty("width"));
+  // The open state of a composer button, and the two menus.
+  await page.locator("#tools-btn").click();
+  await page.waitForSelector("#menu-tools:popover-open");
+  await page.mouse.move(0, 0);
+  await page.evaluate(settled);
+  out.buttonOpen = await composerPart(page, "#tools-btn");
+  out.toolsRow = await composerPart(page, "#menu-tools .menu-item");
+  out.toolsIcon = await composerPart(page, "#menu-tools .menu-item > .ico");
+  out.toolsNote = await composerPart(page, "#menu-tools .mi-note");
+  out.toolsSwitch = await composerPart(page, "#menu-tools .switch");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#menu-tools:not(:popover-open)");
+  await page.locator("#model-btn").click();
+  await page.waitForSelector("#menu-model:popover-open");
+  await page.mouse.move(0, 0);
+  await page.evaluate(settled);
+  out.menu = await composerPart(page, "#menu-model");
+  out.menuLabel = await composerPart(page, "#menu-model .menu-label");
+  out.modelRow = await composerPart(page, "#menu-model .menu-item");
+  out.modelSide = await composerPart(page, "#menu-model .menu-item:not([aria-checked='true']) .mi-side");
+  out.modelCheck = await composerPart(page, "#menu-model .menu-item[aria-checked='true'] .mi-check");
+  out.menuSep = await composerPart(page, "#menu-model .menu-sep");
+  out.menuRow = await composerPart(page, "#menu-model .menu-row");
+  await page.locator("#menu-model .menu-item:not([aria-checked='true'])").first().hover();
+  await page.evaluate(settled);
+  out.modelRowHover = await composerPart(page, "#menu-model .menu-item:not([aria-checked='true'])");
+  out.modelSideHover = await composerPart(page, "#menu-model .menu-item:not([aria-checked='true']) .mi-side");
+  await page.keyboard.press("Escape");
+  await context.close();
+
+  const phone = await open(browser, "chat.html", { theme: "dark", accent: "pear" });
+  await phone.page.setViewportSize({ width: 375, height: 812 });
+  await atRest(phone.page);
+  await phone.page.evaluate(settled);
+  out.phone = {
+    dock: await composerPart(phone.page, ".composer-dock"),
+    column: await composerPart(phone.page, ".dock-col"),
+    composer: await composerPart(phone.page, ".composer"),
+    input: await composerPart(phone.page, ".cmp-input"),
+    bar: await composerPart(phone.page, ".cmp-bar"),
+    button: await composerPart(phone.page, "#attach-btn"),
+    send: await composerPart(phone.page, "#send"),
+    remove: await composerPart(phone.page, ".file-chip .chip-x", "::after"),
+  };
+  await phone.context.close();
+
+  // The lift: the empty composer's middle at the middle of the pane, or higher on a short pane.
+  out.lift = {};
+  for (const height of [900, 560]) {
+    const empty = await open(browser, "empty.html", { theme: "dark", accent: "pear" });
+    await empty.page.setViewportSize({ width: 1440, height });
+    await empty.page.evaluate(settled);
+    out.lift[height] = await empty.page.evaluate(() => {
+      const dock = document.querySelector("#dock");
+      const pane = getComputedStyle(document.querySelector("#pane"));
+      return { translate: parseFloat(getComputedStyle(dock).translate.split(" ")[1] ?? "0"), cmpRest: parseFloat(pane.getPropertyValue("--cmp-rest")), composer: document.querySelector("#composer").getBoundingClientRect().height };
+    });
+    await empty.context.close();
+  }
+  return out;
+}
+
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, "http://localhost").pathname).replace(/^\/+/, "");
   const file = path.resolve(root, rel);
@@ -1043,6 +1299,9 @@ try {
   };
   await reducedSettings.context.close();
 
+  say("artifact parts");
+  const artifact = await artifactParts(browser);
+
   say("pages");
   const pages = {};
   for (const width of [1440, 375]) {
@@ -1061,6 +1320,8 @@ try {
   const shellParts = await shell(browser);
   say("entry");
   const entry = { dark: await entryParts(browser, "dark"), light: await entryParts(browser, "light") };
+  say("composer");
+  const composer = await composerParts(browser);
 
   const data = {
     source: {
@@ -1078,7 +1339,7 @@ try {
     thread,
     focusRing,
     controls,
-    parts: { ...parts, tableFade, menu: motion.menu.parts, menuLabel: motion.menuLabel, palette: motion.palette, calmDialog: motion.calm.parts, largeDialog: motion.large.parts },
+    parts: { ...parts, ...artifact, tableFade, menu: motion.menu.parts, menuLabel: motion.menuLabel, palette: motion.palette, calmDialog: motion.calm.parts, largeDialog: motion.large.parts },
     menu: summarize(motion.menu),
     calmDialog: summarize(motion.calm),
     largeDialog: summarize(motion.large),
@@ -1092,6 +1353,7 @@ try {
     },
     shell: shellParts,
     entry,
+    composer,
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, `${JSON.stringify(data, null, 2)}\n`);

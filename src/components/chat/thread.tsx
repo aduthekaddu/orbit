@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Composer } from "./composer";
+import { ComposerDock } from "./composer-dock";
 import { BranchFocus } from "./branch-picker";
 import { useSavedPartsReady, type SavedParts } from "./message-parts";
 import { MessageList, useMessageWindow } from "./message-window";
@@ -97,7 +98,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
   }, [view, focusMessageId]);
   return (
     <TooltipProvider>
-      <ThreadPrimitive.Root className="@container/thread relative flex h-full min-h-0 flex-col">
+      <ThreadPrimitive.Root className="thread-pane relative flex h-full min-h-0 flex-col">
         {/* turnAnchor="top" scrolls each new prompt to the top once and never follows the reply down, so the reader
             starts at the beginning of the answer. */}
         <ThreadPrimitive.Viewport
@@ -108,9 +109,7 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
           data-pane-move="half"
           className="thread-scroll flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin"
         >
-          {view === "empty" ? (
-            <EmptyState />
-          ) : (
+          {view === "empty" ? null : (
             <>
               <div className="thread-column thread">
                 {view === "loading" ? (
@@ -121,34 +120,36 @@ export function Thread({ ready, needsOwnConnection, focusMessageId, saved, actio
                   </BranchFocus>
                 )}
               </div>
-              {/* Below the fade everything is opaque, and the strip holds its height while messages load and while the
-                  button is hidden, so text never shows behind the button and the composer never moves. */}
-              <ThreadPrimitive.ViewportFooter className="pointer-events-none sticky bottom-0 mt-auto">
-                <div aria-hidden className="h-4 bg-gradient-to-t from-background to-transparent" />
-                <div className="pointer-events-auto bg-background pb-[max(1rem,env(safe-area-inset-bottom))]">
-                  <div data-jump-strip className="relative flex h-11 items-center justify-center bg-background">
+              {/* Jump to latest floats above the composer's dock. Its strip and the fade over it are opaque only while
+                  the button shows, so text never shows behind the button, and the composer never moves. */}
+              <ThreadPrimitive.ViewportFooter className="jump-dock pointer-events-none sticky mt-auto h-0">
+                <div className="absolute inset-x-0 bottom-0 flex flex-col">
+                  <div aria-hidden className="jump-fade h-4" />
+                  <div data-jump-strip className="jump-strip relative flex h-11 items-center justify-center">
                     {view === "messages" && (
                       <ThreadPrimitive.ScrollToBottom
                         data-scroll-to-bottom
                         className={cn(
                           buttonVariants({ variant: "default", size: "xs" }),
-                          "translate-x-[calc(var(--offset,0px)/2)] bg-card text-muted-foreground shadow-float inset-ring-0 [transition:opacity_var(--dur-3)_var(--ease-out),color_var(--dur-1)_var(--ease-out),scale_var(--dur-2)_var(--ease-out)] hover:text-foreground disabled:pointer-events-none disabled:opacity-0 pointer-coarse:h-10",
+                          "pointer-events-auto translate-x-[calc(var(--offset,0px)/2)] bg-card text-muted-foreground shadow-float inset-ring-0 [transition:opacity_var(--dur-3)_var(--ease-out),color_var(--dur-1)_var(--ease-out),scale_var(--dur-2)_var(--ease-out)] hover:text-foreground disabled:pointer-events-none disabled:opacity-0 pointer-coarse:h-10",
                         )}
                       >
                         <ArrowDownIcon weight="bold" className="size-3.5" />
                         Jump to latest
                       </ThreadPrimitive.ScrollToBottom>
                     )}
-                    <div ref={setPromptsSlot} className="absolute inset-y-0 right-0 flex items-center" />
-                  </div>
-                  <div className="thread-column max-w-chat">
-                    <Composer ready={ready} needsOwnConnection={needsOwnConnection} />
+                    <div ref={setPromptsSlot} className="pointer-events-auto absolute inset-y-0 right-0 flex items-center" />
                   </div>
                 </div>
               </ThreadPrimitive.ViewportFooter>
             </>
           )}
         </ThreadPrimitive.Viewport>
+        {/* One composer for the empty chat and the thread, so the first send moves it to its dock with its text and
+            focus. */}
+        <ComposerDock empty={view === "empty"} below={<RecentChats />}>
+          <Composer ready={ready} needsOwnConnection={needsOwnConnection} />
+        </ComposerDock>
         {view === "messages" ? <LazyThreadMap viewport={viewport} stripSlot={promptsSlot} reveal={messageWindow.reveal} /> : null}
         {actions}
       </ThreadPrimitive.Root>
@@ -169,22 +170,5 @@ function MessagesSkeleton() {
         <Skeleton className="h-4 w-3/5" />
       </div>
     </>
-  );
-}
-
-// An empty chat: the composer in the middle of the pane and the three most recent chats under it. On a short pane the
-// composer rises so the chats end 16px above the edge. The first send swaps this for the thread.
-function EmptyState() {
-  return (
-    <div data-empty-chat className="flex flex-1 flex-col">
-      {/* Zero bases, not 0%: the pane's height is not definite here, and 0% would count the recent chats. */}
-      <div className="min-h-4 flex-1 basis-0" />
-      <div className="thread-column max-w-chat">
-        <Composer ready />
-      </div>
-      <div className="flex min-h-[calc(0.625rem+3*var(--row-h)+1rem)] flex-1 basis-0 flex-col">
-        <RecentChats className="thread-column max-w-chat" />
-      </div>
-    </div>
   );
 }
