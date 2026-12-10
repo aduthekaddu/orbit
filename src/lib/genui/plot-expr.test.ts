@@ -168,3 +168,35 @@ test("the hostile list takes a fixed, small time", () => {
   const each = (performance.now() - started) / (200 * HOSTILE.length);
   assert.ok(each < 0.5, `a hostile expression took ${each.toFixed(3)} ms to refuse`);
 });
+
+test("a pole between two samples splits the curve even when the samples on either side are close", () => {
+  // 1/(x-0.5) on [0, 360] samples x = 0 and x = 1: -2 and 2, a jump far under the split threshold.
+  const parsed = parsePlotExpr("1/(x-0.5)", []);
+  assert.ok(parsed.ok);
+  const pieces = parsed.ok ? samplePlot(parsed.tree, {}, [0, 360], 20) : [];
+  for (const piece of pieces) {
+    const xs = piece.map((point) => point.x);
+    assert.equal(xs[0] < 0.5 && xs.at(-1)! > 0.5, false, `a piece from ${xs[0]} to ${xs.at(-1)} runs across the pole at 0.5`);
+  }
+  for (const [source, range, pole] of [["1/(x^2-0.25)", [0, 360], 0.5], ["tan(x/2)", [3, 363], Math.PI], ["x^-1", [-1.5, 358.5], 0]] as const) {
+    const tree = parsePlotExpr(source, []);
+    assert.ok(tree.ok, source);
+    for (const piece of tree.ok ? samplePlot(tree.tree, {}, range, 20) : []) {
+      const xs = piece.map((point) => point.x);
+      assert.equal(xs[0] < pole && xs.at(-1)! > pole, false, `${source}: a piece from ${xs[0]} to ${xs.at(-1)} runs across the pole at ${pole}`);
+    }
+  }
+  const smooth = parsePlotExpr("1/(x^2+1)", []);
+  assert.equal(smooth.ok ? samplePlot(smooth.tree, {}, [-5, 5], 2).length : 0, 1, "a curve with no pole stays one piece");
+});
+
+test("parentheses do not lengthen a chain of powers past four operands", () => {
+  for (const source of ["1^(1^(1^(1^1)))", "1^1^(1^(1^1))", "1^(-(1^(1^(1^1))))"]) {
+    const parsed = parsePlotExpr(source, []);
+    assert.equal(parsed.ok, false, `${source} parsed`);
+    assert.match(parsed.ok ? "" : parsed.error, /raises a power to a power more than 3 times/);
+  }
+  assert.equal(parsePlotExpr("1^1^1^1^1", []).ok, false);
+  assert.equal(parsePlotExpr("2^(2^(2^2))", []).ok, true, "four operands grouped parse");
+  assert.equal(parsePlotExpr("(2^2)^(2^2)", []).ok, true, "two chains of two parse");
+});
