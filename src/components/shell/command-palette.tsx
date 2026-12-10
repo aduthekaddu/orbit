@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Kbd } from "@/components/ui/kbd";
 import type { ChatSummary } from "@/components/chat/chat-row-menu";
 import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
 import { afterPaint } from "@/lib/after-paint";
@@ -14,13 +15,15 @@ import type { Role } from "@/lib/session";
 const paletteList = lazyFeature(() => import("./palette-list").then((module) => module.PaletteList));
 export const preloadPalette = paletteList.preload;
 
-export const searchField = "h-12 flex-1 bg-transparent text-field outline-none placeholder:text-muted-foreground";
+// proto/core/css/overlays.css .pal-input: the field fills a 56px row, with the accent caret and a tertiary placeholder.
+export const searchField = "h-full min-w-0 flex-1 bg-transparent text-field text-foreground caret-brand outline-none placeholder:text-tertiary";
 
 export function SearchRow({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2.5 border-b px-3.5">
-      <MagnifyingGlassIcon weight="light" className="size-4 shrink-0 text-muted-foreground" />
+    <div data-slot="palette-search" className="flex h-14 shrink-0 items-center gap-3 px-4 shadow-[inset_0_-1px_0_var(--line)]">
+      <MagnifyingGlassIcon weight="bold" className="size-[1.125rem] shrink-0 text-tertiary" />
       {children}
+      <Kbd className="max-md:hidden pointer-coarse:hidden">Esc</Kbd>
     </div>
   );
 }
@@ -114,7 +117,9 @@ export function CommandPalette({
       <DialogContent
         variant="calm"
         aria-describedby={undefined}
-        className="top-[15vh] w-full max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden bg-popover p-0 sm:max-w-xl"
+        // 640 wide and 14dvh from the top (8px on a phone), so the field never moves while the list grows; it opens from
+        // 0.98 (proto/core/css/overlays.css .palette).
+        className="top-[14dvh] flex max-h-[min(30rem,86dvh-1rem)] w-[min(40rem,100vw-2rem)] translate-y-0 flex-col gap-0 overflow-hidden bg-popover p-0 data-[state=closed]:zoom-out-98 data-[state=open]:zoom-in-98 max-md:top-2 max-md:max-h-[min(30rem,100dvh-1.5rem)]"
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <FeatureBoundary loading={loading}>

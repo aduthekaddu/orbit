@@ -18,6 +18,7 @@ import type { ModelChoice } from "@/lib/model-choice";
 import type { UserId } from "@/lib/policy";
 import { ChatPanel } from "./chat-panel";
 import { Thread } from "./thread";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {}, bfcacheId: "b1" };
 
@@ -128,7 +129,10 @@ test("a saved chat's actions expose a second action with no files", async () => 
     <AppRouterContext.Provider value={router}>
       <PathnameContext.Provider value="/c/c1">
         <SearchParamsContext.Provider value={new URLSearchParams()}>
-          <ChatActions chatId="c1"><button type="button">Second chat action</button></ChatActions>
+          {/* The header buttons carry tooltips, and the shell provides their provider. */}
+          <TooltipProvider>
+            <ChatActions chatId="c1"><button type="button">Second chat action</button></ChatActions>
+          </TooltipProvider>
         </SearchParamsContext.Provider>
       </PathnameContext.Provider>
     </AppRouterContext.Provider>,

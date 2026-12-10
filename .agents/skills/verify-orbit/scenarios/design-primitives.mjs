@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
+import { auditFloating, auditPrimitives } from "../../../../scripts/parity/audit.mjs";
 
 // Slice 24b: the primitives in src/components/ui against the core prototype's parts, as
 // scripts/parity/extract-prototype.mjs read them into data/prototype-core.json. Each check names the app element and
@@ -674,7 +675,14 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
       const l = checker().len("size", label.fontSize, PARTS.label.fontSize).len("line", label.lineHeight, PARTS.label.lineHeight).len("weight", label.fontWeight, PARTS.label.fontWeight, 0).color("color", label.color, PARTS.label.color);
       step("label: a settings row label is the prototype's row label (14/20, weight 450, ink)", l.problems.length === 0, l.text());
 
-      const kbd = await read(page.locator('[data-slot="kbd"]').first());
+      // The palette's Esc key is the prototype's .pal-input kbd. The sidebar rows' shortcuts are plain text (slice 26).
+      await page.keyboard.press("Control+k");
+      const paletteKbd = page.locator('[data-slot="palette-search"] [data-slot="kbd"]');
+      await paletteKbd.waitFor({ timeout: 10_000 });
+      await settled(page);
+      const kbd = await read(paletteKbd);
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "detached", timeout: 5_000 });
       const k = checker()
         .len("size", kbd.fontSize, PARTS.palette.kbd.fontSize)
         .lens("padding", kbd.padding, PARTS.palette.kbd.padding)
@@ -683,7 +691,7 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         .equal("fill", kbd.background[3], 0)
         .shadow("ring", kbd.boxShadow, PARTS.palette.kbd.boxShadow)
         .ok(`mono face: ${kbd.fontFamily}`, !/mono/i.test(kbd.fontFamily.split(",")[0]));
-      step("kbd: the search shortcut is the prototype's kbd (12.5px, 1 6 padding, radius 6, a hairline ring, no fill, no mono)", k.problems.length === 0, k.text());
+      step("kbd: the palette's Esc key is the prototype's kbd (12.5px, 1 6 padding, radius 6, a hairline ring, no fill, no mono)", k.problems.length === 0, k.text());
 
       // The models list is held, so its skeleton stays on screen.
       let release;
@@ -1298,67 +1306,4 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
     if (id) await attempt("delete the chat", () => page.request.delete(`${origin}/api/chats/${id}`));
     if (outcome.length > 0) step("cleanup: every change the run made is undone", false, outcome.join("; "));
   }
-}
-
-// Runs in the page: primitives that clip their text, overlap one another or run past the window, and a page that
-// scrolls sideways.
-function auditPrimitives() {
-  const problems = [];
-  const width = innerWidth;
-  if (document.documentElement.scrollWidth > width + 0.5) problems.push(`the page scrolls sideways (${document.documentElement.scrollWidth} in ${width})`);
-  const slots = ["button", "toggle-group", "toggle-group-item", "switch", "select-trigger", "input", "label", "kbd", "dialog-content"];
-  // With a dialog open, the page behind its scrim is out of reach, so only the dialog counts.
-  const dialog = document.querySelector('[data-slot="dialog-content"], [data-slot="sheet-content"]');
-  const selector = slots.map((slot) => `[data-slot="${slot}"]`).join(",");
-  const nodes = (dialog ? [dialog, ...dialog.querySelectorAll(selector)] : [...document.querySelectorAll(selector)]).filter((node) => node.checkVisibility() && node.getClientRects().length);
-  const name = (node) => `${node.dataset.slot} "${(node.getAttribute("aria-label") || node.textContent || "").trim().slice(0, 24)}"`;
-  for (const node of nodes) {
-    const box = node.getBoundingClientRect();
-    if (box.left < -0.5 || box.right > width + 0.5) problems.push(`${name(node)} runs past the window (${Math.round(box.left)} to ${Math.round(box.right)})`);
-    if (node.dataset.slot === "dialog-content" && (box.top < -0.5 || box.bottom > innerHeight + 0.5)) problems.push(`${name(node)} runs past the window (${Math.round(box.top)} to ${Math.round(box.bottom)} tall)`);
-    if (["button", "toggle-group-item", "label", "kbd", "select-trigger"].includes(node.dataset.slot)) {
-      const ellipsis = [node, ...node.querySelectorAll("*")].some((child) => getComputedStyle(child).textOverflow === "ellipsis");
-      if (!ellipsis && node.scrollWidth > node.clientWidth + 1) problems.push(`${name(node)} clips its text (${node.scrollWidth} in ${node.clientWidth})`);
-    }
-  }
-  // A settings row keeps its label and its control inside it and apart: beside each other when they fit, stacked when not.
-  if (!dialog) {
-    for (const label of document.querySelectorAll('[data-slot="label"][id$="-label"]')) {
-      const row = label.parentElement;
-      if (!row || !label.checkVisibility()) continue;
-      const control = label.nextElementSibling;
-      if (row.scrollWidth > row.clientWidth + 1) problems.push(`the row "${label.textContent.trim()}" overflows (${row.scrollWidth} in ${row.clientWidth})`);
-      if (!control) continue;
-      const [a, b] = [label.getBoundingClientRect(), control.getBoundingClientRect()];
-      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) problems.push(`the row "${label.textContent.trim()}" lays its label over its control`);
-      if (b.left < row.getBoundingClientRect().left - 0.5 || b.right > row.getBoundingClientRect().right + 0.5) problems.push(`the row "${label.textContent.trim()}" runs its control out of the row (${Math.round(b.left)} to ${Math.round(b.right)})`);
-    }
-  }
-  const controls = nodes.filter((node) => ["button", "toggle-group", "switch", "select-trigger", "input"].includes(node.dataset.slot));
-  for (let i = 0; i < controls.length; i++) {
-    for (let j = i + 1; j < controls.length; j++) {
-      const [a, b] = [controls[i], controls[j]];
-      if (a.contains(b) || b.contains(a)) continue;
-      const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
-      const x = Math.min(p.right, q.right) - Math.max(p.left, q.left);
-      const y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
-      if (x > 1 && y > 1) problems.push(`${name(a)} overlaps ${name(b)}`);
-    }
-  }
-  return problems;
-}
-
-// Runs in the page: a floating part that runs past the window or clips one of its rows, and a page that scrolls sideways.
-function auditFloating(selector) {
-  const problems = [];
-  const part = document.querySelector(selector);
-  if (!part) return [`no ${selector}`];
-  const box = part.getBoundingClientRect();
-  if (box.left < -0.5 || box.right > innerWidth + 0.5 || box.top < -0.5 || box.bottom > innerHeight + 0.5) problems.push(`runs past the window (${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)} in ${innerWidth}x${innerHeight})`);
-  for (const row of part.querySelectorAll('[role="menuitem"], [role="option"]')) {
-    if (row.scrollWidth > row.clientWidth + 1) problems.push(`clips "${row.textContent.trim().slice(0, 24)}" (${row.scrollWidth} in ${row.clientWidth})`);
-  }
-  if (part.scrollWidth > part.clientWidth + 1) problems.push(`scrolls sideways (${part.scrollWidth} in ${part.clientWidth})`);
-  if (document.documentElement.scrollWidth > innerWidth + 0.5) problems.push("the page scrolls sideways");
-  return problems;
 }
