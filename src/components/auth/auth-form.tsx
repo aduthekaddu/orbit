@@ -7,7 +7,7 @@ import { WarningCircleIcon } from "@phosphor-icons/react";
 import { authClient } from "@/lib/auth-client";
 import { AUTH_REDIRECT_RESET_MS, authSubmitTransition, runAuthSubmit, type AuthResult } from "@/lib/auth-submit";
 import { idleSubmit } from "@/lib/submit-state";
-import { OrbitMark } from "@/components/orbit-mark";
+import { INK_BUTTON } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -70,6 +70,7 @@ export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <Field id="email" label="Email">
         <Input
+          className={FIELD}
           id="email"
           type="email"
           name="email"
@@ -79,6 +80,7 @@ export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
       </Field>
       <Field id="password" label="Password">
         <Input
+          className={FIELD}
           id="password"
           type="password"
           name="password"
@@ -87,8 +89,10 @@ export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
           required
         />
       </Field>
-      <FormError message={submit.status === "failed" ? submit.error : ""} />
-      <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"}>Sign in</SubmitButton>
+      <div className="mt-2 flex flex-col gap-3">
+        <FormError message={submit.status === "failed" ? submit.error : ""} />
+        <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"}>Sign in</SubmitButton>
+      </div>
       {signupOpen ? <QuietLink href="/signup">Create account</QuietLink> : null}
     </form>
   );
@@ -113,6 +117,7 @@ export function SignupForm({ inviteToken, signIn = true }: { inviteToken?: strin
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <Field id="name" label="Name">
         <Input
+          className={FIELD}
           id="name"
           name="name"
           onChange={onFieldChange}
@@ -121,6 +126,7 @@ export function SignupForm({ inviteToken, signIn = true }: { inviteToken?: strin
       </Field>
       <Field id="email" label="Email">
         <Input
+          className={FIELD}
           id="email"
           type="email"
           name="email"
@@ -130,6 +136,7 @@ export function SignupForm({ inviteToken, signIn = true }: { inviteToken?: strin
       </Field>
       <Field id="password" label="Password">
         <Input
+          className={FIELD}
           id="password"
           type="password"
           name="password"
@@ -138,8 +145,10 @@ export function SignupForm({ inviteToken, signIn = true }: { inviteToken?: strin
           required
         />
       </Field>
-      <FormError message={submit.status === "failed" ? submit.error : ""} />
-      <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"}>Create account</SubmitButton>
+      <div className="mt-2 flex flex-col gap-3">
+        <FormError message={submit.status === "failed" ? submit.error : ""} />
+        <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"}>Create account</SubmitButton>
+      </div>
       {signIn ? <QuietLink href="/login">Sign in</QuietLink> : null}
     </form>
   );
@@ -148,50 +157,43 @@ export function SignupForm({ inviteToken, signIn = true }: { inviteToken?: strin
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-meta text-muted-foreground">
-        {label}
-      </Label>
+      <Label htmlFor={id}>{label}</Label>
       {children}
     </div>
   );
 }
 
+/** A form's field: 40px high, the only control on the page, on every pointer (docs/slices/32.md). */
+const FIELD = "h-10";
+
+/** The failure line over the submit: error-colored text with a 14px icon and no box. */
 function FormError({ message }: { message: string }) {
   if (!message) return null;
   return (
-    <p
-      role="alert"
-      className="flex items-center gap-2 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-meta text-destructive"
-    >
-      <WarningCircleIcon weight="regular" className="size-3.5 shrink-0" />
-      {message}
+    <p role="alert" className="flex min-w-0 items-start gap-1.5 text-sm text-destructive">
+      <WarningCircleIcon weight="regular" className="mt-0.75 size-3.5 shrink-0" />
+      <span className="min-w-0 wrap-anywhere">{message}</span>
     </p>
   );
 }
 
-function SubmitButton({ pending, children }: { pending: boolean; children: React.ReactNode }) {
+function SubmitButton({ pending, children }: { pending: boolean; children: string }) {
   // Disabled in the server's HTML and until the scripts run. A press before that would submit the bare form, which
-  // reloads the page and empties the fields.
+  // reloads the page and empties the fields. While the request runs the button keeps focus and its name, and the
+  // label's shimmer is the wait (globals.css, [data-pending-label]).
   const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
   return (
-    <Button
-      type="submit"
-      disabled={pending || !ready}
-      aria-busy={pending}
-      className="mt-1 w-full"
-    >
-      {pending ? <OrbitMark busy className="size-4" /> : null}
-      {children}
+    <Button type="submit" data-ink="" disabled={!ready} aria-disabled={pending || undefined} aria-busy={pending} className={INK_BUTTON}>
+      <span data-pending-label={pending ? "" : undefined} data-text={children}>
+        {children}
+      </span>
     </Button>
   );
 }
 
 export function QuietLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link
-      href={href}
-      className="self-center text-sm text-muted-foreground underline-offset-4 transition-colors duration-150 ease-out hover:text-foreground hover:underline"
-    >
+    <Link href={href} className="self-center text-sm text-muted-foreground transition-colors duration-(--dur-1) hover:text-foreground">
       {children}
     </Link>
   );

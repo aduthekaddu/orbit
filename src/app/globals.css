@@ -1632,3 +1632,60 @@
     }
   }
 }
+
+/*
+ * The entry pages (docs/slices/32.md): sign in, sign up and invite, the first run, the public share page and the
+ * not-found pages.
+ */
+@layer components {
+  /* An entry page's submit while it waits: a copy of its label (::after) carries the shimmer's light over the label,
+     which keeps its ink, so no text is transparent. With no motion the copy is gone and the label stays. */
+  [data-pending-label] {
+    position: relative;
+  }
+  [data-pending-label]::after {
+    @apply shimmer-text;
+    content: attr(data-text) / "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    white-space: nowrap;
+    --shimmer-rest: transparent;
+  }
+
+  /* The first run: the page frame's column at 30rem, 28px under the header on every width, with no drawing above. */
+  [data-page-column][data-first-run] {
+    width: min(30rem, 100% - var(--offset, 0px) - 2 * var(--gutter));
+    padding-top: 1.75rem;
+  }
+  [data-first-run] > h1 + [data-set-section] {
+    margin-top: 1.75rem;
+  }
+
+  /* The share page's bar: a hairline fades in over the first 12px the page scrolls (header.css). Where scroll-driven
+     animation is missing the hairline is always on. */
+  [data-share-bar]::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 1px;
+    background-color: var(--line);
+    pointer-events: none;
+  }
+  @supports (animation-timeline: scroll()) {
+    [data-share-bar]::after {
+      opacity: 0;
+      animation: share-bar-line linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 12px;
+    }
+  }
+}
+
+@keyframes share-bar-line {
+  to {
+    opacity: 1;
+  }
+}
