@@ -37,6 +37,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Settings](./settings.md) stores a provider without returning the key.
 - [Chat](./chat.md) streams one turn and reads it back from SQLite.
 - [Model picker](./model-picker.md) picks a model and effort per chat, labels each reply, and covers hidden models, deleted connections, and unreadable keys.
+- [Entry pages](./entry.md) checks sign in, sign up, invite, the first run, the share page, the not-found pages and the Share panel against the parts slice 32 names, and at 36 window and text sizes.
 - [Pages](./pages.md) checks Settings, Memory, Tools, Files and Admin against the prototype's settings page and at 27 window and text sizes.
 - [Durable replies](./durable-replies.md) reconnects a dropped stream and checks that Stop saves the thinking duration.
 - [Reading and appearance](./appearance.md) measures reply type, line length, input sizes, and contrast in every theme, and checks that saved appearance paints from the server.

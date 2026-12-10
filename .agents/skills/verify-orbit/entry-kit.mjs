@@ -145,7 +145,8 @@ export function entryScreens(token) {
 /** Waits until no finite animation runs, by polling with a bound (issue 507: never await an animation's `finished`). */
 export const settled = (target) =>
   eventually(
-    () => target.evaluate(() => document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity).length),
+    // A scroll-driven animation (the share bar's hairline) runs as long as the page does, so only time counts.
+    () => target.evaluate(() => document.getAnimations().filter((animation) => animation.timeline === document.timeline && animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity).length),
     (running) => running === 0,
     { timeoutMs: 5_000, what: "the page's animations to end" },
   );

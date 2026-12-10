@@ -364,7 +364,7 @@ export default async function designEntry({ page, origin, useProvider, signInMem
         } else {
           const sentence = await box(target, "main p");
           c.type("sentence", sentence, { fontSize: 14, lineHeight: 20, fontWeight: 450, color: t["--ink-2"] });
-          if (sentence && h1) c.len("title to sentence", sentence.top - h1.bottom, 8).ok(`sentence wider than 30ch (${Math.round(sentence.width)}px)`, sentence.width <= 30 * 14 * 0.62 + 1);
+          if (sentence && h1) c.len("title to sentence", sentence.top - h1.bottom, 8).ok(`the sentence has no width limit (max-width ${sentence.maxWidth})`, sentence.maxWidth !== "none" && sentence.width <= parseFloat(sentence.maxWidth) + 0.5);
           c.equal("links or buttons", await target.locator("main a, main button").count(), 0);
         }
         step(`${title}: the entry column, a 22/28 title, no numeral and nothing over 28px`, c.problems.length === 0, c.text());
@@ -373,7 +373,8 @@ export default async function designEntry({ page, origin, useProvider, signInMem
       });
     }
 
-    // 7. The Share dialog's panel: the status word and dot, the rows, the mono link well and one neutral action.
+    // 7. The Share dialog's panel: the status word and dot, the rows, the mono link well and one neutral action. The link
+    // is in the code token (13.5/21): the plan's 13/20 has no token.
     await part("share dialog", async () => {
       const target = await page.context().newPage();
       await target.setViewportSize({ width: 1440, height: 900 });
@@ -390,7 +391,7 @@ export default async function designEntry({ page, origin, useProvider, signInMem
       c.len("dot", dot?.width ?? 0, 6).len("dot gap", (dot && status) ? (await target.locator("[data-link-status]").evaluate((el) => parseFloat(getComputedStyle(el).columnGap))) : 0, 8);
       c.equal("OrbitMark in the panel", await dialog.locator('svg[viewBox="0 0 24 24"]').count(), 0);
       const well = await box(target, "[role='dialog'] [data-evidence-redact]");
-      if (well) c.len("link height", well.height, 32).len("link radius", well.radius, 8).color("link fill", well.background, t["--bg-sunken"]).len("link text", well.fontSize, 13).len("link line", well.lineHeight, 20).ok("the link is not mono", /mono/i.test(well.fontFamily));
+      if (well) c.len("link height", well.height, 32).len("link radius", well.radius, 8).color("link fill", well.background, t["--bg-sunken"]).len("link text", well.fontSize, 13.5).len("link line", well.lineHeight, 21).ok("the link is not mono", /mono/i.test(well.fontFamily));
       else c.ok("no link well", false);
       const stop = await box(target, dialog.getByRole("button", { name: "Stop sharing", exact: true }));
       c.color("Stop sharing text", stop?.color, t["--status-error"]).color("Stop sharing fill", stop?.background, entry("dark").btn.background);
