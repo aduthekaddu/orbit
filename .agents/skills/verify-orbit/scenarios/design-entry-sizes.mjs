@@ -81,11 +81,19 @@ function focusProblem() {
   const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 && !/rgba\([^)]*, 0\)$/.test(style.outlineColor);
   if (!outline && !el.matches("[data-highlighted]")) return `${who} has no visible focus outline`;
   const box = el.getBoundingClientRect();
-  if (box.width > 0 && (box.bottom > innerHeight + 0.5 || box.top < -0.5) && box.height <= innerHeight) return `${who} is off screen after Tab (${Math.round(box.top)} to ${Math.round(box.bottom)} in ${innerHeight})`;
-  const x = Math.min(Math.max(box.left + box.width / 2, 0), innerWidth - 1);
-  const y = Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1);
-  const hit = document.elementFromPoint(x, y);
-  if (hit && !(hit === el || el.contains(hit) || hit.contains(el))) return `${who} is under ${hit.tagName.toLowerCase()} ${hit.getAttribute("data-share-bar") === null ? "" : "(the share bar) "}after Tab`;
+  // After the touch emulation goes from a wide window back to 320, Chrome can keep the page zoomed out with a wider layout
+  // window (a scale under 1, 533px wide at 320). Its screen is then not the one a person has, so only a page at scale 1 is
+  // held to being on screen and not covered.
+  if ((window.visualViewport?.scale ?? 1) >= 0.99) {
+    // The share page's sticky bar takes the top of the window. A control taller than what is left (a 350px code block at
+    // 375 high) cannot fit, whatever the browser does, so only one that fits is held to it.
+    const barHeight = document.querySelector("[data-share-bar]")?.getBoundingClientRect().height ?? 0;
+    if (box.width > 0 && (box.bottom > innerHeight + 0.5 || box.top < barHeight - 0.5) && box.height <= innerHeight - barHeight) return `${who} is off screen after Tab (${Math.round(box.top)} to ${Math.round(box.bottom)} in ${innerHeight})`;
+    const x = Math.min(Math.max(box.left + box.width / 2, 0), innerWidth - 1);
+    const y = Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1);
+    const hit = document.elementFromPoint(x, y);
+    if (hit && !(hit === el || el.contains(hit) || hit.contains(el))) return `${who} is under ${hit.tagName.toLowerCase()} ${hit.getAttribute("data-share-bar") === null ? "" : "(the share bar) "}after Tab`;
+  }
   const reach = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
   const ring = { left: box.left - reach, right: box.right + reach, top: box.top - reach, bottom: box.bottom + reach };
   for (let parent = el.parentElement; parent; parent = parent.parentElement) {
