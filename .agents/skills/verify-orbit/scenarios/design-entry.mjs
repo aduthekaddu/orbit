@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { parseColor } from "../../../../scripts/parity/color.mjs";
-import { entryScreens, openScreen, seedEntry, settled } from "../entry-kit.mjs";
+import { clickUntil, entryScreens, openScreen, seedEntry, settled } from "../entry-kit.mjs";
 
 // Slice 32: the entry pages (sign in, sign up, invite, first run, the public share page, the not-found pages and the
 // Share dialog's panel) against the parts docs/slices/32.md names, as scripts/parity/extract-prototype.mjs read them
@@ -125,6 +125,10 @@ export default async function designEntry({ page, origin, useProvider, signInMem
       await openScreen(target, origin, screen);
       if (theme !== "dark") {
         await target.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        // The page's colors follow color-scheme, which a slow CPU applies a few frames later. The screen is hydrated by
+        // now (its ready step waits for that), so nothing puts the attribute back.
+        const want = `rgb(${FIXTURE.tokens[theme].pear["--ink"].slice(0, 3).map(Math.round).join(", ")})`;
+        await eventually(() => target.evaluate(() => getComputedStyle(document.querySelector("h1") ?? document.body).color), (color) => color === want, { timeoutMs: 10_000, what: `the ${theme} theme to apply` });
         await settled(target);
       }
       return { target, foreign };
@@ -262,11 +266,12 @@ export default async function designEntry({ page, origin, useProvider, signInMem
         c.ok(`kind row height ${row.height}`, row.height >= want.setRowMin[1440] - 0.5).type("kind name", row, { fontSize: 14, lineHeight: 20, fontWeight: 450, color: t["--ink"] });
         c.ok(`no hairline above the kind row: ${row.boxShadow}`, /inset/.test(row.boxShadow));
         c.ok("a kind row is a boxed button", row.borderWidth === 0 && closeColor(row.background, [0, 0, 0, 0]));
-        const caret = await box(target, "[data-connection-kind] svg");
+        // The rows can render again as the lazy form takes over, so a read that finds its node gone tries again.
+        const caret = await eventually(() => box(target, "[data-connection-kind] svg").catch(() => null), (found) => (found?.width ?? 0) > 0, { timeoutMs: 10_000, what: "the kind row's caret" }).catch(() => null);
         c.len("caret size", caret?.width ?? 0, 12).ok("caret not at the right", caret !== null && row.right - caret.right <= 16);
         await target.locator("[data-connection-kind]").first().hover();
-        await settled(target);
-        c.color("kind row hover", (await box(target, "[data-connection-kind]"))?.background, want.startRow.hoverBackground);
+        const hovered = await eventually(async () => (await box(target, "[data-connection-kind]"))?.background, (fill) => closeColor(fill, want.startRow.hoverBackground), { timeoutMs: 5_000, what: "the kind row's hover fill" }).catch(async () => (await box(target, "[data-connection-kind]"))?.background);
+        c.color("kind row hover", hovered, want.startRow.hoverBackground);
       }
       c.equal("fields on step one", await target.locator("main input:visible").count(), 0);
       step("first run step one: a 480px column 28 below the header, the title, and two kind rows with a hairline, a caret and the hover fill", c.problems.length === 0, c.text());
@@ -274,9 +279,8 @@ export default async function designEntry({ page, origin, useProvider, signInMem
       for (const [kind, before] of [["openai-compatible", 2], ["anthropic", 1]]) {
         const k = checker();
         await target.goto(`${origin}/c/${crypto.randomUUID()}?new`);
-        await target.locator(`[data-connection-kind="${kind}"]`).click();
         const form = target.locator(`[data-connection-form="${kind}"]`);
-        await form.waitFor({ timeout: 10_000 });
+        await clickUntil(target.locator(`[data-connection-kind="${kind}"]`), form);
         k.equal(`${kind} fields before Add a name`, await form.locator("input:visible").count(), before);
         const back = await form.getByRole("button", { name: "Back", exact: true }).boundingBox();
         const first = await form.locator("input:visible").first().boundingBox();
@@ -285,7 +289,8 @@ export default async function designEntry({ page, origin, useProvider, signInMem
         k.equal("Add a name buttons", await add.count(), 1);
         if (await add.count()) {
           await add.click();
-          k.equal(`${kind} fields after Add a name`, await form.locator("input:visible").count(), before + 1);
+          const after = await eventually(() => form.locator("input:visible").count(), (count) => count === before + 1, { timeoutMs: 10_000, what: "the name field" }).catch(() => -1);
+          k.ok(`${kind} fields after Add a name: not ${before + 1}`, after === before + 1);
         }
         const submit = await form.locator('button[type="submit"]').boundingBox();
         k.ok("Add is not right aligned", submit !== null && column !== null && Math.abs(submit.x + submit.width - column.right + column.padding[1]) <= 1);

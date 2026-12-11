@@ -86,7 +86,7 @@ const heading = (target, name) => target.getByRole("heading", { name, exact: tru
 export function entryScreens(token) {
   return [
     { name: "provider-unavailable", who: "member", mode: "personal", path: () => `/c/${randomUUID()}?new`, ready: (t) => heading(t, "Provider unavailable") },
-    { name: "sign-in", who: "out", mode: "community", path: "/login", ready: (t) => heading(t, "Sign in") },
+    { name: "sign-in", who: "out", mode: "community", path: "/login", ready: async (t) => { await heading(t, "Sign in"); await t.locator("[data-ink]:not([disabled])").waitFor({ timeout: 30_000 }); } },
     { name: "share", who: "out", mode: "community", path: `/s/${token}`, ready: async (t) => { await t.locator("[data-message-role]").first().waitFor({ timeout: 15_000 }); await t.locator('[data-message-role="assistant"] svg[role="img"], [data-message-role="assistant"] figure').first().waitFor({ timeout: 15_000 }).catch(() => {}); } },
     { name: "link-not-available", who: "out", mode: "community", path: "/s/not-a-real-token", ready: (t) => heading(t, "Link not available") },
     { name: "not-found", who: "admin", mode: "community", path: "/a-page-that-does-not-exist", ready: (t) => heading(t, "Not found") },
@@ -114,9 +114,8 @@ export function entryScreens(token) {
       ready: async (t) => {
         await heading(t, "Connect a provider");
         await refuse(t, "/api/connections", { error: LONG_ERROR });
-        await t.locator(`[data-connection-kind="${kind}"]`).click();
         const form = t.locator(`[data-connection-form="${kind}"]`);
-        await form.waitFor({ timeout: 15_000 });
+        await clickUntil(t.locator(`[data-connection-kind="${kind}"]`), form);
         if (kind === "openai-compatible") await form.locator('input[type="url"]').fill(`https://provider.example.com/v1/${"long-path-".repeat(8)}`);
         await form.locator('input[type="password"]').fill("test-key-not-real");
         await form.locator('button[type="submit"]').click();
@@ -140,6 +139,17 @@ export function entryScreens(token) {
       },
     },
   ];
+}
+
+/**
+ * Clicks until what the click shows is there. The first run's form loads on its own, and on a slow CPU a click can land
+ * before React has hydrated the button, when it does nothing.
+ */
+export async function clickUntil(button, shown, timeoutMs = 30_000) {
+  await eventually(async () => {
+    if ((await shown.count()) === 0) await button.click({ timeout: 5_000 }).catch(() => {});
+    return shown.count();
+  }, (count) => count > 0, { timeoutMs, intervalMs: 500, what: "the click to show its result" });
 }
 
 /** Waits until no finite animation runs, by polling with a bound (issue 507: never await an animation's `finished`). */
