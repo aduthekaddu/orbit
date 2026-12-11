@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { parseColor } from "../../../../scripts/parity/color.mjs";
-import { clickUntil, entryScreens, openScreen, seedEntry, settled } from "../entry-kit.mjs";
+import { addFormShown, clickUntil, entryScreens, openScreen, seedEntry, settled } from "../entry-kit.mjs";
 
 // Slice 32: the entry pages (sign in, sign up, invite, first run, the public share page, the not-found pages and the
 // Share dialog's panel) against the parts docs/slices/32.md names, as scripts/parity/extract-prototype.mjs read them
@@ -69,6 +69,9 @@ async function box(target, selector, { nth = 0, pseudo = null } = {}) {
   const raw = await locator.nth(nth).evaluate(readBox, pseudo);
   return { ...raw, color: parseColor(raw.color), background: parseColor(raw.background) };
 }
+
+/** The text of the form's status region, or null when the page has none. */
+const statusText = (target) => target.evaluate(() => document.querySelector("main form [role='status']")?.textContent?.trim() ?? null);
 
 // Runs in the page: drawings (an svg that is not a 256-unit Phosphor icon) and images inside a root.
 function drawings(rootSelector) {
@@ -207,6 +210,10 @@ export default async function designEntry({ page, origin, useProvider, signInMem
         const c = checker();
         const running = await target.evaluate(loops);
         c.equal("aria-disabled while pending", await button.getAttribute("aria-disabled"), "true");
+        // The wait is also said in words: Enter in the password field leaves focus there, where the button's aria-busy is
+        // not announced. One live region is in the page before the submit and says the action while it runs.
+        c.equal("status regions in the form", await target.locator("main form [role='status']").count(), 1);
+        await eventually(() => statusText(target), (text) => text === "Signing in", { timeoutMs: 10_000, what: "the status region to say Signing in" }).catch((error) => c.ok(String(error.message).split("\n")[0], false));
         if (reducedMotion === "reduce") c.ok(`loops under reduced motion: ${running.join(", ")}`, running.length === 0);
         else c.ok(`loops while pending: ${running.join(", ") || "none"}`, running.length === 1 && running[0].includes("(submit)"));
         const ink = await button.evaluate((el) => [el, ...el.querySelectorAll("*")].map((node) => getComputedStyle(node).color));
@@ -214,6 +221,7 @@ export default async function designEntry({ page, origin, useProvider, signInMem
         await shot(`sign-in-pending-${reducedMotion}`, target);
         release();
         await target.locator("main [role='alert']").first().waitFor({ timeout: 15_000 });
+        c.equal("the status region after the failure", await statusText(target), "");
         if (reducedMotion === "no-preference") {
           const t = tokens("dark");
           const line = await box(target, "main [role='alert']");
@@ -379,6 +387,117 @@ export default async function designEntry({ page, origin, useProvider, signInMem
       });
     }
 
+    // 6b. A link that is not available looks the same for every reason: 404 and the one generic page for a made-up token,
+    // a link its owner stopped sharing and a link that ran out, and the page never says which or names the chat.
+    await part("links that are not available", async () => {
+      const links = await seed.unavailable();
+      const reader = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      contexts.push(reader);
+      const seen = {};
+      for (const [reason, token] of Object.entries(links)) {
+        const target = await reader.newPage();
+        const response = await target.goto(`${origin}/s/${token}`);
+        await target.getByRole("heading", { name: "Link not available", exact: true }).waitFor({ timeout: 15_000 });
+        seen[reason] = { status: response?.status(), text: await target.locator("main").innerText(), title: await target.title() };
+        await target.close();
+      }
+      const c = checker();
+      for (const [reason, got] of Object.entries(seen)) {
+        c.equal(`${reason} link status`, got.status, 404);
+        c.ok(`the ${reason} page names the chat: ${got.text}`, !/Revoked link|Expired link|Trip planning/.test(got.text));
+        c.equal(`${reason} page text`, got.text, seen.missing.text).equal(`${reason} page title`, got.title, seen.missing.title);
+      }
+      step("a made-up, a revoked and an expired link each answer 404 with the same Link not available page and never name the chat", c.problems.length === 0, c.text());
+    });
+
+    // 6c. The share page's keyboard: the bar is sticky, so a control that scrolls into view from above must stop below it.
+    // Shift+Tab from the top walks the page's controls from the last to the first at 375 high.
+    await part("share page keyboard", async () => {
+      const { target } = await open("share", { viewport: { width: 1440, height: 375 } });
+      const c = checker();
+      const count = await target.evaluate(() => document.querySelectorAll("article a[href], article button, article [tabindex='0'], article summary").length);
+      c.ok("nothing in the thread takes focus, so there is nothing to walk", count > 0);
+      const behind = [];
+      for (let press = 0; press < count + 1; press += 1) {
+        await target.keyboard.press("Shift+Tab");
+        // The browser scrolls the control into view as part of the key press; two frames let the scroll land.
+        await target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const read = await target.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || !el.closest("article")) return null;
+          const box = el.getBoundingClientRect();
+          const bar = document.querySelector("[data-share-bar]").getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1));
+          return { name: `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 20)}"`, top: box.top, bar: bar.bottom, covered: !(hit === el || el.contains(hit)) };
+        });
+        if (read && (read.covered || read.top < read.bar - 0.5)) behind.push(`${read.name} at ${Math.round(read.top)} under the bar's ${Math.round(read.bar)}`);
+      }
+      c.ok(`a focused control is behind the bar: ${[...new Set(behind)].slice(0, 3).join("; ")}`, behind.length === 0);
+      step("share page at 375 high: walking back with Shift+Tab never leaves a focused control behind the sticky bar", c.problems.length === 0, c.text());
+      await target.close();
+    });
+
+    // 6d. Settings keeps its Add connection dialog: the two kinds side by side as buttons, the Name field first and Back in
+    // the footer. The first run's rows, its Back above the fields and its Add a name are the first run's alone.
+    await part("settings add connection", async () => {
+      const target = await page.context().newPage();
+      await target.setViewportSize({ width: 1440, height: 900 });
+      await target.goto(`${origin}/settings`);
+      const add = target.locator("#connections").getByRole("button", { name: "Add", exact: true });
+      const dialog = target.getByRole("dialog", { name: "Add connection" });
+      await clickUntil(add, dialog);
+      await dialog.locator("[data-connection-kind]").first().waitFor({ timeout: 15_000 });
+      const c = checker();
+      const kinds = await Promise.all([0, 1].map((nth) => dialog.locator("[data-connection-kind]").nth(nth).boundingBox()));
+      c.equal("kind choices", await dialog.locator("[data-connection-kind]").count(), 2);
+      c.ok(`the kinds are side by side: ${kinds.map((k) => k && Math.round(k.y)).join(", ")}`, kinds[0] !== null && kinds[1] !== null && Math.abs(kinds[0].y - kinds[1].y) < 1);
+      c.equal("kind rows with a caret", await dialog.locator("[data-connection-kind][data-set-row]").count(), 0);
+      await dialog.locator('[data-connection-kind="openai-compatible"]').click();
+      const form = dialog.locator('[data-connection-form="openai-compatible"]');
+      await form.waitFor({ timeout: 15_000 });
+      c.equal("visible fields", await form.locator("input:visible").count(), 3);
+      c.equal("Add a name buttons", await form.getByRole("button", { name: "Add a name", exact: true }).count(), 0);
+      const back = await form.getByRole("button", { name: "Back", exact: true }).boundingBox();
+      const last = await form.locator("input:visible").last().boundingBox();
+      const submit = await form.locator('button[type="submit"]').boundingBox();
+      c.ok("Back is below the fields", back !== null && last !== null && back.y > last.y);
+      c.ok("Back is not in the footer row with Add", back !== null && submit !== null && Math.abs(back.y + back.height / 2 - (submit.y + submit.height / 2)) < 4);
+      step("Settings' Add connection keeps its layout: two kind buttons side by side, all fields, Back in the footer beside Add", c.problems.length === 0, c.text());
+      await shot("settings-add-connection-1440-dark", target);
+      await target.close();
+    });
+
+    // 6e. The first run's name field belongs to the kind that opened it: Add a name, Back, then the other kind starts
+    // again without it.
+    await part("first run name after switching kind", async () => {
+      const { target } = await open("first-run");
+      const form = (kind) => target.locator(`[data-connection-form="${kind}"]`);
+      await clickUntil(target.locator('[data-connection-kind="openai-compatible"]'), form("openai-compatible"));
+      await form("openai-compatible").getByRole("button", { name: "Add a name", exact: true }).click();
+      await eventually(() => form("openai-compatible").locator("input:visible").count(), (count) => count === 3, { timeoutMs: 10_000, what: "the name field" });
+      await form("openai-compatible").getByRole("button", { name: "Back", exact: true }).click();
+      await target.locator('[data-connection-kind="anthropic"]').click();
+      await form("anthropic").waitFor({ timeout: 15_000 });
+      const c = checker();
+      c.equal("fields of the other kind", await form("anthropic").locator("input:visible").count(), 1);
+      c.equal("Add a name buttons of the other kind", await form("anthropic").getByRole("button", { name: "Add a name", exact: true }).count(), 1);
+      step("first run: Add a name, Back and the other kind opens with its key alone and Add a name again", c.problems.length === 0, c.text());
+      await target.close();
+    });
+
+    // 6f. A member who cannot add a connection never sees the add form: Choose a model in a Team (the admin's connection
+    // is shared) shows the model step only. A Community member adds their own connection, as docs say, so the first run
+    // above shows the form to that member.
+    await part("a Team member has no add form", async () => {
+      const { target } = await open("choose-a-model");
+      const shown = await addFormShown(target);
+      const c = checker();
+      c.ok(`add-form elements for a Team member: ${shown.join(", ")}`, shown.length === 0);
+      c.equal("Choose a model headings", await target.getByRole("heading", { name: "Choose a model", exact: true }).count(), 1);
+      step("a Team member with no connection of their own sees Choose a model and no add form", c.problems.length === 0, c.text());
+      await target.close();
+    });
+
     // 7. The Share dialog's panel: the status word and dot, the rows, the mono link well and one neutral action. The link
     // is in the code token (13.5/21): the plan's 13/20 has no token.
     await part("share dialog", async () => {
@@ -412,6 +531,9 @@ export default async function designEntry({ page, origin, useProvider, signInMem
     });
   } finally {
     for (const context of contexts) await context.close().catch(() => {});
-    if (seed) await seed.cleanup();
+    if (seed) {
+      const left = await seed.cleanup();
+      step("cleanup removed the shared chats and restored Personal mode", left.length === 0, left.join("; "));
+    }
   }
 }

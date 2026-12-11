@@ -1,11 +1,14 @@
-import { entryScreens, openScreen, seedEntry } from "../entry-kit.mjs";
+import { eventually } from "../../../../src/lib/eventually.mjs";
+import { addFormShown, entryScreens, openScreen, seedEntry } from "../entry-kit.mjs";
 
 // Slice 32 size sweep: the entry screens (sign in, sign up with an error, invite not valid, first run step one, step
 // two of each kind with an error, Choose a model with 40 more models, Provider unavailable, a share page with a long
 // chat, a code block, a figure and a file, and both not-found pages) at widths 320 to 2560, heights 812 and 375, and
 // the text sizes md and xl. Each screen loads once per pointer (touch up to 768, a mouse above) and is resized in
 // place. At every size: no sideways scroll, no cut text, the column at its width and never at the edge, a 44px hit
-// area for every control on touch, and the focus outline of each control inside every box that clips it.
+// area for every control on touch, and for each control a keyboard reaches: a visible focus outline, inside every box that clips
+// it on either axis, on screen and not under another element (the share bar). At 375 high, the height left with a soft
+// keyboard open, Tab also reaches Submit and activates it.
 
 const WIDTHS = [320, 375, 390, 480, 768, 1024, 1440, 1920, 2560];
 const HEIGHTS = [812, 375];
@@ -13,6 +16,9 @@ const SIZES = ["md", "xl"];
 // The widest each screen's column may be at the md text size: the entry column, the first run's and the share page's
 // (the chat column).
 const COLUMN = { "first-run": 480, "first-run-openai-compatible-error": 480, "first-run-anthropic-error": 480, "choose-a-model": 480, "provider-unavailable": 480, share: 736 };
+
+// The submit a keyboard can reach: not a disabled Save that waits for a change.
+const SUBMIT = "[data-ink], form button[type='submit']:not([disabled])";
 
 // Runs in the page: what is wrong with the layout at this size, as short sentences.
 function inspect({ touch, widest }) {
@@ -34,6 +40,9 @@ function inspect({ touch, widest }) {
     const text = (el.textContent ?? "").trim();
     const clips = ["hidden", "clip"].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0;
     if (clips && text && style.textOverflow !== "ellipsis") problems.push(`${name(el)} is cut (${el.scrollWidth} > ${el.clientWidth})`);
+    // A box that hides its overflow below cuts its text there too, unless it is a line clamp (an ellipsis on purpose).
+    const clipsDown = ["hidden", "clip"].includes(style.overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0 && style.webkitLineClamp === "none";
+    if (clipsDown && text) problems.push(`${name(el)} is cut at the bottom (${el.scrollHeight} > ${el.clientHeight})`);
     const rect = el.getBoundingClientRect();
     if (rect.width > 0 && text && rect.right > innerWidth + 1) problems.push(`${name(el)} runs past the window (${Math.round(rect.right)} > ${innerWidth})`);
   }
@@ -59,22 +68,61 @@ function inspect({ touch, widest }) {
   return [...new Set(problems)];
 }
 
-// Runs in the page: the focus outline of the focused control against every box that clips it.
-function ringProblem() {
+// Runs in the page: what is wrong with the focused control. It has a visible outline, it is on screen and nothing sits over
+// it, and the outline is inside every box that clips it, on both axes.
+function focusProblem() {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
+  const who = `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 20)}"`;
   const style = getComputedStyle(el);
-  if (style.outlineStyle === "none" || parseFloat(style.outlineWidth) === 0) return null;
-  const reach = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+  // A generated figure takes focus on its drawing and shows the mark in focus inside it (figures.css .fig-focus-ring), so
+  // its svg has no outline of its own. That cue is the figure slice's to check (figures-a11y).
+  if (el.matches(".fig-svg")) return null;
+  const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 && !/rgba\([^)]*, 0\)$/.test(style.outlineColor);
+  if (!outline && !el.matches("[data-highlighted]")) return `${who} has no visible focus outline`;
   const box = el.getBoundingClientRect();
-  const ring = { left: box.left - reach, right: box.right + reach };
+  if (box.width > 0 && (box.bottom > innerHeight + 0.5 || box.top < -0.5) && box.height <= innerHeight) return `${who} is off screen after Tab (${Math.round(box.top)} to ${Math.round(box.bottom)} in ${innerHeight})`;
+  const x = Math.min(Math.max(box.left + box.width / 2, 0), innerWidth - 1);
+  const y = Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1);
+  const hit = document.elementFromPoint(x, y);
+  if (hit && !(hit === el || el.contains(hit) || hit.contains(el))) return `${who} is under ${hit.tagName.toLowerCase()} ${hit.getAttribute("data-share-bar") === null ? "" : "(the share bar) "}after Tab`;
+  const reach = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+  const ring = { left: box.left - reach, right: box.right + reach, top: box.top - reach, bottom: box.bottom + reach };
   for (let parent = el.parentElement; parent; parent = parent.parentElement) {
     const parentStyle = getComputedStyle(parent);
-    if (!["hidden", "clip", "auto", "scroll"].includes(parentStyle.overflowX)) continue;
     const bounds = parent.getBoundingClientRect();
-    if (ring.left < bounds.left - 0.5 || ring.right > bounds.right + 0.5) return `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 20)}" ring is cut by ${parent.tagName.toLowerCase()}`;
+    if (["hidden", "clip", "auto", "scroll"].includes(parentStyle.overflowX) && (ring.left < bounds.left - 0.5 || ring.right > bounds.right + 0.5)) return `${who} ring is cut by ${parent.tagName.toLowerCase()} on the sides`;
+    // Down the page a scroll box moves its content, so only a box that hides its overflow cuts the ring above or below.
+    if (["hidden", "clip"].includes(parentStyle.overflowY) && (ring.top < bounds.top - 0.5 || ring.bottom > bounds.bottom + 0.5)) return `${who} ring is cut by ${parent.tagName.toLowerCase()} above or below`;
   }
   return null;
+}
+
+/** Tab to Submit with the keyboard and, where its form is empty, press it: the browser then focuses the first missing field. */
+async function reachSubmit(target, where, found, activate) {
+  await target.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  const onSubmit = () => target.evaluate((selector) => document.activeElement?.matches(selector) ?? false, SUBMIT);
+  let reached = false;
+  for (let press = 0; press < 14 && !reached; press += 1) {
+    await target.keyboard.press("Tab");
+    reached = await onSubmit();
+  }
+  if (!reached) {
+    found.push(`${where}: Tab does not reach Submit`);
+    return;
+  }
+  await target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const problem = await target.evaluate(focusProblem);
+  if (problem) found.push(`${where}: Submit, ${problem}`);
+  if (!activate) return;
+  await target.keyboard.press("Enter");
+  const field = await eventually(() => target.evaluate(() => {
+    const el = document.activeElement;
+    if (!el?.matches("input:invalid")) return null;
+    const box = el.getBoundingClientRect();
+    return box.top >= -0.5 && box.bottom <= innerHeight + 0.5;
+  }), (visible) => visible !== null, { timeoutMs: 5_000, what: "Enter on Submit to focus the first missing field" }).catch(() => null);
+  if (field !== true) found.push(`${where}: Enter on Submit ${field === null ? "did not focus the first missing field" : "left the missing field off screen"}`);
 }
 
 export default async function designEntrySizes({ page, origin, useProvider, signInMember, step, shot }) {
@@ -104,6 +152,7 @@ export default async function designEntrySizes({ page, origin, useProvider, sign
           await seed.enter(screen.mode);
           const target = await sessions[screen.who].newPage();
           await openScreen(target, origin, screen);
+          if (screen.noAddForm) for (const shown of await addFormShown(target)) found.push(`a member who cannot add a connection sees the add form: ${shown}`);
           for (const textSize of SIZES) {
             await target.evaluate((value) => { document.documentElement.dataset.textSize = value; }, textSize);
             for (const height of HEIGHTS) {
@@ -113,13 +162,16 @@ export default async function designEntrySizes({ page, origin, useProvider, sign
                 const where = `${textSize} ${width}x${height}`;
                 for (const problem of await target.evaluate(inspect, { touch, widest: COLUMN[screen.name] ?? 360 })) found.push(`${where}: ${problem}`);
                 if (textSize === "md" && height === 812 && (width === 375 || width === 1440)) await shot(`${screen.name}-${width}`, target);
-                if (height === 812 && (width === 320 || width === 1440)) {
+                if (width === 320 || width === 1440) {
                   await target.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
                   for (let press = 0; press < 12; press += 1) {
                     await target.keyboard.press("Tab");
-                    const ring = await target.evaluate(ringProblem);
-                    if (ring) found.push(`${where}: ${ring}`);
+                    await target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                    const problem = await target.evaluate(focusProblem);
+                    if (problem) found.push(`${where}: ${problem}`);
                   }
+                  // At 375 high the soft keyboard leaves about this much: Submit must be reachable and work.
+                  if (height === 375 && textSize === "md" && screen.name !== "share" && (await target.locator(SUBMIT).count()) > 0) await reachSubmit(target, where, found, screen.name === "sign-in");
                 }
               }
             }
@@ -129,11 +181,14 @@ export default async function designEntrySizes({ page, origin, useProvider, sign
           found.push(`the sweep could not finish: ${String(error.message).split("\n")[0]}`);
         }
         const unique = [...new Set(found)];
-        step(`${screen.name}${touch ? " on touch" : ""}, widths ${widths[0]} to ${widths.at(-1)}, heights 812 and 375, md and xl: no sideways scroll, no cut text, the column in its width and off the edge, 44px targets on touch, clear focus rings`, unique.length === 0, `${unique.length} problems: ${unique.slice(0, 5).join("; ")}`);
+        step(`${screen.name}${touch ? " on touch" : ""}, widths ${widths[0]} to ${widths.at(-1)}, heights 812 and 375, md and xl: no sideways scroll, no cut text, the column in its width and off the edge, 44px targets on touch, a visible focus outline that is not cut or covered, Submit reachable at 375 high`, unique.length === 0, `${unique.length} problems: ${unique.slice(0, 5).join("; ")}`);
       }
     }
   } finally {
     for (const context of contexts) await context.close().catch(() => {});
-    if (seed) await seed.cleanup();
+    if (seed) {
+      const left = await seed.cleanup();
+      step("cleanup removed the shared chats and restored Personal mode", left.length === 0, left.join("; "));
+    }
   }
 }
