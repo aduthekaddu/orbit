@@ -1012,6 +1012,8 @@ async function browse(scenario) {
   }
   let page;
   let paginationMemberId;
+  // A member seeded for a scenario outlives it and blocks a later switch back to Personal, so the run removes what it seeded.
+  const seededEmails = new Set();
   const evidence = path.join(evidenceRoot, scenario);
   fs.rmSync(evidence, { recursive: true, force: true });
   fs.mkdirSync(evidence, { recursive: true });
@@ -1043,8 +1045,13 @@ async function browse(scenario) {
     // With no baseUrl, useProvider connects the mock and makes it the default model.
     const useProvider = (provider = {}) =>
       connectProvider(signedSend(scenarioCookies), provider.baseUrl ? provider : { ...mockProvider(mockUrl()), ...provider });
-    const signInMember = async () => sessionContext(await signInAccount(await seedMember()));
-    const context = { page, origin: ORIGIN, step, shot, useProvider, seedMember, signInMember };
+    const seedTracked = async (options) => {
+      const member = await seedMember(options);
+      seededEmails.add(member.email);
+      return member;
+    };
+    const signInMember = async () => sessionContext(await signInAccount(await seedTracked()));
+    const context = { page, origin: ORIGIN, step, shot, useProvider, seedMember: seedTracked, signInMember };
     // Only a scenario that reads mockUrl needs the mock, so the check runs on that read.
     Object.defineProperty(context, "mockUrl", { enumerable: true, get: mockUrl });
     await run(context);
@@ -1055,6 +1062,17 @@ async function browse(scenario) {
     try {
       await browser.close();
     } finally {
+      if (seededEmails.size > 0) {
+        try {
+          const listed = await request("/api/admin/users", { cookies });
+          const left = listed.status === 200 ? JSON.parse(listed.text).users.filter((user) => seededEmails.has(user.email)) : [];
+          const statuses = [];
+          for (const user of left) statuses.push((await request(`/api/admin/users/${user.id}`, { method: "DELETE", cookies })).status);
+          step("seeded fixture accounts removed", listed.status === 200 && statuses.every((status) => status === 200), `list HTTP ${listed.status}, remove HTTP ${statuses.join(",") || "none needed"}`);
+        } catch {
+          step("seeded fixture accounts removed", false, "request failed");
+        }
+      }
       if (paginationMemberId) {
         try {
           const removed = await request(`/api/admin/users/${paginationMemberId}`, { method: "DELETE", cookies });
