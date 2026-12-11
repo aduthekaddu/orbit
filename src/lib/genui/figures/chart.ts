@@ -117,14 +117,13 @@ export const chart: FigureDef = {
   schema: schema as z.ZodType<Record<string, unknown>>,
   noun: "chart",
   artifactNouns: ["chart"],
-  decision: "Use Chart kind line for up to four series of numbers along an x that is a number and rises from row to row, such as a year; every cell of a line chart is a number. Use kind bar for a few categories side by side, with one series.",
+  decision: "Use Chart kind line for up to 4 series over a numeric x that rises row by row, such as a year; every cell is a number. Use kind bar for a few categories with one series.",
   examples: [
-    { root: "growth", elements: { growth: { type: "Chart", props: {
-      kind: "line", title: "Savings at 5%", columns: [{ key: "year", label: "Year" }, { key: "balance", label: "Balance" }], x: "year", y: ["balance"],
-      format: { kind: "currency", currency: "USD" }, rows: [[0, 1000], [1, 1050], [2, 1102.5]],
+    { root: "c", elements: { c: { type: "Chart", props: {
+      kind: "line", columns: [{ key: "year", label: "Year" }, { key: "balance", label: "Balance" }], x: "year", y: ["balance"], rows: [[2000, 1000], [2001, 1050]],
     }, children: [] } } },
     { root: "sales", elements: { sales: { type: "Chart", props: {
-      kind: "bar", title: "Sales by quarter", columns: [{ key: "quarter", label: "Quarter" }, { key: "sales", label: "Sales" }], x: "quarter", y: ["sales"],
+      kind: "bar", columns: [{ key: "quarter", label: "Quarter" }, { key: "sales", label: "Sales" }], x: "quarter", y: ["sales"],
       format: { kind: "currency", currency: "USD", compact: true }, annotations: [{ kind: "mean" }], rows: [["Q1", 120000], ["Q2", 98000]],
     }, children: [] } } },
   ],

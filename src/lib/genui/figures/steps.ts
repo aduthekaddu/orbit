@@ -76,7 +76,7 @@ export const steps: FigureDef = {
   decision: "Use Steps for an algorithm on up to 16 values of up to 6 characters; pointers name cells from 0.",
   examples: [
     { root: "s", elements: { s: { type: "Steps", props: {
-      title: "Find 7", cells: [3, 7],
+      cells: [3, 7],
       steps: [{ text: "3 is not 7.", pointers: [{ name: "i", at: 0 }], compare: true }, { text: "Found 7.", pointers: [{ name: "i", at: 1 }], found: 1 }],
     }, children: [] } } },
   ],

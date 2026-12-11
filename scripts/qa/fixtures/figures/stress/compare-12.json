@@ -1,0 +1,173 @@
+{
+  "root": "longcompare",
+  "elements": {
+    "longcompare": {
+      "type": "Compare",
+      "props": {
+        "title": "Five options against twelve criteria, every cell at its longest xxxxxxxxxxxxxxxx",
+        "options": [
+          {
+            "id": "o1",
+            "name": "Option 1 with a long name xxxxxxxxxxxxxx"
+          },
+          {
+            "id": "o2",
+            "name": "Option 2 with a long name xxxxxxxxxxxxxx"
+          },
+          {
+            "id": "o3",
+            "name": "Option 3 with a long name xxxxxxxxxxxxxx"
+          },
+          {
+            "id": "o4",
+            "name": "Option 4 with a long name xxxxxxxxxxxxxx"
+          },
+          {
+            "id": "o5",
+            "name": "Option 5 with a long name xxxxxxxxxxxxxx"
+          }
+        ],
+        "criteria": [
+          {
+            "label": "Criterion 1, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              1000.5,
+              2000.5,
+              3000.5,
+              4000.5,
+              5000.5
+            ],
+            "best": "o1"
+          },
+          {
+            "label": "Criterion 2, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 2: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 2: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 2: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 2: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 2: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o2"
+          },
+          {
+            "label": "Criterion 3, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 3: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 3: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 3: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 3: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 3: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o3"
+          },
+          {
+            "label": "Criterion 4, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 4: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 4: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 4: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 4: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 4: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o4"
+          },
+          {
+            "label": "Criterion 5, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 5: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 5: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 5: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 5: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 5: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o5"
+          },
+          {
+            "label": "Criterion 6, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 6: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 6: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 6: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 6: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 6: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o1"
+          },
+          {
+            "label": "Criterion 7, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 7: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 7: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 7: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 7: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 7: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o2"
+          },
+          {
+            "label": "Criterion 8, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 8: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 8: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 8: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 8: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 8: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o3"
+          },
+          {
+            "label": "Criterion 9, a long one xxxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 9: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 9: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 9: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 9: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 9: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o4"
+          },
+          {
+            "label": "Criterion 10, a long one xxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 10: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 10: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 10: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 10: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 10: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o5"
+          },
+          {
+            "label": "Criterion 11, a long one xxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 11: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 11: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 11: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 11: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 11: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o1"
+          },
+          {
+            "label": "Criterion 12, a long one xxxxxxxxxxxxxxx",
+            "values": [
+              "Option 1 on criterion 12: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 2 on criterion 12: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 3 on criterion 12: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 4 on criterion 12: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "Option 5 on criterion 12: a long cell xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            ],
+            "best": "o2"
+          }
+        ],
+        "verdict": {
+          "option": "o3",
+          "reason": "Option 3 wins on most of the twelve criteria, and this reason is as long as a reason may be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "caption": "Every name, label and cell at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "children": []
+    }
+  }
+}

@@ -1,6 +1,6 @@
 export type SizeSample = { state: string; height: number; top: number };
 export type DrawnFacts = {
-  kind: "line" | "bar" | "parts" | "states" | "flow" | "steps" | "sequence";
+  kind: "line" | "bar" | "parts" | "states" | "flow" | "steps" | "sequence" | "quiz" | "cards" | "compare" | "timeline" | "plot";
   /** Lines the drawn caption wraps to. */
   captionLines: number;
   captionLineHeight: number;

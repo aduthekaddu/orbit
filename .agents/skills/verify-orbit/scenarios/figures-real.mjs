@@ -15,6 +15,11 @@ const PROMPTS = [
   { figure: "Flow", n: 10, text: "Show the architecture of a typical web app: browser, CDN, load balancer, app servers, cache, database, queue, workers." },
   { figure: "Sequence", n: 3, text: "Explain how the TCP three-way handshake works, visually." },
   { figure: "Steps", n: 4, text: "Teach me binary search step by step. I learn best by seeing it happen." },
+  { figure: "Quiz", n: 8, text: "Quiz me on the causes of World War I. Five questions, one at a time." },
+  { figure: "Flashcards", n: 17, text: "Make flashcards for the 10 most common Spanish verbs." },
+  { figure: "Compare", n: 11, text: "Summarize the pros and cons of SQLite vs Postgres for a small self-hosted app." },
+  { figure: "Timeline", n: 15, text: "Timeline of the Apollo program from 1961 to 1972." },
+  { figure: "Plot", n: 9, text: "Plot y = sin(x) and y = sin(2x) from 0 to 2π and explain the difference." },
 ].filter((prompt) => !process.env.FIGURES_REAL_ONLY || process.env.FIGURES_REAL_ONLY.split(",").includes(prompt.figure));
 const RUNS = Number(process.env.FIGURES_REAL_RUNS ?? 3);
 

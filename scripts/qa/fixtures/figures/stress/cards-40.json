@@ -1,0 +1,217 @@
+{
+  "root": "longcards",
+  "elements": {
+    "longcards": {
+      "type": "Flashcards",
+      "props": {
+        "title": "A deck of forty cards whose every face is as long as a face can be xxxxxxxxxxxxx",
+        "front": "The name of the front face, as long as a name can be xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "back": "The name of the back face, as long as a name can be xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "cards": [
+          {
+            "front": "Front of card 1, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 1, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 1, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 2, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 2, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 2, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 3, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 3, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 3, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 4, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 4, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 4, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 5, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 5, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 5, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 6, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 6, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 6, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 7, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 7, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 7, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 8, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 8, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 8, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 9, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 9, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 9, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 10, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 10, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 10, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 11, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 11, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 11, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 12, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 12, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 12, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 13, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 13, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 13, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 14, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 14, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 14, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 15, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 15, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 15, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 16, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 16, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 16, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 17, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 17, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 17, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 18, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 18, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 18, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 19, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 19, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 19, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 20, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 20, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 20, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 21, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 21, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 21, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 22, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 22, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 22, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 23, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 23, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 23, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 24, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 24, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 24, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 25, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 25, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 25, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 26, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 26, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 26, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 27, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 27, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 27, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 28, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 28, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 28, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 29, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 29, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 29, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 30, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 30, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 30, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 31, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 31, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 31, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 32, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 32, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 32, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 33, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 33, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 33, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 34, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 34, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 34, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 35, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 35, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 35, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 36, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 36, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 36, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 37, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 37, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 37, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 38, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 38, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 38, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 39, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 39, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 39, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "front": "Front of card 40, at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "back": "Back of card 40, the meaning, at its longest length xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "example": "An example sentence for card 40, as long as an example sentence on the back of a card can be xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "caption": "Forty cards, every face at its longest xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "children": []
+    }
+  }
+}

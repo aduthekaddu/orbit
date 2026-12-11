@@ -98,6 +98,26 @@ export const catalog = defineCatalog(schema, {
       props: FIGURES.Sequence.schema,
       description: "Messages between two or three actors, in order.",
     },
+    Quiz: {
+      props: FIGURES.Quiz.schema,
+      description: "Questions with choices, one at a time.",
+    },
+    Flashcards: {
+      props: FIGURES.Flashcards.schema,
+      description: "A deck of cards with a front and a back.",
+    },
+    Compare: {
+      props: FIGURES.Compare.schema,
+      description: "Options side by side against criteria.",
+    },
+    Timeline: {
+      props: FIGURES.Timeline.schema,
+      description: "Dated events along a time axis.",
+    },
+    Plot: {
+      props: FIGURES.Plot.schema,
+      description: "Functions of x, with sliders for their parameters.",
+    },
   },
   actions: {},
 });

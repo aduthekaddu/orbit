@@ -81,8 +81,7 @@ export const flow: FigureDef = {
   decision: "Use Flow for a system's parts in up to 4 lanes; each path hop is an edge.",
   examples: [
     { root: "f", elements: { f: { type: "Flow", props: {
-      title: "A site", groups: [{ id: "w", label: "Web" }],
-      nodes: [{ id: "b", label: "Browser", kind: "client" }, { id: "s", label: "Server", kind: "server", group: "w" }],
+      nodes: [{ id: "b", label: "Browser", kind: "client" }, { id: "s", label: "Server", kind: "server" }],
       edges: [{ from: "b", to: "s" }], path: { nodes: ["b", "s"] },
     }, children: [] } } },
   ],

@@ -1,3 +1,5 @@
+@import "./figures-lessons.css";
+
 /*
  * Generated figures (slice 25), ported from the figures prototype: proto/figures/css/figure.css for the frame,
  * proto/core/css/figure.css for the line chart, and bar.css and parts.css. No card around a figure: a title, the

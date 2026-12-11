@@ -4,11 +4,22 @@ import { shiftProblems } from "../figure-shift.mjs";
 
 // Streaming is frame first, draw on completion: the title and a frame at the reserved height from the head, nothing
 // drawn from data until the spec is complete and admitted, then one draw-in. One row per end state of the plan's table.
-const HEADS = { line: '"kind":"line"', bar: '"kind":"bar"', parts: '"type":"Parts"', states: '"type":"StateMachine"', flow: '"type":"Flow"', steps: '"type":"Steps"', sequence: '"type":"Sequence"' };
+const HEADS = {
+  line: '"kind":"line"', bar: '"kind":"bar"', parts: '"type":"Parts"', states: '"type":"StateMachine"', flow: '"type":"Flow"', steps: '"type":"Steps"', sequence: '"type":"Sequence"',
+  quiz: '"type":"Quiz"', cards: '"type":"Flashcards"', compare: '"type":"Compare"', timeline: '"type":"Timeline"', plot: '"type":"Plot"',
+};
 // Each fixture's title as it stands once its string has closed: the rest of the head.
-const TITLES = { line: '"title":"Balance over 30 years"', bar: '"title":"Sales by quarter"', parts: '"title":"Monthly budget"', states: '"title":"Order states"', flow: '"title":"Web app architecture"', steps: '"title":"Binary search for 23"', sequence: '"title":"TCP three-way handshake"' };
+const TITLES = {
+  line: '"title":"Balance over 30 years"', bar: '"title":"Sales by quarter"', parts: '"title":"Monthly budget"', states: '"title":"Order states"', flow: '"title":"Web app architecture"', steps: '"title":"Binary search for 23"', sequence: '"title":"TCP three-way handshake"',
+  quiz: '"title":"Causes of World War I"', cards: '"title":"The 10 most common Spanish verbs"', compare: '"title":"Three laptops for a student who codes"', timeline: '"title":"The Apollo program"', plot: '"title":"y = sin(kx) against y = sin(x)"',
+};
 // The diagrams and the lesson: their marks are states, parts, cells and messages.
 const DIAGRAMS = [["states", 11], ["flow", 8], ["steps", 10], ["sequence", 3]];
+// The five of slice 25c: their marks are the first question's rows, the top card, the comparison's cells, the events
+// and the curves. Quiz, deck and comparison frames are the 160 px least room a diagram's is, which the diagrams prove
+// at 375, so they run wide only; the timeline (214 px) and the plot (its own height per step) run at both widths.
+const LESSONS = [["quiz", 4], ["cards", 1], ["compare", 18], ["timeline", 8], ["plot", 2]];
+const BOTH_WIDTHS = new Set(["timeline", "plot"]);
 /** Layout shifts that moved something inside a message; any other shift is reported beside them. */
 const inThread = (shifts) => shifts.filter((shift) => shift.inThread);
 /**
@@ -46,7 +57,9 @@ export default async function figuresStream({ page, origin, step, shot }) {
   // Parts list), once, at the swap; its top edge never moves. Wide and on a phone, where the actions take a row of
   // their own. The `-short` and `-plain` tags have nothing in their data that decides a height: strict at both widths.
   const TAGS = [["fig-line-short-slow", "line", 3], ["fig-bar-plain-slow", "bar", 4], ["fig-line-slow", "line", 3], ["fig-bar-slow", "bar", 4], ["fig-bar-note-slow", "bar", 4], ["fig-parts-slow", "parts", 7], ...DIAGRAMS.map(([kind, marks]) => [`fig-${kind}-slow`, kind, marks])];
-  for (const [tag, kind, marks, width] of [1440, 375].flatMap((wide) => TAGS.map((entry) => [...entry, wide]))) {
+  const lessonTags = LESSONS.map(([kind, marks]) => [`fig-${kind}-slow`, kind, marks]);
+  const runsOf = (wide) => [...TAGS, ...lessonTags.filter(([, kind]) => wide === 1440 || BOTH_WIDTHS.has(kind))].map((entry) => [...entry, wide]);
+  for (const [tag, kind, marks, width] of [1440, 375].flatMap(runsOf)) {
     await page.setViewportSize({ width, height: width < 480 ? 812 : 900 });
     const at = width < 480 ? " at 375" : "";
     await fresh(page, origin);
@@ -106,6 +119,8 @@ export default async function figuresStream({ page, origin, step, shot }) {
       found.amount.join("; ") || `${found.extra} px, allowed ${found.least} to ${found.most} (${JSON.stringify(facts)})`,
     );
     step(`[qa:${tag}]${at} shifts nothing in the figure or above it`, ofFigure(fig.shifts).length === 0, JSON.stringify(fig.shifts).slice(0, 300));
+    // The timeline's frame holds the 214 px the prototype's axis takes before its events arrive.
+    if (kind === "timeline") step(`[qa:${tag}]${at} holds a 214 px frame for its axis`, frame.outline === 214, `frame outline ${frame.outline} px`);
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -121,7 +136,7 @@ export default async function figuresStream({ page, origin, step, shot }) {
   step("[qa:fig-partial-number] ends with four bars, Q4 the tallest", bars.length === 4 && bars[3] === Math.max(...bars), JSON.stringify(bars));
 
   // Stalled: the head, then four seconds of nothing. The frame stays still and costs nothing.
-  for (const kind of ["line", ...DIAGRAMS.map(([name]) => name)]) {
+  for (const kind of ["line", ...DIAGRAMS.map(([name]) => name), ...BOTH_WIDTHS]) {
     const tag = `fig-${kind}-stall`;
     await fresh(page, origin);
     await send(page, `[qa:${tag}] Stall after the head.`);
@@ -164,7 +179,7 @@ export default async function figuresStream({ page, origin, step, shot }) {
   await shot("stopped");
 
   // Disconnected: the stream drops after the head; the stored part reloads as stopped.
-  for (const kind of ["line", ...DIAGRAMS.map(([name]) => name)]) {
+  for (const kind of ["line", ...DIAGRAMS.map(([name]) => name), ...BOTH_WIDTHS]) {
     const tag = `fig-${kind}-cut`;
     await fresh(page, origin);
     await send(page, `[qa:${tag}] Drop the connection.`);

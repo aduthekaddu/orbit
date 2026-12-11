@@ -16,18 +16,37 @@ export const FIGURE_FIXTURES = {
   flow: read("05-flow.json"),
   steps: read("06-steps.json"),
   sequence: read("11-sequence.json"),
+  quiz: read("07-quiz.json"),
+  cards: read("08-cards.json"),
+  compare: read("09-compare.json"),
+  timeline: read("10-timeline.json"),
+  plot: read("12-plot.json"),
   invalid: read("14-invalid.json"),
 };
 
 /** Model text that looks like markup: every renderer must show it as text. */
 export const HOSTILE = ["<img src=x onerror=alert(1)>", '"><svg onload=x>', "javascript:alert(1)", "</text><script>"];
 
-/** The diagrams and the lesson: each has an instant tag, a slow one, one that stalls after the head and one that drops. */
+/** The diagrams and the lessons: each has an instant tag, a slow one, one that stalls after the head and one that drops. */
 const DIAGRAMS = ["states", "flow", "steps", "sequence"];
-const diagramTags = Object.fromEntries(DIAGRAMS.flatMap((name) => ["", "-slow", "-stall", "-cut"].map((suffix) => [`fig-${name}${suffix}`, FIGURE_FIXTURES[name]])));
+/** The quiz, the deck, the comparison, the timeline and the plot (slice 25c). */
+export const LESSONS = ["quiz", "cards", "compare", "timeline", "plot"];
+const diagramTags = Object.fromEntries([...DIAGRAMS, ...LESSONS].flatMap((name) => ["", "-slow", "-stall", "-cut"].map((suffix) => [`fig-${name}${suffix}`, FIGURE_FIXTURES[name]])));
 export const STRESS_FIXTURES = Object.fromEntries(
   fs.readdirSync(path.join(dir, "stress")).filter((file) => file.endsWith(".json")).sort().map((file) => [file.slice(0, -5), read(path.join("stress", file))]),
 );
+// The stress set is larger than one call may be (100,000 characters), so it comes as two calls in one reply, each about
+// half of it by size: one page still holds every stress figure.
+const stressHalves = (() => {
+  const halves = [{}, {}];
+  const sizes = [0, 0];
+  for (const [name, spec] of Object.entries(STRESS_FIXTURES).sort(([, p], [, q]) => JSON.stringify(q).length - JSON.stringify(p).length)) {
+    const half = sizes[0] <= sizes[1] ? 0 : 1;
+    halves[half][name] = spec;
+    sizes[half] += JSON.stringify(spec).length;
+  }
+  return halves;
+})();
 
 /** A Card whose children are the given one-element specs, each figure once. */
 function cardOf(title, specs) {
@@ -126,6 +145,10 @@ export function figureArgs(scenario) {
     "fig-below-diagrams": FIGURE_FIXTURES.states,
     // A sequence, a paragraph, then a lesson: the other two figures whose height their data decides.
     "fig-below-lessons": FIGURE_FIXTURES.sequence,
+    // Four figures of slice 25c, each after a paragraph but the first, one model step each (a fifth step answers in
+    // text); and the plot with the reply's closing line under it.
+    "fig-below-learn": FIGURE_FIXTURES.quiz,
+    "fig-below-plot": FIGURE_FIXTURES.plot,
     // A five-step lesson, and after an edit the same call id with two steps, as a provider that numbers its calls sends.
     "fig-replace": FIGURE_FIXTURES.steps,
     "fig-replace-short": shorterLesson(2),
@@ -149,9 +172,34 @@ export function figureArgs(scenario) {
       steps: { root: "t", elements: { t: { type: "Steps", props: { title: HOSTILE[2], cells: ["<b>", "</p>", 3], steps: [{ text: HOSTILE[0], pointers: [{ name: "<i>", at: 0 }] }, { text: HOSTILE[3], found: 1 }] }, children: [] } } },
       sequence: { root: "q", elements: { q: { type: "Sequence", props: { title: HOSTILE[3], intro: HOSTILE[1], actors: [{ id: "a", label: HOSTILE[0].slice(0, 24), state: "<s>" }, { id: "b", label: "B" }], messages: [{ from: "a", to: "b", label: HOSTILE[2].slice(0, 24), values: HOSTILE[1], say: HOSTILE[3] }] }, children: [] } } },
     }),
-    "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts, ...Object.fromEntries(DIAGRAMS.map((name) => [name, FIGURE_FIXTURES[name]])) }),
-    "fig-stress": cardOf("Stress", STRESS_FIXTURES),
-    "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts", ...DIAGRAMS].map((name) => {
+    // The quiz, the deck, the comparison, the timeline and the plot with model text that looks like markup in every
+    // label they draw.
+    "fig-lessons-hostile": cardOf("Hostile lessons", {
+      quiz: { root: "q", elements: { q: { type: "Quiz", props: { title: HOSTILE[0], questions: [{ prompt: HOSTILE[1], choices: [HOSTILE[2], HOSTILE[3]], answer: 0, explain: HOSTILE[0] }] }, children: [] } } },
+      cards: { root: "c", elements: { c: { type: "Flashcards", props: { title: HOSTILE[1], front: HOSTILE[2], back: HOSTILE[3], cards: [{ front: HOSTILE[0], back: HOSTILE[1], example: HOSTILE[2] }] }, children: [] } } },
+      compare: { root: "m", elements: { m: { type: "Compare", props: { title: HOSTILE[2], options: [{ id: "a", name: HOSTILE[3] }, { id: "b", name: HOSTILE[0] }], criteria: [{ label: HOSTILE[1], values: [HOSTILE[2], HOSTILE[3]], best: "a" }], verdict: { option: "a", reason: HOSTILE[0] } }, children: [] } } },
+      timeline: { root: "t", elements: { t: { type: "Timeline", props: { title: HOSTILE[3], range: ["1961", "1973"], kinds: [{ id: "k", label: HOSTILE[0] }], events: [{ date: "1969-07-20", title: HOSTILE[1], kind: "k", detail: HOSTILE[2] }, { date: "1970", title: HOSTILE[3] }] }, children: [] } } },
+      plot: { root: "p", elements: { p: { type: "Plot", props: { title: HOSTILE[0], x: [0, 6.283185307], functions: [{ expr: "sin(x)", label: HOSTILE[1] }], params: [{ name: "k", label: HOSTILE[2], min: 0, max: 2, value: 1 }], readout: { label: HOSTILE[3], expr: "2*pi/k" } }, children: [] } } },
+    }),
+    "fig-gallery": cardOf("Every figure", { line: FIGURE_FIXTURES.line, bar: FIGURE_FIXTURES.bar, parts: FIGURE_FIXTURES.parts, ...Object.fromEntries([...DIAGRAMS, ...LESSONS].map((name) => [name, FIGURE_FIXTURES[name]])) }),
+    // The five figures of slice 25c on one page, so one load serves every check of figures-lessons.
+    "fig-lessons": cardOf("Every lesson", Object.fromEntries(LESSONS.map((name) => [name, FIGURE_FIXTURES[name]]))),
+    // Review edges of the five: a quiz and a deck to hold keys on, a timeline whose labels share tiers and a date, and
+    // a plot whose last function is x*k on a slider of thousandths, over a pi range, with a curve at +-1.7e308.
+    "fig-lessons-edges": cardOf("Edges", {
+      quiz: { root: "q", elements: { q: { type: "Quiz", props: { title: "Held keys", questions: [{ prompt: "Which planet is largest?", choices: ["Jupiter", "Mars", "Venus"], answer: 0, explain: "Jupiter holds more mass than the rest together." }, { prompt: "Which planet is closest to the Sun?", choices: ["Earth", "Mercury"], answer: 1, explain: "Mercury orbits closest." }] }, children: [] } } },
+      cards: { root: "c", elements: { c: { type: "Flashcards", props: { title: "Two words", cards: [{ front: "gato", back: "cat" }, { front: "perro", back: "dog" }] }, children: [] } } },
+      timeline: { root: "t", elements: { t: { type: "Timeline", props: { title: "Close dates", range: ["2000", "2000"], events: [
+        { date: "2000-03-01", title: "The first long mission leaves", detail: "It leaves at dawn." },
+        { date: "2000-03-04", title: "The second long mission leaves" },
+        { date: "2000-03-08", title: "Gamma docks with the station" },
+        { date: "2000-03-08", title: "Delta docks with the station" },
+        { date: "2000-03-12", title: "The fifth long mission returns" },
+      ] }, children: [] } } },
+      plot: { root: "p", elements: { p: { type: "Plot", props: { title: "Edges", x: [-1, 2], xTicks: "pi", functions: [{ expr: "x/abs(x)*1000000^51*170", label: "huge" }, { expr: "x*k" }], params: [{ name: "k", min: 0, max: 0.1, step: 0.001, value: 0 }] }, children: [] } } },
+    }),
+    "fig-stress": cardOf("Stress", stressHalves[0]),
+    "fig-untitled": cardOf("Untitled", Object.fromEntries(["line", "bar", "parts", ...DIAGRAMS, ...LESSONS].map((name) => {
       const spec = structuredClone(FIGURE_FIXTURES[name]);
       delete spec.elements[spec.root].props.title;
       return [name, spec];
@@ -194,8 +242,15 @@ export function figurePacing(scenario, args) {
 export const BELOW_TEXT = "The balance grows faster each decade, because each year adds interest on the interest before it.";
 export const BELOW_SECOND = FIGURE_FIXTURES.bar;
 
-/** The second figure after the paragraph, by tag. */
-export const BELOW_AFTER = { "fig-below": BELOW_SECOND, "fig-below-diagrams": FIGURE_FIXTURES.flow, "fig-below-lessons": FIGURE_FIXTURES.steps };
+/** The figures after the first, each after the paragraph, by tag. */
+export const BELOW_AFTER = {
+  "fig-below": [BELOW_SECOND],
+  "fig-below-diagrams": [FIGURE_FIXTURES.flow],
+  "fig-below-lessons": [FIGURE_FIXTURES.steps],
+  "fig-below-learn": [FIGURE_FIXTURES.cards, FIGURE_FIXTURES.compare, FIGURE_FIXTURES.timeline],
+  "fig-below-plot": [],
+  "fig-stress": [cardOf("Stress, continued", stressHalves[1])],
+};
 
 /** The tags whose replies share one call id, so a reply on another branch reuses it. */
 export const SHARED_CALL_ID = { "fig-replace": "call_fig_replace", "fig-replace-short": "call_fig_replace" };

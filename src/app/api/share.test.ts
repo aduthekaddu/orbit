@@ -796,6 +796,31 @@ test("a figure share copies only its allowlisted fields, from finished figures o
     actors: [{ id: "client", label: "Client", state: "CLOSED", PRIVATE: "PRIVATE-NESTED" }, { id: "server", label: "Server" }],
     messages: [{ from: "client", to: "server", label: "SYN-ACK", values: "seq = 100", states: [{ actor: "client", state: "ESTABLISHED", PRIVATE: "PRIVATE-NESTED" }], say: "The client sends SYN.", PRIVATE: "PRIVATE-NESTED" }], v: 1,
   };
+  const quizProps = {
+    title: "Causes of World War I", PRIVATE: "PRIVATE-NESTED",
+    questions: [{ prompt: "Which event set off the crisis?", choices: ["The Lusitania", "Sarajevo"], answer: 1, explain: "Princip shot the archduke.", PRIVATE: "PRIVATE-NESTED" }], v: 1,
+  };
+  const cardsProps = {
+    title: "Spanish verbs", front: "Spanish", back: "English", PRIVATE: "PRIVATE-NESTED",
+    cards: [{ front: "ser", back: "to be (identity)", example: "Soy de Lisboa.", note: "PRIVATE-NESTED" }], v: 1,
+  };
+  const compareProps = {
+    title: "Three laptops", PRIVATE: "PRIVATE-NESTED",
+    options: [{ id: "air", name: "MacBook Air M4", PRIVATE: "PRIVATE-NESTED" }, { id: "fw", name: "Framework 13" }],
+    criteria: [{ label: "Linux", values: ["Not supported", "Officially supported"], best: "fw", PRIVATE: "PRIVATE-NESTED" }],
+    verdict: { option: "fw", reason: "Linux runs without fuss.", PRIVATE: "PRIVATE-NESTED" }, v: 1,
+  };
+  const timelineProps = {
+    title: "The Apollo program", range: ["1961", "1972"], PRIVATE: "PRIVATE-NESTED",
+    kinds: [{ id: "landing", label: "Landing", PRIVATE: "PRIVATE-NESTED" }],
+    events: [{ date: "1969-07-20", title: "Apollo 11 lands", kind: "landing", detail: "Armstrong and Aldrin walk on the Moon.", PRIVATE: "PRIVATE-NESTED" }], v: 1,
+  };
+  const plotProps = {
+    title: "y = sin(kx)", x: [0, 6.283185307], xTicks: "pi", PRIVATE: "PRIVATE-NESTED",
+    functions: [{ expr: "sin(k*x)", label: "sin kx", PRIVATE: "PRIVATE-NESTED" }],
+    params: [{ name: "k", label: "Frequency", min: 0.5, max: 4, step: 0.05, value: 2, PRIVATE: "PRIVATE-NESTED" }],
+    readout: { label: "Period", expr: "2*pi/k", PRIVATE: "PRIVATE-NESTED" }, v: 1,
+  };
   db.update(messages).set({ parts: JSON.stringify([
     { type: "text", text: "Here are the figures." },
     figurePart("privateKeyLine", "Chart", lineProps),
@@ -805,6 +830,11 @@ test("a figure share copies only its allowlisted fields, from finished figures o
     figurePart("privateKeyFlow", "Flow", flowProps),
     figurePart("privateKeySteps", "Steps", stepsProps),
     figurePart("privateKeySequence", "Sequence", sequenceProps),
+    figurePart("privateKeyQuiz", "Quiz", quizProps),
+    figurePart("privateKeyCards", "Flashcards", cardsProps),
+    figurePart("privateKeyCompare", "Compare", compareProps),
+    figurePart("privateKeyTimeline", "Timeline", timelineProps),
+    figurePart("privateKeyPlot", "Plot", plotProps),
     { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-refused", state: "output-available", input: { title: "PRIVATE-REFUSED" }, output: { ok: false, error: "PRIVATE-REFUSED", raw: { title: "PRIVATE-REFUSED" } } },
     { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-error", state: "output-error", input: { title: "PRIVATE-REFUSED" }, errorText: "PRIVATE-REFUSED" },
     { type: "tool-render_ui", toolCallId: "PRIVATE-CALL-running", state: "input-streaming", input: { title: "PRIVATE-RUNNING" } },
@@ -822,7 +852,7 @@ test("a figure share copies only its allowlisted fields, from finished figures o
   const page = renderToStaticMarkup(createElement(SharedPage, { snapshot: shared.snapshot, artifacts: { token }, heading: "h1", meta: "Read-only copy" }));
 
   for (const [where, body] of [["the stored bytes", stored], ["the page body", page]] as const) {
-    for (const text of ["Balance over 30 years", "Sales by quarter", "Monthly budget", "Order states", "Web app architecture", "Binary search for 23", "TCP three-way handshake"]) assert.ok(body.includes(text), `expected the figure's title in ${where}: ${text}`);
+    for (const text of ["Balance over 30 years", "Sales by quarter", "Monthly budget", "Order states", "Web app architecture", "Binary search for 23", "TCP three-way handshake", "Causes of World War I", "Spanish verbs", "Three laptops", "The Apollo program", "y = sin(kx)"]) assert.ok(body.includes(text), `expected the figure's title in ${where}: ${text}`);
     for (const marker of ["PRIVATE-NESTED", "PRIVATE-REFUSED", "PRIVATE-RUNNING", "PRIVATE-BRANCH-B", "PRIVATE-NEWER", "PRIVATE-CALL", "privateKey", "argsText", "data-widget-answer"]) {
       assert.equal(body.includes(marker), false, `${where} holds ${marker}`);
     }
@@ -831,8 +861,13 @@ test("a figure share copies only its allowlisted fields, from finished figures o
   for (const text of ["Awaiting payment", "check out", "Asks for pages.", "Trace a request", "Start with the whole list.", "SYN-ACK", "seq = 100", "ESTABLISHED", "The server is listening."]) {
     assert.ok(stored.includes(text), `expected '${text}' in the stored bytes`);
   }
+  // And of the lessons, the comparison, the timeline and the plot: questions and answers, faces, cells and the verdict,
+  // events and their details, expressions and sliders. No result a reader reached crosses: there is none to copy.
+  for (const text of ["Which event set off the crisis?", "Princip shot the archduke.", "Soy de Lisboa.", "Officially supported", "Linux runs without fuss.", "Armstrong and Aldrin walk on the Moon.", "Landing", "sin(k*x)", "Frequency", "2*pi/k"]) {
+    assert.ok(stored.includes(text), `expected '${text}' in the stored bytes`);
+  }
   const widgets = result.snapshot.messages[1].parts.filter((part) => part.type === "widget");
-  assert.equal(widgets.length, 7);
+  assert.equal(widgets.length, 12);
   // The lesson's last step marks the cell it found; without `found` a shared lesson ends with nothing marked.
   const lesson = widgets.find((widget) => widget.type === "widget" && widget.spec.elements.e0.type === "Steps");
   const lastStep = lesson?.type === "widget" ? (lesson.spec.elements.e0.props.steps as Record<string, unknown>[])[1] : null;

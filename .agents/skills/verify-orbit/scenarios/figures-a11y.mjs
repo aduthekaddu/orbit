@@ -4,7 +4,7 @@ import { ask, drawAll, FIGURE, instrument, openNewChat, PART, send, setTheme, se
 
 // Names, text alternatives, keyboard paths, focus, cues beyond color, reduced motion, live regions and contrast for
 // the built figures, on the gallery and the stress set, in both themes.
-const DATA_CELLS = { line: 31 * 4, bar: 4 * 3, parts: 7 * 4 };
+const DATA_CELLS = { line: 31 * 4, bar: 4 * 3, parts: 7 * 4, plot: 13 * 3 };
 const MOVING = /transform|translate|scale|rotate|stroke-dashoffset/;
 
 export default async function figuresA11y({ page, origin, step, shot }) {
@@ -16,16 +16,20 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     return;
   }
   await settled(page);
+  // A drawing mounts within a screen and a half of the viewport, and the gallery is taller than that: draw them all.
+  await drawAll(page);
 
-  const named = await page.locator(`${PART} ${FIGURE}`).evaluateAll((nodes) => nodes.map((node) => {
+  const readNames = () => page.locator(`${PART} ${FIGURE}`).evaluateAll((nodes) => nodes.map((node) => {
     const by = node.getAttribute("aria-labelledby");
     return { figure: node.getAttribute("data-figure"), name: by ? document.getElementById(by)?.textContent ?? "" : node.getAttribute("aria-label") ?? "" };
   }));
-  step("every figure is named by its title", named.length === 7 && named.every((entry) => entry.name.trim().length > 0), JSON.stringify(named));
+  const allNamed = (list) => list.length === 12 && list.every((entry) => entry.name.trim().length > 0);
+  const named = await eventually(readNames, allNamed, { timeoutMs: 15_000, what: "every figure named by its title" }).catch(readNames);
+  step("every figure is named by its title", named.length === 12 && named.every((entry) => entry.name.trim().length > 0), JSON.stringify(named));
   await ask(page, origin, "[qa:fig-untitled] Figures with no title.");
   await settled(page);
   const untitled = await page.locator(`${PART} ${FIGURE}`).evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")));
-  step("a figure with no title is named by its noun", JSON.stringify(untitled) === JSON.stringify(["Chart", "Chart", "Figure", "Diagram", "Diagram", "Lesson", "Diagram"]), JSON.stringify(untitled));
+  step("a figure with no title is named by its noun", JSON.stringify(untitled) === JSON.stringify(["Chart", "Chart", "Figure", "Diagram", "Diagram", "Lesson", "Diagram", "Quiz", "Deck", "Comparison", "Timeline", "Plot"]), JSON.stringify(untitled));
 
   await page.goto(gallery);
   await page.locator(`${PART} ${FIGURE}`).first().waitFor();
@@ -35,7 +39,12 @@ export default async function figuresA11y({ page, origin, step, shot }) {
 
   // Data: a table whose cells hold the figure's numbers. Escape and Close give focus back to Data.
   for (const [kind, cells] of Object.entries(DATA_CELLS)) {
-    const figure = page.locator(`${PART} ${FIGURE}${kind === "parts" ? '[data-figure="parts"]' : `[data-chart="${kind}"]`}`).first();
+    const figure = page.locator(`${PART} ${FIGURE}${kind === "parts" || kind === "plot" ? `[data-figure="${kind}"]` : `[data-chart="${kind}"]`}`).first();
+    if (!(await figure.count())) {
+      step(`${kind}: Data holds a cell for each value (${cells})`, false, `[data-figure="${kind}"] not found`);
+      continue;
+    }
+    await figure.hover();
     const data = figure.getByRole("button", { name: "Data", exact: true });
     await data.click();
     const dialog = page.getByRole("dialog");
@@ -61,7 +70,7 @@ export default async function figuresA11y({ page, origin, step, shot }) {
   }
 
   // The diagrams and the lesson: their text alternatives hold every node, transition, step and message.
-  for (const [kind, action, selector, wanted] of [["states", "Outline", "ul > li > strong", 11], ["flow", "Outline", "ul > li > strong", 8], ["steps", "All steps", "ol > li", 5], ["sequence", "Outline", "ol > li", 3]]) {
+  for (const [kind, action, selector, wanted] of [["states", "Outline", "ul > li > strong", 11], ["flow", "Outline", "ul > li > strong", 8], ["steps", "All steps", "ol > li", 5], ["sequence", "Outline", "ol > li", 3], ["timeline", "List", "ul > li", 8]]) {
     const figure = page.locator(`${PART} ${FIGURE}[data-figure="${kind}"]`).first();
     if (!(await figure.count())) {
       step(`${kind}: ${action} holds an entry for each item (${wanted})`, false, `[data-figure="${kind}"] not found`);
@@ -80,7 +89,7 @@ export default async function figuresA11y({ page, origin, step, shot }) {
   }
 
   // One tab stop into each diagram's marks and the lesson's stage, arrows inside, and one Tab out.
-  for (const [kind, into, key, said] of [["states", '[data-state][tabindex="0"]', "ArrowRight", "[data-fig-status]"], ["flow", '[data-node][tabindex="0"]', "ArrowDown", "[data-fig-status]"], ["steps", "[data-steps-stage]", "ArrowRight", "[data-steps-count]"]]) {
+  for (const [kind, into, key, said] of [["states", '[data-state][tabindex="0"]', "ArrowRight", "[data-fig-status]"], ["flow", '[data-node][tabindex="0"]', "ArrowDown", "[data-fig-status]"], ["steps", "[data-steps-stage]", "ArrowRight", "[data-steps-count]"], ["timeline", '[data-event][tabindex="0"]', "ArrowRight", "[data-fig-status]"], ["plot", "svg[data-fig-drawing]", "ArrowRight", "[data-plot-live]"]]) {
     const figure = page.locator(`${PART} ${FIGURE}[data-figure="${kind}"]`).first();
     if (!(await figure.locator(into).count())) {
       step(`${kind}: an arrow key moves inside it and one Tab leaves it`, false, `no ${into} in ${kind}`);
@@ -96,6 +105,35 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     const left = await figure.evaluate((node, into) => !node.querySelector("svg[data-fig-drawing], [data-steps-stage]")?.contains(document.activeElement) && !document.activeElement?.matches(into), into);
     step(`${kind}: an arrow key moves inside it and one Tab leaves it`, changed && left, JSON.stringify({ changed, left }));
   }
+
+  // The quiz's rows are one tab stop: arrows move between them, and the move is spoken by the row's own name.
+  const quizFigure = page.locator(`${PART} ${FIGURE}[data-figure="quiz"]`).first();
+  if (await quizFigure.count()) {
+    const stops = await quizFigure.locator('[data-quiz-option][tabindex="0"]').count();
+    await quizFigure.locator('[data-quiz-option][tabindex="0"]').first().focus();
+    await page.keyboard.press("ArrowDown");
+    const moved = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? null);
+    await page.keyboard.press("Tab");
+    const out = await quizFigure.evaluate((node) => !document.activeElement?.closest("[data-quiz-options]") || !node.contains(document.activeElement));
+    step("quiz: the rows are one tab stop, an arrow moves to the next row, and one Tab leaves them", stops === 1 && /^B, The assassination of Archduke Franz Ferdinand/.test(moved ?? "") && out, JSON.stringify({ stops, moved, out }));
+  } else step("quiz: the rows are one tab stop, an arrow moves to the next row, and one Tab leaves them", false, '[data-figure="quiz"] not found');
+
+  // A focused timeline event keeps focus as the axis turns from across to down the page.
+  const eventMark = page.locator(`${PART} ${FIGURE}[data-figure="timeline"] [data-event]`).nth(3);
+  if (await eventMark.count()) {
+    await eventMark.focus();
+    for (const width of [880, 400, 280]) {
+      await page.setViewportSize({ width: width + 64, height: 900 });
+      await settled(page);
+    }
+    step("a focused timeline event keeps focus through 880, 400 and 280", await eventMark.evaluate((node) => node === document.activeElement), "");
+    await page.setViewportSize({ width: 1440, height: 900 });
+  } else step("a focused timeline event keeps focus through 880, 400 and 280", false, '[data-figure="timeline"] [data-event] not found');
+
+  // A timeline kind is a hue, a mark's shape and its name on the date line; an event of no kind is a ring.
+  const events = await page.locator(`${PART} ${FIGURE}[data-figure="timeline"] [data-event]`).evaluateAll((nodes) => nodes.map((node) => ({ shape: node.getAttribute("data-shape"), date: node.querySelector("[data-event-date]")?.textContent ?? "" })));
+  const shapeOf = { "· Landing": "circle", "· Setback": "diamond" };
+  step("each timeline kind has a shape and a name as well as a hue", events.length === 8 && events.every((event) => { const named = Object.keys(shapeOf).find((name) => event.date.endsWith(name)); return named ? event.shape === shapeOf[named] : event.shape === "ring"; }), JSON.stringify(events));
 
   // A flow node keeps focus through a resize across the layout steps, as a state does (figures-diagrams).
   const flowNode = page.locator(`${PART} ${FIGURE}[data-figure="flow"] [data-node]`).nth(3);
@@ -144,7 +182,7 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     statuses: node.querySelectorAll("[data-fig-status]").length,
     busy: node.querySelectorAll('[aria-busy="true"]').length,
   }));
-  step("each figure's status line is polite, and nothing is busy at rest", live.polite && live.statuses === 7 && live.busy === 0, JSON.stringify(live));
+  step("each figure's status line is polite, and nothing is busy at rest", live.polite && live.statuses === 12 && live.busy === 0, JSON.stringify(live));
 
   // Contrast and size, in both themes, on the gallery and the stress set.
   for (const theme of ["dark", "light"]) {
@@ -174,8 +212,9 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     }).filter((entry) => entry.moving || entry.duration > 100), MOVING.source);
     const atLoad = await animations();
     step("reduced motion: nothing moves or runs past 100 ms when the figures draw in", atLoad.length === 0, JSON.stringify(atLoad).slice(0, 300));
-    const bars = calm.locator(`${PART} ${FIGURE}[data-chart="bar"] [data-mark]`);
-    await bars.nth(1).hover();
+    // A drawing mounts within a screen and a half of the viewport, and the gallery is taller than that: draw them all.
+    await drawAll(calm);
+    await calm.locator(`${PART} ${FIGURE}[data-chart="bar"] [data-mark]`).nth(1).hover();
     await calm.locator(`${PART} ${FIGURE}[data-figure="parts"] [data-mark]`).first().hover();
     await calm.locator(`${PART} ${FIGURE}[data-chart="line"]`).getByRole("radio", { name: "Log" }).click();
     const afterInteraction = await animations();
@@ -190,6 +229,17 @@ export default async function figuresA11y({ page, origin, step, shot }) {
     await diagrams.getByRole("button", { name: "Back" }).last().click().catch(() => {});
     const afterDiagrams = await animations();
     step("reduced motion: the diagrams and the lesson move nothing and run nothing past 100 ms when used", afterDiagrams.length === 0 && hops.length === 0, JSON.stringify({ afterDiagrams: afterDiagrams.slice(0, 4), hops }));
+    // The quiz, the deck, the timeline and the plot: a pick and Next, a flip and a grade, a hovered event, a slider.
+    const lessons = calm.locator(PART);
+    await lessons.locator("[data-quiz-option]").first().click().catch(() => {});
+    await lessons.locator("[data-quiz-next]").first().click().catch(() => {});
+    await lessons.locator("[data-cards-deck]").first().click().catch(() => {});
+    await lessons.getByRole("button", { name: "Know it" }).first().click().catch(() => {});
+    await lessons.locator("[data-event]").nth(2).locator("[data-mark]").hover().catch(() => {});
+    await lessons.locator('[data-figure="plot"] input[type="range"]').first().focus().catch(() => {});
+    await calm.keyboard.press("ArrowRight").catch(() => {});
+    const afterLessons = await animations();
+    step("reduced motion: the quiz, the deck, the timeline and the plot move nothing and run nothing past 100 ms when used", afterLessons.length === 0, JSON.stringify(afterLessons.slice(0, 4)));
   } finally {
     await reduced.close();
   }

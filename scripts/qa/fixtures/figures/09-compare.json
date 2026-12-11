@@ -1,0 +1,87 @@
+{
+  "root": "compare",
+  "elements": {
+    "compare": {
+      "type": "Compare",
+      "props": {
+        "title": "Three laptops for a student who codes",
+        "options": [
+          {
+            "id": "air",
+            "name": "MacBook Air M4"
+          },
+          {
+            "id": "xps",
+            "name": "Dell XPS 13"
+          },
+          {
+            "id": "fw",
+            "name": "Framework 13"
+          }
+        ],
+        "criteria": [
+          {
+            "label": "Price",
+            "values": [
+              "$999",
+              "$1,149",
+              "$1,049"
+            ],
+            "best": "air"
+          },
+          {
+            "label": "RAM upgrade",
+            "values": [
+              "Soldered, set at purchase",
+              "Soldered, set at purchase",
+              "Two slots, up to 96 GB"
+            ],
+            "best": "fw"
+          },
+          {
+            "label": "Battery",
+            "values": [
+              "15 to 18 hours",
+              "10 to 13 hours",
+              "8 to 10 hours"
+            ],
+            "best": "air"
+          },
+          {
+            "label": "Linux",
+            "values": [
+              "Not supported",
+              "Works, some driver gaps",
+              "Officially supported"
+            ],
+            "best": "fw"
+          },
+          {
+            "label": "Ports",
+            "values": [
+              "2 USB-C, MagSafe, audio",
+              "2 USB-C",
+              "4 swappable slots, audio"
+            ],
+            "best": "fw"
+          },
+          {
+            "label": "Repairability",
+            "values": [
+              "Low: glued and soldered",
+              "Low",
+              "High: every part replaceable"
+            ],
+            "best": "fw"
+          }
+        ],
+        "verdict": {
+          "option": "fw",
+          "reason": "Linux runs without fuss, and you can add memory later as your projects grow."
+        },
+        "caption": "Starting prices in US dollars with 16 GB of memory"
+      },
+      "children": []
+    }
+  }
+}
