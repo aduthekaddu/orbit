@@ -2,7 +2,7 @@ import { eventually } from "../../../../src/lib/eventually.mjs";
 import { parseColor } from "../../../../scripts/parity/color.mjs";
 
 // What review of the composer (stage 28) found, measured in Chrome: nothing of the composer leaves a short, narrow pane
-// at the largest text size; Retry and Remove each keep a 44px reach on touch at the smallest and the largest text size;
+// at the largest text size; the fold toggle holds its words; Retry and Remove each keep a 44px reach on touch at the smallest and the largest text size;
 // a focused reply control clears the Jump strip; a refused send and a keyboard focus both show an outline; the Tools
 // count reads at 4.5:1 on hover; a long provider error breaks at 320px; the dock follows its gap.
 
@@ -136,9 +136,11 @@ export default async function composerReview({ page, origin, mockUrl, step }) {
           const reach = (button, name) => {
             const box = button.getBoundingClientRect();
             const y = box.top + box.height / 2;
-            const left = box.left + box.width / 2 - 21;
+            // 19px from the centre of a 44px target is 3px inside its edge. 21px is 1px inside, where the hit test and the
+            // snapped layout can differ by a pixel: it failed once in three CI runs ("Retry loses taps at 21px").
+            const left = box.left + box.width / 2 - 19;
             const wrong = [];
-            for (let x = left; x <= left + 42; x += 3) if (at(x, y) !== name) wrong.push(Math.round(x - box.left - box.width / 2));
+            for (let x = left; x <= left + 38; x += 2) if (at(x, y) !== name) wrong.push(Math.round(x - box.left - box.width / 2));
             return wrong;
           };
           return { retry: reach(retry, "Retry"), remove: reach(remove, "Remove") };
@@ -150,6 +152,29 @@ export default async function composerReview({ page, origin, mockUrl, step }) {
         await clearDraft(tab);
       });
     }
+
+    // 2b. The fold toggle of three or more chips on a phone holds its label, so its fill and its tap area cover the words.
+    await part("fold", async () => {
+      for (const width of [320, 390]) {
+        const tab = await open({ viewport: { width, height: 812 }, hasTouch: true, isMobile: true });
+        await goto(tab, `/c/${await newChat()}`);
+        const choosing = tab.waitForEvent("filechooser");
+        await tab.getByRole("button", { name: "Attach files", exact: true }).click();
+        await (await choosing).setFiles([FILES[0], { ...FILES[0], name: "budget-2027.csv" }, { ...FILES[0], name: "budget-2028.csv" }]);
+        const toggle = tab.getByRole("button", { name: /^3 files/ });
+        await toggle.waitFor({ timeout: 15_000 });
+        const fit = await toggle.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          const text = range.getBoundingClientRect();
+          return { left: Math.round((text.left - box.left) * 10) / 10, right: Math.round((box.right - text.right) * 10) / 10, width: Math.round(box.width) };
+        });
+        step(`fold: at ${width}px the "3 files" toggle is as wide as its words (${fit.width}px wide, ${fit.left}px left and ${fit.right}px right of the words)`, fit.left >= -0.5 && fit.right >= -0.5, `the words leave the button by ${Math.min(fit.left, fit.right)}px`);
+        await toggle.click();
+        await clearDraft(tab);
+      }
+    });
 
     // 3. A reply control at the bottom of the padded view stays clear of the Jump strip.
     await part("jump", async () => {

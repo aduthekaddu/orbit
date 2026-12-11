@@ -48,9 +48,19 @@ export default async function emptyChat({ page, origin, step, shot }) {
   const rows = mobile.getByRole("navigation", { name: "Recent chats" }).getByRole("link");
   await rows.first().waitFor({ timeout: 15_000 });
   const heights = (await rows.evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height))).map(Math.round);
-  step("phone header shows Untitled", (await count(mobile.getByRole("heading", { name: "Untitled" }))) === 1, "header is not Untitled");
+  // The prototype's empty chat reads New chat in its header. The sidebar says Untitled for the same chat so the list does not repeat the New chat button.
+  step("phone header shows New chat", (await count(mobile.getByRole("heading", { name: "New chat", exact: true }))) === 1, "header is not New chat");
   step("recent chats are 40px rows on a phone", heights.length > 0 && heights.every((height) => height >= 40), `heights ${heights.join(", ")}`);
   await shot("phone-390x844", mobile);
+  // A draft has no row in the list yet and reads New chat too, on a phone and on a desktop.
+  await mobile.goto(`${origin}/new`);
+  await mobile.waitForURL(/\/c\/[^/?]+/, { timeout: 15_000 });
+  await mobile.getByRole("textbox").waitFor({ timeout: 10_000 });
+  step("phone header of a draft shows New chat", (await count(mobile.getByRole("heading", { name: "New chat", exact: true }))) === 1, "header is not New chat");
+  await page.goto(`${origin}/new`);
+  await page.waitForURL(/\/c\/[^/?]+/, { timeout: 15_000 });
+  await page.getByRole("textbox").waitFor({ timeout: 10_000 });
+  step("desktop header of a draft shows New chat", (await count(page.getByRole("heading", { name: "New chat", exact: true }))) === 1, "header is not New chat");
   await phone.close();
   for (const chat of [id, older]) {
     const removed = await page.request.delete(`${origin}/api/chats/${chat}`);

@@ -137,6 +137,35 @@ export default async function designPagesReview({ page, origin, mockUrl, useProv
       const after = await eventually(async () => (await kind.textContent())?.trim(), (text) => text !== before, { timeoutMs: 3_000, what: "Kind to change by keyboard" }).catch(() => before);
       step("the memory editor's Kind is a named combobox that changes by keyboard", after !== before, `${before} to ${after}; ${seen.join("; ")}`);
     });
+    // The final pass: a sentence keeps the spacing of its commas and periods. Tabular figures widen them in this font, which
+    // spaced "Dec 11, 2026" as "Dec 11 , 2026" in a memory's note and in the dream line.
+    await part("memory prose", async () => {
+      const target = await (await open({ width: 375, height: 812 })).newPage();
+      await goto(target, "/memory");
+      await target.getByText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/).first().waitFor({ timeout: 15_000 });
+      const wide = await target.evaluate(() => {
+        const found = [];
+        const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const el = node.parentElement;
+          const at = node.textContent.search(/[,.] /);
+          if (at < 0 || !el || el.closest("textarea, input, pre, code, svg") || !el.checkVisibility()) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + 1);
+          const drawn = range.getBoundingClientRect().width;
+          const probe = document.createElement("span");
+          probe.textContent = node.textContent[at];
+          probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-variant-numeric:normal";
+          el.appendChild(probe);
+          const plain = probe.getBoundingClientRect().width;
+          probe.remove();
+          if (drawn > plain + 0.4) found.push(`"${node.textContent.slice(Math.max(0, at - 8), at + 3).trim()}" ${drawn.toFixed(1)}px, plain ${plain.toFixed(1)}px`);
+        }
+        return found;
+      });
+      step("memory prose: commas and periods in a note and in the dream line keep their plain width", wide.length === 0, wide.slice(0, 3).join("; "));
+    });
     await part("MCP Auth", async () => {
       const target = await (await open({ width: 1440, height: 900 })).newPage();
       await goto(target, "/tools");
