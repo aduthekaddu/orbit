@@ -97,7 +97,7 @@ function MemoryStatus({ tool, dream, dreamFailed }: { tool: ToolView; dream: str
   return (
     <>
       <RowShell note={dream !== null} busy={testing}>
-        <RowText title="Memory" note={dream === null ? undefined : <span className={dreamFailed ? "tabular-nums text-destructive" : "tabular-nums"}>{dream}</span>} />
+        <RowText title="Memory" note={dream === null ? undefined : <span className={dreamFailed ? "text-destructive" : undefined}>{dream}</span>} />
         <RowControls>
           <StatusWord status={tool.status} />
           {canTest(tool.status) ? <TestButton testing={testing} onClick={test} /> : null}
@@ -266,7 +266,7 @@ export function MemoryList({
                     <RowText
                       title={memory.text}
                       note={
-                        <span className="tabular-nums">
+                        <span>
                           <span>{KIND_LABEL[memory.kind]}</span>
                           {inBrowser ? <> <span aria-hidden>·</span> <span>{memory.lastUsedAt ? `Used ${formatWhen(memory.lastUsedAt)}` : formatWhen(memory.createdAt)}</span></> : null}
                           {href ? <> <span aria-hidden>·</span>{" "}<Link href={href} className="set-link whitespace-normal">{memory.sourceTitle || "Chat"}</Link></> : null}

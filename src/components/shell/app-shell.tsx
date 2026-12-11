@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { chatLabel, focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "@/components/chat/chat-row-menu";
+import { focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "@/components/chat/chat-row-menu";
 import { Sidebar } from "@/components/chat/sidebar";
 import type { Role, UserId } from "@/lib/session";
 import { DESKTOP_QUERY } from "@/components/use-desktop";
@@ -484,7 +484,9 @@ export function AppShell({
   }
 
   const current = visibleChats.find((chat) => pathname === `/c/${chat.id}`);
-  const title = pathname === "/admin" && role === "admin" ? "Admin" : PAGE_TITLES[pathname] ?? (current && chatLabel(current.title));
+  // An empty chat reads New chat, as in the prototype. The sidebar says Untitled for it, so the list does not repeat the New chat button.
+  // A draft has no row in the list yet.
+  const title = pathname === "/admin" && role === "admin" ? "Admin" : PAGE_TITLES[pathname] ?? (pathname.startsWith("/c/") ? current?.title ?? "New chat" : undefined);
 
   // An open drawer hides the rest of the page from screen readers and clicks, so the notices go inside it then.
   const notices =

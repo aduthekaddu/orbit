@@ -89,7 +89,7 @@ export function ToolLine({ kind, props, end }: { kind: LineKind; props: ToolCall
   const line = (
     <>
       <KindIcon weight="bold" className="size-3.5 shrink-0" />
-      <span role="status" data-tool-status={end.status} className="flex min-w-0 shrink items-center gap-2">
+      <span role="status" data-tool-status={end.status} className={cn("flex min-w-0 items-center gap-2", detail ? "shrink-0" : "shrink")}>
         <ActivityLabel text={label} running={running} />
         {count && (
           <>
