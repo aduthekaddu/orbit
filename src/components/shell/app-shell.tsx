@@ -484,9 +484,8 @@ export function AppShell({
   }
 
   const current = visibleChats.find((chat) => pathname === `/c/${chat.id}`);
-  // An empty chat reads New chat, as in the prototype. The sidebar says Untitled for it, so the list does not repeat the New chat button.
-  // A draft has no row in the list yet.
-  const title = pathname === "/admin" && role === "admin" ? "Admin" : PAGE_TITLES[pathname] ?? (pathname.startsWith("/c/") ? current?.title ?? "New chat" : undefined);
+  // A chat that is still the stored default reads New chat, as in the prototype. The sidebar says Untitled for it, so the list does not repeat the New chat button.
+  const title = pathname === "/admin" && role === "admin" ? "Admin" : PAGE_TITLES[pathname] ?? current?.title;
 
   // An open drawer hides the rest of the page from screen readers and clicks, so the notices go inside it then.
   const notices =
