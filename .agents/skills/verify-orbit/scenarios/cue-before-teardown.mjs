@@ -78,7 +78,7 @@ function arm(page, { scope, cue }) {
       if (window.__order !== probe) return;
       if (probe.clicked && probe.frames.length < 60) {
         const root = document.querySelector(scope);
-        const nodes = cue === null ? [...(root?.querySelectorAll('a[data-home-link][aria-busy="true"] [data-slot="sidebar-wordmark"]) ?? [])] : [...(root?.querySelectorAll(cue) ?? [])].filter((node) => node.getAttribute("aria-busy") === "true");
+        const nodes = cue === null ? [...(root?.querySelectorAll('a[data-home-link][aria-busy="true"] [data-slot="sidebar-wordmark"]') ?? [])] : [...(root?.querySelectorAll(cue) ?? [])].filter((node) => node.getAttribute("aria-busy") === "true");
         probe.frames.push({
           waiting: nodes.some(visible),
           palette: stateOf(document.querySelector("[cmdk-root]")?.closest('[role="dialog"]')),
