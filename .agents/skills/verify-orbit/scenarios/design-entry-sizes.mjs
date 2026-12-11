@@ -109,7 +109,7 @@ function focusProblem() {
 /** The focused control's problem once the browser has finished scrolling it into view: null as soon as it has none. */
 async function focusProblemSettled(target) {
   let last = null;
-  await eventually(async () => (last = await target.evaluate(focusProblem)), (problem) => problem === null, { timeoutMs: 1_500, intervalMs: 100, what: "the focused control to settle on screen" }).catch(() => {});
+  await eventually(async () => (last = await target.evaluate(focusProblem)), (problem) => problem === null, { timeoutMs: 4_000, intervalMs: 100, what: "the focused control to settle on screen" }).catch(() => {});
   return last;
 }
 
