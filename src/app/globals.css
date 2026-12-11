@@ -1675,6 +1675,11 @@
     background-color: var(--line);
     pointer-events: none;
   }
+  /* The bar is sticky over the page's own scroll, so a control that scrolls into view from above (Shift+Tab, a focus
+     call) stops below it. The padding is the bar's height (h-12). */
+  :root:has([data-share-bar]) {
+    scroll-padding-top: 3rem;
+  }
   @supports (animation-timeline: scroll()) {
     [data-share-bar]::after {
       opacity: 0;
