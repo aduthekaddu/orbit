@@ -143,11 +143,18 @@ export default async function composerReview({ page, origin, mockUrl, step }) {
             for (let x = left; x <= left + 38; x += 2) if (at(x, y) !== name) wrong.push(Math.round(x - box.left - box.width / 2));
             return wrong;
           };
-          return { retry: reach(retry, "Retry"), remove: reach(remove, "Remove") };
+          // The sweep stops 3px inside each edge. The edges the two buttons face are also hit 1.5px inside (1px, and half a
+          // pixel for the hit test's rounding), from the measured bounds, so Retry cannot take the first pixels of Remove.
+          const [retryBox, removeBox] = [retry.getBoundingClientRect(), remove.getBoundingClientRect()];
+          const facing = [];
+          if (at(retryBox.right - 1.5, retryBox.top + retryBox.height / 2) !== "Retry") facing.push("Retry's last pixels");
+          if (at(removeBox.left + 1.5, removeBox.top + removeBox.height / 2) !== "Remove") facing.push("Remove's first pixels");
+          return { retry: reach(retry, "Retry"), remove: reach(remove, "Remove"), facing };
         });
         const problems = [];
         if (seen.retry.length) problems.push(`Retry loses taps at ${seen.retry.join(", ")}px from its centre`);
         if (seen.remove.length) problems.push(`Remove loses taps at ${seen.remove.join(", ")}px from its centre`);
+        if (seen.facing.length) problems.push(`taps within 1px of the edge between the buttons land on the other: ${seen.facing.join(" and ")}`);
         step(`retry-${size}: at ${size === "sm" ? "Small" : "Extra large"} text Retry and Remove each own a 44px reach with no taps landing on the other`, problems.length === 0, problems.join(" | "));
         await clearDraft(tab);
       });
