@@ -48,7 +48,9 @@ export default async function emptyChat({ page, origin, step, shot }) {
   const rows = mobile.getByRole("navigation", { name: "Recent chats" }).getByRole("link");
   await rows.first().waitFor({ timeout: 15_000 });
   const heights = (await rows.evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height))).map(Math.round);
-  step("phone header shows Untitled", (await count(mobile.getByRole("heading", { name: "Untitled" }))) === 1, "header is not Untitled");
+  // The prototype's empty chat reads New chat in its header. The sidebar says Untitled for the same chat so the list does not repeat the New chat button. A draft has no row yet and keeps an empty title (chat-manage).
+  const headerTitle = (await mobile.locator('[data-slot="header-title"]').textContent())?.trim();
+  step("phone header shows New chat", headerTitle === "New chat", `the header title reads ${JSON.stringify(headerTitle)}`);
   step("recent chats are 40px rows on a phone", heights.length > 0 && heights.every((height) => height >= 40), `heights ${heights.join(", ")}`);
   await shot("phone-390x844", mobile);
   await phone.close();

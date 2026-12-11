@@ -197,7 +197,8 @@ export function DraftAttachments({ files }: { files: ComposerFiles }) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className={cn(composerButtonClass, "h-auto min-h-touch w-auto px-2 text-meta", failed > 0 ? "text-destructive" : "text-muted-foreground")}
+          // The words stay, so a narrow composer does not shrink this button to the icon-only square of its neighbors.
+          className={cn(composerButtonClass, "h-auto min-h-touch w-auto px-2 text-meta @max-[31.25rem]/composer:w-auto @max-[31.25rem]/composer:px-2", failed > 0 ? "text-destructive" : "text-muted-foreground")}
         >
           <span aria-live="polite" className="tabular-nums">{chips.length} files{failed > 0 ? `, ${failed} failed` : ""}</span>
           <CaretDownIcon weight="bold" className={cn("size-3.5 transition-transform duration-(--dur-2) ease-out", expanded && "rotate-180")} />

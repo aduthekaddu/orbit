@@ -143,6 +143,9 @@ function fitIn({ minLine }) {
     if (root.matches("details, [data-tool-name]:not(section)") && line) {
       if (minLine && line.getBoundingClientRect().height < minLine - 0.5) problems.push(`${name} line is ${Math.round(line.getBoundingClientRect().height)} high, under ${minLine}`);
     }
+    // A line that previews what it saved keeps its own words whole: the preview gives way first.
+    const label = root.querySelector("[data-tool-label]");
+    if (label && root.querySelector("[data-tool-detail]") && label.scrollWidth > label.clientWidth + 1) problems.push(`${name}: the label is cut (${label.scrollWidth} > ${label.clientWidth}) while its preview shows`);
     for (const node of root.querySelectorAll("*")) {
       if (!node.checkVisibility({ checkVisibilityCSS: true }) || node.classList.contains("sr-only")) continue;
       const style = getComputedStyle(node);

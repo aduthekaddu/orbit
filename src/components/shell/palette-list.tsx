@@ -130,7 +130,7 @@ export function PaletteList({ open, search, onSearch, enterQueued, onEnterHandle
             <Command.Item value="New chat" onSelect={() => run("/new")} className={itemClass}>
               <NotePencilIcon weight="bold" className="size-4" />
               <span className="flex-1">New chat</span>
-              <ShortcutKbd name="newChat" />
+              <ShortcutKbd name="newChat" className="in-data-[selected=true]:text-muted-foreground" />
             </Command.Item>
             <Command.Item value="Settings" onSelect={() => run("/settings")} className={itemClass}>
               <GearSixIcon weight="bold" className="size-4" />

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
-import { ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
+import { composite, contrast, ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
 import { auditFloating } from "../../../../scripts/parity/audit.mjs";
 
 // Slice 26: the app shell (sidebar, rail, header, phone drawer, command palette, toasts) against the core prototype,
@@ -714,6 +714,12 @@ export default async function designShell({ page, origin, step, shot, useProvide
       }
       const selected = await read(desk, '[cmdk-item][data-selected="true"]');
       c.color("selected row fill", selected?.background ?? null, P.palette.parts.selected.background);
+      // The final pass: the shortcut in the selected row is text on the selected fill, and reads at 4.5:1 or more.
+      const hint = await read(desk, '[cmdk-item][data-selected="true"] [data-slot="kbd"]');
+      if (c.has("selected row shortcut", hint) && selected && surface) {
+        const ratio = contrast(hint.color, composite(selected.background, surface.background));
+        c.ok(`the shortcut in the selected row reads ${ratio.toFixed(2)}:1, under 4.5:1`, ratio >= 4.5);
+      }
       const rowIcon = await read(desk, "[cmdk-item] svg");
       if (c.has("row icon", rowIcon)) c.len("row icon", rowIcon.width, P.palette.parts.rowIcon.width).color("row icon color", rowIcon.color, P.palette.parts.rowIcon.color);
       const headings = await desk.locator("[cmdk-group-heading]").allInnerTexts();

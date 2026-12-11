@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { LONG_LABEL, seedPages } from "../pages-kit.mjs";
 
@@ -136,6 +138,59 @@ export default async function designPagesReview({ page, origin, mockUrl, useProv
       await target.keyboard.press("Enter");
       const after = await eventually(async () => (await kind.textContent())?.trim(), (text) => text !== before, { timeoutMs: 3_000, what: "Kind to change by keyboard" }).catch(() => before);
       step("the memory editor's Kind is a named combobox that changes by keyboard", after !== before, `${before} to ${after}; ${seen.join("; ")}`);
+    });
+    // The final pass: a sentence keeps the spacing of its commas and periods. Tabular figures widen them in this font, which
+    // spaced "Dec 11, 2026" as "Dec 11 , 2026" in a memory's note and in the dream line. A finished dream is seeded, so
+    // both the dream line and a dated note must be on the page and are measured on their own.
+    await part("memory prose", async () => {
+      const userId = (await (await page.request.get(`${origin}/api/auth/get-session`)).json())?.user?.id;
+      if (!userId) throw new Error("no signed-in account to seed a finished dream for");
+      const dreamDate = "2098-06-01";
+      const db = new Database(fileURLToPath(new URL("../../../../.verify/sandbox/data/orbit.db", import.meta.url)), { fileMustExist: true, timeout: 5_000 });
+      try {
+        db.prepare("DELETE FROM memory_runs WHERE user_id = ? AND date = ?").run(userId, dreamDate);
+        db.prepare(`INSERT INTO memory_runs (user_id, date, state, started_at, finished_at, chat_ids, done_chat_ids, retry_chat_ids, added, merged, error)
+          VALUES (?, ?, 'done', ?, ?, '["a","b"]', '["a","b"]', '[]', 3, 1, NULL)`).run(userId, dreamDate, Date.UTC(2026, 11, 11, 3, 0), Date.UTC(2026, 11, 11, 3, 5));
+        const target = await (await open({ width: 375, height: 812 })).newPage();
+        await goto(target, "/memory");
+        await target.getByText(/^Last dream /).first().waitFor({ timeout: 15_000 });
+        await target.getByText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/).first().waitFor({ timeout: 15_000 });
+        const read = await target.evaluate(() => {
+          const kinds = { "the dream line": /^Last dream /, "a memory's dated note": /^(Used )?[A-Z][a-z]{2} \d{1,2}, \d{4}/ };
+          const result = Object.fromEntries(Object.keys(kinds).map((name) => [name, { found: 0, wide: [] }]));
+          const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const el = node.parentElement;
+            const text = node.textContent.trim();
+            const name = Object.keys(kinds).find((key) => kinds[key].test(text));
+            if (!name || !el || !el.checkVisibility()) continue;
+            result[name].found += 1;
+            for (const match of node.textContent.matchAll(/[,.] /g)) {
+              const range = document.createRange();
+              range.setStart(node, match.index);
+              range.setEnd(node, match.index + 1);
+              const drawn = range.getBoundingClientRect().width;
+              const probe = document.createElement("span");
+              probe.textContent = match[0][0];
+              probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-variant-numeric:normal";
+              el.appendChild(probe);
+              const plain = probe.getBoundingClientRect().width;
+              probe.remove();
+              if (drawn > plain + 0.4) result[name].wide.push(`"${node.textContent.slice(Math.max(0, match.index - 8), match.index + 3).trim()}" ${drawn.toFixed(1)}px, plain ${plain.toFixed(1)}px`);
+            }
+          }
+          return result;
+        });
+        for (const [name, found] of Object.entries(read)) {
+          step(`memory prose: ${name} is on the page and its commas and periods keep their plain width`, found.found > 0 && found.wide.length === 0, found.found === 0 ? `${name} is not on the page` : found.wide.slice(0, 3).join("; "));
+        }
+      } finally {
+        try {
+          db.prepare("DELETE FROM memory_runs WHERE user_id = ? AND date = ?").run(userId, dreamDate);
+        } finally {
+          db.close();
+        }
+      }
     });
     await part("MCP Auth", async () => {
       const target = await (await open({ width: 1440, height: 900 })).newPage();
