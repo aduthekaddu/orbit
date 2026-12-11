@@ -171,11 +171,12 @@ export function entryScreens(token) {
       name: "invite-not-valid", who: "out", mode: "community", path: "/invite/not-a-real-token",
       ready: async (t) => { await heading(t, "Invite not valid"); await t.getByRole("link", { name: "Create account", exact: true }).waitFor({ timeout: 15_000 }); },
     },
-    { name: "first-run", who: "member", mode: "community", path: () => `/c/${randomUUID()}?new`, ready: async (t) => { await heading(t, "Connect a provider"); await t.locator("[data-connection-kind]").first().waitFor({ timeout: 15_000 }); } },
+    { name: "first-run", who: "member", mode: "community", path: () => `/c/${randomUUID()}?new`, ready: async (t) => { await heading(t, "Connect a provider"); await kindRowsSettled(t); } },
     ...["openai-compatible", "anthropic"].map((kind) => ({
       name: `first-run-${kind}-error`, who: "member", mode: "community", path: () => `/c/${randomUUID()}?new`,
       ready: async (t) => {
         await heading(t, "Connect a provider");
+        await kindRowsSettled(t);
         await refuse(t, "/api/connections", { error: LONG_ERROR });
         const form = t.locator(`[data-connection-form="${kind}"]`);
         await clickUntil(t.locator(`[data-connection-kind="${kind}"]`), form);
@@ -203,6 +204,17 @@ export function entryScreens(token) {
     },
   ];
 }
+
+/**
+ * Waits until the first run's two kinds are in the page once. The form's code loads on its own, and while it takes over
+ * from the server's HTML the page holds the list twice for a moment (CI read 4 rows once), the old one hidden.
+ */
+export const kindRowsSettled = (target) =>
+  eventually(
+    () => target.evaluate(() => { const all = [...document.querySelectorAll("[data-connection-kind]")]; return `${all.length}/${all.filter((el) => el.checkVisibility()).length}`; }),
+    (rows) => rows === "2/2",
+    { timeoutMs: 20_000, intervalMs: 100, what: "the two kind rows to be in the page once, both visible" },
+  );
 
 /**
  * Clicks until what the click shows is there. The first run's form loads on its own, and on a slow CPU a click can land

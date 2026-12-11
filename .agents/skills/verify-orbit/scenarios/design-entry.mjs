@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { parseColor } from "../../../../scripts/parity/color.mjs";
-import { addFormShown, clickUntil, entryScreens, openScreen, seedEntry, settled } from "../entry-kit.mjs";
+import { addFormShown, clickUntil, entryScreens, kindRowsSettled, openScreen, seedEntry, settled } from "../entry-kit.mjs";
 
 // Slice 32: the entry pages (sign in, sign up, invite, first run, the public share page, the not-found pages and the
 // Share dialog's panel) against the parts docs/slices/32.md names, as scripts/parity/extract-prototype.mjs read them
@@ -287,6 +287,7 @@ export default async function designEntry({ page, origin, useProvider, signInMem
       for (const [kind, before] of [["openai-compatible", 2], ["anthropic", 1]]) {
         const k = checker();
         await target.goto(`${origin}/c/${crypto.randomUUID()}?new`);
+        await kindRowsSettled(target);
         const form = target.locator(`[data-connection-form="${kind}"]`);
         await clickUntil(target.locator(`[data-connection-kind="${kind}"]`), form);
         k.equal(`${kind} fields before Add a name`, await form.locator("input:visible").count(), before);
