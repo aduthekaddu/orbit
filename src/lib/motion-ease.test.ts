@@ -45,7 +45,7 @@ test("the scan accepts each curve token beside the animation and ignores other m
   const source = [
     ...CURVES.map((curve) => `className="duration-(--dur-3) ${curve} data-[state=closed]:animate-out data-[state=open]:animate-in"`),
     'const row = "transition-colors hover:bg-fill-hover";',
-    'const reply = "animate-rise";',
+    'const loader = "animate-pulse-ring";',
   ].join("\n");
   assert.deepEqual(findOffCurveAnimations(source), []);
 });

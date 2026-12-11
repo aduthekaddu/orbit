@@ -92,7 +92,7 @@ export default async function settingsReview({ page, origin, mockUrl, step, shot
           await row(alternateLabel).getByText("Key unreadable", { exact: true }).waitFor({ state: "hidden" });
         } else {
           await addForm("Anthropic");
-          await dialog.getByLabel("Label").fill(alternateLabel);
+          await dialog.getByLabel("Name", { exact: true }).fill(alternateLabel);
           await dialog.getByLabel("API key").fill(fakeKey);
           const added = responseFor("POST", connectionsUrl);
           await button(dialog, "Add").click();
@@ -131,7 +131,7 @@ export default async function settingsReview({ page, origin, mockUrl, step, shot
       await dialog.getByLabel("API key").fill(fakeKey);
       await button(dialog, "Back").click();
       await button(dialog, "OpenAI-compatible").click();
-      const cleanLabel = await dialog.getByLabel("Label").inputValue() === "";
+      const cleanLabel = await dialog.getByLabel("Name", { exact: true }).inputValue() === "";
       const cleanKey = await dialog.getByLabel("API key").inputValue() === "";
       record("switching provider clears the label and key", cleanLabel && cleanKey, `label empty=${cleanLabel}, key empty=${cleanKey}`);
       await shot(`provider-switch-${layout}`, dialog);
@@ -180,13 +180,13 @@ export default async function settingsReview({ page, origin, mockUrl, step, shot
       }
 
       await addForm("Anthropic");
-      await dialog.getByLabel("Label").fill(addedLabel);
+      await dialog.getByLabel("Name", { exact: true }).fill(addedLabel);
       await dialog.getByLabel("API key").fill(fakeKey);
       await checkPending("POST", connectionsUrl, "Add connection", "Add", async (cancel, locked) => {
         if (!locked) await cancel.click();
       }, addedLabel, "visible");
       await button(page, `Edit ${targetLabel}`).click();
-      await dialog.getByLabel("Label").fill(renamedLabel);
+      await dialog.getByLabel("Name", { exact: true }).fill(renamedLabel);
       await checkPending("PATCH", `${connectionsUrl}/${target}`, "Edit connection", "Save", () => page.keyboard.press("Escape"), renamedLabel, "visible");
       await button(page, `Delete ${renamedLabel}`).click();
       await checkPending("DELETE", `${connectionsUrl}/${target}`, `Delete ${renamedLabel}?`, "Delete", () => page.mouse.click(8, 8), renamedLabel, "hidden");

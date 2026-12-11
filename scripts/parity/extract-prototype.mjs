@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Reads the numbers the app must match from the core prototype and writes them, with the SHA-256 of every prototype
 // file the browser read, to .agents/skills/verify-orbit/data/prototype-core.json. The design-tokens and
-// design-primitives, design-thread and design-composer browse scenarios compare the running app with this file.
+// design-primitives, design-thread, design-composer and design-entry browse scenarios compare the running app with this file.
 //
 //   node scripts/parity/extract-prototype.mjs /home/ubuntu/orbit-redesign/proto/core
 //
@@ -309,6 +309,50 @@ async function open(browser, file, query, options = {}) {
   await page.goto(`${origin}/${file}?${new URLSearchParams(query)}`);
   await page.evaluate(() => document.fonts.ready);
   return { context, page };
+}
+
+// The parts the entry pages (sign in, first run, the share page; slice 32) are built from, in one theme: the wordmark,
+// the page title, a settings row's least height on a desktop and a phone, the neutral button at rest and on hover, an
+// empty-chat start row at rest and on hover (the first run's kind rows), a sidebar row's hover fill, and --col-w.
+async function entryParts(browser, theme) {
+  const chat = await open(browser, "chat.html", { theme, accent: "pear" });
+  const wordmark = await pageOf(chat.page, ".wordmark");
+  await chat.page.locator(".sb-search").hover();
+  await chat.page.evaluate(settled);
+  const sbRowHover = await partOf(chat.page, ".sb-search", "::before");
+  const colW = await chat.page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--col-w")));
+  await chat.context.close();
+  if (!(colW > 0)) throw new Error("--col-w did not resolve");
+
+  const settings = await open(browser, "settings.html", { theme, accent: "pear" });
+  const pageTitle = await pageOf(settings.page, ".page-title");
+  const setRowMin = { 1440: (await pageOf(settings.page, "#connections .set-row")).minHeight };
+  const btn = await pageOf(settings.page, ".btn.set-test");
+  await settings.page.locator(".btn.set-test").first().hover();
+  await settings.page.evaluate(settled);
+  const btnHover = await pageOf(settings.page, ".btn.set-test");
+  await settings.page.setViewportSize({ width: 375, height: 812 });
+  await settings.page.evaluate(settled);
+  setRowMin[375] = (await pageOf(settings.page, "#connections .set-row")).minHeight;
+  await settings.context.close();
+
+  const empty = await open(browser, "empty.html", { theme, accent: "pear" });
+  await empty.page.mouse.move(0, 0);
+  await empty.page.evaluate(settled);
+  const startRow = await pageOf(empty.page, "#recents .start-row");
+  await empty.page.locator("#recents .start-row").first().hover();
+  await empty.page.evaluate(settled);
+  const startRowHover = await pageOf(empty.page, "#recents .start-row");
+  await empty.context.close();
+  return {
+    wordmark,
+    pageTitle,
+    setRowMin,
+    btn: { ...btn, hoverBackground: btnHover.background },
+    startRow: { ...startRow, hoverBackground: startRowHover.background },
+    sbRowHover: sbRowHover.background,
+    colW,
+  };
 }
 
 // Opens a part, reads its motion in and out, and returns both with the part's box while open.
@@ -1274,6 +1318,8 @@ try {
   const summarize = ({ box, rest, enter, exit, backdrop }) => ({ ...withTransitions(box), rest, enter, exit, backdrop });
   say("shell");
   const shellParts = await shell(browser);
+  say("entry");
+  const entry = { dark: await entryParts(browser, "dark"), light: await entryParts(browser, "light") };
   say("composer");
   const composer = await composerParts(browser);
 
@@ -1306,6 +1352,7 @@ try {
       controls: reducedControls,
     },
     shell: shellParts,
+    entry,
     composer,
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });

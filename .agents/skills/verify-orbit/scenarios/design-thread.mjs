@@ -846,9 +846,8 @@ export default async function designThread({ page, origin, mockUrl, step, shot }
       const found = await tab.evaluate(() => ({
         marks: document.querySelectorAll('[data-message-id] svg[viewBox="0 0 24 24"], [data-message-role] svg[viewBox="0 0 24 24"]').length,
         mono: [...document.querySelectorAll("[data-reply-label], [data-branch-picker], [data-branch-picker] *")].filter((el) => /Commit Mono/.test(getComputedStyle(el).fontFamily)).length,
-        rise: document.querySelectorAll("[data-message-id].animate-rise, [data-message-role].animate-rise").length,
       }));
-      step("leftovers: no OrbitMark, no animate-rise and no mono label in a message", found.marks === 0 && found.mono === 0 && found.rise === 0, JSON.stringify(found));
+      step("leftovers: no 24px mark drawing and no mono label in a message", found.marks === 0 && found.mono === 0, JSON.stringify(found));
     });
 
     // 10. A new prompt lands with the pop curve, and nothing else in the thread animates in.

@@ -5,7 +5,7 @@ import { CheckIcon } from "@phosphor-icons/react";
 import { SHARE_EXPIRIES, SHARE_LINK_CHANGED, type ChatShare } from "@/lib/share/contract";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/components/chat/use-copy";
-import { OrbitMark } from "@/components/orbit-mark";
+import { Status, type StatusTone } from "@/components/page/status";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,15 +15,15 @@ import { SharedPage } from "./shared-thread";
 
 type Dispatch = (event: ShareEvent) => void;
 
-const STATUS: Record<LinkStatus, { label: string; dot: string }> = {
-  checking: { label: "Checking link", dot: "bg-muted-foreground/40" },
-  unknown: { label: "Could not check the link", dot: "bg-destructive" },
-  none: { label: "Not shared", dot: "bg-muted-foreground/40" },
-  current: { label: "Shared", dot: "bg-success" },
-  live: { label: "Shared", dot: "bg-success" },
-  unsaved: { label: "Shared, expiry not saved", dot: "bg-warning" },
-  outdated: { label: "Shared, older version", dot: "bg-warning" },
-  expired: { label: "Link expired", dot: "bg-muted-foreground" },
+const STATUS: Record<LinkStatus, { label: string; tone: StatusTone }> = {
+  checking: { label: "Checking link", tone: "idle" },
+  unknown: { label: "Could not check the link", tone: "unreachable" },
+  none: { label: "Not shared", tone: "idle" },
+  current: { label: "Shared", tone: "working" },
+  live: { label: "Shared", tone: "working" },
+  unsaved: { label: "Shared, expiry not saved", tone: "limited" },
+  outdated: { label: "Shared, older version", tone: "limited" },
+  expired: { label: "Link expired", tone: "idle" },
 };
 
 /** One sentence on who can read what, and what the next press does. Dates are the reader's own. */
@@ -79,9 +79,8 @@ function noticeText(notice: ShareNotice | null, status: LinkStatus): { text: str
 
 function Waiting({ label }: { label: string }) {
   return (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <OrbitMark busy tone="accent" className="size-4" />
-      {label}
+    <p role="status">
+      <Status busy>{label}</Status>
     </p>
   );
 }
@@ -103,7 +102,7 @@ function LinkField({ share, primary, copyRef }: { share: ChatShare; primary: boo
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 items-center gap-2">
-        <p data-evidence-redact className="h-9 min-w-0 flex-1 truncate rounded-md border bg-sunken px-3 font-mono text-meta leading-9 select-all">{share.url}</p>
+        <p data-evidence-redact className="h-8 min-w-0 flex-1 truncate rounded-md bg-sunken px-3 py-1.5 font-mono text-code select-all">{share.url}</p>
         <Button ref={copyRef} variant={primary ? "default" : "ghost"} onClick={() => copy(share.url)} className="shrink-0 pointer-coarse:h-11">
           {copied ? <CheckIcon weight="regular" className="size-3.5" /> : null}
           Copy link
@@ -120,9 +119,9 @@ function ExpiryField({ state, share, now, dispatch }: { state: ShareFlow; share:
   const busy = state.pending?.kind === "publish";
   const ends = share?.expiresAt && state.expiry === share.expiry && Date.parse(share.expiresAt) > now ? `Ends ${shareDate(share.expiresAt)}` : null;
   return (
-    <>
-      <dt><Label htmlFor={id} className="text-meta font-normal text-muted-foreground">Expires</Label></dt>
-      <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+    <div data-set-row="">
+      <dt data-set-label=""><Label htmlFor={id}>Expires</Label></dt>
+      <dd data-set-ctl="" className="min-w-0 max-w-full flex-wrap gap-y-1">
         <Select
           value={state.expiry ?? "never"}
           disabled={state.expiry === null || busy}
@@ -140,7 +139,7 @@ function ExpiryField({ state, share, now, dispatch }: { state: ShareFlow; share:
         </Select>
         {ends ? <span className="text-meta text-muted-foreground">{ends}</span> : null}
       </dd>
-    </>
+    </div>
   );
 }
 
@@ -190,28 +189,29 @@ function LinkPanel({ state, dispatch, now, onClose, className }: { state: ShareF
   useHandOff(panel, answered?.back === "action" ? primaryRef : stopRef, answered);
   useEffect(() => { if (discarding) keepRef.current?.focus(); }, [discarding]);
 
-  const { label, dot } = STATUS[status];
+  const { label, tone } = STATUS[status];
   const line = statusLine(status, share, hasUnsavedExpiry(state));
   return (
     <section ref={panel} aria-label="Link" className={cn("flex min-w-0 flex-col gap-4 sm:gap-5", className)}>
       <div className="flex min-w-0 flex-col gap-1.5">
-        <p className="flex items-center gap-2 text-sm font-medium" data-link-status={status}>
-          {status === "checking" ? <OrbitMark busy tone="accent" className="size-4" /> : <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />}
-          {label}
+        <p>
+          <Status tone={tone} busy={status === "checking"} data-link-status={status} className="font-ui-strong whitespace-normal text-foreground">
+            {label}
+          </Status>
         </p>
         {line ? <p className="text-sm text-muted-foreground">{line}</p> : null}
         {status === "unknown" ? (
-          <Button variant="outline" size="sm" onClick={() => dispatch({ type: "link-retry" })} className="w-fit pointer-coarse:h-11">Retry</Button>
+          <Button onClick={() => dispatch({ type: "link-retry" })} className="w-fit pointer-coarse:h-11">Retry</Button>
         ) : null}
       </div>
 
       {state.link.status === "ready" ? (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-sm">
+        <dl>
           {left ? (
-            <>
-              <dt className="text-meta text-muted-foreground">Left out</dt>
-              <dd className="min-w-0 break-words">{left}</dd>
-            </>
+            <div data-set-row="">
+              <dt data-set-label="" className="text-sm">Left out</dt>
+              <dd data-set-ctl="" className="min-w-0 max-w-full text-sm break-words">{left}</dd>
+            </div>
           ) : null}
           <ExpiryField state={state} share={share} now={now} dispatch={dispatch} />
         </dl>
@@ -227,8 +227,9 @@ function LinkPanel({ state, dispatch, now, onClose, className }: { state: ShareF
           onClick={() => { if (canPublish) dispatch({ type: "publish" }); }}
           className={fullWidth}
         >
-          {publishing ? <OrbitMark busy tone="mono" className="size-4" /> : null}
-          {publishing ? ACTION_LABEL[action].busy : ACTION_LABEL[action].idle}
+          <span data-pending-label={publishing ? "" : undefined} data-text={publishing ? ACTION_LABEL[action].busy : ACTION_LABEL[action].idle}>
+            {publishing ? ACTION_LABEL[action].busy : ACTION_LABEL[action].idle}
+          </span>
         </Button>
       ) : null}
 
@@ -278,7 +279,7 @@ function LinkPanel({ state, dispatch, now, onClose, className }: { state: ShareF
         </Ask>
       ) : share ? (
         <div className="border-t pt-4 lg:mt-auto">
-          <Button ref={stopRef} variant="ghost" aria-disabled={pending !== null || undefined} onClick={() => dispatch({ type: "stop" })} className={cn(fullWidth, "text-destructive hover:text-destructive")}>
+          <Button ref={stopRef} variant="destructive" aria-disabled={pending !== null || undefined} onClick={() => dispatch({ type: "stop" })} className={fullWidth}>
             Stop sharing
           </Button>
         </div>
@@ -308,7 +309,7 @@ function PreviewPane({ state, dispatch, className }: { state: ShareFlow; dispatc
           <p role="alert" className="text-sm text-destructive">
             {candidate.tooLarge ? "This branch is too large to share. The limit is 5 MB." : "Could not load the preview."}
           </p>
-          <Button variant="outline" size="sm" onClick={() => dispatch({ type: "preview-retry" })} className="pointer-coarse:h-11">Retry</Button>
+          <Button onClick={() => dispatch({ type: "preview-retry" })} className="pointer-coarse:h-11">Retry</Button>
         </div>
       );
       break;

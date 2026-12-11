@@ -419,7 +419,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
       }
       const collapse = await read(desk, 'aside button[aria-label="Close sidebar"]');
       if (c.has("Close sidebar", collapse)) c.len("collapse width", collapse.width, P.collapse.width).len("collapse height", collapse.height, P.collapse.height);
-      c.ok("an orbit mark is still drawn in the sidebar", (await desk.locator("aside svg ellipse, aside [class*='animate-orbit']").count()) === 0);
+      c.ok("a drawing is still in the sidebar", (await desk.locator("aside svg ellipse").count()) === 0);
       step("sidebar: 264 wide on the sidebar surface with its hairline, a 52px top with the Orbit wordmark (16/20 at 650) and a 32px collapse button, no logo drawing", c.problems.length === 0, c.text());
 
       const r = checker();
@@ -1019,11 +1019,11 @@ export default async function designShell({ page, origin, step, shot, useProvide
       const heading = main.getByRole("heading", { level: 1 });
       const text = await heading.first().innerText({ timeout: 10_000 }).catch(() => "");
       c.ok(`the first-run page has its heading (got "${text}")`, /Connect a provider|Choose a model|Provider unavailable/.test(text));
-      const figure = await main.locator("svg").first().boundingBox().catch(() => null);
-      c.ok("the provider setup drawing is on the page", Boolean(figure) && figure.width >= 100);
+      // Slice 32 gave the first run the page frame and a 22px title, and took its drawing away (design-entry checks the rest).
       const style = await heading.first().evaluate((node) => ({ size: parseFloat(getComputedStyle(node).fontSize), weight: Number(getComputedStyle(node).fontWeight) })).catch(() => null);
-      c.ok(`the heading keeps its 20px size at weight 600 (got ${style?.size}px at ${style?.weight})`, style?.size === 20 && style?.weight === 600);
-      step("first run: the setup page keeps its drawing, heading and form while the shell offsets it", c.problems.length === 0, c.text());
+      c.ok(`the heading is the 22px page title at weight 650 (got ${style?.size}px at ${style?.weight})`, style?.size === 22 && style?.weight === 650);
+      c.ok("the first run is not in the page frame", (await main.locator("[data-page-frame] [data-first-run]").count()) === 1);
+      step("first run: the setup page keeps its heading and form in the page frame while the shell offsets it", c.problems.length === 0, c.text());
     });
 
     // 12. Expanding from the rail: a long title stays clear of Share and Files, and a reversal starts where the title is.

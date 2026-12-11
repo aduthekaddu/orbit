@@ -10,7 +10,6 @@ import test from "node:test";
 
 const SCANNED = ["src/**/*.{ts,tsx,mjs,js,css,svg}", ".agents/skills/verify-orbit/**/*.{mjs,js}", "scripts/**/*.{ts,mjs,js,sh}"];
 const SKIPPED = [
-  /^src\/vendor\//,
   /^scripts\/codemod\//,
   /^src\/lib\/(legacy-names|token-codemod)\.test\.ts$/,
   // Scanners whose fixtures name the old spelling they reject.
@@ -37,7 +36,7 @@ type Leftover = { file: string; name: RegExp; slice: string };
 // Code, JSON and identifiers keep the mono face. A label, a timestamp, a model name or a number does not.
 const CODE_FACE: { file: string; contains: string }[] = [
   { file: "src/app/globals.css", contains: "font-family: var(--font-mono)" },
-  { file: "src/components/share/share-view.tsx", contains: "px-3 font-mono text-meta leading-9 select-all" },
+  { file: "src/components/share/share-view.tsx", contains: "px-3 py-1.5 font-mono text-code select-all" },
   { file: "src/components/tools/mcp-call-card.tsx", contains: "font-mono" },
   { file: "src/components/tools/mcp-servers.tsx", contains: "font-mono" },
   { file: "src/components/tools/code-run.tsx", contains: "font-mono" },
@@ -54,9 +53,6 @@ const CODE_FACE: { file: string; contains: string }[] = [
 ];
 
 const LEFTOVERS: Leftover[] = [
-  { file: "src/app/globals.css", name: /--hairline-/, slice: "26, 27, 31, 32 (the slice that removes the last hairline figure)" },
-  { file: "src/components/share/shared-thread.tsx", name: /^font-mono$/, slice: "32" },
-  { file: "src/components/auth/auth-demo.css", name: /^#/, slice: "32" },
   { file: "src/app/icon.svg", name: /^#/, slice: "26" },
   // The sandboxed artifact document sets its own --background, --ring and the rest from ARTIFACT_THEME_TOKENS.
   { file: "src/lib/artifacts/document.ts", name: /^--/, slice: "none: the frame's own variables" },

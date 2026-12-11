@@ -8,7 +8,7 @@ import { findBlock, parseCss } from "./css-tokens";
 // outline-none or outline-hidden must mark focus some other way, and the old box-shadow rings must be gone.
 
 const SOURCES = ["src/**/*.ts", "src/**/*.tsx"];
-const SKIPPED = [/\.test\.tsx?$/, /^src\/vendor\//];
+const SKIPPED = [/\.test\.tsx?$/];
 const STRING = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
 const RING = /(?<![\w-])(?:[\w-]+(?:\[[^\]\s]*\])?:)*(?:ring-focus|ring-ring(?:\/\d+)?|ring-\d+|ring-\[[^\]]+\]|ring-inset|ring-offset-\d+)(?![\w-])/g;
 const RING_VARIANT = /(?:^|:)(?:focus|focus-visible|focus-within|has-focus-visible|aria-invalid|group-focus-visible|peer-focus-visible)(?::|$)/;

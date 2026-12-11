@@ -343,7 +343,7 @@ async function checkArtifact(page, { label, origin, chatId, step, shot }) {
     async () => ({
       streaming: (await card.getAttribute("data-streaming")) === "true",
       openDisabled: await open.isDisabled().catch(() => null),
-      lit: (await card.locator('[class*="shimmer-text"]').count()) > 0 && (await card.locator('[class*="animate-orbit"]').count()) === 0,
+      lit: (await card.locator('[class*="shimmer-text"]').count()) > 0,
     }),
     (state) => state.streaming,
     { timeoutMs: 5_000, what: "the card to show streaming" },

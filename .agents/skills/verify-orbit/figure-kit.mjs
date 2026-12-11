@@ -186,10 +186,13 @@ export async function drawAll(page) {
   await settled(page);
 }
 
-/** Waits until no finite animation runs on the page, so a measurement sees the drawn state. */
+/**
+ * Waits until no finite animation runs on the page, so a measurement sees the drawn state. A scroll-driven animation
+ * (the share page bar's hairline) runs for as long as the page does, so only animations on the document's clock count.
+ */
 export async function settled(page, timeoutMs = 15_000) {
   await eventually(
-    () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity).length),
+    () => page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline && a.playState === "running" && a.effect?.getTiming().iterations !== Infinity).length),
     (running) => running === 0,
     { timeoutMs, what: "every figure animation finished" },
   );

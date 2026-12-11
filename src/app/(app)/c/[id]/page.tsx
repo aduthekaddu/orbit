@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { ChatPanel } from "@/components/chat/chat-panel";
-import { LazyFigure } from "@/components/lazy-figure";
 import { FirstRun } from "@/components/settings/lazy-first-run";
 import { getModelDefaults } from "@/lib/connections";
 import { effortLevels } from "@/lib/effort";
@@ -61,12 +60,10 @@ export default async function ChatPage({
       title = resolved.reason === "no-model" && connections.length > 0 ? "Choose a model" : "Provider unavailable";
     }
     return (
-      <div data-pane-move="half" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto pt-[8vh] scrollbar-thin">
-        <div className="w-40 animate-rise">
-          <LazyFigure name="plug" />
-        </div>
-        <div className="mx-auto w-full max-w-page px-6 py-10">
-          <h1 className="mb-6 text-xl font-semibold tracking-tight">{title}</h1>
+      // The page frame of Settings with a 30rem column (docs/slices/32.md, globals.css [data-first-run]).
+      <div data-page-frame="" data-pane-frame="" data-pane-move="half" className="scrollbar-thin">
+        <div data-page-column="" data-first-run="">
+          <h1 className="text-h1 text-foreground">{title}</h1>
           <FirstRun reason={resolved.reason} initialConnections={connections} defaults={getModelDefaults(session.user.id)} canManageConnections={canManageConnections} />
         </div>
       </div>

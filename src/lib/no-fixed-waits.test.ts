@@ -88,7 +88,6 @@ const ALLOWED: { file: string; count: number; reason: string }[] = [
   { file: "src/lib/test-runner.test.ts", count: 1, reason: "Waits 200 ms after the first SIGINT to verify a SIGTERM-ignoring test file is still running before sending the second SIGINT." },
   { file: "src/lib/tools/github.test.ts", count: 7, reason: "Four races assert a call or close returns within its deadline (500 ms, 800 ms, 1 s), two pauses (50 ms, 100 ms) assert that no held or post-close request reaches the server, and one 400 ms pause waits past the 300 ms setup window under test." },
   { file: "src/lib/tools/tavily-signal.test.ts", count: 4, reason: "The delays are the behavior under test: a slow Tavily call (150 ms), a slow fixture response (100 ms), and a search deadline (100 ms)." },
-  { file: "src/vendor/stageshow/act.test.ts", count: 1, reason: "A requestAnimationFrame stand-in for the code under test, not a wait." },
 ];
 
 function scannedFiles() {
