@@ -91,7 +91,7 @@ export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
       </Field>
       <div className="mt-2 flex flex-col gap-3">
         <FormError message={submit.status === "failed" ? submit.error : ""} />
-        <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"}>Sign in</SubmitButton>
+        <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"} saying="Signing in">Sign in</SubmitButton>
       </div>
       {signupOpen ? <QuietLink href="/signup">Create account</QuietLink> : null}
     </form>
@@ -147,7 +147,7 @@ export function SignupForm({ inviteToken, signIn = true }: { inviteToken?: strin
       </Field>
       <div className="mt-2 flex flex-col gap-3">
         <FormError message={submit.status === "failed" ? submit.error : ""} />
-        <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"}>Create account</SubmitButton>
+        <SubmitButton pending={submit.status === "pending" || submit.status === "succeeded"} saying="Creating account">Create account</SubmitButton>
       </div>
       {signIn ? <QuietLink href="/login">Sign in</QuietLink> : null}
     </form>
@@ -177,17 +177,23 @@ function FormError({ message }: { message: string }) {
   );
 }
 
-function SubmitButton({ pending, children }: { pending: boolean; children: string }) {
+function SubmitButton({ pending, saying, children }: { pending: boolean; saying: string; children: string }) {
   // Disabled in the server's HTML and until the scripts run. A press before that would submit the bare form, which
   // reloads the page and empties the fields. While the request runs the button keeps focus and its name, and the
-  // label's shimmer is the wait (globals.css, [data-pending-label]).
+  // label's shimmer is the wait (globals.css, [data-pending-label]). After Enter in a field focus stays in that field,
+  // where the button's aria-busy is not announced, so a live region that is in the page from the start says it too.
   const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
   return (
-    <Button type="submit" data-ink="" disabled={!ready} aria-disabled={pending || undefined} aria-busy={pending} className={INK_BUTTON}>
-      <span data-pending-label={pending ? "" : undefined} data-text={children}>
-        {children}
-      </span>
-    </Button>
+    <>
+      <Button type="submit" data-ink="" disabled={!ready} aria-disabled={pending || undefined} aria-busy={pending} className={INK_BUTTON}>
+        <span data-pending-label={pending ? "" : undefined} data-text={children}>
+          {children}
+        </span>
+      </Button>
+      <p role="status" className="sr-only">
+        {pending ? saying : ""}
+      </p>
+    </>
   );
 }
 
