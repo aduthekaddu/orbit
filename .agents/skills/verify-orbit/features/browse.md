@@ -409,16 +409,18 @@ Screenshots: `typed-before-scripts.png`, `refused.png`.
 
 ### thread-map
 
-Sends three `[qa:plain]` prompts. Types two lines in the composer and presses `Alt+ArrowUp`. Then moves focus off the composer without scrolling and reads the current prompt from the map. Presses `Alt+ArrowUp` again and checks that focus moves to the prompt before it.
+Sends three `[qa:plain]` prompts. Types two lines in the composer and presses `Alt+ArrowUp`. Then moves focus off the composer without scrolling and reads the current prompt from the map. Presses `Alt+ArrowUp` again and checks that focus moves to the prompt before it. Then, with the pointer away from the rail, it tabs onto the first prompt row of the open list, blurs the row and focuses it again at once (as `focus-rings` does at each stop), waits for the list's own transitions to end, and checks that the list is still open and visible with the row focused and outlined. Last, it presses Escape on the trigger and then Tab, and checks that focus does not land on a row of the closing list.
 
 Pass lines:
 
 ```
 PASS Alt+Up in the composer keeps focus in the composer
 PASS Alt+Up on the page moves focus to the previous prompt
+PASS a prompt row keeps keyboard focus and its outline after focus leaves it and returns
+PASS Tab right after Escape skips the prompt rows of the closing list
 ```
 
-Screenshots: `composer.png`, `page.png`.
+Screenshots: `composer.png`, `page.png`, `row-refocused.png`.
 
 ### thread-first-paint
 
