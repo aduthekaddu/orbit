@@ -162,19 +162,20 @@ function DeleteConnection({ connection, onCancel, onDeleted }: { connection: Pub
 }
 
 /**
- * Adds a connection (kind first, as a list of rows, then its fields) or edits one. A blank key on edit keeps the saved
- * key. `nameOnRequest` (the first run) asks for the address and the key first and keeps the name behind "Add a name".
+ * Adds a connection (kind first, then its fields) or edits one. A blank key on edit keeps the saved key. `firstRun`
+ * gives the first run's own layout: the kinds as rows, Back above the fields, and the name behind "Add a name". The
+ * Settings dialog keeps its two kind buttons, its Name field first and Back in the footer.
  */
 export function ConnectionForm({
   editing,
   onSaved,
   onCancel,
-  nameOnRequest = false,
+  firstRun = false,
 }: {
   editing?: PublicConnection;
   onSaved: (connection: PublicConnection) => void;
   onCancel?: () => void;
-  nameOnRequest?: boolean;
+  firstRun?: boolean;
 }) {
   const ids = useId();
   const [kind, setKind] = useState<ConnectionKind | null>(editing?.kind ?? null);
@@ -182,7 +183,7 @@ export function ConnectionForm({
   const [label, setLabel] = useState(editing?.label ?? "");
   const [baseUrl, setBaseUrl] = useState(editing?.kind === "openai-compatible" ? editing.baseUrl : "");
   const [apiKey, setApiKey] = useState("");
-  const [naming, setNaming] = useState(!nameOnRequest);
+  const [naming, setNaming] = useState(!firstRun);
   const nameField = useRef<HTMLInputElement>(null);
   const [state, dispatch] = useReducer(submitTransition, idleSubmit);
   const latest = useLatestRequest();
@@ -200,33 +201,51 @@ export function ConnectionForm({
     );
   }
 
+  function choose(option: ConnectionKind) {
+    if (option !== kind) {
+      setLabel(option === "anthropic" ? KIND_LABELS.anthropic : "");
+      setBaseUrl("");
+      setApiKey("");
+      // A name asked for under the other kind is not this kind's.
+      setNaming(!firstRun);
+    }
+    setKind(option);
+    setChoosingKind(false);
+  }
+
   if (choosingKind || !kind) {
     return inDialog(
       <div className="flex flex-col gap-4">
-        <div role="group" aria-label="Kind" className="flex flex-col">
-          {KINDS.map((option) => (
-            <button
-              key={option}
-              type="button"
-              data-set-row=""
-              data-hover=""
-              data-connection-kind={option}
-              data-autofocus={option === KINDS[0] || undefined}
-              onClick={() => {
-                if (option !== kind) {
-                  setLabel(option === "anthropic" ? KIND_LABELS.anthropic : "");
-                  setBaseUrl("");
-                  setApiKey("");
-                }
-                setKind(option);
-                setChoosingKind(false);
-              }}
-              className="w-full cursor-pointer flex-nowrap text-left text-sm text-foreground focus-visible:-outline-offset-2 active:bg-fill-press"
-            >
-              <span className="min-w-0 wrap-anywhere">{KIND_LABELS[option]}</span>
-              <CaretRightIcon aria-hidden className="size-3 shrink-0 text-tertiary" />
-            </button>
-          ))}
+        <div role="group" aria-label="Kind" className={firstRun ? "flex flex-col" : "grid gap-2 sm:grid-cols-2"}>
+          {KINDS.map((option) =>
+            firstRun ? (
+              <button
+                key={option}
+                type="button"
+                data-set-row=""
+                data-hover=""
+                data-connection-kind={option}
+                data-autofocus={option === KINDS[0] || undefined}
+                onClick={() => choose(option)}
+                className="w-full cursor-pointer flex-nowrap text-left text-sm text-foreground focus-visible:-outline-offset-2 active:bg-fill-press"
+              >
+                <span className="min-w-0 wrap-anywhere">{KIND_LABELS[option]}</span>
+                <CaretRightIcon aria-hidden className="size-3 shrink-0 text-tertiary" />
+              </button>
+            ) : (
+              <Button
+                key={option}
+                type="button"
+                variant="outline"
+                data-connection-kind={option}
+                data-autofocus={option === KINDS[0] || undefined}
+                onClick={() => choose(option)}
+                className="h-10 justify-start px-4"
+              >
+                {KIND_LABELS[option]}
+              </Button>
+            ),
+          )}
         </div>
         {onCancel ? (
           <div className="flex justify-end">
@@ -282,7 +301,7 @@ export function ConnectionForm({
       </Label>
       <Input
         ref={nameField}
-        data-autofocus={nameOnRequest ? undefined : ""}
+        data-autofocus={firstRun ? undefined : ""}
         id={`${ids}-label`}
         value={label}
         maxLength={100}
@@ -294,7 +313,7 @@ export function ConnectionForm({
 
   return inDialog(
     <form onSubmit={submit} data-connection-form={kind} className="flex flex-col gap-4">
-      {!editing ? (
+      {firstRun ? (
         <div className="flex min-w-0 items-center gap-2">
           <Button type="button" variant="ghost" size="xs" disabled={pending} onClick={() => { edit(); setChoosingKind(true); }} className="-ml-2">
             <CaretLeftIcon aria-hidden />
@@ -303,14 +322,14 @@ export function ConnectionForm({
           <span className="min-w-0 text-sm text-muted-foreground">{KIND_LABELS[kind]}</span>
         </div>
       ) : null}
-      {nameOnRequest ? null : nameRow}
+      {firstRun ? null : nameRow}
       {kind === "openai-compatible" ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${ids}-base-url`}>
             Server address
           </Label>
           <Input
-            data-autofocus={nameOnRequest ? "" : undefined}
+            data-autofocus={firstRun ? "" : undefined}
             id={`${ids}-base-url`}
             type="url"
             inputMode="url"
@@ -327,7 +346,7 @@ export function ConnectionForm({
           API key
         </Label>
         <Input
-          data-autofocus={nameOnRequest && kind === "anthropic" ? "" : undefined}
+          data-autofocus={firstRun && kind === "anthropic" ? "" : undefined}
           id={`${ids}-api-key`}
           type="password"
           required={!editing}
@@ -338,7 +357,7 @@ export function ConnectionForm({
           onChange={(event) => { edit(); setApiKey(event.target.value); }}
         />
       </div>
-      {nameOnRequest ? (
+      {firstRun ? (
         naming ? nameRow : (
           <Button
             type="button"
@@ -357,6 +376,11 @@ export function ConnectionForm({
       <div className="flex flex-col gap-3">
         {state.status === "failed" ? <Alert text={state.error} className="mt-0" /> : null}
         <div className="flex items-center justify-end gap-2">
+          {!firstRun && !editing ? (
+            <Button type="button" variant="ghost" className="mr-auto" disabled={pending} onClick={() => { edit(); setChoosingKind(true); }}>
+              Back
+            </Button>
+          ) : null}
           {onCancel ? (
             <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
               Cancel

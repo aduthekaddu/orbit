@@ -34,7 +34,7 @@ export function FirstRun({ reason, initialConnections, defaults, canManageConnec
     return (
       <Section heading="Add connection" headingId="first-connection-heading">
         <ConnectionForm
-          nameOnRequest
+          firstRun
           onSaved={(connection) => {
             setConnections([connection]);
             load(connection.id);
