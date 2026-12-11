@@ -57,9 +57,7 @@ export const stateMachine: FigureDef = {
   decision: "Use StateMachine for states and events; kind exit is a way out, done a good end.",
   examples: [
     { root: "d", elements: { d: { type: "StateMachine", props: {
-      title: "A door", initial: "c",
-      states: [{ id: "c", label: "Closed" }, { id: "o", label: "Open" }],
-      transitions: [{ from: "c", to: "o", event: "open" }, { from: "o", to: "c", event: "close" }],
+      initial: "c", states: [{ id: "c", label: "Closed" }, { id: "o", label: "Open" }], transitions: [{ from: "c", to: "o", event: "open" }],
     }, children: [] } } },
   ],
   actions: () => ["outline", "copy-image"],

@@ -52,6 +52,11 @@ export function tokenMs(name: string, fallback: number) {
   return value.endsWith("ms") ? parseFloat(value) : parseFloat(value) * 1000;
 }
 
+/** A motion curve token, for the Web Animations API, which cannot read a CSS variable; `ease-out` when the page has none. */
+export function cssCurve(name: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "ease-out";
+}
+
 /**
  * Draws a stroke in from its start (proto/figures/js/figure.js traceIn): a path measured as length 1 while the dash runs,
  * as it was once the animation ends or is finished early.

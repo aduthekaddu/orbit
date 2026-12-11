@@ -18,7 +18,7 @@ export default async function inviteInvalid({ page, origin, step, shot }) {
   const browser = page.context().browser();
   const put = async (data) => {
     const response = await page.request.put(`${origin}/api/admin/settings`, { data });
-    return response.status();
+    return { status: response.status(), body: (await response.text()).slice(0, 200) };
   };
 
   async function visit(label, { signupOpen }) {
@@ -46,9 +46,20 @@ export default async function inviteInvalid({ page, origin, step, shot }) {
     }
   }
 
-  step("switch to Community with invite-only signup", (await put({ hostingMode: "community", signupMode: "invite" })) === 200);
-  await visit("invite-only", { signupOpen: false });
-  step("open Community signup", (await put({ hostingMode: "community", signupMode: "open" })) === 200);
-  await visit("open-signup", { signupOpen: true });
-  step("back to Personal", (await put({ hostingMode: "personal" })) === 200);
+  const putStep = async (label, data) => {
+    const { status, body } = await put(data);
+    return step(label, status === 200, `PUT ${JSON.stringify(data)} answered ${status} ${body}`);
+  };
+
+  // The scenario leaves the mode it found, which a run on a Team or Community instance would otherwise lose.
+  const found = await (await page.request.get(`${origin}/api/admin/settings`)).json();
+  const restore = found.hostingMode === "community" ? { hostingMode: "community", signupMode: found.signupMode } : { hostingMode: found.hostingMode };
+  try {
+    await putStep("switch to Community with invite-only signup", { hostingMode: "community", signupMode: "invite" });
+    await visit("invite-only", { signupOpen: false });
+    await putStep("open Community signup", { hostingMode: "community", signupMode: "open" });
+    await visit("open-signup", { signupOpen: true });
+  } finally {
+    await putStep(`back to ${found.hostingMode}`, restore);
+  }
 }

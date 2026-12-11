@@ -97,7 +97,8 @@ export function instrument() {
       const state = node.getAttribute("data-genui-state");
       if (seen.get(node) === state) continue;
       seen.set(node, state);
-      w.__fig.states.push({ state, at: performance.now(), height: node.getBoundingClientRect().height, marks: node.querySelectorAll("[data-mark]").length, busy: node.getAttribute("aria-busy") });
+      const outline = node.querySelector("[data-fig-outline] > div");
+      w.__fig.states.push({ state, at: performance.now(), height: node.getBoundingClientRect().height, marks: node.querySelectorAll("[data-mark]").length, busy: node.getAttribute("aria-busy"), outline: outline ? Math.round(outline.getBoundingClientRect().height * 10) / 10 : null });
     }
     for (const node of document.querySelectorAll('[data-genui-state="frame"]')) {
       const marks = node.querySelectorAll("[data-mark], path[data-series]").length;

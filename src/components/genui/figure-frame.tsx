@@ -19,7 +19,10 @@ import { stepOf } from "./use-figure-size";
 export type FrameState = "frame" | "ready" | "refused" | "stopped" | "load-failed";
 
 /** The value of `data-figure` for each figure type: the name the prototype and the scenarios use. */
-const FIGURE_NAMES: Record<FigureType, string> = { Chart: "chart", Parts: "parts", StateMachine: "states", Flow: "flow", Steps: "steps", Sequence: "sequence" };
+const FIGURE_NAMES: Record<FigureType, string> = {
+  Chart: "chart", Parts: "parts", StateMachine: "states", Flow: "flow", Steps: "steps", Sequence: "sequence",
+  Quiz: "quiz", Flashcards: "cards", Compare: "compare", Timeline: "timeline", Plot: "plot",
+};
 
 /** Where figures draw: the chat loads each drawing on first use; a share page draws them from its own code. */
 export const FigureHost = createContext<{ drawings: DrawingMap; shared: boolean }>({ drawings: LAZY_DRAWINGS, shared: false });
@@ -34,9 +37,14 @@ const ACTIONS: Record<FigureType, readonly FigureAction[]> = {
   Flow: ["outline", "copy-image"],
   Steps: ["all-steps"],
   Sequence: ["outline", "copy-image"],
+  Quiz: [],
+  Flashcards: [],
+  Compare: [],
+  Timeline: ["list", "copy-image"],
+  Plot: ["data", "copy-image"],
 };
 /** The text alternatives, which a share keeps; it copies no image and opens no larger view. */
-const TEXT_ACTIONS: readonly FigureAction[] = ["data", "outline", "all-steps"];
+const TEXT_ACTIONS: readonly FigureAction[] = ["data", "outline", "all-steps", "list"];
 
 /** The quiet actions a drawn figure shows. */
 export function actionsOf(type: FigureType, chart: "line" | "bar" | null, shared: boolean): FigureAction[] {
@@ -45,15 +53,16 @@ export function actionsOf(type: FigureType, chart: "line" | "bar" | null, shared
 }
 
 /**
- * The figures whose height their data decides, not their kind: the diagrams and the lesson. A frame can only guess it,
- * so a shared page draws them, and what follows them, in the browser at the reader's width.
+ * The figures whose height their data decides, not their kind: the diagrams, the lessons, the comparison, the timeline
+ * (its tiers, or its length down the page) and the plot (its row of sliders). A frame can only guess it, so a shared
+ * page draws them, and what follows them, in the browser at the reader's width.
  */
-export const DATA_HEIGHT: ReadonlySet<string> = new Set<FigureType>(["StateMachine", "Flow", "Steps", "Sequence"]);
+export const DATA_HEIGHT: ReadonlySet<string> = new Set<FigureType>(["StateMachine", "Flow", "Steps", "Sequence", "Quiz", "Flashcards", "Compare", "Timeline", "Plot"]);
 
 /** The figures whose drawing hangs into the host's gutters (`.wide` in the prototype). */
-const WIDE: ReadonlySet<FigureType> = new Set(["Chart", "StateMachine"]);
+const WIDE: ReadonlySet<FigureType> = new Set(["Chart", "StateMachine", "Timeline"]);
 
-const ACTION_LABELS: Record<FigureAction, string> = { expand: "Expand", data: "Data", outline: "Outline", "all-steps": "All steps", "copy-image": "Copy image" };
+const ACTION_LABELS: Record<FigureAction, string> = { expand: "Expand", data: "Data", outline: "Outline", "all-steps": "All steps", list: "List", "copy-image": "Copy image" };
 
 /**
  * A frame holds the room of the actions its drawing will show, as unseen text the size of each button, so the caption
@@ -118,6 +127,9 @@ export function reservedHeight(type: FigureType, chart: "line" | "bar" | null, f
   const roomy = (boxWidth - figureWidth) / 2 >= 64;
   if (type === "Chart" && chart === "bar") return (roomy ? 260 : stepOf(figureWidth) === "narrow" ? 200 : 220) + 42;
   if (type === "Chart") return (roomy ? 300 : 220) + 40;
+  // The timeline's axis with two tiers a side; the plot's row of one slider over its drawing (proto/figures/js/plot.js).
+  if (type === "Timeline") return 214;
+  if (type === "Plot") return stepOf(figureWidth) === "narrow" ? 80 + 230 : 48 + (figureWidth < 520 ? 230 : 280);
   // A diagram or a lesson lays out from its data: its frame holds the least room one takes, and the drawing takes its
   // data's height once, at completion (docs/slices/25.md, "Layout shift").
   if (DATA_HEIGHT.has(type)) return 160;
@@ -153,7 +165,7 @@ export function FigureActions({ actions, title, table, expanded, outline, figure
   title: string | null;
   table?: () => FigureTable;
   expanded?: () => ReactNode;
-  /** The text alternative Outline and All steps open: each node and where it leads, or each step's sentence. */
+  /** The text alternative Outline, All steps and List open: each node and where it leads, each step's sentence, each event. */
   outline?: () => ReactNode;
   figureRef: RefObject<HTMLElement | null>;
 }) {
@@ -190,9 +202,9 @@ export function FigureActions({ actions, title, table, expanded, outline, figure
       })}
       <Dialog open={open !== null} onOpenChange={(next) => setOpen(next ? open : null)}>
         <DialogContent className={open === "expand" ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[min(60rem,calc(100%-2rem))]" : "max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-y-auto sm:max-w-2xl"} style={{ "--fig-table-fade": "var(--bg-raised)", "--fig-bleed": "0px" } as React.CSSProperties}>
-          <DialogTitle>{open === "data" ? `${name}: data` : open === "outline" ? `${name}: outline` : open === "all-steps" ? `${name}: all steps` : name}</DialogTitle>
+          <DialogTitle>{open === "data" ? `${name}: data` : open === "outline" ? `${name}: outline` : open === "all-steps" ? `${name}: all steps` : open === "list" ? `${name}: list` : name}</DialogTitle>
           {open === "data" && table ? <DataTable {...table()} caption={`${name}: data`} dense /> : null}
-          {(open === "outline" || open === "all-steps") && outline ? <div className="min-w-0">{outline()}</div> : null}
+          {(open === "outline" || open === "all-steps" || open === "list") && outline ? <div className="min-w-0">{outline()}</div> : null}
           {open === "expand" && expanded ? <div className="min-w-0">{expanded()}</div> : null}
         </DialogContent>
       </Dialog>

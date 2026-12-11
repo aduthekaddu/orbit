@@ -1,0 +1,66 @@
+{
+  "root": "cards",
+  "elements": {
+    "cards": {
+      "type": "Flashcards",
+      "props": {
+        "title": "The 10 most common Spanish verbs",
+        "front": "Spanish",
+        "back": "English",
+        "cards": [
+          {
+            "front": "ser",
+            "back": "to be (identity)",
+            "example": "Soy de Lisboa. I am from Lisbon."
+          },
+          {
+            "front": "estar",
+            "back": "to be (state, place)",
+            "example": "Estoy cansado. I am tired."
+          },
+          {
+            "front": "tener",
+            "back": "to have",
+            "example": "Tengo dos hermanos. I have two brothers."
+          },
+          {
+            "front": "hacer",
+            "back": "to do, to make",
+            "example": "Hace frío. It is cold."
+          },
+          {
+            "front": "poder",
+            "back": "can, to be able to",
+            "example": "¿Puedo pasar? May I come in?"
+          },
+          {
+            "front": "decir",
+            "back": "to say, to tell",
+            "example": "Dice la verdad. She tells the truth."
+          },
+          {
+            "front": "ir",
+            "back": "to go",
+            "example": "Voy al mercado. I am going to the market."
+          },
+          {
+            "front": "ver",
+            "back": "to see",
+            "example": "No veo nada. I can't see anything."
+          },
+          {
+            "front": "dar",
+            "back": "to give",
+            "example": "Te doy mi número. I'll give you my number."
+          },
+          {
+            "front": "saber",
+            "back": "to know",
+            "example": "No sé nadar. I can't swim."
+          }
+        ]
+      },
+      "children": []
+    }
+  }
+}

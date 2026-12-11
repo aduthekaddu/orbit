@@ -17,6 +17,11 @@ export const FIGURE_DRAWINGS = {
   Flow: lazyFeature<DrawingProps>(() => import("./flow").then((module) => module.FlowDrawing)),
   Steps: lazyFeature<DrawingProps>(() => import("./steps").then((module) => module.StepsDrawing)),
   Sequence: lazyFeature<DrawingProps>(() => import("./sequence").then((module) => module.SequenceDrawing)),
+  Quiz: lazyFeature<DrawingProps>(() => import("./quiz").then((module) => module.QuizDrawing)),
+  Flashcards: lazyFeature<DrawingProps>(() => import("./cards").then((module) => module.CardsDrawing)),
+  Compare: lazyFeature<DrawingProps>(() => import("./compare").then((module) => module.CompareDrawing)),
+  Timeline: lazyFeature<DrawingProps>(() => import("./timeline").then((module) => module.TimelineDrawing)),
+  Plot: lazyFeature<DrawingProps>(() => import("./plot").then((module) => module.PlotDrawing)),
 } satisfies Record<FigureType, ReturnType<typeof lazyFeature<DrawingProps>>>;
 
 export type DrawingMap = Record<FigureType, ComponentType<DrawingProps>>;
@@ -28,6 +33,11 @@ export const LAZY_DRAWINGS: DrawingMap = {
   Flow: FIGURE_DRAWINGS.Flow.Feature,
   Steps: FIGURE_DRAWINGS.Steps.Feature,
   Sequence: FIGURE_DRAWINGS.Sequence.Feature,
+  Quiz: FIGURE_DRAWINGS.Quiz.Feature,
+  Flashcards: FIGURE_DRAWINGS.Flashcards.Feature,
+  Compare: FIGURE_DRAWINGS.Compare.Feature,
+  Timeline: FIGURE_DRAWINGS.Timeline.Feature,
+  Plot: FIGURE_DRAWINGS.Plot.Feature,
 };
 
 /** Starts the download of a figure type's drawing, once. A failed download waits for Retry. */

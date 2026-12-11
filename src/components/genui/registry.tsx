@@ -58,6 +58,11 @@ export const { registry } = defineRegistry(catalog, {
     Flow: ({ props }) => <Figure type="Flow" props={props} />,
     Steps: ({ props }) => <Figure type="Steps" props={props} />,
     Sequence: ({ props }) => <Figure type="Sequence" props={props} />,
+    Quiz: ({ props }) => <Figure type="Quiz" props={props} />,
+    Flashcards: ({ props }) => <Figure type="Flashcards" props={props} />,
+    Compare: ({ props }) => <Figure type="Compare" props={props} />,
+    Timeline: ({ props }) => <Figure type="Timeline" props={props} />,
+    Plot: ({ props }) => <Figure type="Plot" props={props} />,
   },
 });
 

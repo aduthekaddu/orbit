@@ -4,7 +4,7 @@ import { quoted, shortName } from "../quote";
 export { quoted };
 
 /** A quiet text action on a figure's caption line. */
-export type FigureAction = "expand" | "data" | "outline" | "all-steps" | "copy-image";
+export type FigureAction = "expand" | "data" | "outline" | "all-steps" | "list" | "copy-image";
 
 /** One figure component: its strict props, how the prompt offers it, and what a public share may copy of it. */
 export type FigureDef = {
@@ -41,6 +41,8 @@ export const amount = () => z.number().min(-MAX_CELL).max(MAX_CELL);
  * check, whose message names the node or the step.
  */
 export const whole = () => z.number().meta({ type: "integer" });
+/** Text whose limit the advertised schema also states, where real models wrote past it in the strict parse (a verdict reason). */
+export const told = (max: number) => z.string().min(1).max(max).meta({ advertiseMax: true });
 export const cell = () => z.union([z.string().max(80), amount()]);
 export const caption = () => optional(z.string().min(1).max(160));
 

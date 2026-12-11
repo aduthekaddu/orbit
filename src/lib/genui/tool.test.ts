@@ -119,6 +119,20 @@ test("the system text names the length limits a real model overran: a caption's 
   assert.match(RENDER_UI_SYSTEM, /values up to 60 characters/);
 });
 
+test("the system text names what a real model overran on the five new figures: a verdict's reason, a product, elements as text", async () => {
+  // figures-real on 25c: Compare refused for a reason over 200 characters, Plot for sin(2x), Timeline for elements sent as a string.
+  const compare = structuredClone(FIGURES.Compare.examples[0]) as { root: string; elements: Record<string, { props: { verdict: { reason: string } } }> };
+  const withReason = (length: number) => {
+    const spec = structuredClone(compare);
+    spec.elements[spec.root].props.verdict.reason = "x".repeat(length);
+    return parseRenderSpec(spec, "new").ok;
+  };
+  assert.deepEqual([withReason(200), withReason(201)], [true, false], "a reason of 200 characters is accepted and 201 refused");
+  assert.match(FIGURES.Compare.decision, /reason up to 200 characters/);
+  assert.match(FIGURES.Plot.decision, /2\*x, not 2x/);
+  assert.match(RENDER_UI_SYSTEM, /elements is an object, not a string/);
+});
+
 test("the contract states what admission holds numbers and cells to: whole indexes and counts, cells of up to 6 characters", async () => {
   const branches = (await advertised()).properties?.elements?.additionalProperties?.anyOf ?? [];
   const props = (type: string) => branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props;
@@ -149,21 +163,20 @@ test("the contract states what admission holds numbers and cells to: whole index
   assert.ok(RENDER_UI_SYSTEM.includes(FIGURES.Steps.decision));
 });
 
-test("the contract the model reads is at most 12,500 characters", async () => {
+test("the contract the model reads is at most 14,000 characters", async () => {
   const size = [RENDER_UI_SYSTEM, RENDER_UI_TOOL_DESCRIPTION, JSON.stringify(await advertised()), JSON.stringify(renderUiTool.inputExamples ?? [])].join("").length;
   console.log(`render_ui contract: ${size} characters`);
-  assert.ok(size <= 12_500, `the contract is ${size} characters`);
+  assert.ok(size <= 14_000, `the contract is ${size} characters`);
 });
 
-test("the artifact line keeps the built figures in render_ui, and names nothing not built", () => {
-  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart, a part-of-whole figure, a state machine, a flow diagram, a step-by-step lesson or a sequence diagram; use render_ui\./);
-  assert.doesNotMatch(ARTIFACT_INSTRUCTIONS, /quiz|flashcard|comparison|timeline|plot/i);
+test("the artifact line keeps every built figure in render_ui", () => {
+  assert.match(ARTIFACT_INSTRUCTIONS, /Do not use an artifact for a chart, a part-of-whole figure, a state machine, a flow diagram, a step-by-step lesson, a sequence diagram, a quiz, a deck of flashcards, a comparison, a timeline or a function plot; use render_ui\./);
 });
 
 test("each diagram and the lesson is offered with its own shape, not an open record", async () => {
   const schema = await advertised();
   const branches = schema.properties?.elements?.additionalProperties?.anyOf ?? [];
-  for (const [type, fields] of [["StateMachine", ["initial", "states", "transitions"]], ["Flow", ["nodes", "edges"]], ["Steps", ["cells", "steps"]], ["Sequence", ["actors", "messages"]]] as const) {
+  for (const [type, fields] of [["StateMachine", ["initial", "states", "transitions"]], ["Flow", ["nodes", "edges"]], ["Steps", ["cells", "steps"]], ["Sequence", ["actors", "messages"]], ["Quiz", ["questions"]], ["Flashcards", ["cards"]], ["Compare", ["options", "criteria"]], ["Timeline", ["range", "events"]], ["Plot", ["x", "functions"]]] as const) {
     const props = branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props;
     assert.deepEqual(props?.required, fields, `${type} is advertised as ${JSON.stringify(props)?.slice(0, 120)}`);
   }
@@ -190,4 +203,80 @@ test("a bar chart's advertised notes keep their three forms, each with the field
   const note = (bar?.properties?.annotations as { items?: { anyOf?: { properties?: Record<string, { const?: unknown }>; required?: string[] }[] } } | undefined)?.items;
   const forms = Object.fromEntries((note?.anyOf ?? []).map((form) => [String(form.properties?.kind?.const), [...(form.required ?? [])].sort()]));
   assert.deepEqual(forms, { mean: ["kind"], point: ["kind", "label", "x"], y: ["at", "kind", "label"] }, `a bar chart's note is advertised as ${JSON.stringify(note)}`);
+});
+
+test("the lessons, the comparison, the timeline and the plot advertise what admission holds them to", async () => {
+  const branches = (await advertised()).properties?.elements?.additionalProperties?.anyOf ?? [];
+  const props = (type: string) => branches.find((branch) => branch.properties?.type?.const === type)?.properties?.props as Record<string, unknown> | undefined;
+  const at = (value: unknown, ...path: string[]) => path.reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], value);
+  // A quiz's answer is a whole index; a pair is two values; a cell is text or a number; the ticks are named.
+  assert.equal(at(props("Quiz"), "properties", "questions", "items", "properties", "answer", "type"), "integer", "a quiz's answer is advertised as a number");
+  assert.deepEqual([at(props("Timeline"), "properties", "range", "minItems"), at(props("Timeline"), "properties", "range", "maxItems")], [2, 2], "a timeline's range is not advertised as two dates");
+  for (const field of ["x", "y"]) assert.deepEqual([at(props("Plot"), "properties", field, "minItems"), at(props("Plot"), "properties", field, "maxItems")], [2, 2], `a plot's ${field} is not advertised as a pair`);
+  assert.deepEqual(at(props("Plot"), "properties", "xTicks", "enum"), ["pi"]);
+  const value = at(props("Compare"), "properties", "criteria", "items", "properties", "values", "items") as Record<string, unknown> | undefined;
+  assert.ok(JSON.stringify(value)?.includes("string") && JSON.stringify(value)?.includes("number"), `a comparison's cell is advertised as ${JSON.stringify(value)}`);
+  // What the lean schema leaves to the strict parse is said in each figure's line: the forms, the order, the grammar.
+  assert.match(FIGURES.Quiz.decision, /index/);
+  assert.match(FIGURES.Compare.decision, /one value per option/);
+  assert.match(FIGURES.Timeline.decision, /YYYY, YYYY-MM or YYYY-MM-DD/);
+  assert.match(FIGURES.Plot.decision, /sin cos tan sqrt abs exp ln log/);
+  for (const type of ["Quiz", "Flashcards", "Compare", "Timeline", "Plot"] as const) assert.ok(RENDER_UI_SYSTEM.includes(FIGURES[type].decision), `${type}'s line is not in the system text`);
+});
+
+test("the examples for the new figures parse, one per figure", () => {
+  for (const type of ["Quiz", "Flashcards", "Compare", "Timeline", "Plot"] as const) {
+    assert.equal(FIGURES[type].examples.length >= 1, true, `no example for ${type}`);
+    for (const example of FIGURES[type].examples) {
+      const parsed = parseRenderSpec(example, "new");
+      assert.equal(parsed.ok, true, `${type}: ${parsed.ok ? "" : parsed.error}`);
+    }
+  }
+});
+
+test("Compare's verdict reason is advertised with its 200-character limit", async () => {
+  const schema = await advertised();
+  const compare = (schema.properties?.elements?.additionalProperties?.anyOf ?? []).find((branch) => branch.properties?.type?.const === "Compare");
+  const reason = (compare?.properties?.props?.properties?.verdict as { properties?: { reason?: { maxLength?: number } } } | undefined)?.properties?.reason;
+  assert.equal(reason?.maxLength, 200, `the reason is advertised as ${JSON.stringify(reason)}`);
+});
+
+test("an element map a model sends as a JSON string is decoded once, checked as an object and stored as one", async () => {
+  const validate = asSchema(renderUiTool.inputSchema).validate!;
+  const spec = structuredClone(FIGURES.Timeline.examples[0]) as { root: string; elements: Record<string, unknown> };
+  const checked = await validate({ root: spec.root, elements: JSON.stringify(spec.elements) });
+  assert.equal(checked.success, true);
+  const value = checked.success ? (checked.value as { elements: unknown }) : null;
+  assert.deepEqual(value?.elements, spec.elements, "the decoded object is what goes on to execute and storage");
+  const result = await run(value);
+  assert.equal(result.ok, true, result.error);
+  const stored = (result as unknown as { spec?: { elements?: unknown } }).spec?.elements;
+  assert.deepEqual(stored && typeof stored, "object", "the accepted spec holds the map as an object");
+
+  // The decoded object meets every check an object would: a bad element is refused with its name.
+  const bad = { ...spec.elements, [spec.root]: { ...(spec.elements[spec.root] as object), type: "Nope" } };
+  const refused = await run(((await validate({ root: spec.root, elements: JSON.stringify(bad) })) as { value?: unknown }).value);
+  assert.equal(refused.ok, false);
+  assert.match(refused.error ?? "", new RegExp(`elements\\.${spec.root}\\.type: unknown component Nope`));
+
+  // Text that is not an object, or is over the 100,000-character cap, is not decoded and is refused as before.
+  for (const elements of ["not json", "[1,2]", `{"t":"${"a".repeat(100_000)}"}`]) {
+    const out = await run(((await validate({ root: "t", elements })) as { value?: unknown }).value);
+    assert.equal(out.ok, false, elements.slice(0, 20));
+    assert.match(out.error ?? "", /elements: expected an object of elements, not string/);
+  }
+});
+
+test("a stored reply with its element map as a string is still refused: only a new call is decoded", () => {
+  const spec = FIGURES.Timeline.examples[0] as { root: string; elements: Record<string, unknown> };
+  const stored = parseRenderSpec({ root: spec.root, elements: JSON.stringify(spec.elements) }, "stored");
+  assert.equal(stored.ok, false);
+});
+
+test("the general lines hold for every figure: column keys and number-only text are a chart's rules", () => {
+  const sentences = RENDER_UI_SYSTEM.split(/(?<=\.) /);
+  for (const sentence of sentences.filter((line) => /column keys/.test(line))) assert.match(sentence, /chart/i, `"${sentence}" reads as a rule for Plot's x and y too`);
+  // Compare's example holds "$10": a line that bans such text must say which fields it means.
+  const banned = sentences.find((line) => line.includes('"$1,200"'));
+  assert.match(banned ?? "", /number field|chart|row/i, `"${banned}" bans the text Compare's example uses`);
 });

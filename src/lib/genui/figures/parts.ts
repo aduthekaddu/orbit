@@ -55,9 +55,8 @@ export const parts: FigureDef = {
   artifactNouns: ["part-of-whole figure"],
   decision: "Use Parts for how one total splits into 2 to 12 parts, such as a budget.",
   examples: [
-    { root: "budget", elements: { budget: { type: "Parts", props: {
-      title: "Monthly budget", format: { kind: "currency", currency: "USD" }, total: 2000,
-      items: [{ label: "Rent", value: 900 }, { label: "Food", value: 400 }, { label: "Savings", value: 300 }],
+    { root: "b", elements: { b: { type: "Parts", props: {
+      total: 2000, items: [{ label: "Rent", value: 900 }, { label: "Food", value: 400 }],
     }, children: [] } } },
   ],
   actions: () => ["data", "copy-image"],
