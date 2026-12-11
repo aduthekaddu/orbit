@@ -98,6 +98,13 @@ function focusProblem() {
   return null;
 }
 
+/** The focused control's problem once the browser has finished scrolling it into view: null as soon as it has none. */
+async function focusProblemSettled(target) {
+  let last = null;
+  await eventually(async () => (last = await target.evaluate(focusProblem)), (problem) => problem === null, { timeoutMs: 1_500, intervalMs: 100, what: "the focused control to settle on screen" }).catch(() => {});
+  return last;
+}
+
 /** Tab to Submit with the keyboard and, where its form is empty, press it: the browser then focuses the first missing field. */
 async function reachSubmit(target, where, found, activate) {
   await target.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
@@ -111,8 +118,7 @@ async function reachSubmit(target, where, found, activate) {
     found.push(`${where}: Tab does not reach Submit`);
     return;
   }
-  await target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const problem = await target.evaluate(focusProblem);
+  const problem = await focusProblemSettled(target);
   if (problem) found.push(`${where}: Submit, ${problem}`);
   if (!activate) return;
   await target.keyboard.press("Enter");
@@ -166,8 +172,7 @@ export default async function designEntrySizes({ page, origin, useProvider, sign
                   await target.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
                   for (let press = 0; press < 12; press += 1) {
                     await target.keyboard.press("Tab");
-                    await target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-                    const problem = await target.evaluate(focusProblem);
+                    const problem = await focusProblemSettled(target);
                     if (problem) found.push(`${where}: ${problem}`);
                   }
                   // At 375 high the soft keyboard leaves about this much: Submit must be reachable and work.
