@@ -82,9 +82,10 @@ function focusProblem() {
   if (!outline && !el.matches("[data-highlighted]")) return `${who} has no visible focus outline`;
   const box = el.getBoundingClientRect();
   // After the touch emulation goes from a wide window back to 320, Chrome can keep the page zoomed out with a wider layout
-  // window (a scale under 1, 533px wide at 320). Its screen is then not the one a person has, so only a page at scale 1 is
-  // held to being on screen and not covered.
-  if ((window.visualViewport?.scale ?? 1) >= 0.99) {
+  // window (a scale under 1, or a layout window a few pixels off the screen's). Its screen is then not the one a person has, so only
+  // a page whose layout window is the screen is held to being on screen and not covered.
+  const screen = window.visualViewport;
+  if (!screen || (screen.scale >= 0.99 && Math.abs(innerWidth - screen.width) < 1.5 && Math.abs(innerHeight - screen.height) < 1.5)) {
     // The share page's sticky bar takes the top of the window. A control taller than what is left (a 350px code block at
     // 375 high) cannot fit, whatever the browser does, so only one that fits is held to it.
     const barHeight = document.querySelector("[data-share-bar]")?.getBoundingClientRect().height ?? 0;
