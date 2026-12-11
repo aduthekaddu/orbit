@@ -1,8 +1,8 @@
-// The one looping loader while a reply thinks, at every width: a busy OrbitMark (three satellite animations on one
-// svg) or the shimmer-text sweep on the running label. Each loader counts once, whatever number of animations it runs.
+// The one looping loader while a reply thinks, at every width: the shimmer-text sweep on the running label. Each loader
+// counts once, whatever number of animations it runs.
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
-const LOADER = new Set(["orbit-x", "orbit-y", "orbit-z", "shimmer-text"]);
+const LOADER = new Set(["shimmer-text"]);
 const VIEWS = [
   { name: "desktop", viewport: { width: 1280, height: 800 }, touch: false, reduced: false },
   { name: "phone", viewport: { width: 390, height: 844 }, touch: true, reduced: false },

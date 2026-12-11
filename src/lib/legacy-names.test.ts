@@ -53,7 +53,6 @@ const CODE_FACE: { file: string; contains: string }[] = [
 ];
 
 const LEFTOVERS: Leftover[] = [
-  { file: "src/app/globals.css", name: /--hairline-/, slice: "26, 27, 31, 32 (the slice that removes the last hairline figure)" },
   { file: "src/app/icon.svg", name: /^#/, slice: "26" },
   // The sandboxed artifact document sets its own --background, --ring and the rest from ARTIFACT_THEME_TOKENS.
   { file: "src/lib/artifacts/document.ts", name: /^--/, slice: "none: the frame's own variables" },

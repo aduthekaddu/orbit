@@ -103,7 +103,7 @@ Compares the thread with the core prototype's `thread.css`, `message.css`, `repl
 - the table (no box, a 12.5/550 header on `--line-strong`, 40px rows of 14.5/22 tabular cells on `--line`, a 28px inset, a sticky first column of at least 64px on the page, a scroller that takes keyboard focus with its outline 4px out, 28px above and 24px below);
 - the footer (28px, 16px under the last block, a 6px hang, 28px buttons, the branch picker on the same line, the count in 12.5 ink-2, the model label in 12.5 ink-3 and not mono, hidden at rest and shown on hover; an older reply's actions in the DOM at opacity 0, fading out over 160ms, and the last reply's at 1);
 - the activity line (28px of 14/22 ink-3 with a 14px icon, no box, a 12px caret that turns over 220ms, a 300ms settle, 16px above the reply text, a body that opens on `grid-template-rows` over 220ms with a 16px inset and 14/22 ink-2 reasoning);
-- no `OrbitMark`, no `animate-rise` and no mono label in a message;
+- no 24px mark drawing and no mono label in a message;
 - a new prompt lands once on `message-land` over 220ms on `--ease-pop` from opacity 0 and `translateY(8px) scale(0.96)` at its bottom right, and the reply does not rise;
 - while `[qa:think-slow]` thinks, exactly one loop runs on the page: the 1.6s linear `shimmer-text` sweep on the **Thinking** label in ink-2;
 - an empty chat shows the composer and three recent chats in the sidebar's row look (36px, 0 14, ink-2, the time in ink-3 and tabular, 10px under the composer), no figure and no starter chips, and never lists itself;

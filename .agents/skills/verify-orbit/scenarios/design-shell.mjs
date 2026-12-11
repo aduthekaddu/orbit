@@ -419,7 +419,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
       }
       const collapse = await read(desk, 'aside button[aria-label="Close sidebar"]');
       if (c.has("Close sidebar", collapse)) c.len("collapse width", collapse.width, P.collapse.width).len("collapse height", collapse.height, P.collapse.height);
-      c.ok("an orbit mark is still drawn in the sidebar", (await desk.locator("aside svg ellipse, aside [class*='animate-orbit']").count()) === 0);
+      c.ok("a drawing is still in the sidebar", (await desk.locator("aside svg ellipse").count()) === 0);
       step("sidebar: 264 wide on the sidebar surface with its hairline, a 52px top with the Orbit wordmark (16/20 at 650) and a 32px collapse button, no logo drawing", c.problems.length === 0, c.text());
 
       const r = checker();

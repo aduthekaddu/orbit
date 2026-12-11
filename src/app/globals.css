@@ -266,15 +266,6 @@
   --stagger: 30ms;
   --stagger-trace: 60ms;
   --press-scale: 0.98;
-
-  /* Hairline figures, until the slices that remove them (26, 27, 31, 32). A plate must match its surface. */
-  --hairline-plate: var(--bg-page);
-  --hairline-hi: var(--ink);
-  --hairline-edge: var(--ink-2);
-  --hairline-mid: color-mix(in oklab, var(--ink-2) 55%, var(--bg-page));
-  --hairline-lo: var(--line-strong);
-  --hairline-stroke: 0.9;
-
 }
 
 :root[data-theme="dim"] {
@@ -490,15 +481,6 @@
   --animate-shimmer: shimmer var(--dur-shimmer) linear infinite;
   --animate-shimmer-text: shimmer-text var(--dur-shimmer) linear infinite;
   --animate-pulse-ring: pulse-ring 1.8s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
-  --animate-rise: rise var(--dur-4) var(--ease-out) both;
-  /*
-   * The mark's satellite: two sine-eased axes a quarter period apart trace the
-   * ring's 10 x 4 ellipse, so it runs on plain transforms in every browser.
-   * orbit-z shares orbit-y's timing and shrinks and dims the moon on the far side.
-   */
-  --animate-orbit-x: orbit-x 1.1s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
-  --animate-orbit-y: orbit-y 1.1s cubic-bezier(0.37, 0, 0.63, 1) -0.55s infinite alternate;
-  --animate-orbit-z: orbit-z 1.1s cubic-bezier(0.37, 0, 0.63, 1) -0.55s infinite alternate;
 
   @keyframes shimmer {
     0% {
@@ -526,46 +508,6 @@
     100% {
       transform: scale(2.4);
       opacity: 0;
-    }
-  }
-
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes orbit-x {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-20px);
-    }
-  }
-
-  @keyframes orbit-y {
-    from {
-      transform: translateY(-4px);
-    }
-    to {
-      transform: translateY(4px);
-    }
-  }
-
-  @keyframes orbit-z {
-    from {
-      transform: scale(0.65);
-      opacity: 0.55;
-    }
-    to {
-      transform: scale(1);
-      opacity: 1;
     }
   }
 }
@@ -596,21 +538,6 @@
     --animate-shimmer: none;
     --animate-shimmer-text: none;
     --animate-pulse-ring: none;
-    --animate-rise: rise-fade var(--dur-4) var(--ease-out) both;
-    --animate-orbit-x: none;
-    --animate-orbit-y: none;
-    --animate-orbit-z: none;
-  }
-
-  /* A row or message that rises only fades in. The keyframes under @theme come later in the file and would win over a
-     second `rise`, so the fade has its own name. */
-  @keyframes rise-fade {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
   }
 
   *,
