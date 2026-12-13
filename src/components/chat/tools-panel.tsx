@@ -13,16 +13,20 @@ import { cn } from "@/lib/utils";
 import { isOff, locked, ToolsContext, useToolsState, type AvailableTool, type ToolsStore } from "./tools-sheet";
 
 /** Reads the status when the sheet opens, which mounts this panel, and again when the tab is shown. */
-function useCurrentViews(store: ToolsStore) {
+function useCurrentViews(store: ToolsStore, hasMcp: boolean) {
   const current = useSyncExternalStore(store.views.subscribe, store.views.getSnapshot, store.views.getSnapshot);
   useEffect(() => {
-    void store.views.refresh();
+    const refresh = () => {
+      void store.views.refresh();
+      if (hasMcp) void store.mcp.reload();
+    };
+    refresh();
     const shown = () => {
-      if (document.visibilityState === "visible") void store.views.refresh();
+      if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", shown);
     return () => document.removeEventListener("visibilitychange", shown);
-  }, [store]);
+  }, [store, hasMcp]);
   return current;
 }
 
@@ -31,7 +35,9 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
   if (!tools) throw new Error("ToolsPanel needs a ToolsProvider");
   const { store, availableTools } = tools;
   const state = useToolsState(store);
-  const current = useCurrentViews(store);
+  const mcp = store.mcp.getSnapshot();
+  // A changed catalog hides its switch until review. Keep checking when the sheet reopens, even if it hid the last one.
+  const current = useCurrentViews(store, mcp.loaded || availableTools.some((tool) => tool.id.startsWith("mcp:")));
   // A Test that leaves the tool with nothing to fix takes its Test button away, so the tool's switch takes focus,
   // unless the person moved focus elsewhere while it ran.
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -59,11 +65,13 @@ export function ToolsPanel({ layout }: { layout: "popover" | "sheet" }) {
                 focus={focusId === tool.id}
                 onFocused={() => setFocusId(null)}
                 onTested={afterTest}
+                mcp={store.mcp}
               />
             ))}
           </ul>
         )}
         {state.failed ? <ComposerNotice kind="error">Could not save tools.</ComposerNotice> : null}
+        {mcp.loadError ? <ComposerNotice kind="error">{mcp.loadError}</ComposerNotice> : null}
         {current.failed ? <ComposerNotice kind="error">Could not read tools.</ComposerNotice> : null}
       </div>
       <div className="flex justify-end border-t border-border p-1">
@@ -122,8 +130,10 @@ function ToolSwitch({
   focus,
   onFocused,
   onTested,
+  mcp,
 }: {
   tool: AvailableTool;
+  mcp: ToolsStore["mcp"];
   on: boolean;
   locked: boolean;
   layout: "popover" | "sheet";
@@ -140,11 +150,19 @@ function ToolSwitch({
     toggle.current?.focus();
     onFocused();
   }, [focus, onFocused]);
-  // Every tool keeps its switch. Under it, a problem shows its word, its reason when it failed, Test, and the next step,
-  // always in the same order, so Test stays the same button, with focus, when Text search only turns into Failing.
+  // A successful MCP test removes its button. Move focus only if the button still holds it.
+  const returnFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (document.activeElement === button) toggle.current?.focus();
+    };
+  }, []);
+  const failure = tool.failure;
+  const row = failure && mcp.getSnapshot().rows.find((entry) => entry.server.id === failure.serverId);
   const attention = tool.view && needsAttention(tool.view) ? tool.view : null;
+  const status = attention?.status ?? failure;
   return (
-    <li className={cn("flex flex-col rounded-md px-2.5 transition-colors duration-(--dur-1) hover:bg-fill-selected", attention && "gap-1.5 pb-2")}>
+    <li className={cn("flex flex-col rounded-md px-2.5 transition-colors duration-(--dur-1) hover:bg-fill-selected", status && "gap-1.5 pb-2")}>
       <div className={cn("flex items-center gap-3", layout === "sheet" ? "min-h-touch" : "min-h-8 pointer-coarse:min-h-10")}>
         <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
           <Icon weight="bold" className="size-4 shrink-0 text-muted-foreground" />
@@ -152,11 +170,17 @@ function ToolSwitch({
         </label>
         <Switch ref={toggle} id={id} aria-labelledby={`${id}-label`} checked={on} disabled={locked} onCheckedChange={onChange} />
       </div>
-      {attention ? (
+      {status ? (
         <div className="flex min-w-0 flex-col gap-1.5 pl-6.5 text-meta">
-          <StatusWord status={attention.status} />
-          {attention.status.state === "failing" ? <Alert text={attention.status.error} /> : null}
-          <ToolChecks view={attention} onTested={onTested} />
+          <StatusWord status={status} />
+          {status.state === "failing" ? <Alert text={status.error} /> : null}
+          {attention ? <ToolChecks view={attention} onTested={onTested} /> : null}
+          {row?.result.kind === "failed" ? <Alert text={row.result.error} /> : null}
+          {failure ? (
+            <div>
+              <TestButton ref={returnFocus} label="Test connection" testing={row?.action === "testing"} onClick={() => void mcp.test(failure.serverId)} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </li>

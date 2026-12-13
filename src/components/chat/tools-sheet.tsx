@@ -8,16 +8,14 @@ import { WordTip } from "./icon-action";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useDesktop } from "@/components/use-desktop";
+import { createMcpServers } from "@/components/tools/mcp-servers-store";
+import { mcpSheetTools, type McpFailure } from "@/components/tools/mcp-view";
 import { toolListSchema } from "@/components/tools/tool-status";
 import { requestJson } from "@/lib/request-json";
 import type { ToolView } from "@/lib/tools/status";
 import { ToolsPanel } from "./tools-panel";
 
-/**
- * A tool the chat may turn off. Not limited to built-in ids, so Slice 23 can add `mcp:<serverId>` entries. A built-in
- * tool carries its view, so the sheet shows the status /tools shows. An MCP server is listed only while it works.
- */
-export type AvailableTool = { id: string; label: string; view?: ToolView };
+export type AvailableTool = { id: string; label: string; view?: ToolView; failure?: McpFailure };
 
 type ToolsState = {
   // draft: no chats row yet, so a switch changes only `committed`. creating: the first send is making the row, so the
@@ -199,6 +197,7 @@ export function createToolsStore({ chatId, initialDisabledTools, draft }: { chat
     },
     chatCreated,
     views,
+    mcp: createMcpServers(),
   };
 }
 
@@ -207,6 +206,10 @@ type Tools = { store: ToolsStore; availableTools: AvailableTool[] };
 export const ToolsContext = createContext<Tools | null>(null);
 
 export function ToolsProvider({ store, availableTools, children }: Tools & { children: ReactNode }) {
+  const mcp = useSyncExternalStore(store.mcp.subscribe, store.mcp.getSnapshot, store.mcp.getSnapshot);
+  if (mcp.loaded) {
+    availableTools = [...availableTools.filter((tool) => !tool.id.startsWith("mcp:")), ...mcpSheetTools(mcp.rows.map((row) => row.server))];
+  }
   return <ToolsContext.Provider value={{ store, availableTools }}>{children}</ToolsContext.Provider>;
 }
 
