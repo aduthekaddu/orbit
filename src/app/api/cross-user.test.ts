@@ -163,6 +163,12 @@ function snapshot(id: UserId) {
 const chatBody = (id: string, message = "member-prompt", text = "Member prompt") => ({ id, messages: [{ id: message, role: "user", parts: [{ type: "text", text }] }] });
 const privateSettings = { githubTokenSet: false, githubTokenReadable: true, githubMcpUrl: "https://api.githubcopilot.com/mcp/" };
 
+test("a chat send refused by the route's own session check saved nothing", async () => {
+  const response = await routeRequest({ route: "chat", method: "POST", input: chatBody(memberChat) });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "Unauthorized", saved: false });
+});
+
 test("admin access preserves a member's private data, live stream, and completed replay", async () => {
   const { admin, member } = accounts;
   const id = "member-ownership-chat";
