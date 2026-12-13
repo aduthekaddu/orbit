@@ -57,7 +57,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Artifact design](./artifact-design.md) compares the artifact card, panel, phone sheet and library with the core prototype's parts and sweeps them over widths, heights and text sizes.
 - [Files](./files.md) attaches files by paste, drop, and picker, retries a failed upload, opens the Files panel, and checks the upload size limits through the proxy.
 - [Share links](./share.md) previews a non-head branch with a file, an MCP call, a widget and an artifact, publishes it after a stale 409, reads it signed out and as another account, updates, expires, renews, and revokes it on desktop and phones.
-- [Phone Back](./phone-back.md) checks that browser Back closes each bottom sheet on a phone and stays in the chat, and that other closes leave no extra Back step.
+- [Phone Back](./phone-back.md) checks that Back closes the sidebar or the top sheet on a phone, keeps the chat open, and leaves no extra Back step.
 
 - [Web search](./web-search.md) calls a search tool, reads its results, keeps source links after reload, and shows failed and cancelled runs.
 - [Code sandbox](./sandbox.md) runs Python in real containers, shows code and output, rejects a network escape, and checks the real-provider hash.

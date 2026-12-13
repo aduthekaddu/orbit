@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- On a phone, Back closes the sidebar and keeps the chat open. If a chat menu is open over the sidebar, Back closes the menu first. (#369)
 - When a reviewed MCP server fails a check, the Tools page and the composer show **Failing**, the reason, and **Test connection**. Chat skips its tools until the check passes. (#446)
 - If your session ends while a chat is open, a message you try to send goes back into the composer. Sign in again with the same account in this browser to find the draft in that chat. (#452)
 - Small fixes from the last design pass. A chat that has no title yet reads New chat in the header, where it read Untitled. The fold button for three or more attached files on a phone keeps its words inside its fill. The memory line in a reply keeps "Saved to memory" whole and shortens the preview instead. Commas and periods in a memory's note and in the dream line have their normal width. The shortcut in the command palette's selected row reads at 4.5:1 or more.

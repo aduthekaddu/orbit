@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useBackLayer } from "@/components/ui/use-back-layer";
 import { focusChatRow, type ChatSummary, type DeleteInput, type NavigateEvent } from "@/components/chat/chat-row-menu";
 import { Sidebar } from "@/components/chat/sidebar";
 import type { Role, UserId } from "@/lib/session";
@@ -126,6 +127,7 @@ export function AppShell({
   const shell = useRef<HTMLDivElement>(null);
   const paneMove = useRef<PaneMove | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawer = useBackLayer(drawerOpen, setDrawerOpen);
   // The control whose page is on its way. The controls that show it subscribe, so a tap does not render the shell.
   const [leaving] = useState(createLeaving);
   // Counts the navigations `leave` started, so their commit ends the wait even when the path stays the same.
@@ -271,29 +273,17 @@ export function AppShell({
     if (href === leaving.read()) return;
     leaving.write(href);
     startTransition(() => {
-      router.push(href);
+      drawer.navigate(href);
       setNavigations((count) => count + 1);
     });
   }
 
-  // A link to the page already on screen, such as a chat opened at one message, closes the drawer at once and
-  // navigates as before.
-  function followLink(href: string, event: NavigateEvent) {
-    if (onScreen(href)) {
-      setDrawerOpen(false);
-      return;
-    }
-    event.preventDefault();
-    leave(href);
-  }
-
-  function pick(href: string) {
-    if (onScreen(href)) {
-      setDrawerOpen(false);
-      router.push(href);
-    } else {
-      leave(href);
-    }
+  function pick(href: string, event?: NavigateEvent) {
+    const samePage = onScreen(href);
+    if (samePage && event && !drawerOpen) return;
+    event?.preventDefault();
+    if (samePage) drawer.closeThen(() => router.push(href));
+    else leave(href);
   }
 
   // A draft gets its chats row only when its first message commits, so New chat writes nothing.
@@ -516,7 +506,7 @@ export function AppShell({
     onDelete: deleteChat,
     beforeSignOut: settleDeletes,
     writing,
-    onNavigate: followLink,
+    onNavigate: pick,
   };
 
   // The header's hairline follows the first 12px the page's own scroller moves (proto/core/css/header.css). A scroll

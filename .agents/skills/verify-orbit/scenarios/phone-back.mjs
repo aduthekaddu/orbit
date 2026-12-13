@@ -64,6 +64,26 @@ export default async function phoneBack({ page, origin, step, shot, useProvider 
     return layer;
   }
 
+  const drawer = phone.getByRole("dialog", { name: "Chats" });
+  async function openDrawer() {
+    const opener = phone.getByRole("button", { name: "Open sidebar", exact: true });
+    await settle(() => hydrated(opener), Boolean, "the sidebar button to hydrate");
+    await opener.tap();
+    await drawer.waitFor(WAIT);
+  }
+  async function backFromDrawer(label) {
+    await phone.goBack();
+    const closed = await hidden(drawer);
+    const landed = await path();
+    if (landed === chatPath) await phone.getByPlaceholder("Ask anything", { exact: true }).waitFor(WAIT);
+    if (label === "Sidebar") await shot("drawer-first-back", phone, { animations: "disabled" });
+    step(`${label}: Back closes the drawer and stays in the chat`, closed && landed === chatPath, `closed=${closed} path=${landed}`);
+    if (landed !== chatPath) return;
+    await phone.goBack();
+    const next = await path();
+    step(`${label}: the next Back leaves the chat for /tools`, next === "/tools", `path=${next}`);
+  }
+
   try {
     for (const sheet of SHEETS) {
       await enterChat();
@@ -110,11 +130,25 @@ export default async function phoneBack({ page, origin, step, shot, useProvider 
     step("Files: the next Back leaves the chat for /tools", fromChat === "/tools", `path=${fromChat}`);
 
     await enterChat();
-    const opener = phone.getByRole("button", { name: "Open sidebar", exact: true });
-    await settle(() => hydrated(opener), Boolean, "the sidebar button to hydrate");
-    await opener.click();
-    const drawer = phone.getByRole("dialog", { name: "Chats" });
-    await drawer.waitFor(WAIT);
+    await openDrawer();
+    await shot("drawer-open", phone, { animations: "disabled" });
+    await backFromDrawer("Sidebar");
+
+    await enterChat();
+    await openDrawer();
+    await drawer.getByRole("link", { name: "Files", exact: true }).tap();
+    await phone.waitForURL(`${origin}/files`, WAIT);
+    const drawerClosed = await hidden(drawer);
+    step("Sidebar: a link opens Files and closes the drawer", drawerClosed, `closed=${drawerClosed}`);
+    await phone.goBack();
+    const fromFiles = await path();
+    step("Sidebar: Back from Files returns to the chat", fromFiles === chatPath && !(await drawer.isVisible()), `path=${fromFiles}`);
+    await phone.goBack();
+    const next = await path();
+    step("Sidebar: the next Back reaches /tools without an extra drawer entry", next === "/tools", `path=${next}`);
+
+    await enterChat();
+    await openDrawer();
     const rowActions = drawer.locator(`[data-chat-link="${id}"]`).locator("xpath=..").getByRole("button", { name: /^Actions for / });
     await rowActions.click();
     const rowMenu = phone.locator('[data-slot="sheet-content"]').filter({ has: phone.getByRole("menu") });
@@ -133,8 +167,41 @@ export default async function phoneBack({ page, origin, step, shot, useProvider 
     await title.fill("Back renamed");
     await title.press("Enter");
     await drawer.getByRole("link", { name: "Back renamed", exact: true }).waitFor(WAIT);
-    const afterRename = await back();
-    step("Row menu: after Rename from the menu sheet, one Back leaves the chat for /tools", afterRename === "/tools", `path=${afterRename}`);
+    await backFromDrawer("Row menu after Rename");
+
+    await phone.addInitScript(() => { delete window.navigation; });
+    for (const action of ["Files", "dismiss"]) {
+      const label = `Without Navigation API, ${action}`;
+      await phone.goto(`${origin}/tools`);
+      await openDrawer();
+      await drawer.locator(`[data-chat-link="${id}"]`).tap();
+      await phone.waitForURL(`${origin}${chatPath}`, WAIT);
+      await drawer.waitFor({ state: "hidden", ...WAIT });
+      await openDrawer();
+      await rowActions.tap();
+      await rowMenu.waitFor(WAIT);
+      await phone.goBack();
+      await rowMenu.waitFor({ state: "hidden", ...WAIT });
+      step(`${label}: Back closes only the menu`, await drawer.isVisible() && await path() === chatPath, `path=${await path()}`);
+      if (action === "Files") {
+        await shot("menu-back-drawer", phone, { animations: "disabled" });
+        await drawer.getByRole("link", { name: "Files", exact: true }).tap();
+        await phone.waitForURL(`${origin}/files`, WAIT);
+        await drawer.waitFor({ state: "hidden", ...WAIT });
+        await shot("menu-back-files", phone, { animations: "disabled" });
+        await phone.goBack();
+      } else {
+        await phone.touchscreen.tap(PHONE.viewport.width - 10, 100);
+      }
+      await drawer.waitFor({ state: "hidden", ...WAIT });
+      await phone.getByPlaceholder("Ask anything", { exact: true }).waitFor(WAIT);
+      step(`${label}: the chat is open with the drawer closed`, await path() === chatPath, `path=${await path()}`);
+      await shot(`menu-${action}-chat`, phone, { animations: "disabled" });
+      await phone.goBack();
+      const destination = await path();
+      step(`${label}: the next Back reaches /tools`, destination === "/tools", `path=${destination}`);
+      await shot(`menu-${action}-back`, phone, { animations: "disabled" });
+    }
   } finally {
     await context.close();
   }
