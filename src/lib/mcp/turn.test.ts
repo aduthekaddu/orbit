@@ -7,6 +7,7 @@ import { mcpServers, mcpToolPermissions, user } from "../db/schema";
 import { toolInstructionsFor, toolsForTurn } from "../tools";
 import { sealAuth } from "./auth";
 import { assignAliases, parseCatalog } from "./definitions";
+import { recordDiscovery } from "./store";
 import { MCP_INSTRUCTION, mcpTurn } from "./turn";
 import { MCP_NOT_SENT_TEXT, type McpAuthKind, type McpCatalogState } from "./types";
 
@@ -114,4 +115,17 @@ test("toolsForTurn adds MCP tools and their instruction only when asked", async 
   const disabled = await toolsForTurn(context, undefined, undefined, undefined, undefined, { mcp: { network: "private" }, disabled: ["mcp:ready", "mcp:local"] });
   assert.equal(Object.keys(disabled.tools).some((name) => name.startsWith("mcp_")), false);
   await Promise.all([without.close(), withMcp.close(), disabled.close()]);
+});
+
+test("a failed check withholds reviewed tools until a successful retry, respecting the chat switch", () => {
+  assert.ok(catalog.ok);
+  server("retry");
+  const offered = (disabled: string[] = []) => serverOf(mcpTurn(owner, "private", disabled).tools, "retry");
+  const initial = offered();
+  assert.equal(initial.length, 3);
+  recordDiscovery(owner, "retry", 1, { ok: false, code: "unreachable" });
+  assert.deepEqual(offered(), []);
+  recordDiscovery(owner, "retry", 1, { ok: true, catalog });
+  assert.deepEqual(offered(), initial);
+  assert.deepEqual(offered(["mcp:retry"]), []);
 });
