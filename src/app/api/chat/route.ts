@@ -33,8 +33,8 @@ import { getMemoryEnabled } from "@/lib/preferences";
 import { modelRedactors } from "@/lib/request-redactor";
 import { getGithub } from "@/lib/user-github";
 import { disabledToolsSchema, LIMITS, r, readJsonBody } from "@/lib/route-schema";
-import { refusal } from "@/lib/chat-refusal";
-import { sessionFrom, unauthorized } from "@/lib/session";
+import { refusal, unauthorizedChat } from "@/lib/chat-refusal";
+import { sessionFrom } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -120,7 +120,7 @@ const BINARY_REFUSED = {
 
 export async function POST(request: Request) {
   const session = await sessionFrom(request);
-  if (!session) return unauthorized();
+  if (!session) return unauthorizedChat();
 
   const body = await readJsonBody(request, LIMITS.requestBytes);
   if (!body.ok) {

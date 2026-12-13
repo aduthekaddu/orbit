@@ -342,6 +342,7 @@ test("a refused Regenerate keeps the saved prompt it retried, with its error and
 
 test("a failure that does not say the server saved nothing keeps the prompt and its Retry", async (t) => {
   const unknown: Record<string, Answer> = {
+    "a 401 without a send outcome": () => Response.json({ error: "Unauthorized" }, { status: 401 }),
     "a gateway's 502": () => new Response("Bad gateway", { status: 502 }),
     "a 502 after the route saved the prompt": () => Response.json({ error: "The model request failed" }, { status: 502 }),
     "a dropped connection": () => { throw new TypeError("Failed to fetch"); },

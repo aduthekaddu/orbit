@@ -189,6 +189,23 @@ test("the proxy sends no Set-Cookie when the session is not due for refresh", as
   assert.deepEqual(api.headers.getSetCookie(), []);
 });
 
+test("only a rejected chat send reports that the expired session saved nothing", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const session = await signInFreshSession();
+  expireSession(session.token);
+  const chat = new URL("/api/chat", LOCAL_AUTH_URL);
+  const send = await proxy(new NextRequest(chat, { method: "POST", headers: { cookie: session.cookie } }));
+  assert.equal(send.status, 401);
+  assert.match(extractSessionCookie(send.headers), /;\s*Max-Age=0(?:;|$)/i);
+  assert.deepEqual(await send.json(), { error: "Unauthorized", saved: false });
+
+  for (const request of [new NextRequest(chat), new NextRequest(new URL("/api/chats", LOCAL_AUTH_URL), { method: "POST" })]) {
+    const response = await proxy(request);
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "Unauthorized" });
+  }
+});
+
 test("the proxy clears an expired session cookie while keeping redirect, 401, and auth-miss behavior", async (t) => {
   const warnings: string[] = [];
   t.mock.method(console, "warn", (line: unknown) => {

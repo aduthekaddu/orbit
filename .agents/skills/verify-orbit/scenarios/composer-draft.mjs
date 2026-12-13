@@ -529,10 +529,38 @@ export default async function composerDraft({ page, origin, step, shot, seedMemb
   const beforeExpiry = `[qa:plain] draft typed before the session ended ${stamp}`;
   await composer.fill(beforeExpiry);
   const keptBeforeExpiry = (await storedSoon(page, [beforeExpiry])).length === 1;
+  await openChat(page, origin, chatB);
+  await settled(page);
   await page.context().clearCookies();
-  await page.reload();
+  // Hold the chat refresh so its redirect to Sign in cannot race the composer check.
+  const refresh = (url) => url.pathname === `/c/${chatB}`;
+  const held = Promise.withResolvers();
+  await page.route(refresh, async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  const afterExpiryText = `[qa:plain] sent after the session ended ${stamp}`;
+  await composer.fill(afterExpiryText);
+  const rejected = await send(page, afterExpiryText);
+  const returned = await holds(page, afterExpiryText);
+  const onThread = page.locator("[data-turn-id]").filter({ hasText: afterExpiryText });
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  step("a 401 puts the message back in the composer without Retry", rejected.status === 401 && returned.ok && await onThread.count() === 0 && await retry.count() === 0, `HTTP ${rejected.status}, ${returned.detail}`);
+  await shot("session-ended");
+  held.resolve();
   await page.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
+  await page.unroute(refresh);
   await signIn(page, origin, ADMIN);
+  await page.goto(`${origin}/c/${chatB}`);
+  const back = await holds(page, afterExpiryText);
+  step("the same account finds the refused message only in the composer after signing in", back.ok && await onThread.count() === 0, back.detail);
+  await shot("signed-in-again");
+  if (back.ok) {
+    const resent = await send(page, afterExpiryText);
+    await page.reload();
+    const cleared = await isEmpty(page);
+    step("sending the recovered draft leaves one message after reload and clears the draft", resent.replied && cleared.ok && await onThread.count() === 1, `HTTP ${resent.status}, ${cleared.detail}, thread copies ${await onThread.count()}`);
+  }
   await page.goto(`${origin}/c/${chatA}`);
   const afterExpiry = await holds(page, beforeExpiry);
   step("after the session ends, signing in again as the same account brings the draft back", keptBeforeExpiry && afterExpiry.ok, `kept before the session ended ${keptBeforeExpiry}; ${afterExpiry.detail}`);
