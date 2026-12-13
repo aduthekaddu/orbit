@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
+
+type Entry = { key: string } | { marker: string; href: string };
 
 /**
  * A sheet holds one history entry while it is open, so Back closes it and stays on the page. Open layers stack
@@ -9,17 +11,23 @@ import { useRouter } from "next/navigation";
  */
 type Layer =
   // `entry` names the entry the layer pushed, so a navigation on top of it shows.
-  | { status: "open"; entry: string; onClose: "back" | "backOnUnmount" | "replace"; close: () => void }
+  | { status: "open"; entry: Entry; onClose: "back" | "backOnUnmount" | "replace"; close: () => void }
   // A close on the page went back off the entry and waits for that popstate.
   | { status: "leaving"; done: () => void };
 
 const layers: Layer[] = [];
 
-function onPopState() {
-  // Back from an entry that something else pushed on top of the sheet's lands on the sheet's own entry, so the sheet
-  // stays. Only the Navigation API names the entry exactly; without it every popstate takes the top layer.
+function onPopState(event: PopStateEvent) {
+  // Next can render and replace history.state before this listener runs. The event still holds the entry we landed on.
   const top = layers.at(-1);
-  if (top?.status === "open" && window.navigation?.currentEntry?.key === top.entry) return;
+  if (top?.status === "open") {
+    if (isCurrent(top.entry, event.state)) return;
+    // A same-page restore can run the refresh effect on the entry below the layer.
+    if ("marker" in top.entry && isCurrent(top.entry)) {
+      const { orbitBackLayer, ...state } = window.history.state;
+      window.history.replaceState(state, "");
+    }
+  }
   const layer = layers.pop();
   if (layers.length === 0) window.removeEventListener("popstate", onPopState);
   if (layer?.status === "open") layer.close();
@@ -38,12 +46,22 @@ function remove(layer: Layer) {
   if (layers.length === 0) window.removeEventListener("popstate", onPopState);
 }
 
-/**
- * The current entry. The Navigation API key survives a replace, such as a router refresh. Without that API,
- * history.length after the push stands in, which a push at Chrome's 50-entry cap or after a closed inner sheet misses.
- */
-function currentEntry(): string {
-  return window.navigation?.currentEntry?.key ?? `length ${window.history.length}`;
+function pushEntry(): Entry {
+  const state = window.history.state;
+  if (window.navigation?.currentEntry) {
+    window.history.pushState({ ...state }, "");
+    return { key: window.navigation.currentEntry.key };
+  }
+  // Back restores the drawer's marker after a child sheet closes, even though the history length has changed.
+  const marker = crypto.getRandomValues(new Uint32Array(4)).join("-");
+  window.history.pushState({ ...state, orbitBackLayer: marker }, "");
+  return { marker, href: window.location.href };
+}
+
+function isCurrent(entry: Entry, state = window.history.state) {
+  return "key" in entry
+    ? window.navigation?.currentEntry?.key === entry.key
+    : state?.orbitBackLayer === entry.marker;
 }
 
 function sameOriginClick(event: MouseEvent): string | null {
@@ -75,6 +93,16 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
     latest.current = onOpenChange;
   });
 
+  // A router refresh rewrites the current entry without custom fields.
+  useLayoutEffect(() => {
+    const current = layer.current;
+    if (!open || current?.status !== "open" || layers.at(-1) !== current) return;
+    const { entry } = current;
+    if ("marker" in entry && entry.href === window.location.href && window.history.state?.orbitBackLayer === undefined) {
+      window.history.replaceState({ ...window.history.state, orbitBackLayer: entry.marker }, "");
+    }
+  });
+
   useEffect(() => {
     const current = layer.current;
     const finish = () => {
@@ -85,11 +113,10 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
     };
     if (current?.status === "open" && !layers.includes(current)) add(current);
     if (open && current === null) {
-      window.history.pushState({ ...window.history.state }, "");
       after.current = null;
       const opened: Layer = {
         status: "open",
-        entry: currentEntry(),
+        entry: pushEntry(),
         onClose: "back",
         close: () => {
           layer.current = null;
@@ -101,7 +128,7 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
       layer.current = opened;
       add(opened);
     } else if (!open && current?.status === "open") {
-      if (current.onClose === "replace" || currentEntry() !== current.entry) {
+      if (current.onClose === "replace" || !isCurrent(current.entry)) {
         remove(current);
         finish();
         return;
@@ -125,7 +152,7 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
     const current = layer.current;
     if (current?.status !== "open") return;
     const index = layers.indexOf(current);
-    if (current.onClose !== "backOnUnmount" || index === -1 || currentEntry() !== current.entry) {
+    if (current.onClose !== "backOnUnmount" || index === -1 || !isCurrent(current.entry)) {
       remove(current);
       return;
     }
@@ -164,7 +191,7 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
 
   const navigate = useCallback((href: string) => {
     const current = layer.current;
-    if (current?.status === "open" && currentEntry() === current.entry) {
+    if (current?.status === "open" && isCurrent(current.entry)) {
       // Back would cancel the pending navigation if the drawer closes early, or undo it once it lands.
       current.onClose = "replace";
       router.replace(href);

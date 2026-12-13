@@ -1246,6 +1246,13 @@ export default async function designPrimitives({ page, origin, mockUrl, step, sh
         await settled(sizer);
         problems.push(...(await sizer.evaluate(auditFloating, '[data-slot="dropdown-menu-content"]')).map((problem) => `row menu: ${problem}`));
         await sizer.keyboard.press("Escape");
+        // Otherwise the resize to desktop closes the drawer and its Back can cancel the next goto.
+        await sizer.getByRole("menu").waitFor({ state: "hidden" });
+        const drawer = sizer.getByRole("dialog", { name: "Chats" });
+        if (await drawer.isVisible()) {
+          await sizer.keyboard.press("Escape");
+          await drawer.waitFor({ state: "detached" });
+        }
         const label = `${size.width}x${size.height} ${size.textSize}`;
         if (problems.length) failures.push(`${label}: ${problems.slice(0, 4).join("; ")}`);
         console.log(`sizes ${label}: ${problems.length ? problems.join("; ") : "ok"}`);
