@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
  */
 type Layer =
   // `entry` names the entry the layer pushed, so a navigation on top of it shows.
-  | { status: "open"; entry: string; close: () => void }
+  | { status: "open"; entry: string; onClose: "back" | "backOnUnmount" | "replace"; close: () => void }
   // A close on the page went back off the entry and waits for that popstate.
   | { status: "leaving"; done: () => void };
 
@@ -62,13 +62,12 @@ function sameOriginClick(event: MouseEvent): string | null {
  * it, and an action that unmounts the sheet would leave the entry behind. `followLink` is a click-capture handler for
  * the sheet's content that does the same for a link inside. `closeNow` runs an action at once and still goes back off
  * the entry, also when the action unmounts the sheet. It suits an action that must land in the same click and starts
- * no navigation.
+ * no navigation. `navigate` lets the drawer stay open while the next page replaces its entry.
  */
 export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => void) {
   const router = useRouter();
   const layer = useRef<Layer | null>(null);
   const after = useRef<(() => void) | null>(null);
-  const leaveOnUnmount = useRef(false);
   const latest = useRef(onOpenChange);
   const [settled, resettle] = useReducer((count: number) => count + 1, 0);
 
@@ -88,10 +87,10 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
     if (open && current === null) {
       window.history.pushState({ ...window.history.state }, "");
       after.current = null;
-      leaveOnUnmount.current = false;
       const opened: Layer = {
         status: "open",
         entry: currentEntry(),
+        onClose: "back",
         close: () => {
           layer.current = null;
           after.current = null;
@@ -102,7 +101,7 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
       layer.current = opened;
       add(opened);
     } else if (!open && current?.status === "open") {
-      if (currentEntry() !== current.entry) {
+      if (current.onClose === "replace" || currentEntry() !== current.entry) {
         remove(current);
         finish();
         return;
@@ -126,7 +125,7 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
     const current = layer.current;
     if (current?.status !== "open") return;
     const index = layers.indexOf(current);
-    if (!leaveOnUnmount.current || index === -1 || currentEntry() !== current.entry) {
+    if (current.onClose !== "backOnUnmount" || index === -1 || currentEntry() !== current.entry) {
       remove(current);
       return;
     }
@@ -141,6 +140,7 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
       action();
       return;
     }
+    layer.current.onClose = "back";
     after.current = action;
     latest.current(false);
   }, []);
@@ -148,7 +148,7 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
   const closeNow = useCallback((action: () => void) => {
     if (layer.current?.status === "leaving") return;
     if (layer.current?.status === "open") {
-      leaveOnUnmount.current = true;
+      layer.current.onClose = "backOnUnmount";
       latest.current(false);
     }
     action();
@@ -162,5 +162,16 @@ export function useBackLayer(open: boolean, onOpenChange: (open: boolean) => voi
     closeThen(() => router.push(href));
   }, [closeThen, router]);
 
-  return useMemo(() => ({ closeThen, closeNow, followLink }), [closeThen, closeNow, followLink]);
+  const navigate = useCallback((href: string) => {
+    const current = layer.current;
+    if (current?.status === "open" && currentEntry() === current.entry) {
+      // Back would cancel the pending navigation if the drawer closes early, or undo it once it lands.
+      current.onClose = "replace";
+      router.replace(href);
+    } else {
+      router.push(href);
+    }
+  }, [router]);
+
+  return useMemo(() => ({ closeThen, closeNow, followLink, navigate }), [closeThen, closeNow, followLink, navigate]);
 }
