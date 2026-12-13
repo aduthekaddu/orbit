@@ -7,6 +7,7 @@ import { z } from "zod";
 import { Status, type StatusTone } from "@/components/page/status";
 import { Button } from "@/components/ui/button";
 import { requestJson } from "@/lib/request-json";
+import type { McpFailure } from "./mcp-view";
 import type { ToolId } from "@/lib/tools/metadata";
 import type { ToolCheckResponse, ToolStatus, ToolView } from "@/lib/tools/status";
 import { cn } from "@/lib/utils";
@@ -61,7 +62,7 @@ const STATUS: Record<Exclude<ToolStatus["state"], "limited">, { word: string; to
 // A limited tool still works, so its word says what is left.
 const LIMITED: Record<Extract<ToolStatus, { state: "limited" }>["reason"], string> = { "no-embeddings": "Text search only" };
 
-export function StatusWord({ status, className }: { status: ToolStatus; className?: string }) {
+export function StatusWord({ status, className }: { status: ToolStatus | McpFailure; className?: string }) {
   const { word, tone } = status.state === "limited" ? { word: LIMITED[status.reason], tone: "limited" as const } : STATUS[status.state];
   return (
     <Status tone={tone} className={cn("shrink-0", className)}>
@@ -97,19 +98,19 @@ export function useToolTest(id: ToolId, onTested?: (tool: ToolView) => void) {
 
 // A busy Test keeps focus: it is marked aria-disabled, not disabled, and ignores presses while it runs. The other label
 // sits in the same grid cell as an invisible sizer, so the button never changes width (proto/core/css/settings.css .set-test).
-export function TestButton({ testing, onClick, ref }: { testing: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
+export function TestButton({ testing, onClick, ref, label = "Test" }: { label?: string; testing: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
   return (
     <Button
       ref={ref}
       variant="outline"
       data-test-button=""
-      data-sizer={testing ? "Test" : "Testing"}
+      data-sizer={testing ? label : "Testing"}
       aria-disabled={testing || undefined}
       aria-busy={testing || undefined}
       onClick={onClick}
       className="inline-grid place-items-center"
     >
-      <span>{testing ? "Testing" : "Test"}</span>
+      <span>{testing ? "Testing" : label}</span>
     </Button>
   );
 }

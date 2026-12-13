@@ -127,6 +127,31 @@ test("a failed test shows the fixed error and the server's saved state", async (
   assert.equal(store.getSnapshot().rows[0].action, "idle");
 });
 
+test("a reviewed server shows Failing as soon as Test connection fails and after reload, until a retry passes", async () => {
+  const failed = { ...ready, error: "Unreachable" };
+  const store = createMcpServers([ready]);
+  let immediate = "";
+  serve({
+    "POST /api/mcp/servers/s1/test": () => Response.json({ error: failed.error }, { status: 502 }),
+    "GET /api/mcp/servers": () => {
+      immediate = textOf(paint(store));
+      return Response.json({ servers: [failed] });
+    },
+  });
+  await store.test("s1");
+  for (const text of [immediate, textOf(paint(store)), textOf(paint(createMcpServers([failed])))]) {
+    assert.match(text, /Fixture server Failing Test connection Unreachable/);
+    assert.doesNotMatch(text, /Ready/);
+  }
+  serve({
+    "POST /api/mcp/servers/s1/test": () => Response.json(ready.candidate),
+    "GET /api/mcp/servers": () => Response.json({ servers: [ready] }),
+  });
+  await store.test("s1");
+  assert.match(textOf(paint(store)), /Fixture server Ready Test connection/);
+  assert.doesNotMatch(textOf(paint(store)), /Failing|Unreachable/);
+});
+
 test("approval sends the reviewed hash and revision, then shows Off, Ask and Always with the Always sentence", async () => {
   const store = createMcpServers([tested]);
   store.toggle("s1");

@@ -6,6 +6,7 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { eventually } from "@/lib/eventually.mjs";
 import type { ToolView } from "@/lib/tools/status";
+import { mcpSheetTools } from "@/components/tools/mcp-view";
 import { ToolsPanel } from "./tools-panel";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createToolsStore, ToolsProvider, ToolsTrigger, type AvailableTool } from "./tools-sheet";
@@ -199,6 +200,21 @@ test("the panel has one labelled switch per available tool, on unless this chat 
   assert.deepEqual(labelledBy(html), ["Web search", "GitHub", "Memory"], "each switch names its tool for assistive tech that skips <label for> on a button");
   assert.doesNotMatch(textOf(html), /Generated UI|Code sandbox/, "only the tools the page passed are listed");
   assert.deepEqual(alerts(html), []);
+});
+
+test("the sheet keeps a failed server's switch, reason and retry, but excludes unreviewed or signed-out servers", () => {
+  const server = { id: "docs", label: "Docs", catalogState: "ready", authKind: "none", authSet: false, error: "Unreachable" } as const;
+  const tools = mcpSheetTools([server, { ...server, catalogState: "new" }, { ...server, catalogState: "changed" }, { ...server, authKind: "oauth" }]);
+  for (const layout of ["popover", "sheet"] as const) {
+    const html = paintPanel(saved(["mcp:docs"]), tools, layout);
+    assert.deepEqual(switches(html), [{ label: "Docs", on: false, disabled: false }]);
+    assert.match(textOf(html), /Failing/);
+    assert.deepEqual(alerts(html), ["Unreachable"]);
+    assert.match(textOf(html), /Test connection/);
+  }
+  const recovered = paintPanel(saved(), mcpSheetTools([{ ...server, error: null }]));
+  assert.deepEqual(switches(recovered), [{ label: "Docs", on: true, disabled: false }]);
+  assert.doesNotMatch(textOf(recovered), /Failing|Unreachable|Test connection/);
 });
 
 test("a Slice 23 server entry gets a switch like any other tool", () => {

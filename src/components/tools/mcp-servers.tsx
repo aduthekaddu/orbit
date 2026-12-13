@@ -18,12 +18,13 @@ import { requestJson, useLatestRequest } from "@/lib/request-json";
 import { idleSubmit, submitTransition } from "@/lib/submit-state";
 import { cn } from "@/lib/utils";
 import { createMcpServers, deletedSchema, type McpServersStore, type ServerRow } from "./mcp-servers-store";
-import { AUTH_LABELS, hintWords, mcpCreatedSchema, needsReview } from "./mcp-view";
+import { AUTH_LABELS, hintWords, mcpCreatedSchema, mcpStatus, type McpStatus, needsReview } from "./mcp-view";
 import { formatMs, noClock, readClock, relativeTime, subscribeClock } from "./tools-list";
 
-const STATE: Record<McpServerView["catalogState"], { word: string; tone: StatusTone }> = {
+const STATE: Record<McpStatus["state"], { word: string; tone: StatusTone }> = {
   new: { word: "New", tone: "idle" },
   ready: { word: "Ready", tone: "working" },
+  failing: { word: "Failing", tone: "unreachable" },
   changed: { word: "Changed", tone: "limited" },
 };
 
@@ -235,9 +236,10 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
   const triggerId = `${id}trigger`;
   const panelId = `${id}panel`;
   const now = useSyncExternalStore(subscribeClock, readClock, noClock);
-  const state = STATE[server.catalogState];
+  const status = mcpStatus(server);
+  const state = STATE[status.state];
   const signIn = server.authKind === "oauth" && !server.authSet;
-  const error = result.kind === "failed" ? result.error : server.error;
+  const error = result.kind === "failed" ? result.error : status.error;
   const busy = action === "testing" || action === "signing-in";
   const time = server.lastOkAt && now !== null ? (
     <time dateTime={server.lastOkAt} className="tabular-nums text-meta text-tertiary">{relativeTime(server.lastOkAt, now)}</time>
@@ -256,7 +258,7 @@ function ServerRowItem({ row, store, onDisconnect }: { row: ServerRow; store: Mc
         <CaretRightIcon weight="bold" className={cn("size-3 shrink-0 text-tertiary transition-[rotate,color] duration-(--dur-4) ease-out group-hover:text-muted-foreground", open && "rotate-90")} />
         <PlugsConnectedIcon weight="regular" className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate text-sm font-ui text-foreground">{server.label}</span>
-        <Status data-mcp-state={server.catalogState} tone={state.tone} className="ml-1 shrink-0 text-meta">{state.word}</Status>
+        <Status data-mcp-state={status.state} tone={state.tone} busy={busy} className="ml-1 shrink-0 text-meta">{state.word}</Status>
       </button>
       <RowControls className="@max-[40rem]/page:basis-full @max-[40rem]/page:justify-end">
         {time}

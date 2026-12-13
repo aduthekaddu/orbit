@@ -22,7 +22,7 @@ export type ServerRow = {
   modeError: string | null;
 };
 
-export type McpServersState = { rows: readonly ServerRow[]; loadError: string | null };
+export type McpServersState = { loaded: boolean; rows: readonly ServerRow[]; loadError: string | null };
 
 export type McpServersStore = ReturnType<typeof createMcpServers>;
 
@@ -34,12 +34,9 @@ const rowOf = (server: McpServerView, open = false): ServerRow => ({
   server, open, action: "idle", result: { kind: "none" }, saving: new Map(), modeError: null,
 });
 
-/**
- * The MCP servers on /tools. Every server the rows show is the server's own copy from a route answer; the page
- * never builds one. `navigate` opens the OAuth authorization page.
- */
-export function createMcpServers(initial: readonly McpServerView[], navigate: (url: string) => void = (url) => window.location.assign(url)) {
-  let state: McpServersState = { rows: initial.map((server) => rowOf(server)), loadError: null };
+/** The Tools page starts with full rows. The composer loads them when the sheet opens. */
+export function createMcpServers(initial?: readonly McpServerView[], navigate: (url: string) => void = (url) => window.location.assign(url)) {
+  let state: McpServersState = { loaded: initial !== undefined, rows: (initial ?? []).map((server) => rowOf(server)), loadError: null };
   const listeners = new Set<() => void>();
   let reloading: AbortController | null = null;
 
@@ -63,7 +60,7 @@ export function createMcpServers(initial: readonly McpServerView[], navigate: (u
       parse: mcpServersSchema,
       onOk: ({ servers }) => {
         const known = new Map(state.rows.map((row) => [row.server.id, row]));
-        set({ rows: servers.map((server) => ({ ...(known.get(server.id) ?? rowOf(server)), server })), loadError: null });
+        set({ loaded: true, rows: servers.map((server) => ({ ...(known.get(server.id) ?? rowOf(server)), server })), loadError: null });
       },
       onFailed: () => set({ ...state, loadError: "Could not load servers." }),
     });
@@ -88,6 +85,7 @@ export function createMcpServers(initial: readonly McpServerView[], navigate: (u
     },
     reload,
     async test(id: string) {
+      if (!state.loaded) await reload();
       const row = find(id);
       if (!row || row.action !== "idle") return;
       update(id, (current) => ({ ...current, action: "testing" }));
@@ -95,10 +93,21 @@ export function createMcpServers(initial: readonly McpServerView[], navigate: (u
       await requestJson(path(id, "test"), { method: "POST" }, {
         parse: mcpCandidateSchema,
         onOk: (candidate) => update(id, (current) => ({
-          ...current, open: true, server: { ...current.server, candidate },
+          ...current, open: true,
+          server: {
+            ...current.server, candidate, error: null,
+            catalogState: current.server.catalogState === "ready" && current.server.approvedHash !== candidate.candidateHash
+              ? "changed" : current.server.catalogState,
+          },
           result: { kind: "passed", tools: candidate.tools.length, ms: performance.now() - started },
         })),
-        onFailed: (failure) => update(id, (current) => ({ ...current, result: { kind: "failed", error: failureText(failure, "Could not test.") } })),
+        onFailed: (failure) => {
+          const error = failureText(failure, "Could not test.");
+          // The test route saves a remote failure before returning 502. A refused request (e.g. 429) changes no check.
+          update(id, (current) => failure.kind === "http" && failure.status === 502
+            ? { ...current, server: { ...current.server, error }, result: { kind: "none" } }
+            : { ...current, result: { kind: "failed", error } });
+        },
       });
       update(id, (current) => ({ ...current, action: "idle" }));
       await reload();

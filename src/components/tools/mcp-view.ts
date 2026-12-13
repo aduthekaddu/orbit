@@ -121,9 +121,27 @@ export function needsReview(server: McpServerView): boolean {
   return server.catalogState !== "ready" || added.length + changed.length + removed.length > 0;
 }
 
-/** The composer's switches for MCP servers: one per server whose reviewed list the model can get. */
-export function mcpSheetTools(servers: readonly McpServerView[]): { id: string; label: string }[] {
+type ServerSummary = Pick<McpServerView, "id" | "label" | "catalogState" | "authKind" | "authSet" | "error">;
+
+export type McpFailure = { state: "failing"; serverId: string; error: string };
+export type McpStatus = { state: McpServerView["catalogState"]; error: string | null } | McpFailure;
+
+const reviewed = (server: ServerSummary) => server.catalogState === "ready" && (server.authKind === "none" || server.authSet);
+
+export function mcpStatus(server: ServerSummary): McpStatus {
+  if (reviewed(server) && server.error) {
+    return { state: "failing", serverId: server.id, error: server.error };
+  }
+  return { state: server.catalogState, error: server.error };
+}
+
+/** Keep a reviewed server's switch while it fails. The turn still skips its tools. */
+export function mcpSheetTools(servers: readonly ServerSummary[]) {
   return servers
-    .filter((server) => server.catalogState === "ready" && !server.error && (server.authKind === "none" || server.authSet))
-    .map((server) => ({ id: `mcp:${server.id}`, label: server.label }));
+    .filter(reviewed)
+    .map((server) => {
+      const tool = { id: `mcp:${server.id}`, label: server.label };
+      const status = mcpStatus(server);
+      return status.state === "failing" ? { ...tool, failure: status } : tool;
+    });
 }
