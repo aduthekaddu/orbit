@@ -168,6 +168,40 @@ export default async function phoneBack({ page, origin, step, shot, useProvider 
     await title.press("Enter");
     await drawer.getByRole("link", { name: "Back renamed", exact: true }).waitFor(WAIT);
     await backFromDrawer("Row menu after Rename");
+
+    await phone.addInitScript(() => { delete window.navigation; });
+    for (const action of ["Files", "dismiss"]) {
+      const label = `Without Navigation API, ${action}`;
+      await phone.goto(`${origin}/tools`);
+      await openDrawer();
+      await drawer.locator(`[data-chat-link="${id}"]`).tap();
+      await phone.waitForURL(`${origin}${chatPath}`, WAIT);
+      await drawer.waitFor({ state: "hidden", ...WAIT });
+      await openDrawer();
+      await rowActions.tap();
+      await rowMenu.waitFor(WAIT);
+      await phone.goBack();
+      await rowMenu.waitFor({ state: "hidden", ...WAIT });
+      step(`${label}: Back closes only the menu`, await drawer.isVisible() && await path() === chatPath, `path=${await path()}`);
+      if (action === "Files") {
+        await shot("menu-back-drawer", phone, { animations: "disabled" });
+        await drawer.getByRole("link", { name: "Files", exact: true }).tap();
+        await phone.waitForURL(`${origin}/files`, WAIT);
+        await drawer.waitFor({ state: "hidden", ...WAIT });
+        await shot("menu-back-files", phone, { animations: "disabled" });
+        await phone.goBack();
+      } else {
+        await phone.touchscreen.tap(PHONE.viewport.width - 10, 100);
+      }
+      await drawer.waitFor({ state: "hidden", ...WAIT });
+      await phone.getByPlaceholder("Ask anything", { exact: true }).waitFor(WAIT);
+      step(`${label}: the chat is open with the drawer closed`, await path() === chatPath, `path=${await path()}`);
+      await shot(`menu-${action}-chat`, phone, { animations: "disabled" });
+      await phone.goBack();
+      const destination = await path();
+      step(`${label}: the next Back reaches /tools`, destination === "/tools", `path=${destination}`);
+      await shot(`menu-${action}-back`, phone, { animations: "disabled" });
+    }
   } finally {
     await context.close();
   }

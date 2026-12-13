@@ -16,6 +16,7 @@ The scenario sends three `[qa:plain]` prompts, the first with a text file, so th
 - **A link in a sheet.** The file link in Files closes the sheet and opens `/c/<id>?m=<message>`. Back returns to the chat, and the next Back reaches `/tools`.
 - **Sidebar.** Back closes the drawer and keeps the chat open. The next Back reaches `/tools`. After a tap on **Files** in the drawer, Back returns to the chat with the drawer closed. The next Back reaches `/tools`.
 - **Row menu over the drawer.** Back closes the menu and keeps the drawer open. After **Rename**, Back closes the drawer and stays in the chat. The next Back reaches `/tools`.
+- **Without the Navigation API.** The scenario removes `window.navigation` before the page loads. It opens the saved chat from **Tools** and presses Back from the row menu. Following **Files** and going back once, or tapping outside the drawer, leaves the chat open. In both cases the next Back reaches `/tools`.
 
 Run `browse sidebar-navigation` to check the wait for a slow link and `browse chat-manage` to check Back after **Delete**.
 
