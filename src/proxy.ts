@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAuth, getTrustedOrigins } from "@/lib/auth";
 import { describeAuthMiss } from "@/lib/auth-miss";
 import { isCrossOriginWrite } from "@/lib/auth-origins";
+import { unauthorizedChat } from "@/lib/chat-refusal";
 import { PUBLIC_SHARE_HEADER, PUBLIC_SHARE_HEADERS, isShareToken } from "@/lib/share/public-http";
 
 const PUBLIC_PAGES = new Set(["/login", "/signup"]);
@@ -44,7 +45,10 @@ function publicShareResponse(request: NextRequest, pathname: string) {
 
 function routeResponse(request: NextRequest, pathname: string, signedIn: boolean) {
   if (pathname.startsWith("/api")) {
-    if (!signedIn) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!signedIn) {
+      if (request.method === "POST" && pathname === "/api/chat") return unauthorizedChat();
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     if (isCrossOriginWrite(request, getTrustedOrigins())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     return NextResponse.next();
   }
