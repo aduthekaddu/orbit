@@ -130,6 +130,8 @@ function shownDetail(state: DetailState | null) {
 /** The state of a history entry that `openRow` pushed. A reload, Back and Forward keep it with the entry. */
 const pushedEntry = z.object({ artifactPushed: z.literal(true) });
 const isPushed = (state: unknown) => pushedEntry.safeParse(state).success;
+type Entry = "replaced" | "pushed" | "leaving";
+const entryOf = (state: unknown): Entry => (isPushed(state) ? "pushed" : "replaced");
 // Next copies its own fields into the state it is given, so each write gets a new object.
 const pushedState = () => ({ artifactPushed: true }) satisfies z.input<typeof pushedEntry>;
 
@@ -237,8 +239,8 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   const filterNow = useRef(filter);
   // Versions already loaded, so stepping back and forth between them shows them at once while they load again.
   const details = useRef(new Map<string, ArtifactDetail>());
-  // Whether the open detail has its own history entry, which Back then leaves instead of replacing.
-  const pushed = useRef(false);
+  // A pushed detail stays visible while Back waits for popstate.
+  const entry = useRef<Entry>("replaced");
   const root = useRef<HTMLDivElement>(null);
   const detailPane = useRef<HTMLElement>(null);
 
@@ -300,9 +302,9 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
 
   // Browser Back and Forward move between the list and a detail the page pushed.
   useEffect(() => {
-    pushed.current = isPushed(window.history.state);
+    entry.current = entryOf(window.history.state);
     function onPopState(event: PopStateEvent) {
-      pushed.current = isPushed(event.state);
+      entry.current = entryOf(event.state);
       const id = new URL(window.location.href).searchParams.get("id");
       if (id === null) {
         showList();
@@ -317,7 +319,7 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
   // A refresh, such as the one after a chat rename, writes the entry's state without the mark. Next writes a state
   // that holds its own fields as given, so the mark goes back without a router update.
   useEffect(() => {
-    if (pushed.current && !isPushed(window.history.state)) window.history.replaceState({ ...window.history.state, ...pushedState() }, "");
+    if (entry.current === "pushed" && !isPushed(window.history.state)) window.history.replaceState({ ...window.history.state, ...pushedState() }, "");
   }, [server]);
 
   // Focus moves to the detail, so the next Tab reaches its first control instead of the rows below.
@@ -325,24 +327,29 @@ export function ArtifactLibrary({ initial, requestedId, initialDetail }: {
     if (window.matchMedia(WIDE_SCREEN).matches) window.history.replaceState(null, "", urlWithId(item.id));
     else {
       window.history.pushState(pushedState(), "", urlWithId(item.id));
-      pushed.current = true;
+      entry.current = "pushed";
     }
     flushSync(() => showDetail(item.id, true, item.lineageId));
     detailPane.current?.focus();
   }
 
   function selectVersion(version: ArtifactVersionSummary) {
-    window.history.replaceState(pushed.current ? pushedState() : null, "", urlWithId(version.id));
+    window.history.replaceState(entry.current === "replaced" ? null : pushedState(), "", urlWithId(version.id));
     showDetail(version.id, true, shownDetail(selection.detail)?.lineageId ?? null);
   }
 
   function back() {
-    if (pushed.current) {
-      window.history.back();
-      return;
+    switch (entry.current) {
+      case "leaving":
+        return;
+      case "pushed":
+        entry.current = "leaving";
+        window.history.back();
+        return;
+      case "replaced":
+        window.history.replaceState(null, "", urlWithId(null));
+        showList();
     }
-    window.history.replaceState(null, "", urlWithId(null));
-    showList();
   }
 
   // Radix marks an Escape that already closed one of its layers, such as a tooltip or the Compare with list.
