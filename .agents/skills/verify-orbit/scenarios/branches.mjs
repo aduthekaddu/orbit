@@ -168,6 +168,48 @@ export default async function branches({ page, origin, useProvider, step, shot }
   await page.setViewportSize({ width: 1280, height: 800 });
   if (real) return;
 
+  for (const kind of ["completed", "stopped"]) {
+    const chat = await openChat();
+    const finish = async (count) => {
+      if (kind === "stopped") {
+        await page.getByText(/\bword2\b/).waitFor({ timeout: 15_000 });
+        await stop.click();
+        await page.locator('[data-reply-end="stopped"]').waitFor();
+      }
+      await settle(chat, count + 1);
+    };
+    await composer.fill(kind === "stopped" ? "[qa:slow] count" : "[qa:plain] count");
+    await composer.press("Enter");
+    await finish(1);
+    await page.reload();
+    await settle(chat, 2);
+    for (const count of [2, 3]) {
+      await regenerate.click();
+      await finish(count);
+      const expected = `${count} / ${count}`;
+      const { pickers } = await view();
+      step(`${kind} Regenerate after reload shows ${expected} live`, pickers[0] === expected, `${count} saved replies, pickers ${JSON.stringify(pickers)}`);
+      await shot(`${kind}-live-${count}`);
+    }
+    const ids = await replies(chat);
+    if ((await view()).pickers[0] === "3 / 3") {
+      const switched = await quiet(async () => {
+        for (const [arrow, index] of [["Previous", 1], ["Previous", 0], ["Next", 1], ["Next", 2]]) {
+          await press(replyPicker, arrow);
+          const { pickers, replyIds } = await view();
+          step(`${kind} ${arrow} shows saved reply ${index + 1}`, replyIds[0] === ids[index] && pickers[0] === `${index + 1} / 3`);
+          if (index === 0) await shot(`${kind}-original`);
+        }
+      });
+      step(`${kind} reply switches send no request`, switched.sent.length === 0, JSON.stringify(switched.sent));
+    }
+    await page.reload();
+    await settle(chat, 4);
+    const saved = await view();
+    step(`${kind} reload keeps 3 / 3 and the newest reply`, saved.pickers[0] === "3 / 3" && saved.replyIds[0] === ids[2]);
+    await shot(`${kind}-reloaded`);
+  }
+
   const live = await openChat();
   await send(live, say("first"), 2);
   await regenerate.click();
