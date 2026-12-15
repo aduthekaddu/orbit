@@ -270,7 +270,7 @@ async function dropDuringText({ page, origin, front, step, shot, phone = false }
     await shot(phone ? "phone" : "dropped");
   } finally {
     reconnect.resolve();
-    await page.unroute(reconnectUrl, hold);
+    await page.unrouteAll({ behavior: "wait" });
   }
 
   await word(page, 50).waitFor({ timeout: 15_000 });
