@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- On a phone, pressing **Back** twice before an artifact closes returns to the Artifacts list without skipping past it. (#392)
 - After a reload, Regenerate keeps the earlier replies in the branch picker. You can go back to the first reply without reloading again. (#366)
 - On a phone, Back closes the sidebar and keeps the chat open. If a chat menu is open over the sidebar, Back closes the menu first. (#369)
 - When a reviewed MCP server fails a check, the Tools page and the composer show **Failing**, the reason, and **Test connection**. Chat skips its tools until the check passes. (#446)

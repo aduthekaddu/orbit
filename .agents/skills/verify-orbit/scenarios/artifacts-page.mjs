@@ -707,6 +707,17 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
         await need(UI.row(phoneLibrary, state.lineageId), `list after a refresh, a reload and Back at ${label}`);
         const afterRefresh = await leavesToTools();
         step(`${label}: after a sidebar rename, a reload and Back, one browser Back leaves /artifacts`, afterRefresh.left, afterRefresh.url);
+
+        await fromTools();
+        // Both clicks run before the browser can deliver the first popstate.
+        await UI.back(phoneLibrary).evaluate((button) => {
+          button.click();
+          button.click();
+        });
+        // The list can flash on the way to /tools. Wait for a tappable row without navigating.
+        const tappable = await row.tap({ trial: true, timeout: UI_WAIT }).then(() => true, () => false);
+        if (width === 390) await shot("double-back-390", phone);
+        step(`${label}: two Back clicks before popstate stay on the Artifacts list`, tappable && phone.url() === `${origin}/artifacts` && !await UI.back(phoneLibrary).isVisible(), phone.url());
       } finally {
         await context.close();
       }
