@@ -709,6 +709,8 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
         step(`${label}: after a sidebar rename, a reload and Back, one browser Back leaves /artifacts`, afterRefresh.left, afterRefresh.url);
 
         await fromTools();
+        // The panel replaces the loading bar's Back button when the detail arrives.
+        await need(UI.version(phoneLibrary, 3), `v3 before the two Back clicks at ${label}`);
         // Both clicks run before the browser can deliver the first popstate.
         await UI.back(phoneLibrary).evaluate((button) => {
           button.click();
