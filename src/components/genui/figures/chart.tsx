@@ -114,8 +114,13 @@ function LineChart({ chart, shared, expanded }: { chart: ChartProps; shared: boo
     const bottom = top + plotHeight;
     const g = { width: boxWidth, height: plotHeight + 40, x0: margin.l, x1: boxWidth - margin.r, top, bottom, roomy };
     const x = scaleLinear().domain([xs[0], xs[last]]).range([g.x0, g.x1]);
+    const ticks = x.ticks(6);
+    const minSpacing = Math.max(...ticks.map((tick) => numWidth(String(tick), text.tick, 450))) + 2;
+    let stride = 1;
+    while (stride < ticks.length && x(ticks[stride]) - x(ticks[0]) < minSpacing) stride++;
+    const xTicks = ticks.filter((_, index) => index % stride === 0);
     const yOf = (kind: "linear" | "log") => (kind === "log" ? scaleLog() : scaleLinear()).domain(domains[kind].domain).range([g.bottom, g.top]);
-    return { g, x, yOf, domains, endText, names, xTicks: scaleLinear().domain([xs[0], xs[last]]).ticks(6), text };
+    return { g, x, yOf, domains, endText, names, xTicks, text };
   }, [ready, near, boxWidth, figureWidth, expanded, series, scales, xs, last, chart.format]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The draw-in: lines trace in once, left to right, the first time the figure enters the viewport; the end labels

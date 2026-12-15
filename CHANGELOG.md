@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Year labels on narrow line charts stay readable at the largest text size. (#485)
 - On a phone, pressing **Back** twice before an artifact closes returns to the Artifacts list without skipping past it. (#392)
 - After a reload, Regenerate keeps the earlier replies in the branch picker. You can go back to the first reply without reloading again. (#366)
 - On a phone, Back closes the sidebar and keeps the chat open. If a chat menu is open over the sidebar, Back closes the menu first. (#369)
