@@ -230,6 +230,21 @@ async function drawerTap(page, { linkSelector, arrive, label, step, shot, redire
   return check(await settle(page), { label, step, redirects });
 }
 
+async function headerNewChat(page, label, step) {
+  const link = 'button[aria-label="New chat"]';
+  const button = page.locator("header").locator(link);
+  await arm(page, { scope: "header", link, arrive: draftArrival });
+  await button.tap();
+  const result = await settle(page);
+  // The drawer stays closed. Arrival alone cannot count as feedback on the button.
+  const cue = result.cueMs < result.arrivedMs ? result.cueMs : null;
+  const detail = `busy with fill ${cue === null ? "never" : cue + "ms"}, arrived ${result.arrivedMs}ms, drop ${result.dropMs}ms`;
+  console.log(`measure ${label}: ${detail}`);
+  step(`${label}: busy with a visible fill within ${CUE_MS} ms`, cue !== null && cue <= CUE_MS, detail);
+  step(`${label}: the cue stays until the draft arrives`, cue !== null && result.dropMs === 0, detail);
+  step(`${label}: the wait ends on the draft`, (await button.getAttribute("aria-busy")) !== "true", detail);
+}
+
 function check(result, { label, step, redirects = false, removesRow = false }) {
   console.log(`measure ${label}: ${describe(result)}`);
   step(`${label}: a cue shows within ${CUE_MS} ms of the tap`, result.cueMs !== null && result.cueMs <= CUE_MS, describe(result));
@@ -334,6 +349,9 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed, reducedCha
       step("phone row of the chat on screen at one message closes the drawer at once", sameChatClosed.arrivedMs < NO_ROUND_TRIP_MS, `closed after ${sameChatClosed.arrivedMs}ms`);
       await idle("the open chat's link navigation to finish");
 
+      await headerNewChat(target, "phone header New chat", step);
+      await idle("the header draft to open");
+
       for (const [index, { name, path }] of DESTINATIONS.entries()) {
         await drawerTap(target, {
           linkSelector: footerLink(path),
@@ -398,6 +416,8 @@ async function phoneRun({ page, origin, step, shot }, { a, b, doomed, reducedCha
       await target.emulateMedia({ reducedMotion: "reduce" });
       const reduced = await drawerTap(target, { linkSelector: footerLink("/settings"), arrive: { path: "/settings", heading: "Settings" }, label: "phone reduced motion Settings", step });
       step("phone reduced motion only fades: nothing travels, scales or loops", reduced.moving.length === 0, `moving: ${reduced.moving.join(", ") || "none"}; longest running animation ${reduced.maxAnimationMs}ms`);
+      await headerNewChat(target, "phone reduced motion header New chat", step);
+      await idle("the reduced motion header draft to open");
       await target.emulateMedia({ reducedMotion: null });
 
       await drawerTap(target, { linkSelector: 'button[aria-label="New chat"]', arrive: draftArrival, label: "phone New chat", step });
