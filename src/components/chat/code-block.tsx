@@ -72,6 +72,7 @@ export function CodeHeader({ language, code, node }: CodeHeaderProps) {
     const title = stored?.title ?? derivedTitle;
     return (
       <ArtifactCard
+        openerKey={key}
         kind={kind}
         title={title}
         version={stored && stored.versions.length > 1 ? stored.number : undefined}

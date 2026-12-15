@@ -12,7 +12,7 @@ import { useChatId } from "@/components/chat/chat-id";
 import { cn } from "@/lib/utils";
 import { FeatureBoundary, FeatureLoading, lazyFeature } from "@/components/lazy-feature";
 import { ErrorLine, PanelBar, PanelTitle, ROW_RULE, TOUCH_ICON } from "./panel-chrome";
-import { useArtifact, WIDE_SCREEN } from "./use-artifact";
+import { artifactOpenerKey, useArtifact, WIDE_SCREEN } from "./use-artifact";
 
 // The panel's preview, code, versions and diff load the first time an artifact opens in a chat.
 const artifactPanel = lazyFeature(() => import("./artifact-panel").then((module) => module.ArtifactPanel));
@@ -49,12 +49,16 @@ function focusSelf(event: Event) {
 
 /** DialogContent gives focus back to what opened it, and SheetContent expects a trigger to do that. This sheet has none. */
 function useOpener() {
-  const opener = useRef<Element | null>(null);
+  const opener = useRef<{ element: Element | null; key?: string } | null>(null);
   return {
-    remember: () => { opener.current = document.activeElement; },
-    restore: () => {
-      if (document.activeElement && document.activeElement !== document.body) return;
-      if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+    // On reload the composer can have focus. Remember the original button before Back leaves its entry.
+    remember: () => { opener.current = { element: document.activeElement, key: artifactOpenerKey() }; },
+    restore: (chat: HTMLElement | null) => {
+      if (!opener.current || (document.activeElement && document.activeElement !== document.body)) return;
+      const { element, key } = opener.current;
+      const button = key ? chat?.querySelector<HTMLButtonElement>(`button[data-artifact-opener="${CSS.escape(key)}"]:enabled`) : null;
+      const target = button ?? element;
+      if (target instanceof HTMLElement && target.isConnected) target.focus();
     },
   };
 }
@@ -147,7 +151,7 @@ export function ArtifactWorkspace({ children }: { children: ReactNode }) {
         {!wide && shown ? (
           <SheetContent onOpenAutoFocus={(event) => { opener.remember(); focusSelf(event); }} onEscapeKeyDown={(event) => { if (inRename(event)) event.preventDefault(); }} onCloseAutoFocus={(event) => {
             if (!focusAfterClose.current) {
-              opener.restore();
+              opener.restore(chat.current);
               return;
             }
             event.preventDefault();

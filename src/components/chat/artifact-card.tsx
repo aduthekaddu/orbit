@@ -13,9 +13,10 @@ export const KIND_ICON: Record<ArtifactKind, Icon> = { html: BrowserIcon, svg: F
  * prototype's code block (reply.css .code): a sunken surface with a 5% ink ring and no shadow.
  * `version` is its place in a lineage of several versions. `onPreload` starts loading what Open shows.
  */
-export function ArtifactCard({ kind, title, version, streaming, onOpen, onPreload, onEdit, editRef }: {
+export function ArtifactCard({ kind, title, openerKey, version, streaming, onOpen, onPreload, onEdit, editRef }: {
   kind: ArtifactKind;
   title: string;
+  openerKey?: string;
   version?: number;
   streaming: boolean;
   onOpen: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -47,7 +48,7 @@ export function ArtifactCard({ kind, title, version, streaming, onOpen, onPreloa
             Edit
           </Button>
         ) : null}
-        <Button aria-label={`Open ${title}`} disabled={streaming} onClick={onOpen} onPointerEnter={onPreload} onFocus={onPreload}>
+        <Button data-artifact-opener={openerKey} aria-label={`Open ${title}`} disabled={streaming} onClick={onOpen} onPointerEnter={onPreload} onFocus={onPreload}>
           Open
         </Button>
       </div>
