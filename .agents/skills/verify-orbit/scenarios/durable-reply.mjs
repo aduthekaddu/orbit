@@ -251,7 +251,9 @@ async function dropDuringText({ page, origin, front, step, shot, phone = false }
   await word(page, 8).waitFor({ timeout: 15_000 });
   const reconnectUrl = `**/api/chats/${id}/stream?**`;
   const reconnect = Promise.withResolvers();
+  let held;
   const hold = async (route) => {
+    held = route.request();
     await reconnect.promise;
     await route.continue();
   };
@@ -264,6 +266,7 @@ async function dropDuringText({ page, origin, front, step, shot, phone = false }
     const noRetry = await page.getByRole("button", { name: "Retry", exact: true }).count() === 0;
     step(`${phone ? "phone" : "desktop"} shows Reconnecting on an online, visible tab`, online && noError && noRetry,
       `visible and online=${online} error visible=${!noError} Retry visible=${!noRetry}`);
+    await eventually(() => held, Boolean, { timeoutMs: 10_000, what: "the held reconnect request" });
     await shot(phone ? "phone" : "dropped");
   } finally {
     reconnect.resolve();
@@ -271,6 +274,7 @@ async function dropDuringText({ page, origin, front, step, shot, phone = false }
   }
 
   await word(page, 50).waitFor({ timeout: 15_000 });
+  assert.equal((await held.response())?.status(), 200, "the held reconnect returned the reply stream");
   assert.deepEqual(textWords(await replyText(replies(page).last())), allWords);
   await waitForSavedWords(page, origin, id);
   if (!phone) await shot("finished");
