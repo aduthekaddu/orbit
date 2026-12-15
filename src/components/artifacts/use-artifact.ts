@@ -43,13 +43,17 @@ const chatArtifacts = z.object({ artifacts: z.record(z.string(), storedArtifact)
 export const WIDE_SCREEN = "(min-width: 1024px)";
 
 /** The state of an entry that `open` pushed. A reload keeps it, and a router refresh drops it. */
-const pushedEntry = z.object({ artifactPushed: z.literal(true) });
-const isPushed = (state: unknown) => pushedEntry.safeParse(state).success;
+const pushedEntry = z.object({ artifactPushed: z.literal(true), artifactOpener: z.string().optional() });
 /** The current history entry: one this chat replaced, one `open` pushed, or a pushed one that Close is going back from. */
-type Entry = "replaced" | "pushed" | "leaving";
-const entryOf = (state: unknown): Entry => (isPushed(state) ? "pushed" : "replaced");
-// Next copies its own fields into the state it is given, so each write gets a new object.
-const pushedState = () => ({ artifactPushed: true }) satisfies z.input<typeof pushedEntry>;
+type Entry = { kind: "replaced" | "leaving" } | { kind: "pushed"; state: z.infer<typeof pushedEntry> };
+function entryOf(state: unknown): Entry {
+  const parsed = pushedEntry.safeParse(state);
+  return parsed.success ? { kind: "pushed", state: parsed.data } : { kind: "replaced" };
+}
+
+export function artifactOpenerKey() {
+  return pushedEntry.safeParse(window.history.state).data?.artifactOpener;
+}
 
 function urlWith(key: string | null) {
   const url = new URL(window.location.href);
@@ -75,7 +79,7 @@ export function ArtifactProvider({ chatId, initialArtifacts, children }: {
   }
   const [refreshFailed, setRefreshFailed] = useState(false);
   const latest = useLatestRequest();
-  const entry = useRef<Entry>("replaced");
+  const entry = useRef<Entry>({ kind: "replaced" });
   const artifact = key ? artifacts.get(key) : undefined;
   const shown = artifact !== undefined;
   useEffect(() => {
@@ -90,9 +94,9 @@ export function ArtifactProvider({ chatId, initialArtifacts, children }: {
   // A refresh at the end of a reply writes the entry's state without the mark. Next writes a state that holds its own
   // fields as given, so the mark goes back without a router update.
   useLayoutEffect(() => {
-    if (entry.current !== "pushed") return;
-    if (!new URL(window.location.href).searchParams.has("artifact")) entry.current = "replaced";
-    else if (!isPushed(window.history.state)) window.history.replaceState({ ...window.history.state, ...pushedState() }, "");
+    if (entry.current.kind !== "pushed") return;
+    if (!new URL(window.location.href).searchParams.has("artifact")) entry.current = { kind: "replaced" };
+    else if (!pushedEntry.safeParse(window.history.state).success) window.history.replaceState({ ...window.history.state, ...entry.current.state }, "");
   });
   const register = useCallback((artifact: Artifact) => {
     setArtifacts((current) => new Map(current).set(artifact.key, artifact));
@@ -104,20 +108,23 @@ export function ArtifactProvider({ chatId, initialArtifacts, children }: {
     });
   }, []);
   const open = useCallback((artifactKey: string) => {
-    if (entry.current === "leaving") return;
-    if (entry.current === "pushed" || shown || window.matchMedia(WIDE_SCREEN).matches) {
-      window.history.replaceState(entry.current === "pushed" ? pushedState() : null, "", urlWith(artifactKey));
+    if (entry.current.kind === "leaving") return;
+    if (entry.current.kind === "pushed" || shown || window.matchMedia(WIDE_SCREEN).matches) {
+      window.history.replaceState(entry.current.kind === "pushed" ? { ...entry.current.state } : null, "", urlWith(artifactKey));
       return;
     }
-    window.history.pushState(pushedState(), "", urlWith(artifactKey));
-    entry.current = "pushed";
+    const focused = document.activeElement?.getAttribute("data-artifact-opener");
+    const state = { artifactPushed: true, artifactOpener: focused === artifactKey ? artifactKey : undefined } as const;
+    // Next adds its own fields to the object it receives. Keep only the sheet's fields for later writes.
+    window.history.pushState({ ...state }, "", urlWith(artifactKey));
+    entry.current = { kind: "pushed", state };
   }, [shown]);
   const close = useCallback(() => {
-    switch (entry.current) {
+    switch (entry.current.kind) {
       case "leaving":
         return;
       case "pushed":
-        entry.current = "leaving";
+        entry.current = { kind: "leaving" };
         window.history.back();
         return;
       case "replaced":

@@ -6,6 +6,7 @@ Run from the repo root after a build. Start with an empty verification sandbox.
 node .agents/skills/verify-orbit/verify.mjs launch --mock
 node .agents/skills/verify-orbit/verify.mjs doctor
 node .agents/skills/verify-orbit/verify.mjs browse artifacts
+node .agents/skills/verify-orbit/verify.mjs browse artifact-opener
 node .agents/skills/verify-orbit/verify.mjs cleanup
 ```
 
@@ -20,6 +21,8 @@ Last, it saves a reply whose reasoning holds an HTML block before the reply's ow
 The layout checks use 1440 by 900 and 390 by 844 viewports. The phone preview must fill a dialog, and neither page may scroll horizontally. Closing the phone dialog must start the `exit` animation on `[data-slot=dialog-overlay]` and `[data-slot=dialog-content]` before the panel leaves the page.
 
 Browser Back follows the layout. At 1440 by 900 the scenario opens `/tools`, then the chat, opens an artifact beside the thread and presses Back, which must still land on `/tools`. On the phone it does the same with touch. Back must close the full-screen artifact and stay in the chat, and Forward must open the same `?artifact=` again. Close, a double press on Close, and Close after a reload that kept the artifact open must each close it and stay in the chat, and one more Back must reach `/tools`. After a double Close, Forward must open the same artifact again. The same holds after `window.next.router.refresh()`, which a finished reply calls, followed by Back, Forward, a reload and Close. Last, `window.next.router.push` to the same chat, as the command palette does, closes the artifact, and Close on the next one must stay in the chat.
+
+The `artifact-opener` scenario uses the keyboard to open the second card on a narrow screen. It renames the card to match the first, reloads the chat, and checks that Escape returns focus directly to the second **Open** button. A direct link to the same preview keeps the composer as its return target. See `.verify/evidence/artifact-opener/`.
 
 Proof goes in `.verify/evidence/artifacts/summary.txt` and the screenshots `html.png`, `svg.png`, `react-clicked.png`, `error.png`, `reloaded.png`, `mobile.png`, `phone-back.png` and `reasoning-open.png`. When the reply has no card with **Open**, the scenario saves `before.png` and fails a step. Copy that evidence elsewhere under `.verify/` before a later run, since browse replaces the scenario's evidence folder.
 
