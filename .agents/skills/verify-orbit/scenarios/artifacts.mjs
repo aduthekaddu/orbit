@@ -147,10 +147,20 @@ export default async function artifacts({ page, origin, step, shot }) {
   await iframe.waitFor({ state: "hidden" });
   step("Escape closes the panel and removes its URL parameter", !new URL(page.url()).searchParams.has("artifact"));
 
-  await send("svg");
-  await open();
+  // Slow the renderer so the click can overlap the refresh that follows the SVG reply.
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await send("svg");
+    await open();
+  } finally {
+    await session.detach();
+  }
   await frame.locator("svg").waitFor();
   step("SVG renders in the preview", true);
+  step("Open selects the SVG in the URL and keeps focus through the reply refresh",
+    page.url() !== artifactUrl && new URL(page.url()).searchParams.has("artifact") &&
+      await previews.evaluate((button) => button === document.activeElement), page.url());
   await security(frame, origin, "SVG", step);
   await shot("svg");
   await close();
