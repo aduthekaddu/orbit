@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- On desktop, after you reload a chat with an artifact open and press Escape, **Open** shows the next artifact even while the chat refreshes. (#502)
 - Year labels on narrow line charts stay readable at the largest text size. (#485)
 - On a phone, pressing **Back** twice before an artifact closes returns to the Artifacts list without skipping past it. (#392)
 - After a reload, Regenerate keeps the earlier replies in the branch picker. You can go back to the first reply without reloading again. (#366)

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, createElement, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 import type { Artifact } from "@/lib/artifacts/detect";
 import type { StoredChatArtifact } from "@/lib/artifacts/store";
@@ -63,6 +63,7 @@ export function ArtifactProvider({ chatId, initialArtifacts, children }: {
   initialArtifacts: Record<string, StoredChatArtifact>;
   children: ReactNode;
 }) {
+  const router = useRouter();
   const key = useSearchParams().get("artifact");
   const [artifacts, setArtifacts] = useState(() => new Map<string, Artifact>());
   // The page sends fresh rows after each refresh, and they replace any rows this chat loaded or renamed since.
@@ -120,9 +121,14 @@ export function ArtifactProvider({ chatId, initialArtifacts, children }: {
         window.history.back();
         return;
       case "replaced":
-        window.history.replaceState(null, "", urlWith(null));
+        if (!window.matchMedia(WIDE_SCREEN).matches) {
+          window.history.replaceState(null, "", urlWith(null));
+          return;
+        }
+        // After a reload, replaceState leaves the old artifact in Next's query during the next reply refresh.
+        router.replace(urlWith(null).href, { scroll: false });
     }
-  }, []);
+  }, [router]);
   const storedFor = useCallback((artifactKey: string) => (Object.hasOwn(stored, artifactKey) ? stored[artifactKey] : undefined), [stored]);
   const hasLive = useCallback((artifactKey: string) => artifacts.has(artifactKey), [artifacts]);
   const applyRename = useCallback((lineageId: string, userTitle: string | null) => {
