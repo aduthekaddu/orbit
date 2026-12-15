@@ -23,7 +23,7 @@ import { chatDeleteReducer, hiddenChatIds, initialChatDelete, undoReopensChat, t
 import { CommandPalette } from "./command-palette";
 import { ChatListContext } from "./chat-list";
 import { ChatShellContext, headerButton, headerIcon, HeaderSlotContext, type ChatShell } from "./header-slot";
-import { createLeaving, LeavingContext } from "./leaving";
+import { createLeaving, LeavingContext, useLeaving } from "./leaving";
 import { ShortcutKbd, useShortcuts } from "./shortcuts";
 import type { Today } from "./chat-groups";
 import { saveSidebarCookie, SIDEBAR_COOKIE, TIME_ZONE_COOKIE } from "./sidebar-cookie";
@@ -98,6 +98,29 @@ function durationMs(text: string) {
 }
 
 const PAGE_TITLES: Readonly<Record<string, string | undefined>> = { "/settings": "Settings", "/memory": "Memory", "/tools": "Tools", "/artifacts": "Artifacts", "/files": "Files" };
+
+function HeaderNewChat({ onClick }: { onClick: () => void }) {
+  const leaving = useLeaving("/new");
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onClick}
+          aria-label="New chat"
+          aria-busy={leaving || undefined}
+          className={cn(headerButton, "md:hidden aria-busy:bg-fill-selected! aria-busy:text-foreground aria-busy:transition-none")}
+        >
+          <NotePencilIcon weight="bold" className={headerIcon} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="flex items-center gap-2">
+        New chat <ShortcutKbd name="newChat" />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function AppShell({
   chats,
@@ -594,16 +617,7 @@ export function AppShell({
               </div>
               {/* Page actions, such as the chat's Share and Files and the thread's Prompts button, render here. */}
               <div ref={setHeaderSlot} className="contents" />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" onClick={newChat} aria-label="New chat" className={cn(headerButton, "md:hidden")}>
-                    <NotePencilIcon weight="bold" className={headerIcon} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="flex items-center gap-2">
-                  New chat <ShortcutKbd name="newChat" />
-                </TooltipContent>
-              </Tooltip>
+              <HeaderNewChat onClick={newChat} />
             </header>
             <main id="content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
               <DraftLeavesUndoFocus.Provider value={draftLeavesUndoFocus}>

@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- On a phone, **New chat** in the header stays highlighted until the draft opens. (#382)
 - After you reload a chat with an artifact sheet open, Escape returns keyboard focus to the same **Open** button, even if another card has the same title. (#558)
 - On desktop, after you reload a chat with an artifact open and press Escape, **Open** shows the next artifact even while the chat refreshes. (#502)
 - Year labels on narrow line charts stay readable at the largest text size. (#485)
