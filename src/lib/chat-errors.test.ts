@@ -6,7 +6,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { getTableColumns } from "drizzle-orm";
 import { CREDENTIAL_NOUNS, logProviderError, REDACTED, Redactor, redactUrl, streamErrorMessage, type SettingsLabels, type StoredCredentials } from "./chat-errors";
 import { instanceSettings, userGithub } from "./db/schema";
-import { assertLinearGrowth, assertNoSlowerThan } from "./measure-growth";
+import { assertLinearWork } from "./measure-growth";
 import { renderUiTool } from "./genui/tool";
 import { createRunCodeTool } from "./tools/run-code";
 
@@ -323,43 +323,65 @@ test("a key of one repeated character is matched in time that grows with the tex
   assert.ok(elapsed < 500, `masking 400,000 characters took ${elapsed.toFixed(0)} ms`);
 });
 
-// What the percent search takes grows with the text. A key is cut to a few hundred characters so each sample is quick.
-const timedMask = (key: string, text: string) => {
+// PercentForm looks up one transition per character. On a cache miss it iterates the
+// outgoing edges of each candidate state. Count both across the synchronous mask call.
+function maskWork(key: string, text: string) {
   const redactor = only({ apiKey: key });
-  redactor.text("%");
-  const started = performance.now();
-  const masked = redactor.text(text);
-  return { masked, elapsed: performance.now() - started };
-};
+  const get = Map.prototype.get;
+  const iterate = Array.prototype[Symbol.iterator];
+  let lookups = 0;
+  let iterations = 0;
+  let masked: string;
+  try {
+    Map.prototype.get = function (key) {
+      if (typeof key === "number") lookups++;
+      return get.call(this, key);
+    };
+    Array.prototype[Symbol.iterator] = function () {
+      iterations++;
+      return iterate.call(this);
+    };
+    masked = redactor.text(text);
+  } finally {
+    Map.prototype.get = get;
+    Array.prototype[Symbol.iterator] = iterate;
+  }
+  // A direct regexp over the whole input would bypass both counters.
+  assert.ok(lookups >= text.length, `only ${lookups} lookups for ${text.length} characters`);
+  return { masked, lookups, iterations };
+}
 
-test("a percent-encoded form of a key is matched in time that grows with the text, not with the text times the key", async () => {
-  await assertLinearGrowth("masking characters after a %", 60_000, (size) => {
-    const run = timedMask("x".repeat(1_000), `%${"x".repeat(size)}`);
-    assert.equal(run.masked, `%${REDACTED}`);
-    return run.elapsed;
-  });
-  await assertLinearGrowth("masking escapes", 20_000, (size) => {
-    const run = timedMask("x".repeat(500), "%78".repeat(size));
-    assert.equal(run.masked, REDACTED);
-    return run.elapsed;
-  });
+test("a percent-encoded form of a key is matched with work that grows with the text", { timeout: 10_000 }, async () => {
+  // Count separately so the cost of building the cache cannot hide repeated lookups.
+  for (const metric of ["lookups", "iterations"] as const) {
+    await assertLinearWork(`masking characters after a % (${metric})`, 60_000, (size) => {
+      const run = maskWork("x".repeat(1_000), `%${"x".repeat(size)}`);
+      assert.equal(run.masked, `%${REDACTED}`);
+      return run[metric];
+    });
+    await assertLinearWork(`masking escapes (${metric})`, 20_000, (size) => {
+      const run = maskWork("x".repeat(500), "%78".repeat(size));
+      assert.equal(run.masked, REDACTED);
+      return run[metric];
+    });
+  }
 });
 
-test("a percent-encoded form of a key that nearly matches over a long run is searched in time that grows with the text", async () => {
+test("a percent-encoded form of a key that nearly matches takes bounded work compared with an easy key", { timeout: 10_000 }, () => {
   const keyOf = (letter: string, length: number) => `${letter.repeat(length - 1)}y`;
   // Every input has an easy twin of the same size whose key starts with a letter the text never holds.
-  const against = async (what: string, keyLength: number, text: string, masks: boolean) => {
-    const hard = () => {
-      const run = timedMask(keyOf("x", keyLength), text);
-      assert.equal(run.masked.includes(REDACTED), masks);
-      return run.elapsed;
-    };
-    const easy = () => timedMask(keyOf("z", keyLength), text).elapsed;
-    await assertNoSlowerThan(what, 6, hard, easy);
+  const against = (what: string, keyLength: number, text: string, masks: boolean) => {
+    const hard = maskWork(keyOf("x", keyLength), text);
+    assert.equal(hard.masked.includes(REDACTED), masks);
+    const easy = maskWork(keyOf("z", keyLength), text);
+    assert.equal(easy.masked, text);
+    const hardWork = hard.lookups + hard.iterations;
+    const easyWork = easy.lookups + easy.iterations;
+    assert.ok(hardWork < 6 * easyWork, `${what}: ${hardWork} operations against ${easyWork} for the same size of easy input`);
   };
-  await against("masking a long run that nearly matches", 500, `%${"x".repeat(400_000)}`, false);
-  await against("masking escapes that nearly match", 400, "%78".repeat(100_000), false);
-  await against("masking escapes among near matches", 400, `${"x".repeat(60_000)}%78${"x".repeat(60_000)}%78y${"x".repeat(60_000)}`, true);
+  against("masking a long run that nearly matches", 500, `%${"x".repeat(400_000)}`, false);
+  against("masking escapes that nearly match", 400, "%78".repeat(100_000), false);
+  against("masking escapes among near matches", 400, `${"x".repeat(60_000)}%78${"x".repeat(60_000)}%78y${"x".repeat(60_000)}`, true);
 });
 
 test("a key that overlaps its own next copy is masked to the end of that copy", () => {
