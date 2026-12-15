@@ -65,18 +65,31 @@ export default async function phoneBack({ page, origin, step, shot, useProvider 
   }
 
   const drawer = phone.getByRole("dialog", { name: "Chats" });
-  async function openDrawer() {
-    const opener = phone.getByRole("button", { name: "Open sidebar", exact: true });
+  const opener = phone.getByRole("button", { name: "Open sidebar", exact: true });
+  async function openDrawer(keyboard = false) {
     await settle(() => hydrated(opener), Boolean, "the sidebar button to hydrate");
-    await opener.tap();
+    if (keyboard) await opener.press("Enter");
+    else await opener.tap();
     await drawer.waitFor(WAIT);
+  }
+  async function checkDrawerFocus(action) {
+    await drawer.waitFor({ state: "detached", ...WAIT });
+    const active = await settle(
+      () => opener.evaluate((button) => button === document.activeElement),
+      Boolean, "focus to return to Open sidebar", 2000,
+    ).catch(() => false);
+    step(`Sidebar: ${action} returns focus to Open sidebar in the chat`, active && await path() === chatPath,
+      await phone.evaluate(() => document.activeElement?.tagName));
   }
   async function backFromDrawer(label) {
     await phone.goBack();
     const closed = await hidden(drawer);
     const landed = await path();
     if (landed === chatPath) await phone.getByPlaceholder("Ask anything", { exact: true }).waitFor(WAIT);
-    if (label === "Sidebar") await shot("drawer-first-back", phone, { animations: "disabled" });
+    if (label === "Sidebar") {
+      await checkDrawerFocus("Back");
+      await shot("drawer-first-back", phone, { animations: "disabled" });
+    }
     step(`${label}: Back closes the drawer and stays in the chat`, closed && landed === chatPath, `closed=${closed} path=${landed}`);
     if (landed !== chatPath) return;
     await phone.goBack();
@@ -130,6 +143,14 @@ export default async function phoneBack({ page, origin, step, shot, useProvider 
     step("Files: the next Back leaves the chat for /tools", fromChat === "/tools", `path=${fromChat}`);
 
     await enterChat();
+    await openDrawer(true);
+    await phone.keyboard.press("Escape");
+    await checkDrawerFocus("Escape");
+
+    await openDrawer();
+    await phone.touchscreen.tap(PHONE.viewport.width - 10, 100);
+    await checkDrawerFocus("tapping outside");
+
     await openDrawer();
     await shot("drawer-open", phone, { animations: "disabled" });
     await backFromDrawer("Sidebar");
