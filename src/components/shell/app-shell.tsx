@@ -150,6 +150,7 @@ export function AppShell({
   const shell = useRef<HTMLDivElement>(null);
   const paneMove = useRef<PaneMove | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerOpener = useRef<HTMLButtonElement | null>(null);
   const drawer = useBackLayer(drawerOpen, setDrawerOpen);
   // The control whose page is on its way. The controls that show it subscribe, so a tap does not render the shell.
   const [leaving] = useState(createLeaving);
@@ -205,6 +206,8 @@ export function AppShell({
   // overtakes the wait, such as Undo going back to the deleted chat, ends it too.
   useLayoutEffect(() => {
     if (pathname === "/new") return;
+    // The new page owns focus, even if the drawer is still animating out.
+    drawerOpener.current = null;
     setDrawerOpen(false);
     leaving.write(null);
   }, [leaving, pathname, navigations]);
@@ -279,9 +282,10 @@ export function AppShell({
     if (timeZone !== today?.timeZone) saveSidebarCookie(TIME_ZONE_COOKIE, timeZone);
   }, [today]);
 
-  function openSidebar() {
-    if (window.matchMedia(DESKTOP_QUERY).matches) setCollapsed(false);
-    else setDrawerOpen(true);
+  function openSidebar(event: React.MouseEvent<HTMLButtonElement>) {
+    if (window.matchMedia(DESKTOP_QUERY).matches) return setCollapsed(false);
+    drawerOpener.current = event.currentTarget;
+    setDrawerOpen(true);
   }
 
   function toggleSidebar() {
@@ -587,6 +591,11 @@ export function AppShell({
                   // Focusing the first button would pop its tooltip over the drawer.
                   event.preventDefault();
                   (event.currentTarget as HTMLElement).focus();
+                }}
+                onCloseAutoFocus={() => {
+                  const opener = drawerOpener.current;
+                  drawerOpener.current = null;
+                  if (document.activeElement === document.body && !leaving.read()) opener?.focus();
                 }}
                 onEscapeKeyDown={(event) => {
                   // Escape in a rename field cancels the rename and keeps the drawer open.
