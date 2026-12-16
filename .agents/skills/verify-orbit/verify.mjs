@@ -983,9 +983,14 @@ async function driveChat() {
   console.log("drive chat passed");
 }
 
-function chromePath() {
+async function launchBrowser() {
+  const { chromium } = await import("playwright");
   const system = "/usr/bin/google-chrome";
-  return fs.existsSync(system) ? system : undefined;
+  if (fs.existsSync(system)) return chromium.launch({ executablePath: system });
+  if (!fs.existsSync(chromium.executablePath())) {
+    throw new Error("verify-orbit needs full Chromium when Google Chrome is absent. Run npx playwright install chromium.");
+  }
+  return chromium.launch({ channel: "chromium" });
 }
 
 async function browse(scenario) {
@@ -1001,8 +1006,7 @@ async function browse(scenario) {
   const { default: run, firstRun } = await import(scenarioPath);
   // A first-run scenario needs the instance to still have no account, so the harness signs nobody in.
   const cookies = firstRun ? new Map() : await signInVerify();
-  const { chromium } = await import("playwright");
-  const browser = await chromium.launch({ executablePath: chromePath() });
+  const browser = await launchBrowser();
   async function sessionContext(session) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     await context.addCookies(
@@ -1198,9 +1202,7 @@ async function startDriveOllama() {
 }
 
 async function shotMemory(cookies, name, viewport) {
-  const { chromium } = await import("playwright");
-  const executablePath = chromePath();
-  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  const browser = await launchBrowser();
   try {
     const context = await browser.newContext({ viewport });
     await context.addCookies(
@@ -1288,9 +1290,7 @@ function isAccessLogin(location) {
 }
 
 async function localBrowserSignin(lines) {
-  const { chromium } = await import("playwright");
-  const executablePath = chromePath();
-  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  const browser = await launchBrowser();
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
