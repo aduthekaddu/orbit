@@ -164,8 +164,9 @@ case $suite in
     check verify drive signup
     check verify drive signin
     check verify browse connection-add-error
-    check verify drive settings
     check node scripts/qa/response-headers.mjs
+    # The fourth sign-in can hit the rate limit. The Settings drive honors Retry-After.
+    check verify drive settings
     ;;
   browse)
     start_mock_ollama || die "mock ollama"

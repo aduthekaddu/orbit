@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- When adding a connection fails validation, the error now uses the form’s **Name** and **Server address** labels. (#567)
 - On a phone, Escape, Back and a tap outside the sidebar return keyboard focus to **Open sidebar**. (#385)
 - On a phone, **New chat** in the header stays highlighted until the draft opens. (#382)
 - After you reload a chat with an artifact sheet open, Escape returns keyboard focus to the same **Open** button, even if another card has the same title. (#558)
