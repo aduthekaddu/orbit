@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   if (!session) return unauthorized();
   if (!mayManageConnections(session.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
   const parsed = postSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Check the label, base URL, and API key." }, { status: 400 });
+  if (!parsed.success) return Response.json({ error: "Check the name, server address, and API key." }, { status: 400 });
   const saved = await addConnection(session.user, parsed.data, () => requestRedactor(session.user));
   if (!saved.ok && saved.reason === "forbidden") return Response.json({ error: "Forbidden" }, { status: 403 });
   if (!saved.ok && saved.reason === "not-found") return Response.json({ error: "Not found" }, { status: 404 });

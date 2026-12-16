@@ -124,11 +124,10 @@ scenario_names() {
 }
 
 # Real-provider scenarios, the invalid Docker endpoint (needs its own launch), the launch
-# mode check (needs a sandbox-off server), and signup-early (needs an instance with no account yet)
-# are run by hand below, not by the generic loops.
+# mode check, and the core checks that need no account or no connection stay out of the generic loops.
 is_special() {
   case $1 in
-    *-real | sandbox-failure | launch-mode | signup-early) return 0 ;;
+    *-real | sandbox-failure | launch-mode | signup-early | connection-add-error) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -164,8 +163,10 @@ case $suite in
     check verify browse signup-early
     check verify drive signup
     check verify drive signin
-    check verify drive settings
+    check verify browse connection-add-error
     check node scripts/qa/response-headers.mjs
+    # The fourth sign-in can hit the rate limit. The Settings drive honors Retry-After.
+    check verify drive settings
     ;;
   browse)
     start_mock_ollama || die "mock ollama"
