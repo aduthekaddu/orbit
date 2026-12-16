@@ -21,6 +21,41 @@ async function withHost(page, width) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
+// The hidden face is skipped by check(). Flip the first maximum-length card and measure its actual text lines.
+async function checkCardBack(page, step, root) {
+  const deck = page.locator("[data-cards-deck]");
+  const frontHeight = (await deck.boundingBox()).height;
+  await deck.press("Space");
+  await settled(page);
+  const stress = STRESS_FIXTURES["cards-40"];
+  const card = stress.elements[stress.root].props.cards[0];
+  const back = deck.locator('[data-slot="0"] [data-card-back]:not([data-fig-skip])');
+  const result = await back.evaluate((face, card) => {
+    const box = face.getBoundingClientRect();
+    const measure = (selector, expected) => {
+      const span = face.querySelector(selector);
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      const text = range.getBoundingClientRect();
+      return {
+        full: span.textContent === expected && text.width > 0 && text.height > 0 && span.checkVisibility(),
+        overflow: Math.max(box.left - text.left, text.right - box.right, box.top - text.top, text.bottom - box.bottom),
+      };
+    };
+    return {
+      width: face.closest('[data-tool-name="render_ui"]').getBoundingClientRect().width,
+      height: box.height, root: getComputedStyle(document.documentElement).fontSize,
+      meaning: measure("[data-card-meaning]", card.back),
+      example: measure("[data-card-example]", card.example),
+    };
+  }, card);
+  step(`280px host, ${root}px root: flipping keeps the height and shows the full meaning and example`,
+    result.width === 280 && result.height === frontHeight && result.root === `${root}px` &&
+    [result.meaning, result.example].every((field) => field.full && field.overflow <= 0.5), JSON.stringify(result));
+  await deck.press("Space");
+  await settled(page);
+}
+
 export default async function figuresSizes({ page, origin, step }) {
   // First prove the checker fails what it must, so a clean run below means something.
   for (const trap of TRAPS) {
@@ -71,6 +106,7 @@ export default async function figuresSizes({ page, origin, step }) {
           await withHost(calm, width);
           await settled(calm);
           const { fails } = await calm.evaluate(check, { touch: false });
+          if (tag === "fig-stress" && width === 280) await checkCardBack(calm, step, 16);
           failures += fails.length;
           report("container", `${tag} ${theme} ${width}`, fails);
         }
@@ -98,6 +134,7 @@ export default async function figuresSizes({ page, origin, step }) {
             await withHost(calm, width);
             await settled(calm);
             const { fails } = await calm.evaluate(check, { touch: false });
+            if (tag === "fig-stress" && width === 280 && root === XL) await checkCardBack(calm, step, root);
             textFails += fails.length;
             report("text size", `${tag} ${theme} ${root}px ${width}`, fails);
           }
