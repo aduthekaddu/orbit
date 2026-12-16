@@ -1,3 +1,4 @@
+import { settleInteraction as settle } from "../animation-kit.mjs";
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { parseColor, parseEasing, parseShadow } from "../../../../scripts/parity/color.mjs";
@@ -300,17 +301,6 @@ export default async function designComposer({ page, origin, mockUrl, step, shot
       step(`${name}: the check could not finish`, false, String(error.message).split("\n")[0]);
     }
   };
-  // Two frames, so a transition that a hover or a click starts exists, then every finite animation to its end.
-  const settle = (target) =>
-    target.evaluate(async () => {
-      for (let pass = 0; pass < 3; pass += 1) {
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const finite = document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming().activeDuration !== Infinity);
-        if (finite.length === 0) break;
-        await Promise.all(finite.map((a) => a.finished.catch(() => null)));
-      }
-      await document.fonts.ready;
-    });
   const quiet = async (target) => {
     await target.mouse.move(1, 1);
     await target.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : null));

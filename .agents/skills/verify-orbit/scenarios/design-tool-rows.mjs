@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -111,16 +112,6 @@ function normalize(raw) {
 }
 
 const read = async (locator, pseudo) => normalize(await locator.first().evaluate(styleIn, pseudo, { timeout: 3_000 }));
-const settled = (page) =>
-  page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations({ subtree: true })
-        .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity)
-        .map((animation) => animation.finished.catch(() => null)),
-    ),
-  );
-
 // Runs in the page: the looping animations under a root, with the pseudo-element each runs on.
 function loopsIn(root) {
   return root

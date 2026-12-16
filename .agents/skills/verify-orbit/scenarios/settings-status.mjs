@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { startMockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
 
@@ -10,10 +11,15 @@ const VIEWS = [
 
 // What runs is recorded first, so a fade that would end before the reading still counts (`early`). Then a color transition on
 // the dot, which ends within 220 ms, is awaited, so a settled state reads as still (`running`).
-async function readStatus(row) {
-  const finite = () => row.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity);
-  const early = row.getAnimations({ subtree: true }).filter((a) => a.playState === "running").map((a) => ({ active: a.effect.getComputedTiming().activeDuration, name: a.animationName ?? a.transitionProperty ?? "script" }));
-  await Promise.all(finite().map((a) => a.finished.catch(() => null)));
+async function readStatus(locator) {
+  const early = await locator.evaluate((row) => row.getAnimations({ subtree: true })
+    .filter((a) => a.playState === "running")
+    .map((a) => ({ active: a.effect.getComputedTiming().activeDuration, name: a.animationName ?? a.transitionProperty ?? "script" })));
+  await settled(locator, { subtree: true, filter: "finite" });
+  return locator.evaluate(statusAtRest, early);
+}
+
+function statusAtRest(row, early) {
   const describe = (animation) => {
     const target = animation.effect.target;
     return {
@@ -96,7 +102,7 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
           // The reader must catch a 500 ms fade that ends before it reads.
           await tab.goto("about:blank");
           const probe = await tab.evaluateHandle(() => { const el = document.createElement("div"); document.body.append(el); el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 }); return el; });
-          const read = await probe.evaluate(readStatus);
+          const read = await readStatus(probe);
           step("the reduced-motion reader catches a 500 ms fade", read.early.some((r) => r.active === 500), JSON.stringify(read.early));
         }
         await tab.goto(`${origin}/settings`);
@@ -106,11 +112,11 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
         // First load: Checking, then a failed list.
         const firstLoad = await models.next("the first model list request");
         await connection.locator("[data-list-status='pending'], [data-list-status='idle']").waitFor({ timeout: 10_000 });
-        waiting("model list Checking", await listStatus.evaluate(readStatus));
+        waiting("model list Checking", await readStatus(listStatus));
         await shot(`${label}-models-checking`, connection);
         await firstLoad.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "Could not load models." }) });
         await connection.locator("[data-list-status='failed']").waitFor({ timeout: 10_000 });
-        settled("model list Failed", await listStatus.evaluate(readStatus), "Failed");
+        settled("model list Failed", await readStatus(listStatus), "Failed");
         step(`${view.name} a failed model list shows Retry`, await connection.getByRole("button", { name: "Retry", exact: true }).isVisible());
         await shot(`${label}-models-failed`, connection);
 
@@ -118,10 +124,10 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
         await connection.getByRole("button", { name: "Retry", exact: true }).click();
         const retried = await models.next("the retried model list request");
         await connection.locator("[data-list-status='pending']").waitFor({ timeout: 10_000 });
-        waiting("model list Checking after Retry", await listStatus.evaluate(readStatus));
+        waiting("model list Checking after Retry", await readStatus(listStatus));
         await retried.continue();
         await connection.locator("[data-list-status='done']").waitFor({ timeout: 15_000 });
-        settled("model list count", await listStatus.evaluate(readStatus), "model");
+        settled("model list count", await readStatus(listStatus), "model");
         await shot(`${label}-models-done`, connection);
 
         // A model switch still saves after the list loads, and turning it back restores the row.
@@ -133,7 +139,7 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
         await firstSwitch.click();
         await eventually(() => firstSwitch.getAttribute("aria-checked"), (value) => value === "true", { timeoutMs: 10_000, what: `${modelId} to turn back on` });
         step(`${view.name} a model switch hides and shows ${modelId}`, (await connection.getByRole("alert").count()) === 0);
-        settled("model list count after the switch", await listStatus.evaluate(readStatus), "model");
+        settled("model list count after the switch", await readStatus(listStatus), "model");
 
         // GitHub Check: a wrong token waits, then fails; the saved token waits, then connects.
         const github = tab.locator("form#github");
@@ -145,22 +151,22 @@ export default async function settingsStatus({ page, origin, useProvider, step, 
         await checkButton.click();
         const wrong = await check.next("the GitHub check with a wrong token");
         await github.locator("[data-github-status='checking']").waitFor({ timeout: 10_000 });
-        waiting("GitHub Checking", await githubStatus.evaluate(readStatus));
+        waiting("GitHub Checking", await readStatus(githubStatus));
         step(`${view.name} Check is disabled while it checks`, await checkButton.isDisabled());
         await shot(`${label}-github-checking`, footer);
         await wrong.continue();
         await github.locator("[data-github-status='failed']").waitFor({ timeout: 20_000 });
-        settled("GitHub rejected token", await githubStatus.evaluate(readStatus), "GitHub rejected the token.");
+        settled("GitHub rejected token", await readStatus(githubStatus), "GitHub rejected the token.");
         await shot(`${label}-github-failed`, footer);
 
         await token.fill("");
         await checkButton.click();
         const right = await check.next("the GitHub check with the saved token");
         await github.locator("[data-github-status='checking']").waitFor({ timeout: 10_000 });
-        waiting("GitHub Checking again", await githubStatus.evaluate(readStatus));
+        waiting("GitHub Checking again", await readStatus(githubStatus));
         await right.continue();
         await github.locator("[data-github-status='connected']").waitFor({ timeout: 20_000 });
-        settled("GitHub Connected", await githubStatus.evaluate(readStatus), "Connected");
+        settled("GitHub Connected", await readStatus(githubStatus), "Connected");
         await shot(`${label}-github-connected`, footer);
       } finally {
         await context.close();

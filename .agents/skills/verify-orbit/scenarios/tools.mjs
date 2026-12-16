@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -108,7 +109,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
   const setUp = (target, id) => row(target, id).getByRole("link", { name: "Set up", exact: true });
   const region = (target, id) => row(target, id).getByRole("region");
   // The caret turns over 200ms. A shot taken sooner shows it half turned.
-  const settled = (target, id) => row(target, id).evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished)));
+  const settledRow = (target, id) => settled(row(target, id), { subtree: true, filter: "finite-end", cancellation: "fail" });
 
   // React marks the nodes it hydrated. A click before hydration does nothing.
   const hydrated = (locator, what) =>
@@ -448,7 +449,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
       schema: isDeepStrictEqual(rendered, inspected.tools?.[0]?.inputSchema),
     };
     step("expanding Web search shows web_search, its description, its JSON Schema, and the search instruction", Object.values(shows).every(Boolean), JSON.stringify(shows));
-    await settled(page, "web_search");
+    await settledRow(page, "web_search");
     await shot("expanded");
 
     await newChat();
@@ -505,7 +506,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
       `off ${draftOff}, PATCHes ${chatPatches.length - patchesBefore}, label ${draftLabel}, mark ${JSON.stringify(draftMark)}`,
     );
     // The switch slides for 150ms after a click; shoot its settled state.
-    await tray.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished)));
+    await settled(tray, { subtree: true, filter: "finite-end", cancellation: "fail" });
     await shot("popover");
     await page.keyboard.press("Escape");
     await tray.waitFor({ state: "hidden" });
@@ -799,7 +800,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
         });
         const fits = await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
         step("the expanded schema scrolls sideways inside its well at 390px", well.scrolls && well.right <= well.width && fits, JSON.stringify({ ...well, fits }));
-        await settled(phone, "web_search");
+        await settledRow(phone, "web_search");
         await shot("expanded-390", phone);
       }
 
@@ -808,7 +809,7 @@ export default async function tools({ page, origin, step, shot, useProvider, see
       await trigger(phone).tap();
       const sheet = phone.locator('[data-tools-sheet="sheet"]');
       await sheet.locator("li").first().waitFor();
-      await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished)));
+      await settled(sheet, { subtree: true, filter: "finite-end", cancellation: "fail" });
       const sheetRows = await sheet.locator("li").evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().height)));
       const sheetLink = await sheet.getByRole("link", { name: "Tools", exact: true }).isVisible();
       step(

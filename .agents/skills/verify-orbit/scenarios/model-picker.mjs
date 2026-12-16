@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,25 +33,10 @@ function modelRequests(since) {
 const holdsKey = (text) => KEYS.some((key) => text.includes(key));
 const words = (text) => text.match(/\bword\d+\b/g) ?? [];
 
-// Runs in a page: waits until no animation under `root` is left. An animation a pointer or a tap cuts short rejects
-// `finished` with an AbortError, and only that is tolerated; one that replaces it is waited for on the next pass.
-async function settleAnimations(root) {
-  for (let pass = 0; pass < 20; pass += 1) {
-    const running = root.getAnimations({ subtree: true });
-    if (running.length === 0) return true;
-    await Promise.all(running.map((animation) => animation.finished.catch((error) => { if (error?.name !== "AbortError") throw error; })));
-  }
-  return false;
-}
-
-async function settled(target) {
-  if (!(await target.evaluate(settleAnimations))) throw new Error("animations kept starting and never settled");
-}
-
 // The selected segment's mark is a 2px bar on the thumb's ::after. This reads what is drawn: the bar's color with its alpha
 // and every opacity above it, over the track, over the host surface, and compares the unrounded ratios with 3 (WCAG 1.4.11).
 async function selectedEffortContrast(grid) {
-  await settled(grid);
+  await settled(grid, { subtree: true, filter: "all" });
   return grid.evaluate((root) => {
     // A computed color comes back as rgb(), rgba() or color(srgb ...); anything else is a failure to read, not a guess.
     const parse = (text) => {
@@ -419,7 +405,7 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
       const sheet = phone.locator("[data-model-picker=sheet]");
       await sheet.waitFor();
       await option(sheet, "claude-opus-5-5").waitFor({ timeout: 20_000 });
-      await settled(sheet);
+      await settled(sheet, { subtree: true, filter: "all" });
       const box = await sheet.boundingBox();
       if (width === 390) {
         step("bottom sheet on phone", Boolean(box && Math.round(box.width) === width && Math.abs(box.y + box.height - height) <= 1 && box.height <= height * 0.8 + 1), `sheet ${JSON.stringify(box)}`);
@@ -607,7 +593,7 @@ export default async function modelPicker({ page, origin, mockUrl, step, shot, u
   picker = await openPicker();
   const addConnection = picker.getByRole("link", { name: "Add connection", exact: true });
   const offered = none.length === 0 && (await visible(addConnection, 5_000));
-  await settled(picker);
+  await settled(picker, { subtree: true, filter: "all" });
   await shot("no-connection");
   if (offered) {
     await addConnection.click();

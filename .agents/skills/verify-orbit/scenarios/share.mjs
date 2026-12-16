@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -62,7 +63,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
     }
     async function pressArtifactButton(panel) {
       // The button can be stable inside the iframe while the opening animation still moves the frame.
-      await panel.evaluate((dialog) => Promise.all(dialog.getAnimations().map((animation) => animation.finished)));
+      await settled(panel, { filter: "all", cancellation: "fail" });
       const frame = panel.frameLocator('iframe[title="Artifact preview"]');
       await frame.getByRole("button", { name: "Press me" }).click(WAIT);
       await frame.getByText("Pressed", { exact: true }).waitFor(WAIT);
@@ -105,7 +106,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const dialog = shareDialog(target);
       await dialog.waitFor(WAIT);
       // The dialog zooms in as it opens, so screenshots and their masks wait until it holds still.
-      await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+      await settled(dialog, { filter: "all", cancellation: "fail" });
       const response = await previewed;
       const preview = await response.json();
       if (revision) await dialog.getByText(`revision ${revision}.`).waitFor(WAIT);
@@ -128,7 +129,7 @@ export default async function share({ page, origin, step, shot, useProvider, sig
       const text = await target.evaluate(() => window.__shareFirstRender);
       const dialog = shareDialog(target);
       await dialog.waitFor(WAIT);
-      await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+      await settled(dialog, { filter: "all", cancellation: "fail" });
       return text;
     }
     // Presses Update link and closes the dialog while the PUT is held. `meanwhile` runs while it is closed, then `end`

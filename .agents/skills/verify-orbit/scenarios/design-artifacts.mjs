@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import {
@@ -54,20 +55,6 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
   }
   const look = (locator, pseudo) => locator.first().evaluate(styleIn, pseudo ?? null, { timeout: LOOK_WAIT });
   const rowOf = (locator) => locator.first().evaluate(rowStyleIn, undefined, { timeout: LOOK_WAIT });
-  // Waits until no animation with an end is running, bounded, and names what still runs on a timeout: awaiting each
-  // animation's `finished` held a CI job to its 45 minute limit when one never resolved.
-  const settle = () =>
-    eventually(
-      () =>
-        page.evaluate(() =>
-          document
-            .getAnimations()
-            .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().activeDuration !== Infinity)
-            .map((a) => `${a.animationName ?? a.transitionProperty ?? "animation"} on ${a.effect?.target?.tagName?.toLowerCase() ?? "no target"}${a.effect?.pseudoElement ?? ""}`),
-        ),
-      (running) => running.length === 0,
-      { timeoutMs: 15_000, what: "every animation with an end to finish" },
-    );
   const rest = (point = NEUTRAL) => page.mouse.move(point.x, point.y);
   // A computed color the page paints with the accent, anywhere in `locator`'s subtree, at rest.
   const accentUses = (locator, accent) => locator.evaluate((root, want) => {
@@ -195,7 +182,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     await panelReady(aside);
     await need(page.locator('iframe[title="Artifact preview"]'), "preview frame");
     await rest();
-    await settle();
+    await settled(page);
     const surface = await look(aside);
     const asideProblems = checker()
       .color("background (--bg-page)", color(surface.background), TOK["--bg-page"])
@@ -301,11 +288,11 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
         .ok("thumb curve is the selection spring", transitionOf(t, "translate") !== null && sameEasing(transitionOf(t, "translate").easing, C.segmentedThumb.transitions.translate.easing));
       step("the mark sits under the checked tab within 1px and moves on the selection spring", line.problems.length === 0, line.text());
       await unchecked.click();
-      await settle();
+      await settled(page);
       const [moved, next] = [await look(thumb), await look(unchecked)];
       step("clicking Code moves the mark under Code", Math.abs(moved.left - next.left) <= 1 && Math.abs(moved.right - next.right) <= 1, `thumb ${moved.left}-${moved.right}, tab ${next.left}-${next.right}`);
       await checked.click();
-      await settle();
+      await settled(page);
     }
     const actions = [];
     for (const name of ["Reload", "Copy", "Download"]) actions.push([name, await look(UI.button(aside, name))]);
@@ -441,7 +428,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
 
   await section("panel stays free of the accent and the old loader", async () => {
     await rest();
-    await settle();
+    await settled(page);
     const used = await accentUses(aside, ACCENT("dark"));
     step("no accent color in the panel at rest", used.length === 0, used.join(", "));
     step("the panel holds no OrbitMark", await orbitMarks(aside) === 0);
@@ -508,7 +495,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     step("the phone panel is a Sheet, not a full-screen Dialog", opened.slot === "sheet-content", `slot ${opened.slot}`);
     const enter = opened.seen[0];
     step("the sheet comes in over --dur-5 on --ease-move", Boolean(enter) && Math.abs(enter.duration - TOK["--dur-5"]) <= 5 && sameEasing(parseEasing(enter.easing), TOK["--ease-move"]), JSON.stringify(opened.seen));
-    await settle();
+    await settled(page);
     await panelReady(sheet);
     const box = await look(sheet);
     const sheetProblems = checker()
@@ -556,7 +543,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     // A tap on the scrim above the sheet closes it.
     await UI.cards(reply).first().click();
     await need(sheet, "the phone panel again");
-    await settle();
+    await settled(page);
     await page.mouse.click(187, 16);
     await sheet.waitFor({ state: "detached", timeout: UI_WAIT });
     step("a tap on the scrim above the sheet closes it", true);
@@ -571,7 +558,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     await need(page.locator('iframe[title="Artifact preview"]'), "preview in the right pane");
     await need(UI.rows(main).nth(1), "a second row");
     await rest();
-    await settle();
+    await settled(page);
     const title = await look(main.getByRole("heading", { name: "Artifacts", exact: true }));
     const search = await look(UI.search(main));
     const kindGroup = await look(main.getByRole("radiogroup", { name: "Kind", exact: true }));
@@ -610,7 +597,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
     const hoverTransition = transitionOf(otherBox, "background-color");
     step("a row changes color over --dur-1", Boolean(hoverTransition) && Math.abs(hoverTransition.duration - TOK["--dur-1"]) <= 5, JSON.stringify(hoverTransition));
     await other.hover();
-    await settle();
+    await settled(page);
     const hovered = await look(other);
     step("hover gives a row the hover fill and ink", closeEnough(color(hovered.background), TOK["--fill-hover"]) && closeEnough(color(hovered.color), TOK["--ink"]), `${hovered.background} ${hovered.color}`);
     await rest();
@@ -647,7 +634,7 @@ async function run({ page, origin, step, shot, signInMember }, scope) {
         for (const [state, row] of [["resting", other], ["hovered", other], ["selected", open]]) {
           if (state === "hovered") await row.hover();
           else await rest(LIST_REST);
-          await settle();
+          await settled(page);
           const [bag, date] = [await look(row), await look(dateOf(row))];
           const page_ = color(await row.evaluate((node) => {
             let up = node.parentElement;

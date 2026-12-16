@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 function recordPaints() {
@@ -21,13 +22,8 @@ function recordPaints() {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  // The composer's entrance animation moves it a few pixels, so positions are read once finite animations end.
-  const settle = async () => {
-    const finite = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
-    await Promise.all(finite.map((animation) => animation.finished.catch(() => {})));
-    return new Promise((resolve) => requestAnimationFrame(() => resolve(read())));
-  };
-  Object.defineProperty(window, "__firstPaint", { value: { states, settle } });
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(read())));
+  Object.defineProperty(window, "__firstPaint", { value: { states, nextFrame } });
 }
 
 async function heldLoad({ page, origin, step, shot }, { url, label, saved }) {
@@ -43,17 +39,21 @@ async function heldLoad({ page, origin, step, shot }, { url, label, saved }) {
   try {
     await page.goto(url, { waitUntil: "commit" });
     await page.getByPlaceholder("Ask anything").waitFor({ state: "visible" });
-    held = await page.evaluate(() => window.__firstPaint.settle());
+    await settled(page, { filter: "finite-iterations" });
+    held = await page.evaluate(() => window.__firstPaint.nextFrame());
     await shot(`${label.replaceAll(" ", "-")}-held`);
   } finally {
     scripts.resolve();
   }
 
   const hydrated = await eventually(
-    () => page.evaluate(async () => ({
-      state: await window.__firstPaint.settle(),
-      focused: document.activeElement?.getAttribute("placeholder") === "Ask anything",
-    })),
+    async () => {
+      await settled(page, { filter: "finite-iterations" });
+      return page.evaluate(async () => ({
+        state: await window.__firstPaint.nextFrame(),
+        focused: document.activeElement?.getAttribute("placeholder") === "Ask anything",
+      }));
+    },
     ({ state, focused }) => focused && (saved ? state.messages >= 2 : state.starters),
     { timeoutMs: 15_000, what: `${label} to hydrate` },
   );

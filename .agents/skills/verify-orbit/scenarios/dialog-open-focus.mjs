@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { raster } from "../../../../scripts/qa/files-fixtures.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
@@ -10,11 +11,8 @@ const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
 async function settle(locator) {
-  await locator.evaluate(async (node) => {
-    // A re-render can cancel an animation, which rejects its finished promise, and a cancelled one has stopped too.
-    await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})));
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
+  await settled(locator, { subtree: true, filter: "all" });
+  await locator.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
 const frames = (target) => target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

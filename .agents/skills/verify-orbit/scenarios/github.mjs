@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { startMockMcp } from "../../../../scripts/qa/mock-mcp.mjs";
 import { githubSave } from "../../../../scripts/qa/settings-save.mjs";
@@ -7,10 +8,7 @@ async function openLine(line) {
   if (await line.evaluate((root) => root.matches("details:not([open])"))) await line.locator(":scope > summary").click();
   await eventually(() => line.evaluate((root) => root.open), Boolean, { timeoutMs: 2_000, what: "the tool line to open" });
   // The body opens over a transition. Let it end, so what is read next is the open state.
-  await line.evaluate(async (root) => {
-    const running = () => root.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
-    for (let round = 0; round < 5 && running().length > 0; round += 1) await Promise.allSettled(running().map((animation) => animation.finished));
-  });
+  await settled(line, { subtree: true, filter: "transitions" });
 }
 
 const ISSUE = "https://github.com/aduthekaddu/orbit/issues/7";

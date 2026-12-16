@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { eventually } from "../../../../src/lib/eventually.mjs";
@@ -52,17 +53,6 @@ async function send(page, origin, text, done) {
   await page.locator('[data-message-role="assistant"]').last().getByText(done).first().waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: "Send" }).waitFor({ timeout: 30_000 });
   return id;
-}
-
-// Every finite animation ends, so opacity and position are final when the page is read.
-async function settle(page) {
-  await page.evaluate(() =>
-    Promise.all(
-      document.getAnimations()
-        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
-        .map((animation) => animation.finished.catch(() => {})),
-    ),
-  );
 }
 
 // Reads every rendered text node under the root: size, contrast against the background found by walking
@@ -307,7 +297,7 @@ export default async function reading({ page, origin, step, shot }) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(chatUrl);
     await page.getByText(LAST_WORDS).waitFor({ timeout: 15_000 });
-    await settle(page);
+    await settled(page, { filter: "finite-end" });
     await page.evaluate((lastWords) => {
       const reply = [...document.querySelectorAll('[data-message-role="assistant"]')].find((el) => el.textContent.includes(lastWords));
       reply.dataset.readingColumn = "";
@@ -373,7 +363,7 @@ export default async function reading({ page, origin, step, shot }) {
     await view.page.goto(chatUrl);
     await view.page.getByText(LAST_WORDS).waitFor({ timeout: 15_000 });
     await eventually(() => view.page.getByPlaceholder("Ask anything").isEnabled(), Boolean, { timeoutMs: 15_000, what: "the chat page to hydrate" });
-    await settle(view.page);
+    await settled(view.page, { filter: "finite-end" });
     for (const url of await view.page.evaluate(serifFontUrls)) serifUrls.add(url);
   }
 
@@ -383,7 +373,7 @@ export default async function reading({ page, origin, step, shot }) {
     await dialog.waitFor({ timeout: 5_000 });
     await dialog.locator("input").fill(SEARCH);
     await dialog.getByText("Messages", { exact: true }).waitFor({ timeout: 10_000 }).catch(() => {});
-    await settle(view.page);
+    await settled(view.page, { filter: "finite-end" });
     const scan = await view.page.evaluate(scanPage, '[role="dialog"]');
     await view.page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden", timeout: 5_000 }).catch(() => {});
@@ -406,7 +396,7 @@ export default async function reading({ page, origin, step, shot }) {
         { timeoutMs: 15_000, what: "the memory editor to open", intervalMs: 250 },
       ).catch(() => {});
     }
-    await settle(view.page);
+    await settled(view.page, { filter: "finite-end" });
     return view.page.evaluate(scanPage, null);
   }
 
@@ -424,11 +414,11 @@ export default async function reading({ page, origin, step, shot }) {
     await view.page.goto(`${origin}/c/${emptyId}`);
     await view.page.locator("[data-empty-chat]").waitFor({ timeout: 15_000 });
     await eventually(() => view.page.getByPlaceholder("Ask anything").isEnabled(), Boolean, { timeoutMs: 15_000, what: "the empty chat to hydrate" });
-    await settle(view.page);
+    await settled(view.page, { filter: "finite-end" });
     scans["empty chat"] = await view.page.evaluate(scanPage, null);
     await view.page.goto(`${origin}/settings`);
     await githubSave(view.page).waitFor({ timeout: 15_000 });
-    await settle(view.page);
+    await settled(view.page, { filter: "finite-end" });
     scans.settings = await view.page.evaluate(scanPage, null);
     scans.memory = await readMemory(view);
     return { scans, markdown };

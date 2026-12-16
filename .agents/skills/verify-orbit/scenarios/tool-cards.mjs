@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { startMockSearxng } from "../../../../scripts/qa/mock-searxng.mjs";
 
@@ -53,12 +54,9 @@ async function openLine(line, tap = false) {
   await (tap ? summary.tap() : summary.click());
   await eventually(() => line.evaluate((root) => root.open), Boolean, { timeoutMs: 2_000, what: "the tool line to open" });
   // The caret turns on open, and a line whose preview hides shrinks under the pointer, which cancels the hover
-  // transitions and starts their reverse. A cancelled transition rejects `finished`, so settle each round and look again.
+  // transitions and starts their reverse.
   // Let every transition end so a screenshot shows the open state, not its first frame.
-  await line.evaluate(async (root) => {
-    const running = () => root.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
-    for (let round = 0; round < 5 && running().length > 0; round += 1) await Promise.allSettled(running().map((animation) => animation.finished));
-  });
+  await settled(line, { subtree: true, filter: "transitions" });
 }
 
 async function links(line) {

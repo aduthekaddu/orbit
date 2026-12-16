@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
@@ -123,26 +124,6 @@ const read = async (target, selector, pseudo) => normalize(await target.evaluate
 
 // The transition `property` an element runs, from the list its computed style holds.
 const transitionOf = (part, property) => part?.transitions[property] ?? part?.transitions.all ?? null;
-
-// Waits until no animation that has an end is running. A loop never finishes, so it is left out. The wait is bounded and
-// names what still runs, so an animation that never ends fails the step instead of holding the CI job to its limit.
-const settled = (target) =>
-  eventually(
-    () =>
-      target.evaluate(() =>
-        document
-          .getAnimations()
-          .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity)
-          .map((animation) => {
-            const element = animation.effect?.target;
-            const name = animation.animationName ?? animation.transitionProperty ?? "animation";
-            const where = element ? `${element.tagName.toLowerCase()}${animation.effect.pseudoElement ?? ""}.${String(element.className?.baseVal ?? element.className).slice(0, 80)}` : "no target";
-            return `${name} on ${where}`;
-          }),
-      ),
-    (running) => running.length === 0,
-    { timeoutMs: 15_000, what: "every animation with an end to finish" },
-  );
 
 // Runs in the page: records every transition and animation that starts on an element matching `selector` (pseudo
 // elements included), each frame and on transitionrun and animationstart, so a short one still counts.
@@ -636,7 +617,7 @@ export default async function designShell({ page, origin, step, shot, useProvide
           c.len(`${kind} pane move distance`, dx, want.dx);
         }
       }
-      await eventually(() => desk.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming().activeDuration !== Infinity).length), (count) => count === 0, { timeoutMs: 3_000, what: "the collapse to end" });
+      await settled(desk, { timeoutMs: 3_000 });
       const [shifts, frames] = await desk.evaluate(() => [window.__shifts, window.__frames]);
       const said = shifts.map((shift) => `${shift.value.toExponential(2)}: ${shift.sources.join(", ")}`).join("; ");
       console.log(`collapse layout shifts: ${shifts.length}${said ? ` (${said})` : ""}`);

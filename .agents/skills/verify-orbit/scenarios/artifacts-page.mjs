@@ -1,3 +1,4 @@
+import { settled as settleAnimations } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Slice 21: stored artifact versions, rename, diff and download in the chat panel and on /artifacts.
@@ -77,7 +78,6 @@ async function listedRows(scope) {
 const noOverflow = (target) => target.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const isFocused = (locator) => locator.evaluate((node) => node === document.activeElement);
 const focusedElement = (target) => target.evaluate(() => document.activeElement?.outerHTML.slice(0, 80) ?? "none");
-const settle = (locator) => locator.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
 
 async function shortTargets(locators) {
   const short = [];
@@ -621,7 +621,7 @@ export default async function artifactsPage({ page, origin, step, shot, signInMe
         await eventually(() => query("id", phone.url()), Boolean, { timeoutMs: UI_WAIT, what: "?id= after tapping the row" });
         await need(UI.back(phoneLibrary), `Back button at ${label}`);
         await need(UI.version(phoneLibrary, 3), `v3 button at ${label}`);
-        await settle(phoneLibrary);
+        await settleAnimations(phoneLibrary, { subtree: true, filter: "all" });
         const views = {};
         views.preview = await noOverflow(phone);
         if (width === 390) await shot("detail-390", phone);
