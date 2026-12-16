@@ -90,8 +90,23 @@ export default async function searchTool({ page, origin, useProvider, step, shot
 
     await send("slow orbit");
     await cards.last().locator('[data-tool-status="running"]').waitFor();
+    const label = cards.last().locator("[data-tool-label]");
+    const original = await label.elementHandle();
+    const checkLabel = async (text, running) => {
+      const visible = await label.isVisible();
+      const words = await label.innerText();
+      const accessible = await label.ariaSnapshot();
+      const copy = await label.getAttribute("data-text");
+      const shimmers = await label.evaluate((node) => node.classList.contains("tool-label-running"));
+      step(`the visible and accessible label reads "${text}"`, visible && words === text && accessible === `- text: ${text}`, JSON.stringify({ visible, words, accessible }));
+      step(`the shimmer copy reads "${text}" and is ${running ? "running" : "stopped"}`, copy === text && shimmers === running, JSON.stringify({ copy, shimmers }));
+    };
+    await checkLabel("Searching the web", true);
+    await shot("before-stop", cards.last());
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     await cards.last().locator('[data-tool-status="cancelled"]').waitFor();
+    step("Stop updates the same search label", await label.evaluate((node, first) => node === first, original), "the label was replaced");
+    await checkLabel("Search stopped", false);
     await shot("cancelled");
     await eventually(async () => {
       const chat = await (await page.request.get(`${origin}/api/chats/${id}`)).json();
