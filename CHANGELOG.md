@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- The chat field keeps its "Ask anything" label as you type. Screen readers can announce when each file starts and finishes uploading, even with the list folded. (#509)
 - Narrow flashcards show the full meaning and example, even at the largest text size. (#506)
 - When adding a connection fails validation, the error now uses the form’s **Name** and **Server address** labels. (#567)
 - On a phone, Escape, Back and a tap outside the sidebar return keyboard focus to **Open sidebar**. (#385)
