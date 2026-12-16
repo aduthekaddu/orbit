@@ -15,19 +15,38 @@ export default async function deleteCompat({ page, origin, step, shot }) {
     view.on("pageerror", (error) => errors.push(error.message));
     const report = (name, ok, detail) => step(`${width}: ${name}`, ok, detail);
 
+    async function action(name, run) {
+      try {
+        await run();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        // Playwright's full call log can include chat titles, selectors and markup.
+        const signals = [
+          "intercepts pointer events", "element is outside of the viewport",
+          "element is not visible", "element is not enabled", "element is not stable",
+          "element was detached from the DOM",
+        ].filter((signal) => message.includes(signal));
+        report(name, false, signals.join(", ") || "no actionability detail");
+        try {
+          await shot(`delete-compat-${width}-error`, view);
+        } catch {}
+        throw error;
+      }
+    }
+
     try {
       const created = await view.request.post(`${origin}/api/chats`);
       if (!created.ok()) throw new Error(`Create chat returned ${created.status()}`);
       const { id } = await created.json();
       const url = `${origin}/api/chats/${id}`;
       await view.goto(`${origin}/settings`);
-      if (phone) await view.getByRole("button", { name: "Open sidebar" }).click();
+      if (phone) await action("click Open sidebar", () => view.getByRole("button", { name: "Open sidebar" }).click());
       const sidebar = phone ? view.getByRole("dialog", { name: "Chats" }) : view.locator("aside").first();
       const row = sidebar.locator(`nav a[href="/c/${id}"]`);
-      if (!phone) await row.hover();
-      await row.locator("..").getByRole("button", { name: /^Actions for / }).click();
+      if (!phone) await action("hover chat row", () => row.hover());
+      await action("click Actions for chat", () => row.locator("..").getByRole("button", { name: /^Actions for / }).click());
       const remove = view.getByRole("menuitem", { name: "Delete" });
-      await remove.waitFor();
+      await action("wait for Delete", () => remove.waitFor());
       report("the app is interactive while Promise.withResolvers is unavailable",
         await view.evaluate(() => typeof Promise.withResolvers === "undefined"));
 
@@ -42,8 +61,8 @@ export default async function deleteCompat({ page, origin, step, shot }) {
         return route.continue();
       });
       try {
-        await remove.click();
-        await view.getByRole("button", { name: "Undo" }).waitFor();
+        await action("click Delete", () => remove.click());
+        await action("wait for Undo", () => view.getByRole("button", { name: "Undo" }).waitFor());
         // A pagehide delivered twice while the first request is held must reuse the registered request.
         const departing = () => view.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
         await departing();
