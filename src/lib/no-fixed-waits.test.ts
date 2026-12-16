@@ -140,3 +140,29 @@ test("no test or scenario waits with a fixed delay", () => {
   }
   assert.deepEqual(problems, []);
 });
+
+// Animation.finished is a promise. Playwright's Response.finished() is a method.
+function finishedReads(source: string) {
+  const code = maskNonCode(source);
+  return [...code.matchAll(/\.\s*finished\b(?!\s*\()/g)]
+    .filter((match) => !/\btypeof\s+\w+$/.test(code.slice(0, match.index)))
+    .map((match) => code.slice(0, match.index).split("\n").length);
+}
+
+test("detects direct and mapped animation waits but allows response methods", () => {
+  assert.deepEqual(finishedReads(`
+    await animation.finished;
+    await Promise.all(nodes.map(a => a.finished.catch(() => null)));
+    await a?.finished;
+    if (typeof res.finished === "function") await res.finished();
+    await response?.finished();
+    // animation.finished
+  `), [2, 3, 4]);
+});
+
+test("verify-orbit waits for animation state with a deadline", () => {
+  const reads = globSync(".agents/skills/verify-orbit/**/*.mjs").flatMap((file) =>
+    finishedReads(readFileSync(file, "utf8")).map((line) => `${file}:${line}`),
+  );
+  assert.deepEqual(reads, [], "Use settled() from animation-kit.mjs instead of waiting on animation.finished");
+});
