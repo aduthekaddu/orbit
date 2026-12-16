@@ -10,7 +10,7 @@ const TIME_ZONE_COOKIE = "orbit-time-zone";
 const GROUPS = ["Today", "Yesterday", "Previous 7 days", "Previous 30 days", "Older"];
 
 function readSidebar({ title, hold, pointer }) {
-  const link = [...document.querySelectorAll("a")].find((node) => node.textContent === title) ?? null;
+  const link = [...document.querySelectorAll("aside nav a")].find((node) => node.textContent === title) ?? null;
   if (hold) window.__heldRowLink = link;
   const row = link?.parentElement ?? null;
   const actions = row?.querySelector(`button[aria-label="Actions for ${title}"]`) ?? null;
@@ -96,9 +96,9 @@ export default async function sidebarHydration({ page, origin, step, shot }) {
     ).catch((error) => error.message);
     step("the browser saves its time zone for the server", saved === BROWSER_ZONE, saved);
 
+    const link = reader.locator("aside nav").getByRole("link", { name: title, exact: true });
     let pointer;
     const held = await heldLoad(reader, origin, url, async () => {
-      const link = reader.getByRole("link", { name: title, exact: true });
       await link.scrollIntoViewIfNeeded();
       const box = await link.boundingBox();
       pointer = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -129,7 +129,7 @@ export default async function sidebarHydration({ page, origin, step, shot }) {
 
     await context.clearCookies({ name: TIME_ZONE_COOKIE });
     const fallback = await heldLoad(reader, origin, url, async () => {
-      await reader.getByRole("link", { name: title, exact: true }).waitFor({ state: "visible" });
+      await link.waitFor({ state: "visible" });
       return reader.evaluate(readSidebar, { title, hold: true });
     });
     const regrouped = await hydrated(reader, { title, hold: false });
