@@ -84,6 +84,7 @@ export function Composer({ ready, needsOwnConnection = false, inputRef }: { read
           if (action === "stop") stop();
           if (action === "cancel") aui.composer.cancel();
         }}
+        aria-label="Ask anything"
         placeholder="Ask anything"
         rows={1}
         disabled={!canCompose}

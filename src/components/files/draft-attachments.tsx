@@ -180,8 +180,24 @@ function blockedCount(chips: readonly DraftChip[], caps: ComposerFiles["caps"]) 
   }).length;
 }
 
-/** The chips above the input. On a phone more than two fold behind a count that also says how many failed. */
 export function DraftAttachments({ files }: { files: ComposerFiles }) {
+  return (
+    <>
+      <div role="status" aria-atomic="false" className="sr-only">
+        {files.chips.map((chip) => {
+          if (chip.source !== "upload") return null;
+          const { status } = chip.state;
+          if (status !== "uploading" && status !== "ready") return null;
+          return <div key={chip.id}>{`${status === "ready" ? "Uploaded" : "Uploading"} ${chip.name}`}</div>;
+        })}
+      </div>
+      <AttachmentList files={files} />
+    </>
+  );
+}
+
+/** The chips above the input. On a phone more than two fold behind a count that also says how many failed. */
+function AttachmentList({ files }: { files: ComposerFiles }) {
   const desktop = useDesktop();
   const [expanded, setExpanded] = useState(false);
   const { chips, caps } = files;
