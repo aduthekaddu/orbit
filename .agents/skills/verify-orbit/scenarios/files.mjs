@@ -42,6 +42,63 @@ async function sendFileWithKeyboard(page, input, name, step, label) {
     `HTTP ${response?.status() ?? "no request"}, part types ${parts.map(({ type }) => type).join(",") || "none"}`);
 }
 
+async function composerAccessibility(page, origin, step, shot) {
+  const input = await draft(page, origin);
+  const form = input.locator("xpath=ancestor::form[1]");
+  const field = page.getByRole("textbox");
+  const before = await field.ariaSnapshot();
+  await field.evaluate((el) => el.removeAttribute("placeholder"));
+  const without = await field.ariaSnapshot();
+  step("the textbox keeps its Ask anything name without the placeholder",
+    await page.getByRole("textbox", { name: "Ask anything", exact: true }).count() === 1,
+    `before: ${before}, without placeholder: ${without}`);
+  await field.evaluate((el) => el.setAttribute("placeholder", "Ask anything"));
+  await shot("composer", form);
+
+  const status = form.getByRole("status");
+  const [region] = await status.elementHandles();
+  step("an empty polite status exists before the first attachment",
+    !!region && await region.evaluate((el) => !el.textContent && (el.getAttribute("aria-live") ?? "polite") === "polite"),
+    await form.ariaSnapshot());
+  const send = form.getByRole("button", { name: "Send", exact: true });
+  async function checkStatus(message) {
+    const text = (await status.allTextContents()).join("");
+    const sameRegion = region && await status.evaluateAll((els, original) => els.length === 1 && els[0] === original, region);
+    step(`the original status reports ${message}`, sameRegion && text.includes(message) &&
+      !(message.startsWith("Uploaded") && text.includes("Uploading")), await form.ariaSnapshot());
+    step(`the textbox stays focused during ${message}`, await input.evaluate((el) => el === document.activeElement));
+  }
+  const viewport = page.viewportSize();
+  await input.fill("Review the attached notes");
+  for (const name of ["first.txt", "second.txt", "third.txt"]) {
+    const folded = name === "third.txt";
+    if (folded) await page.setViewportSize({ width: 390, height: 844 });
+    const { promise: held, resolve: release } = Promise.withResolvers();
+    await page.route(uploadRoute, async (route) => {
+      await held;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      const started = page.waitForRequest((request) => request.method() === "POST" && uploadRoute.test(request.url()));
+      await dispatchFile(input, "paste", name);
+      await started;
+      await eventually(() => send.isDisabled(), Boolean, { timeoutMs: 3000, what: "Send to wait for the upload" });
+      if (folded) await form.getByRole("button", { name: "3 files", expanded: false }).waitFor();
+      await checkStatus(`Uploading ${name}`);
+      if (name !== "second.txt") await shot(folded ? "folded-upload" : "first-upload", form);
+    } finally {
+      release();
+    }
+    await eventually(() => send.isEnabled(), Boolean, { timeoutMs: 5000, what: "Send to allow the uploaded file" });
+    await checkStatus(`Uploaded ${name}`);
+    if (folded) {
+      step("the three attachments stay folded", await form.getByRole("button", { name: "3 files", expanded: false }).isVisible());
+      await shot("folded-ready", form);
+    }
+  }
+  await page.setViewportSize(viewport);
+}
+
 async function uploadFailure(page, origin, step) {
   const input = await draft(page, origin);
   const prompt = "[qa:plain] Keep this draft while retrying";
@@ -66,6 +123,11 @@ async function uploadFailure(page, origin, step) {
       keys.length === 1 && hasRetry && await remove.isVisible() && await input.inputValue() === prompt,
       hasRetry ? `saw ${keys.length} upload attempts` : "no retryable upload chip appeared");
     if (!hasRetry) return;
+    const form = input.locator("xpath=ancestor::form[1]");
+    const status = form.getByRole("status");
+    step("the failure stays in a single alert and out of upload status",
+      await form.getByRole("alert").count() === 1 && !(await status.allTextContents()).join("") &&
+      await input.evaluate((el) => el === document.activeElement), await form.ariaSnapshot());
     const send = page.getByRole("button", { name: "Send", exact: true });
     const disabled = await send.isDisabled();
     const chatPosts = [];
@@ -91,6 +153,9 @@ async function uploadFailure(page, origin, step) {
       await eventually(() => send.isEnabled(), Boolean, { timeoutMs: 3000, what: "the retried attachment to become ready" }),
       `HTTP ${uploaded?.status() ?? "no request"}, stable key ${keys[0] === keys[1]}`);
     if (uploaded?.ok()) {
+      step("Retry clears the alert and reports one successful upload",
+        await form.getByRole("alert").count() === 0 && (await status.allTextContents()).join("") === `Uploaded ${name}`,
+        await form.ariaSnapshot());
       await remove.click();
       const gone = await page.getByText(name, { exact: true }).first().waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false);
       step("Remove clears the retried chip while preserving the prompt", gone && await input.inputValue() === prompt, "the chip or typed text was not in its expected state");
@@ -241,6 +306,7 @@ export default async function files({ page, origin, mockUrl, step, shot, useProv
     }
   }
 
+  await composerAccessibility(page, origin, step, shot);
   await uploadFailure(page, origin, step);
   await mixedClipboard(page, origin, step, shot);
 
