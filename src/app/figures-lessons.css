@@ -374,7 +374,6 @@
 .fc-deck {
   position: relative;
   width: min(460px, 100%);
-  height: 252px;
   margin: 0 auto;
   border-radius: var(--r-16);
   cursor: pointer;
@@ -385,12 +384,15 @@
 .fc-card {
   position: absolute;
   inset: 0;
+  display: grid;
   border-radius: var(--r-16);
   perspective: 1200px;
   transform-origin: 50% 100%;
   transition: transform var(--dur-4) var(--ease-out), opacity var(--dur-4) var(--ease-out);
 }
 .fc-card[data-slot="0"] {
+  position: relative;
+  min-height: inherit;
   z-index: 4;
 }
 .fc-card[data-slot="1"] {
@@ -417,21 +419,21 @@
   outline-offset: 3px;
 }
 .fc-inner {
-  position: absolute;
-  inset: 0;
+  display: grid;
+  min-height: 0;
   transform-style: preserve-3d;
   transition: transform var(--dur-5) var(--ease-out);
 }
 .fc-card.flipped .fc-inner {
   transform: rotateY(180deg);
 }
+/* Both faces share a cell so the taller face sets the top card's height before it flips. */
 .fc-face {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Text taller than the face runs off its foot, never up into the face name. */
   justify-content: safe center;
   gap: 10px;
   /* A face name that wraps pushes the face's text down by the lines it adds (--fc-label-extra, set by the deck). */
@@ -486,7 +488,7 @@
   overflow-wrap: anywhere;
 }
 .fc-example {
-  max-width: 380px;
+  max-width: min(100%, 380px);
   font-size: 0.9375rem;
   line-height: 1.375rem;
   color: var(--ink-2);
@@ -606,9 +608,6 @@
   opacity: 0;
 }
 @container fig (width < 480px) {
-  .fc-deck {
-    height: 232px;
-  }
   .fc-face {
     padding: calc(36px + var(--fc-label-extra, 0px)) 20px 28px;
   }

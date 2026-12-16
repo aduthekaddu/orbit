@@ -154,9 +154,9 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
   const scale = text.root / 16;
   // A face's word and meaning shrink to fit the card; the example under the meaning keeps its size.
   const inner = Math.max(0, width - (narrow ? 40 : 56));
-  const deckHeight = narrow ? 232 : 252;
+  const minDeckHeight = narrow ? 232 : 252;
   const wordBase = (narrow ? 36 : 44) * scale;
-  const faceRoom = deckHeight - (narrow ? 64 : 72);
+  const faceRoom = minDeckHeight - (narrow ? 64 : 72);
   const exampleSize = (narrow ? 14 : 15) * scale;
   const labelExtra = (side: "front" | "back") => {
     const name = (side === "front" ? spec.front : spec.back) ?? (side === "front" ? "Front" : "Back");
@@ -213,7 +213,7 @@ export function CardsDrawing({ props, onAnswer }: DrawingProps) {
               aria-pressed={run.phase === "study" ? run.flipped : undefined}
               aria-label={run.phase === "study" && top !== null ? name(cards[top], run.flipped) : undefined}
               className="fc-deck"
-              style={{ height: deckHeight } as CSSProperties}
+              style={{ minHeight: minDeckHeight }}
               onClick={() => apply({ kind: "flip" })}
               onKeyDown={(event) => {
                 if (event.key === " " || event.key === "Enter") {
