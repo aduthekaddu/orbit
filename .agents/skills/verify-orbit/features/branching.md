@@ -8,7 +8,7 @@ From the keyboard, Enter on **Next** or **Previous** in the reply's picker and i
 
 With the mock, send `[qa:plain] count`, reload and press **Regenerate** twice. Repeat with `[qa:slow] count`, pressing **Stop** after `word2` on each reply. In both chats the picker must show `2 / 2` and then `3 / 3` before another reload. **Previous** twice opens the original reply. **Next** twice returns to the newest reply. Neither action sends a request. Reload keeps `3 / 3`.
 
-Another chat builds the same tree, edits the first prompt to `[qa:slow] edited`, and reloads while that prompt regenerates. Once the resumed reply is saved, Previous on the prompt shows the newest original answer and its follow-up.
+In another mock chat, send a prompt and regenerate its answer once. Send a follow-up on the second answer. Edit the first prompt to `[qa:slow] edited`. Regenerate the edited prompt's reply and reload after `word3` appears. Once the resumed reply is saved, **Previous** on the prompt shows `2 / 2` and the follow-up without sending a request.
 
 A request with a missing parent link must return 409 and leave the stored tree unchanged. A blank edit closed with Escape must leave the next send as a normal message with a 200 response.
 
