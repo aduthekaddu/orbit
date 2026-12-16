@@ -332,6 +332,32 @@ after(async () => {
   await teardown(checkouts, spawned);
 });
 
+test("browse uses system Chrome or Playwright's full Chromium in headless mode", async () => {
+  const checkout = new Checkout();
+  const launched = await checkout.verify(["launch"]);
+  assert.equal(launched.code, 0, launched.out);
+  const scenarios = path.join(checkout.dir, ".agents/skills/verify-orbit/scenarios");
+  fs.mkdirSync(scenarios);
+  fs.writeFileSync(path.join(scenarios, "browser.mjs"), `
+    import fs from "node:fs";
+    import { chromium } from "playwright";
+    export const firstRun = true;
+    const exists = fs.existsSync;
+    fs.existsSync = file => file === "/usr/bin/google-chrome" ? process.env.SYSTEM_CHROME === "yes" : exists(file);
+    chromium.executablePath = () => process.execPath;
+    chromium.launch = options => {
+      fs.writeFileSync("launch.json", JSON.stringify(options));
+      process.exit(0);
+    };
+  `);
+  for (const SYSTEM_CHROME of ["yes", "no"]) {
+    const result = await checkout.verify(["browse", "browser"], { SYSTEM_CHROME });
+    assert.equal(result.code, 0, result.out);
+    const options = JSON.parse(fs.readFileSync(path.join(checkout.dir, "launch.json"), "utf8"));
+    assert.deepEqual(options, SYSTEM_CHROME === "yes" ? { executablePath: "/usr/bin/google-chrome" } : { channel: "chromium" });
+  }
+});
+
 test("two checkouts launching on one port report ready only for the server that owns it", async () => {
   const paused = new Checkout({ pauseBeforeBind: true });
   const contender = new Checkout();

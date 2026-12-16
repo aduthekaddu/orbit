@@ -9,6 +9,10 @@ Orbit is a web app. The `drive` commands send the same HTTP requests the pages s
 
 The database path is `process.cwd()/data/orbit.db`. Launch uses a sandbox cwd so a run does not open the repo `data/` directory.
 
+`browse`, `drive dream`, and `drive public` use `/usr/bin/google-chrome` when it exists, as on CI. Otherwise they use Playwright's full Chromium with `channel: "chromium"`. Both run in new headless mode. Browser versions can differ.
+
+If you don't have `/usr/bin/google-chrome`, run `npx playwright install chromium` first. The headless shell alone can't run these commands.
+
 verify.mjs runs on Linux and macOS. It asks the OS about processes and sockets only through `process-lookup.mjs`: `/proc` on Linux, and `ps`, `lsof` and `sysctl` on macOS. `ORBIT_PROCESS_LOOKUP=ps` runs the macOS lookups on Linux, and `proc` forces `/proc`. On Linux that works only with the harness tests' stub app, because Linux lsof lists nothing for Next.js's `next-server (v…` process. Keep one value for every command against one `.verify` folder, because a start time recorded by one lookup does not match the other. See [ADR 0007](../../../docs/adr/0007-verify-orbit-on-macos.md).
 
 Launch reads `ORBIT_VERIFY_PORT`, a whole number from 1 to 65535 outside the range the OS hands out for port 0 (`net.ipv4.ip_local_port_range` on Linux, `net.inet.ip.portrange.first` to `.last` on macOS), default `3210`, and sets auth to trust `127.0.0.1` and `localhost` on that port. One server at a time. If something else owns the selected port, launch stops and names that process. It does not kill it.

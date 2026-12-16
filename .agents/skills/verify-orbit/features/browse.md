@@ -5,7 +5,7 @@ Browse drives Chrome through Playwright. Use it to prove a click, a layout, or a
 ## How it runs
 
 - **Command.** `node .agents/skills/verify-orbit/verify.mjs browse <scenario>`. The scenario file is `scenarios/<scenario>.mjs`.
-- **Browser.** `/usr/bin/google-chrome` when that file exists, and Playwright's own Chromium otherwise. Without Chrome, run `npx playwright install chromium` once first.
+- **Browser.** Use [the verifier's browser setup](../SKILL.md). Without `/usr/bin/google-chrome`, run `npx playwright install chromium` for full Chromium.
 - **Account.** The command signs up `verify@orbit.local` on an empty sandbox, or signs in that account. Then it puts the session cookie in the browser.
 - **First run.** A scenario that exports `firstRun = true` gets a signed-out browser and leaves the sandbox with no account. Run it on a fresh `launch`, before anything else creates an account.
 - **Output.** Each check prints `PASS <name>` or `FAIL <name>: <detail>`. Screenshots go to `.verify/evidence/<scenario>/<name>.png`, and the step lines go to `summary.txt` in the same folder. Each run deletes that scenario's old evidence first.
