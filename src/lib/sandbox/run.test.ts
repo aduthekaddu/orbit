@@ -124,13 +124,18 @@ test("sandbox programs run inside real isolated containers", { timeout: 90_000 }
     assert.equal((await ownedContainers()).length, 1);
   }));
   await t.test("Python print(1+1) prints 2 and exits 0", async () => {
-    const result = await runPython("print(1+1)");
-    assert.equal(result.stdout, "2\n");
-    assert.equal(result.stderr, "");
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.timedOut, false);
-    assert.equal(result.truncated, false);
-    assert.ok(result.durationMs > 0);
+    const { output: result, cleanup, deadlinePhase } = await runCodeToEnd(docker, { language: "python", code: "print(1+1)" });
+    const diagnostic = JSON.stringify({
+      ...result, stdout: result.stdout.slice(0, 160), stderr: result.stderr.slice(0, 160),
+      deadlinePhase: deadlinePhase ?? null, cleanup,
+    });
+    assert.equal(cleanup, "removed", diagnostic);
+    assert.equal(result.timedOut, false, diagnostic);
+    assert.equal(result.stdout, "2\n", diagnostic);
+    assert.equal(result.stderr, "", diagnostic);
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.equal(result.truncated, false, diagnostic);
+    assert.ok(result.durationMs > 0, diagnostic);
   });
   await t.test("JavaScript source arrives through stdin and can print", async () => {
     const result = await run("javascript", "console.log(1+1)");
