@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -103,7 +104,7 @@ export default async function shareRenewConflict({ page, origin, step, shot }) {
     } finally {
       await reader.close();
     }
-    await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    await settled(dialog, { filter: "all", cancellation: "fail" });
     await shot("renew-conflict");
   } finally {
     const removed = await page.request.delete(`${origin}/api/chats/${chatId}`);

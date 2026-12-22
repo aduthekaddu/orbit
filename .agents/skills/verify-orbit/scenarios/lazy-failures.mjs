@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Review of #450: a feature whose code loads on first open must also behave when that code is late or never comes.
@@ -82,7 +83,7 @@ async function opened(locator, what) {
     Boolean,
     { timeoutMs: 10_000, what: `${what} to be placed` },
   );
-  await locator.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
+  await settled(locator, { subtree: true, filter: "all" });
 }
 
 // A prompt that is on screen must stay on screen from the first frame that shows it.

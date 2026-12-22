@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { raster } from "../../../../scripts/qa/files-fixtures.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
@@ -8,14 +9,6 @@ const UI_WAIT = 5_000;
 const REPLY_WAIT = 30_000;
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
-
-async function settle(locator) {
-  await locator.evaluate(async (node) => {
-    // A re-render can cancel an animation, which rejects its finished promise, and a cancelled one has stopped too.
-    await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})));
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
-}
 
 const frames = (target) => target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
@@ -45,7 +38,7 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
 
   async function opened(target, dialog, name, expected, shotName) {
     await dialog.waitFor({ timeout: UI_WAIT });
-    await settle(dialog);
+    await settled(dialog, { subtree: true, filter: "all" });
     const focus = await focused(target);
     const tips = await tooltips(target);
     step(name, focus === expected && tips.length === 0, `focus ${focus}, tooltips ${JSON.stringify(tips)}`);
@@ -95,7 +88,7 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     await opener.focus();
     await target.keyboard.press("Enter");
     await dialog.waitFor({ timeout: UI_WAIT });
-    await settle(dialog);
+    await settled(dialog, { subtree: true, filter: "all" });
     const how = (await button.getAttribute("aria-label")) ?? (await button.innerText());
     await button.click();
     await focusReturns(target, dialog, label, opener, how);
@@ -273,6 +266,7 @@ export default async function dialogOpenFocus({ page, origin, step, shot, seedMe
     cleanups.push(() => page.request.delete(`${origin}/api/mcp/servers/${serverId}`));
     await page.goto(`${origin}/tools`);
     const addServerButton = page.getByRole("button", { name: "Add server", exact: true });
+    await eventually(() => addServerButton.evaluate((node) => Object.keys(node).some((key) => key.startsWith("__reactProps"))), Boolean, { timeoutMs: 15_000, what: "Add server to hydrate" });
     await addServerButton.click();
     const addServer = page.getByRole("dialog", { name: "Add server" });
     await opened(page, addServer, "Add server opens on the Label input with no tooltip", "Label", "server-add");

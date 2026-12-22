@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -88,7 +89,7 @@ function viewportRun(context, { label, touch, page }) {
     if (!(await drawer.isVisible())) await page.getByRole("button", { name: "Open sidebar" }).click();
     await drawer.waitFor({ timeout: 5_000 });
     // Rows skip rendering while the drawer slides in from off screen, so their text reads empty until it is open.
-    await drawer.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => null))));
+    await settled(drawer, { filter: "all" });
     return drawer;
   }
   async function closeList() {
@@ -139,10 +140,7 @@ function viewportRun(context, { label, touch, page }) {
     await (await need(row.getByRole("button", { name }), `Actions for ${label ?? id} row button`)).click();
     const rename = await need(page.getByRole("menuitem", { name: "Rename" }), "Rename menu item", 5_000);
     // The sheet slides in from the bottom; a screenshot taken before it settles cuts off Delete.
-    await page
-      .locator('[data-slot="sheet-content"], [role="menu"]')
-      .first()
-      .evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
+    await settled(page.locator('[data-slot="sheet-content"], [role="menu"]').first(), { subtree: true, filter: "all" });
     return { container, row, rename, remove: page.getByRole("menuitem", { name: "Delete" }) };
   }
   const toast = (scope = page) => scope.getByRole("status").filter({ hasText: "Chat deleted" });
@@ -192,7 +190,7 @@ function viewportRun(context, { label, touch, page }) {
     await send(`[qa:slow] row while streaming ${label}`);
     const prompt = page.locator("[data-turn-id]").last();
     await prompt.waitFor({ timeout: 10_000 });
-    await prompt.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
+    await settled(prompt, { subtree: true, filter: "all" });
     const promptTop = async () => Math.round((await prompt.boundingBox())?.y ?? -1);
     const topAtSend = await promptTop();
     await lastReply().getByText("word3").waitFor({ timeout: 15_000 });

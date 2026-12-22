@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
@@ -392,9 +393,9 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
       });
       await button.click();
       await eventually(() => button.getAttribute("aria-busy"), (value) => value === "true", { timeoutMs: 5_000, what: "Test to be busy" });
-      const busy = await row.evaluate(async (el) => {
-        // The dot's color moves to neutral over 220ms, so it is read once that transition has ended.
-        await Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => null)));
+      // Let the dot reach neutral before reading its color.
+      await settled(row, { subtree: true, filter: "finite" });
+      const busy = await row.evaluate((el) => {
         const status = el.querySelector('[data-slot="status"]');
         const dot = status?.querySelector("[data-status-dot]");
         const style = dot ? getComputedStyle(dot) : null;
@@ -420,8 +421,8 @@ export default async function designPages({ page, origin, mockUrl, useProvider, 
       release();
       await eventually(() => button.getAttribute("aria-busy"), (value) => value === null, { timeoutMs: 20_000, what: "Test to finish" });
       // Released: the dot leaves neutral for the color of what the Test found, over 220ms. Read once that has settled.
-      const settledDot = await target.locator("[data-tool-row='memory']").evaluate(async (el) => {
-        await Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => null)));
+      await settled(row, { subtree: true, filter: "finite" });
+      const settledDot = await row.evaluate((el) => {
         const status = el.querySelector('[data-slot="status"]');
         return { tone: status?.getAttribute("data-tone"), color: getComputedStyle(status.querySelector("[data-status-dot]")).backgroundColor };
       });

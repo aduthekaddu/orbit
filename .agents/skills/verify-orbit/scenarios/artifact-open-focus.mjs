@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Issue 365: a phone opens an artifact in a full-screen dialog. Opening it must not focus Rename, whose tooltip
@@ -7,12 +8,7 @@ const REPLY_WAIT = 30_000;
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const TAB_ORDER = ["Rename artifact", "Close", "Preview", "Reload", "Copy", "Download"];
 
-async function settle(locator) {
-  await locator.evaluate(async (node) => {
-    await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished));
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
-}
+const settle = (locator) => settled(locator, { subtree: true, filter: "all", cancellation: "fail" });
 
 /** The focused element, named the way a step reads it: "dialog", "body", or the control's label. */
 function focused(page) {

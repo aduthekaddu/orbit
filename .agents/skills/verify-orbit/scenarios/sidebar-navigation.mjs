@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -254,7 +255,6 @@ function check(result, { label, step, redirects = false, removesRow = false }) {
   return result;
 }
 
-const settled = (locator) => locator.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
 
 // Issue 334. The palette opens over the drawer from its Search button. A pick closes the palette, and the drawer under
 // it shows the wait on `linkSelector`.
@@ -263,7 +263,7 @@ async function paletteTap(page, { item, linkSelector, arrive, label, step }) {
   await drawer.getByRole("button", { name: /^Search/ }).tap();
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await palette.waitFor({ timeout: 15_000 });
-  await settled(palette);
+  await settled(palette, { subtree: true, filter: "all" });
   await arm(page, { scope: '[role="dialog"]', link: linkSelector, arrive });
   await palette.locator(item).tap();
   return check(await settle(page), { label, step });
@@ -276,7 +276,7 @@ async function deleteOpenChat(page, { chat, label, step }) {
   await drawer.locator(footerLink(chat.path)).locator("..").getByRole("button", { name: /^Actions for / }).tap();
   const remove = page.getByRole("menuitem", { name: "Delete" });
   await remove.waitFor({ timeout: 15_000 });
-  await settled(page.locator('[data-slot="sheet-content"]'));
+  await settled(page.locator('[data-slot="sheet-content"]'), { subtree: true, filter: "all" });
   await arm(page, { scope: '[role="dialog"]', link: 'a[data-home-link]', arrive: draftArrival, cue: "mark" });
   await remove.tap();
   return check(await settle(page), { label, step, removesRow: true });
@@ -288,7 +288,7 @@ async function undoWhileWaiting(page, { chat, label, step }) {
   await drawer.locator(footerLink(chat.path)).locator("..").getByRole("button", { name: /^Actions for / }).tap();
   const remove = page.getByRole("menuitem", { name: "Delete" });
   await remove.waitFor({ timeout: 15_000 });
-  await settled(page.locator('[data-slot="sheet-content"]'));
+  await settled(page.locator('[data-slot="sheet-content"]'), { subtree: true, filter: "all" });
   await remove.tap();
   const undone = await drawer.getByRole("status").filter({ hasText: "Chat deleted" }).getByRole("button", { name: "Undo" }).tap({ timeout: 2_000 }).then(() => true, () => false);
   const read = () => page.evaluate((path) => ({
@@ -470,7 +470,7 @@ async function desktopRun({ page, origin, step }, { a }) {
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Command palette" });
     await palette.waitFor({ timeout: 15_000 });
-    await settled(palette);
+    await settled(palette, { subtree: true, filter: "all" });
     await palette.getByPlaceholder("Search").fill("Files");
     await arm(page, { scope: "aside", link: footerLink("/files"), arrive: { path: "/files", heading: "Files" } });
     await page.keyboard.press("Enter");

@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 export default async function artifactReview({ page, origin, step, shot }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   const reply = page.locator('[data-message-role="assistant"]').last();
@@ -140,18 +141,21 @@ export default async function artifactReview({ page, origin, step, shot }) {
     const alert = panel.getByRole('alert').filter({ hasText: 'Error line 1' });
     await alert.waitFor();
     async function state(scrollToEnd) {
-      return alert.evaluate(async (node, end) => {
+      const scrolls = await alert.evaluate(async (node, end) => {
         const nodes = [node, ...node.querySelectorAll('div')];
         const scroller = nodes.find(el => el.scrollHeight > el.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY));
-        if (!scroller) return { scrolls: false, fade: false };
+        if (!scroller) return false;
         if (end) {
           scroller.scrollTop = scroller.scrollHeight;
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         }
-        await Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished));
-        const fade = nodes.some(el => getComputedStyle(el).backgroundImage.includes('linear-gradient') && Number(getComputedStyle(el).opacity) > 0.99);
-        return { scrolls: true, fade };
+        return true;
       }, scrollToEnd);
+      if (!scrolls) return { scrolls, fade: false };
+      await settled(alert, { subtree: true, filter: "all", cancellation: "fail" });
+      const fade = await alert.evaluate(node => [node, ...node.querySelectorAll('div')].some(el =>
+        getComputedStyle(el).backgroundImage.includes('linear-gradient') && Number(getComputedStyle(el).opacity) > 0.99));
+      return { scrolls, fade };
     }
     const start = await state(false);
     const end = await state(true);

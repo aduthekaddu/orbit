@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -222,7 +223,7 @@ export default async function toolAvailability({ page, origin, step, shot, usePr
     // The sheet opens at once and its switches follow when their code arrives; the loading rows pulse until then.
     await sheet.getByRole("status", { name: "Loading", exact: true }).waitFor({ state: "hidden", timeout: 10_000 });
     // `finished` rejects when an animation is cancelled, for example when its element leaves. A cancelled animation has ended too.
-    await sheet.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished.catch(() => null))));
+    await settled(sheet, { subtree: true, filter: "finite-end" });
     return sheet;
   }
 

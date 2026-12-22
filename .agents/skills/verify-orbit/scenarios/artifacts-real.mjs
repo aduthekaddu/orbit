@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 export default async function artifactsReal({ page, origin, useProvider, step, shot }) {
   const { ORBIT_API_KEY, ORBIT_BASE_URL, ORBIT_MODEL } = process.env;
   if (!ORBIT_API_KEY || !ORBIT_BASE_URL || !ORBIT_MODEL) {
@@ -20,7 +21,7 @@ export default async function artifactsReal({ page, origin, useProvider, step, s
   await button.waitFor({ timeout: 15_000 });
   step('real provider HTML page opens in Preview', true);
   await button.hover();
-  await button.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+  await settled(button, { filter: "all", cancellation: "fail" });
   const color = await button.evaluate(node => {
     const style = getComputedStyle(node);
     return `${style.backgroundColor}|${style.color}`;
@@ -36,7 +37,7 @@ export default async function artifactsReal({ page, origin, useProvider, step, s
     }
     changed();
   }), color);
-  await button.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+  await settled(button, { filter: "all", cancellation: "fail" });
   const changed = await button.evaluate((node, before) => {
     const style = getComputedStyle(node);
     return `${style.backgroundColor}|${style.color}` !== before;

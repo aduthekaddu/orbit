@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { ms, parseColor, parseEasing, parseShadow } from "../../../../scripts/parity/color.mjs";
@@ -269,7 +270,7 @@ export default async function designTokens({ page, origin, step, shot }) {
         await open();
         const surface = page.locator(selector).last();
         await surface.waitFor({ timeout: 10_000 });
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().activeDuration !== Infinity).map((a) => a.finished.catch(() => {}))));
+        await settled(page, { filter: "finite" });
         const read = await surface.evaluate((el) => ({ background: getComputedStyle(el).backgroundColor, shadow: getComputedStyle(el).boxShadow, scheme: getComputedStyle(el).colorScheme, root: getComputedStyle(document.documentElement).colorScheme }));
         step(
           `${NAMES[theme]}: the ${name} is the raised surface with the float shadow in the root's scheme`,

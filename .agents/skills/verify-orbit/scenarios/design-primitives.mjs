@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { readFileSync } from "node:fs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 import { ms, parseColor, parseEasing, parseShadow, splitTop } from "../../../../scripts/parity/color.mjs";
@@ -295,17 +296,6 @@ const frames = (page, count) => page.evaluate((n) => new Promise((resolve) => { 
 // Radix returns focus in a task after the overlay has left the document, so focus is on the body when the overlay detaches.
 const focusLands = (locator, what) =>
   eventually(() => locator.evaluate((node) => node === document.activeElement), Boolean, { timeoutMs: 5_000, what }).then(() => true, () => false);
-
-// Waits for every animation that has an end. A loop never finishes, so it is left out.
-const settled = (page) =>
-  page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().activeDuration !== Infinity)
-        .map((animation) => animation.finished.catch(() => null)),
-    ),
-  );
 
 // An enter or exit animation on a part: its duration and curve against the prototype's motion, and where it starts.
 function checkOverlayMotion(c, what, records, slot, want, rest, { travel = false } = {}) {
