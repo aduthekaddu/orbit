@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Issue 466: a tap that starts a navigation must show its wait in the first frame. The palette that was tapped, or
@@ -114,7 +115,6 @@ function check(step, label, frameList, overlay, heldPaths) {
   step(`${label}: the page was still on its way`, heldPaths.length > 0, `held navigation requests: ${heldPaths.join(", ") || "none"}`);
 }
 
-const finished = (locator) => locator.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null))));
 const row = (scope, id) => scope.locator(`[data-chat-link="${id}"]`);
 const toast = (page) => page.getByRole("status").filter({ hasText: "Chat deleted" });
 
@@ -134,7 +134,7 @@ async function openRowSheet(page, drawer, id) {
   await row(drawer, id).locator("..").getByRole("button", { name: /^Actions for / }).tap();
   const remove = page.getByRole("menuitem", { name: "Delete" });
   await remove.waitFor({ timeout: 15_000 });
-  await finished(page.locator('[data-slot="sheet-content"]'));
+  await settled(page.locator('[data-slot="sheet-content"]'), { subtree: true, filter: "all" });
   return remove;
 }
 
@@ -157,7 +157,7 @@ async function phoneSteps({ page, origin, step }) {
     const palette = target.getByRole("dialog", { name: "Command palette" });
     await palette.waitFor({ timeout: 15_000 });
     await palette.locator('[cmdk-item][data-value="Settings"]').waitFor({ timeout: 15_000 });
-    await finished(palette);
+    await settled(palette, { subtree: true, filter: "all" });
     await arm(target, { scope: '[role="dialog"]', cue: 'a[href="/settings"]' });
     nav.start();
     await palette.locator('[cmdk-item][data-value="Settings"]').tap();
@@ -171,7 +171,7 @@ async function phoneSteps({ page, origin, step }) {
     await drawer.getByRole("button", { name: /^Search/ }).tap();
     await palette.waitFor({ timeout: 15_000 });
     await palette.locator('[cmdk-item][data-value="Files"]').waitFor({ timeout: 15_000 });
-    await finished(palette);
+    await settled(palette, { subtree: true, filter: "all" });
     nav.start();
     await target.evaluate(() => window.__frames.hold(true));
     await palette.locator('[cmdk-item][data-value="Files"]').tap();
@@ -184,7 +184,7 @@ async function phoneSteps({ page, origin, step }) {
     await drawer.getByRole("button", { name: /^Search/ }).tap();
     await palette.waitFor({ timeout: 15_000 });
     await target.evaluate(() => window.__frames.release());
-    await finished(palette);
+    await settled(palette, { subtree: true, filter: "all" });
     const reopened = await eventually(() => palette.getAttribute("data-state"), (state) => state === "open", { timeoutMs: 5_000, what: "the reopened palette to stay open" }).then(() => true, () => false);
     step("phone palette: the deferred close of an earlier pick does not close a palette opened since", reopened, `palette is ${await palette.getAttribute("data-state").catch(() => "gone")}`);
     await target.keyboard.press("Escape");
@@ -307,7 +307,7 @@ async function desktopSteps({ page, origin, step }) {
     await desktop.keyboard.press("Control+k");
     const dialog = desktop.getByRole("dialog", { name: "Command palette" });
     await dialog.waitFor({ timeout: 15_000 });
-    await finished(dialog);
+    await settled(dialog, { subtree: true, filter: "all" });
     await dialog.getByPlaceholder("Search").fill("Files");
     // The list has loaded and has chosen Files when its row is selected. Before that, Enter would reach the plain field.
     await dialog.locator('[cmdk-item][data-value="Files"][aria-selected="true"]').waitFor({ timeout: 15_000 });
@@ -328,7 +328,7 @@ async function desktopSteps({ page, origin, step }) {
     await link.locator("..").getByRole("button", { name: /^Actions for / }).click();
     const remove = desktop.getByRole("menuitem", { name: "Delete" });
     await remove.waitFor({ timeout: 15_000 });
-    await finished(desktop.locator("[data-radix-menu-content]"));
+    await settled(desktop.locator("[data-radix-menu-content]"), { subtree: true, filter: "all" });
     await arm(desktop, { scope: "aside", cue: null });
     nav.start();
     await remove.click();

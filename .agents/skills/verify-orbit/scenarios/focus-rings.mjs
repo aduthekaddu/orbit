@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { errors } from "playwright";
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Tab from the skip link through the pages and the open dialogs and read the outline a keyboard user sees on every stop.
@@ -43,13 +45,27 @@ const OTHER_MARKS = [
 // A row the keyboard highlights draws a 2px outline in the accent, and a row the pointer highlights draws none. This reads
 // the row matched by `row` and an unfocused sibling matched by `other`: each one's outline, and the contrast of the row's
 // outline color with the row's own background (its fill composited over everything under it), as WCAG 2 ratios.
-async function readKeyboardRow({ row, other }) {
-  const node = document.querySelector(row);
-  const sibling = document.querySelector(other);
-  if (!node) return { missing: "row" };
-  // The outline must appear in its own color. A control with transition-colors would fade it in from the text color.
-  const fading = [node, sibling].filter(Boolean).flatMap((el) => el.getAnimations()).filter((animation) => animation.transitionProperty === "outline-color").length;
-  await Promise.all([node, sibling].filter(Boolean).flatMap((el) => el.getAnimations()).map((animation) => animation.finished.catch(() => {})));
+async function readKeyboardRow(page, selectors) {
+  let nodes;
+  try {
+    nodes = await page.waitForFunction(({ row, other }) => {
+      const focused = document.querySelector(row);
+      return focused && [focused, document.querySelector(other)];
+    }, selectors, { timeout: 4_000 });
+  } catch (error) {
+    if (error instanceof errors.TimeoutError) return { missing: "row" };
+    throw error;
+  }
+  try {
+    const animations = await settled(nodes, { filter: "all", capture: true });
+    const fading = animations.filter((animation) => animation.name === "outline-color").length;
+    return await nodes.evaluate(keyboardRowAtRest, fading);
+  } finally {
+    await nodes.dispose();
+  }
+}
+
+function keyboardRowAtRest([node, sibling], fading) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -115,7 +131,55 @@ function rowStates({ rows, forced }) {
 // Reads the outline on the focused control, or on a blurred control marked invalid. The expected colors are read from
 // probes in the page, so a token that does not resolve fails the color check. The outline's outer box is the border box
 // grown by offset plus width (shrunk for an inside outline); it must lie inside every ancestor that clips its overflow.
-async function inspectRing({ mode, selector }) {
+async function inspectRing(page, selector) {
+  const nodes = await page.evaluateHandle((selector) => {
+    if (selector) {
+      const el = [...document.querySelectorAll(selector)].find((node) => node.getClientRects().length > 0);
+      if (!el) return [];
+      el.blur();
+      el.setAttribute("aria-invalid", "true");
+      return [el];
+    }
+    const el = document.activeElement;
+    if (!el || el === document.body) return [];
+    const host = el.closest("label") ?? el;
+    const sibling = [...(el.parentElement?.children ?? [])].find((node) => node !== el && node.tagName === el.tagName && node.getClientRects().length > 0);
+    return [el, host, sibling];
+  }, selector);
+  try {
+    await settled(nodes, { filter: "all" });
+    const ring = await nodes.evaluate(ringAtRest, selector);
+    if (selector || !ring) return ring;
+    // Blurring can change a wrapper's border or fill. Measure the same boxes after the transition.
+    const boxes = await nodes.evaluateHandle(([el]) => {
+      const parents = [el.parentElement, el.parentElement?.parentElement].filter(Boolean);
+      return parents;
+    });
+    try {
+      const focusedPaint = await boxes.evaluate(boxPaint);
+      await nodes.evaluate(([el]) => el.blur());
+      await settled(boxes, { filter: "all" });
+      const after = await nodes.evaluate(([el]) => {
+        const style = getComputedStyle(el);
+        return style.outlineStyle === "none" || parseFloat(style.outlineWidth) === 0;
+      });
+      const wrapper = await boxes.evaluate(boxPaint) !== focusedPaint;
+      return { ...ring, blurred: after, wrapper };
+    } finally {
+      await nodes.evaluate(([el]) => el.focus({ focusVisible: true, preventScroll: true }));
+      await boxes.dispose();
+    }
+  } finally {
+    await nodes.dispose();
+  }
+}
+
+function boxPaint(boxes) {
+  return boxes.map((box) => `${getComputedStyle(box).borderTopColor} ${getComputedStyle(box).backgroundColor}`).join("|");
+}
+
+function ringAtRest([el, host, sibling], selector) {
+  if (!el) return selector ? { missing: true } : null;
   const probe = (token) => {
     const el = document.createElement("div");
     el.style.cssText = `position:absolute;visibility:hidden;color:rgb(255 0 255);outline-color:var(${token})`;
@@ -143,28 +207,13 @@ async function inspectRing({ mode, selector }) {
     }
     return cut;
   };
-  const settle = async (...nodes) => {
-    for (const node of nodes) getComputedStyle(node).outlineColor;
-    await Promise.all(nodes.flatMap((node) => node.getAnimations()).map((animation) => animation.finished.catch(() => {})));
-  };
-
-  if (mode === "invalid") {
-    const el = [...document.querySelectorAll(selector)].find((node) => node.getClientRects().length > 0);
-    if (!el) return { missing: true };
-    el.blur();
-    el.setAttribute("aria-invalid", "true");
-    await settle(el);
+  if (selector) {
     const outline = outlineOf(el);
     const focused = document.activeElement === el;
     el.removeAttribute("aria-invalid");
     return { missing: false, outline, focused, error };
   }
 
-  const el = document.activeElement;
-  if (!el || el === document.body) return null;
-  const host = el.closest("label") ?? el;
-  const sibling = [...(el.parentElement?.children ?? [])].find((node) => node !== el && node.tagName === el.tagName && node.getClientRects().length > 0);
-  await settle(...[el, host, sibling].filter(Boolean));
   // The color a row shows: its own background composited over every background under it, as four channels.
   const paintOf = (node) => {
     const canvas = document.createElement("canvas");
@@ -206,18 +255,6 @@ async function inspectRing({ mode, selector }) {
       const scrolls = ["auto", "scroll"].includes(style.overflowX) || ["auto", "scroll"].includes(style.overflowY);
       return scrolls || Boolean(el.closest("[data-chat-row]")) || Boolean(el.closest("[data-diff-line]"));
     })(),
-    ...(await (async () => {
-      // A field in a box can mark focus on the box: its border or fill changes while the field has focus.
-      const boxes = [el.parentElement, el.parentElement?.parentElement].filter(Boolean);
-      const paint = () => boxes.map((box) => `${getComputedStyle(box).borderTopColor} ${getComputedStyle(box).backgroundColor}`).join("|");
-      const focusedPaint = paint();
-      el.blur();
-      await settle(...boxes);
-      const after = outlineOf(el);
-      const wrapper = paint() !== focusedPaint;
-      el.focus({ focusVisible: true, preventScroll: true });
-      return { blurred: after.style === "none" || after.width === 0, wrapper };
-    })()),
     tabindex: el.getAttribute("tabindex"),
     cls: String(el.className).slice(0, 120),
     id: `${el.tagName}|${name}|${Math.round(rect.x)},${Math.round(rect.y)}`,
@@ -255,7 +292,7 @@ async function walk(page, targets, within) {
   let last = null;
   for (let i = 0; i < maxStops && missing.size > 0; i += 1) {
     await page.keyboard.press("Tab");
-    const stop = await page.evaluate(inspectRing, { mode: "active" });
+    const stop = await inspectRing(page);
     if (!stop || stop.id === last) continue;
     last = stop.id;
     stops.push(stop);
@@ -293,7 +330,7 @@ export default async function focusRings({ page, origin, step, shot }) {
     step(`${label}: each outline goes away on blur`, stuck.length === 0, stuck.map((stop) => `${stop.tag} "${stop.name}"`).join("; "));
   };
   const invalid = async (label, selector) => {
-    const ring = await page.evaluate(inspectRing, { mode: "invalid", selector });
+    const ring = await inspectRing(page, selector);
     step(
       `${label}: an invalid control that is not focused shows a 2px solid outline in the error color`,
       !ring.missing && !ring.focused && ring.outline.style === "solid" && ring.outline.width === 2 && ring.outline.color === ring.error,
@@ -323,8 +360,14 @@ export default async function focusRings({ page, origin, step, shot }) {
   const savedTheme = (await (await page.request.get(`${origin}/api/preferences`)).json()).theme;
   await page.request.patch(`${origin}/api/preferences`, { data: { theme: "dark" } });
   const { id } = await (await page.request.post(`${origin}/api/chats`)).json();
-  try {
+  // Hydration focuses the composer. Wait before moving focus or clicking the chat controls.
+  const chatReady = () => eventually(() => page.getByPlaceholder("Ask anything").isEnabled(), Boolean, { timeoutMs: 15_000, what: "the chat to hydrate" });
+  const openChat = async () => {
     await page.goto(`${origin}/c/${id}`);
+    await chatReady();
+  };
+  try {
+    await openChat();
     await prompt("[qa:plain] one");
     await prompt("[qa:wide-code] show the script");
     await prompt("[qa:think-now] think");
@@ -332,7 +375,7 @@ export default async function focusRings({ page, origin, step, shot }) {
     await prompt(`[qa:remember] ${NOTE}`);
     await prompt("[qa:plain] a file", FILE_NAME);
     await page.reload();
-    await page.getByPlaceholder("Ask anything").waitFor({ timeout: 15_000 });
+    await chatReady();
     await check("chat with replies, a code block and an artifact card", REGIONS.chat);
     await shot("chat");
 
@@ -403,7 +446,7 @@ export default async function focusRings({ page, origin, step, shot }) {
         {
           name: "chat row menu",
           open: async () => {
-            await page.goto(`${origin}/c/${id}`);
+            await openChat();
             await page.getByRole("button", { name: /^Actions for / }).first().click();
             await page.getByRole("menu").waitFor({ timeout: 10_000 });
           },
@@ -432,7 +475,7 @@ export default async function focusRings({ page, origin, step, shot }) {
         {
           name: "command palette",
           open: async () => {
-            await page.goto(`${origin}/c/${id}`);
+            await openChat();
             await page.getByRole("button", { name: /^Search/ }).first().click();
             await page.getByRole("dialog", { name: "Command palette" }).waitFor({ timeout: 10_000 });
           },
@@ -450,7 +493,7 @@ export default async function focusRings({ page, origin, step, shot }) {
         {
           name: "model picker",
           open: async () => {
-            await page.goto(`${origin}/c/${id}`);
+            await openChat();
             await page.locator("[data-model-chip]").first().click();
             await page.locator("[data-model-option]").first().waitFor({ timeout: 10_000 });
           },
@@ -463,7 +506,7 @@ export default async function focusRings({ page, origin, step, shot }) {
         {
           name: "tools sheet",
           open: async () => {
-            await page.goto(`${origin}/c/${id}`);
+            await openChat();
             await page.locator("[data-tools-trigger]").first().click();
             await page.getByRole("switch").first().waitFor({ timeout: 10_000 });
           },
@@ -479,7 +522,7 @@ export default async function focusRings({ page, origin, step, shot }) {
         {
           name: "sidebar row",
           open: async () => {
-            await page.goto(`${origin}/c/${id}`);
+            await openChat();
             await page.locator("[data-chat-row] a").first().waitFor({ timeout: 10_000 });
           },
           rows: "[data-chat-row] a",
@@ -506,11 +549,7 @@ export default async function focusRings({ page, origin, step, shot }) {
         }, surface.rows);
         step(`${label}: pointer hover on a ${surface.name} row draws no outline`, underPointer !== null && (underPointer.style === "none" || underPointer.width === 0 || underPointer.clear), JSON.stringify(underPointer));
         await surface.arrow();
-        const reading = await eventually(
-          () => page.evaluate(readKeyboardRow, { row: surface.focused, other: surface.unfocused }),
-          (read) => !read.missing,
-          { timeoutMs: 4_000, what: `a keyboard-focused ${surface.name} row` },
-        ).catch(() => ({ missing: "row" }));
+        const reading = await readKeyboardRow(page, { row: surface.focused, other: surface.unfocused });
         step(
           `${label}: a keyboard-focused ${surface.name} row draws a 2px accent outline that contrasts 3:1 with the row`,
           !reading.missing && reading.drawn && reading.accent && reading.contrast >= 3 && reading.siblingDrawn !== true && reading.fading === 0,
@@ -553,7 +592,7 @@ export default async function focusRings({ page, origin, step, shot }) {
       [
         "menu",
         async () => {
-          await page.goto(`${origin}/c/${id}`);
+          await openChat();
           await page.getByRole("button", { name: /^Actions for / }).first().click();
           await page.getByRole("menu").waitFor({ timeout: 10_000 });
         },
@@ -583,11 +622,11 @@ export default async function focusRings({ page, origin, step, shot }) {
       step(`forced colors: a ${name} opened by the mouse has no row with an outline, and after an arrow key exactly one has`, byMouse.length === 0 && byKey.length === 1, `rows outlined after the mouse opened it: ${byMouse.length}; after ${arrow}: ${byKey.length}`);
       await page.keyboard.press("Escape");
     }
-    await page.goto(`${origin}/c/${id}`);
+    await openChat();
     await page.getByRole("button", { name: /^Actions for / }).first().click();
     await page.getByRole("menu").waitFor({ timeout: 10_000 });
     await page.keyboard.press("ArrowDown");
-    const forcedRow = await page.evaluate(inspectRing, { mode: "active" });
+    const forcedRow = await inspectRing(page);
     step("forced colors: a focused menu row has an outline the system can paint", forcedRow?.outline.style !== "none" && forcedRow?.outline.width > 0, JSON.stringify(forcedRow?.outline));
     await page.keyboard.press("Escape");
     await page.emulateMedia({ forcedColors: "none" });

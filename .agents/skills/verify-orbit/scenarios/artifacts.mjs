@@ -1,3 +1,4 @@
+import { settled as settleAnimations } from "../animation-kit.mjs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { eventually } from "../../../../src/lib/eventually.mjs";
@@ -222,7 +223,7 @@ export default async function artifacts({ page, origin, step, shot }) {
   await mobile.frameLocator("iframe").getByRole("heading", { name: "Artifact HTML edited", exact: true }).waitFor();
   const sheet = mobile.getByRole("dialog");
   step("phone opens the preview in a dialog", await sheet.isVisible());
-  await sheet.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+  await settleAnimations(sheet, { filter: "all", cancellation: "fail" });
   const bounds = await sheet.boundingBox();
   // A sheet that leaves 2rem of scrim above it (docs/slices/30.md).
   step("phone sheet fills the width and all but 32px of the height", bounds && Math.abs(bounds.width - 390) <= 1 && Math.abs(bounds.height - (844 - 32)) <= 1, JSON.stringify(bounds));

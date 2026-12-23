@@ -1,3 +1,4 @@
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // With a mouse resting away from the thread, Tab must still reach the actions of earlier
@@ -6,35 +7,11 @@ import { eventually } from "../../../../src/lib/eventually.mjs";
 
 const ACTIONS = ["Copy", "Edit", "Edit reply", "Regenerate", "Retry"];
 
-// Waits for every animation that has an end, as the page runs it.
-export const settleFinite = async () => {
-  const finite = () => document.getAnimations().filter((animation) => animation.playState !== "finished" && animation.effect?.getComputedTiming().endTime !== Infinity);
-  // A tooltip that finishes closing removes its element and cancels its animation, which rejects `finished`. That is the only
-  // cancellation that means nothing: any other cancelled animation is a part that stopped short. A replacement animation
-  // (a tooltip that opens again) is picked up by the next pass, so sampling starts only when none is left.
-  for (let pass = 0; pass < 20; pass += 1) {
-    const running = finite();
-    if (running.length === 0) return;
-    await Promise.all(
-      running.map(async (animation) => {
-        const target = animation.effect?.target;
-        try {
-          await animation.finished;
-        } catch (error) {
-          const closedTooltip = target?.matches?.('[data-slot="tooltip-content"]') && target.dataset.state === "closed" && !target.isConnected;
-          if (!closedTooltip) throw new Error(`an animation on ${target?.tagName?.toLowerCase() ?? "nothing"} was cancelled: ${error?.name}`);
-        }
-      }),
-    );
-  }
-  const left = finite().map((animation) => `${animation.animationName ?? animation.transitionProperty} on ${animation.effect?.target?.tagName?.toLowerCase()}[${animation.effect?.target?.dataset?.slot ?? ""}] ${animation.playState}`);
-  throw new Error(`animations kept starting for 20 passes: ${left.join(", ")}`);
-};
-
 // Each message's action buttons, with the opacity a user sees: the button's own times every ancestor's.
 // A sent message lands with an animation, so finite animations finish before the measure.
 async function actionsAtRest(page) {
-  await page.evaluate(settleFinite);
+  // Closing a tooltip removes its node and cancels its animation. Other cancellations fail the check.
+  await settled(page, { filter: "finite-end", cancellation: "allow-closed-tooltip" });
   return page.evaluate((actions) => [...document.querySelectorAll("[data-message-id]")].map((message) =>
     [...message.querySelectorAll("button")]
       .map((button) => {

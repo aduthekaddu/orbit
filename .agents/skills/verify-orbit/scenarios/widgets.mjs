@@ -1,3 +1,4 @@
+import { settled as settleAnimations } from "../animation-kit.mjs";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -203,7 +204,7 @@ async function checkEditable(step, tab, root, view, { name, frame }) {
   step(`${label} border turns solid on focus`, solid !== null, `border ${solid?.join(" ")}`);
   if (!view.touch) {
     const colorOf = async () => {
-      await field.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))));
+      await settleAnimations(field, { filter: "all" });
       return field.evaluate((el) => getComputedStyle(el).borderTopColor);
     };
     await tab.evaluate(() => document.activeElement?.blur());
