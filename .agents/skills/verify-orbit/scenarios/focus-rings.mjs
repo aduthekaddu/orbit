@@ -1,5 +1,6 @@
-import { settled } from "../animation-kit.mjs";
 import { randomUUID } from "node:crypto";
+import { errors } from "playwright";
+import { settled } from "../animation-kit.mjs";
 import { eventually } from "../../../../src/lib/eventually.mjs";
 
 // Tab from the skip link through the pages and the open dialogs and read the outline a keyboard user sees on every stop.
@@ -45,9 +46,17 @@ const OTHER_MARKS = [
 // the row matched by `row` and an unfocused sibling matched by `other`: each one's outline, and the contrast of the row's
 // outline color with the row's own background (its fill composited over everything under it), as WCAG 2 ratios.
 async function readKeyboardRow(page, selectors) {
-  const nodes = await page.evaluateHandle(({ row, other }) => [document.querySelector(row), document.querySelector(other)], selectors);
+  let nodes;
   try {
-    if (!await nodes.evaluate(([node]) => Boolean(node))) return { missing: "row" };
+    nodes = await page.waitForFunction(({ row, other }) => {
+      const focused = document.querySelector(row);
+      return focused && [focused, document.querySelector(other)];
+    }, selectors, { timeout: 4_000 });
+  } catch (error) {
+    if (error instanceof errors.TimeoutError) return { missing: "row" };
+    throw error;
+  }
+  try {
     const animations = await settled(nodes, { filter: "all", capture: true });
     const fading = animations.filter((animation) => animation.name === "outline-color").length;
     return await nodes.evaluate(keyboardRowAtRest, fading);
@@ -540,11 +549,7 @@ export default async function focusRings({ page, origin, step, shot }) {
         }, surface.rows);
         step(`${label}: pointer hover on a ${surface.name} row draws no outline`, underPointer !== null && (underPointer.style === "none" || underPointer.width === 0 || underPointer.clear), JSON.stringify(underPointer));
         await surface.arrow();
-        const reading = await eventually(
-          () => readKeyboardRow(page, { row: surface.focused, other: surface.unfocused }),
-          (read) => !read.missing,
-          { timeoutMs: 4_000, what: `a keyboard-focused ${surface.name} row` },
-        );
+        const reading = await readKeyboardRow(page, { row: surface.focused, other: surface.unfocused });
         step(
           `${label}: a keyboard-focused ${surface.name} row draws a 2px accent outline that contrasts 3:1 with the row`,
           !reading.missing && reading.drawn && reading.accent && reading.contrast >= 3 && reading.siblingDrawn !== true && reading.fading === 0,
