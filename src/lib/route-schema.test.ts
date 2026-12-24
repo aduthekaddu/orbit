@@ -78,6 +78,17 @@ test("readJsonBody matches Request.json for a split UTF-8 BOM and multibyte text
   assert.deepEqual(await readJsonBody(over, bytes.byteLength - 1), { ok: false, reason: "too-large" });
 });
 
+test("readJsonBody follows Request.json for repeated marks and invalid UTF-8 inside a string", async () => {
+  for (const bytes of [new TextEncoder().encode("\uFEFF\uFEFF{}"), Uint8Array.of(34, 255, 34)]) {
+    const request = new Request("http://orbit.test/x", { method: "POST", body: bytes });
+    const expected = await request.clone().json().then(
+      (json) => ({ ok: true, json }),
+      () => ({ ok: false, reason: "invalid" }),
+    );
+    assert.deepEqual(await readJsonBody(request, bytes.byteLength), expected);
+  }
+});
+
 test("readJsonBody rejects a stream that fails after a complete JSON value", async () => {
   const request = streamedRequest(new ReadableStream({
     start(controller) { controller.enqueue(new TextEncoder().encode("{}")); },
