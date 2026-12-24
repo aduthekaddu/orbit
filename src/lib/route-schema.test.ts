@@ -79,7 +79,8 @@ test("readJsonBody matches Request.json for a split UTF-8 BOM and multibyte text
 });
 
 test("readJsonBody follows Request.json for repeated marks and invalid UTF-8 inside a string", async () => {
-  for (const bytes of [new TextEncoder().encode("\uFEFF\uFEFF{}"), Uint8Array.of(34, 255, 34)]) {
+  const encoder = new TextEncoder();
+  for (const bytes of [encoder.encode("\uFEFF\uFEFF{}"), encoder.encode("\uFEFF\uFEFF\uFEFF{}"), Uint8Array.of(34, 255, 34)]) {
     const request = new Request("http://orbit.test/x", { method: "POST", body: bytes });
     const expected = await request.clone().json().then(
       (json) => ({ ok: true, json }),

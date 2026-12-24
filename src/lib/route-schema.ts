@@ -73,7 +73,10 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
       }
       chunks.push(chunk.value);
     }
-    return { ok: true, json: await new Response(Buffer.concat(chunks)).json() };
+    const bytes = Buffer.concat(chunks, size);
+    // Fetch in Node 22 and 24 skips one UTF-8 BOM before TextDecoder handles a second.
+    const start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+    return { ok: true, json: JSON.parse(new TextDecoder().decode(bytes.subarray(start))) };
   } catch {
     return { ok: false, reason: "invalid" };
   } finally {
