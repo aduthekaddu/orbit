@@ -9,7 +9,7 @@ import { checkGithub } from "./github";
 import type { TestableToolId } from "./metadata";
 import { searchWeb, type SearchBackends } from "./search";
 import {
-  loadToolContext, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
+  beginMemoryCheck, loadToolContext, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
   type ToolCheckResponse, type ToolSetup,
 } from "./status";
 
@@ -81,6 +81,8 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
   const checkSignal = AbortSignal.any([signal, AbortSignal.timeout(CHECK_MS)]);
   const context = loadToolContext(viewer.id);
   const redact = new Redactor(context.instance, context.user.github, ...redactionSecrets(viewer.id));
+  const finishMemoryCheck = id === "memory" ? beginMemoryCheck(viewer.id) : undefined;
+  let current: boolean;
   let check: Check;
   try {
     check = await checks[id](context, checkSignal, { ...defaults, ...deps }, redact);
@@ -88,13 +90,16 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
     if (signal.aborted) throw error;
     if (!checkSignal.aborted) console.warn("tool check failed", { tool: id, error: error instanceof Error ? error.name : "Error" });
     check = { ok: false, error: thrownToolError(id, error, { language: "python" }, redact) };
+  } finally {
+    current = finishMemoryCheck?.() ?? true;
   }
   signal.throwIfAborted();
   if (!check.ok && checkSignal.aborted) check = { ok: false, error: timeouts[id] };
   const ms = Math.round(performance.now() - started);
   if (check.ok) {
-    recordToolCall(context, id, { ok: true }, redact);
+    if (current) recordToolCall(context, id, { ok: true }, redact);
     const tool = toolViewFor(viewer, id);
+    if (!current && tool.status.state === "failing") return { ok: false, ms, error: tool.status.error, tool };
     return { ok: true, ms, summary: tool.status.state === "limited" ? `${check.summary} · Text search only` : check.summary, tool };
   }
   const error = sanitizeToolError(check.error, redact);

@@ -21,6 +21,7 @@ import { savePreferences } from "../preferences";
 import { sandboxImages } from "../sandbox/images";
 import { sandboxDocker, type runCode } from "../sandbox/run";
 import { saveGithub } from "../user-github";
+import { toolsForTurn } from ".";
 import { resetToolCheckRateLimit, runToolCheck } from "./checks";
 import { loadToolContext, recordToolCall, toolViewFor } from "./status";
 import { searchSearxng, type SearchBackends } from "./search";
@@ -456,6 +457,81 @@ async function press(viewer: Viewer, id: string) {
   const response = await route.POST(new Request(`http://127.0.0.1/api/tools/${id}/test`, { method: "POST" }), { params: Promise.resolve({ id }) });
   return { status: response.status, retryAfter: response.headers.get("retry-after"), body: await response.json() };
 }
+
+function holdOllama(t: TestContext) {
+  const asked = Promise.withResolvers<string>();
+  const held = Promise.withResolvers<void>();
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    asked.resolve(url);
+    await held.promise;
+    return Response.json({ embeddings: [Array(768).fill(1)] });
+  });
+  t.after(() => held.resolve());
+  return {
+    async waitForRequest(testing: Promise<unknown>) {
+      assert.equal(await Promise.race([asked.promise, testing]), `${ollama.url}/api/embed`);
+    },
+    release: held.resolve,
+  };
+}
+
+for (const priorFailure of [false, true]) {
+  test(`Memory Test keeps a failed remember while waiting for Ollama (${priorFailure ? "same failure in the same millisecond" : "first failure"})`, async (t) => {
+    const account = freshUser();
+    const turn = await toolsForTurn(loadToolContext(account.id));
+    t.after(turn.close);
+    const remember = turn.tools.remember?.execute;
+    assert.ok(remember);
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const error = "Memory storage is unavailable.";
+    if (priorFailure) recordToolCall(loadToolContext(account.id), "memory", { ok: false, error });
+    const held = holdOllama(t);
+    const testing = press(account, "memory");
+    await held.waitForRequest(testing);
+
+    sqlite.exec("CREATE TRIGGER refuse_remember BEFORE INSERT ON memories BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+    try {
+      const output = await remember({ text: "I prefer green tea", kind: "preference" }, { toolCallId: "save", messages: [], context: {} });
+      assert.deepEqual(output, { error: "Could not save memory" });
+    } finally {
+      sqlite.exec("DROP TRIGGER refuse_remember");
+      held.release();
+    }
+    const failed = statusRow(account.id, "memory");
+    assert.equal(failed?.lastError, error);
+    const response = await testing;
+    assert.equal(response.status, 200);
+    assert.deepEqual(statusRow(account.id, "memory"), failed);
+    assertFailed(response.body, error);
+    assert.equal(toolViewFor(account, "memory").status.state, "failing");
+
+    assertPassed(await runToolCheck(account, "memory", live()), "0 memories");
+    assert.equal(statusRow(account.id, "memory")?.lastFailedAt, null);
+  });
+}
+
+test("a cancelled Memory Test records nothing even after storage passed", async (t) => {
+  const account = freshUser();
+  const controller = new AbortController();
+  const held = holdOllama(t);
+  const testing = runToolCheck(account, "memory", controller.signal);
+  await held.waitForRequest(testing);
+  controller.abort();
+  held.release();
+  await assert.rejects(testing, { name: "AbortError" });
+  assert.equal(statusRow(account.id, "memory"), undefined);
+});
+
+test("turning Memory off during Test leaves no status", async (t) => {
+  const account = freshUser();
+  const held = holdOllama(t);
+  const testing = runToolCheck(account, "memory", live());
+  await held.waitForRequest(testing);
+  savePreferences(account.id, { memory: "off" });
+  held.release();
+  assert.equal((await testing).tool.status.state, "off");
+  assert.equal(statusRow(account.id, "memory"), undefined);
+});
 
 // A SearXNG stand-in that holds its first answer until the test releases it.
 async function heldSearxng(t: TestContext) {
