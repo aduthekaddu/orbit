@@ -1,15 +1,16 @@
 import type Docker from "dockerode";
 import { Redactor } from "../chat-errors";
 import { redactionSecrets } from "../connections";
-import { checkEmbeddings } from "../memory/embed";
+import { checkEmbeddings, EMBED_DIM } from "../memory/embed";
 import { checkMemoryStorage, memoryCount } from "../memory/store";
 import type { UserId, Viewer } from "../policy";
 import { runCode, sandboxDocker } from "../sandbox/run";
 import { checkGithub } from "./github";
 import type { TestableToolId } from "./metadata";
+import { beginMemoryCheck } from "./status-store";
 import { searchWeb, type SearchBackends } from "./search";
 import {
-  beginMemoryCheck, loadToolContext, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
+  loadToolContext, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
   type ToolCheckResponse, type ToolSetup,
 } from "./status";
 
@@ -65,7 +66,7 @@ const checks: Record<TestableToolId, (context: Context, signal: AbortSignal, dep
   // Storage alone makes Memory work, on full-text search. Ollama's answer, which runToolCheck reads from the status, decides only whether it reads Text search only.
   memory: async ({ user }, signal, deps) => {
     const count = deps.memoryCount(user.id);
-    checkMemoryStorage(user.id);
+    checkMemoryStorage(user.id, EMBED_DIM);
     await checkEmbeddings(signal);
     return { ok: true, summary: counted(count, "memory", "memories") };
   },

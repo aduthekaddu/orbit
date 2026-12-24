@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { readEnv } from "../env";
 import type { UserId } from "../policy";
+import { getMemoryEnabled } from "../preferences";
+import { MEMORY_UNAVAILABLE, writeToolStatus } from "../tools/status-store";
 import { listUnembedded, writeVectors } from "./store";
 
 export const EMBED_MODEL = "nomic-embed-text";
@@ -58,26 +60,44 @@ export async function embed(texts: string[], kind: EmbedKind, timeoutMs = TIMEOU
   return { ok: true, vectors: parsed.data.embeddings };
 }
 
+function storageFailure(userId: UserId, embedded: number): EmbedPendingResult {
+  try {
+    if (getMemoryEnabled(userId)) writeToolStatus(userId, "memory", MEMORY_UNAVAILABLE);
+  } catch {
+    console.warn("tool status write failed", { tool: "memory" });
+  }
+  return { ok: false, error: MEMORY_UNAVAILABLE, embedded };
+}
+
 async function fillPending(userId: UserId): Promise<EmbedPendingResult> {
-  const rows = listUnembedded(userId);
+  let rows;
+  try {
+    rows = listUnembedded(userId);
+  } catch {
+    return storageFailure(userId, 0);
+  }
   let embedded = 0;
   for (let index = 0; index < rows.length; index += BATCH) {
     const batch = rows.slice(index, index + BATCH);
     const result = await embed(batch.map((row) => row.text), "document");
     if (!result.ok) return { ok: false, error: result.error, embedded };
-    writeVectors(batch.map((row, offset) => ({ rowid: row.rowid, text: row.text, vector: result.vectors[offset] ?? [] })));
+    try {
+      writeVectors(batch.map((row, offset) => ({ rowid: row.rowid, text: row.text, vector: result.vectors[offset] ?? [] })));
+    } catch {
+      return storageFailure(userId, embedded);
+    }
     embedded += batch.length;
   }
   return { ok: true, embedded };
 }
 
-let chain: Promise<EmbedPendingResult> = Promise.resolve({ ok: true, embedded: 0 });
+let chain = Promise.resolve();
 
 export function embedPending(userId: UserId): Promise<EmbedPendingResult> {
-  const run = chain.then(() => fillPending(userId), () => fillPending(userId));
+  const run = chain.then(() => fillPending(userId));
   chain = run.then(
-    (result) => result,
-    () => ({ ok: false, error: "Ollama is unreachable", embedded: 0 }),
+    () => {},
+    () => console.warn("Memory backfill failed unexpectedly"),
   );
   return run;
 }

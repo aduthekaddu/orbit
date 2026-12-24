@@ -348,6 +348,8 @@ test("with Ollama down, Test on Memory passes on full-text search, and Memory re
   assert.equal(status.state, "limited", JSON.stringify(status));
   assert.equal(status.state === "limited" && status.reason, "no-embeddings");
   assert.equal(status.state === "limited" && status.lastGoodAt, new Date(statusRow(account.id, "memory")?.lastOkAt ?? 0).toISOString(), "the passing Test is the last good call");
+  assert.deepEqual(await embedPending(account.id), { ok: false, error: "Ollama returned HTTP 503", embedded: 0 });
+  assert.deepEqual(toolViewFor(account, "memory").status, status);
   assert.equal(statusRow(account.id, "memory")?.lastError, null, "Ollama being down is not a failure");
 
   // A memory call proves storage, not Ollama, so it leaves Text search only in place.

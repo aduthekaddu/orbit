@@ -302,17 +302,18 @@ export function deleteMemory(userId: UserId, id: string): boolean {
   return getDb().delete(memories).where(and(eq(memories.userId, userId), eq(memories.id, id))).run().changes > 0;
 }
 
-/**
- * Saves a memory, finds it by full-text search, and deletes it, in one transaction that it rolls back. Those are the
- * writes remember and forget make, so this throws where they would fail on storage, and leaves nothing behind.
- */
-export function checkMemoryStorage(userId: UserId) {
+/** Exercise full-text search and vector writes even when Ollama is down. Roll back the whole check. */
+export function checkMemoryStorage(userId: UserId, dimensions: number) {
+  const db = getDb();
   const token = crypto.randomUUID().replaceAll("-", "");
   const rollBack = new Error("roll back the storage check");
   try {
-    getDb().$client.transaction(() => {
+    db.$client.transaction(() => {
       const saved = saveMemory(userId, { text: `Orbit storage check ${token}`, kind: "fact", source: "tool" });
       if (!textMatchIdsOrThrow(userId, token, 1).includes(saved.id)) throw new Error("full-text search missed a saved memory");
+      const row = db.select({ rowid: memories.seq }).from(memories).where(and(eq(memories.userId, userId), eq(memories.id, saved.id))).get();
+      if (!row) throw new Error("a saved memory could not be found");
+      writeVectors([{ rowid: row.rowid, text: saved.text, vector: new Array<number>(dimensions).fill(1) }]);
       if (!deleteMemory(userId, saved.id)) throw new Error("a saved memory could not be deleted");
       throw rollBack;
     }).immediate();
