@@ -294,7 +294,7 @@ async function phoneSteps({ page, origin, step }) {
   }
 }
 
-async function desktopSteps({ page, origin, step }) {
+async function desktopSteps({ page, origin, step, shot }) {
   const id = await chat(page, origin);
   const context = await page.context().browser().newContext(DESKTOP);
   await context.addCookies(await page.context().cookies());
@@ -337,6 +337,39 @@ async function desktopSteps({ page, origin, step }) {
     step("desktop delete the open chat: the Undo toast shows once the row has left", await toast(desktop).isVisible(), "no Undo toast");
     await nav.release();
     await desktop.waitForURL(new RegExp(`/c/${UUID}\\?new$`), { timeout: 30_000 });
+
+    // On the rail both the chat list and the wordmark are hidden. Search opens the palette.
+    const target = await chat(page, origin);
+    const title = `Rail chat ${target.slice(0, 8)}`;
+    await page.request.patch(`${origin}/api/chats/${target}`, { data: { title } });
+    await desktop.goto(`${origin}/c/${id}`);
+    await aside.getByRole("button", { name: "Close sidebar" }).click();
+    await desktop.locator('[data-pane="rail"]').waitFor({ timeout: 15_000 });
+    const composer = desktop.locator("main textarea[data-chat-composer]");
+    await composer.click();
+    const search = aside.getByRole("button", { name: /^Search/ });
+    const fill = () => search.evaluate((button) => getComputedStyle(button, "::before").backgroundColor);
+    const idle = await fill();
+    await desktop.keyboard.press("Control+k");
+    await dialog.getByPlaceholder("Search").fill(title);
+    await dialog.locator(`[cmdk-item][data-value="${target}"][aria-selected="true"]`).waitFor({ timeout: 15_000 });
+    await settled(dialog, { subtree: true, filter: "all" });
+    await arm(desktop, { scope: "aside", cue: '[data-row="search"]' });
+    nav.start();
+    await desktop.keyboard.press("Enter");
+    const recorded = await frames(desktop, "palette");
+    await dialog.waitFor({ state: "hidden", timeout: 15_000 });
+    await eventually(() => nav.paths(), (paths) => paths.includes(`/c/${target}`), { timeoutMs: 15_000, what: "the selected chat request" });
+    check(step, "collapsed palette chat", recorded, "palette", nav.paths());
+    await shot("collapsed-chat-waiting", desktop);
+    const busy = await fill();
+    const highlighted = recorded.every((frame) => frame.waiting) && (await search.getAttribute("aria-busy")) === "true" && busy !== idle;
+    step("collapsed palette chat: Search stays highlighted after the palette closes", highlighted, `fill ${idle} to ${busy}`);
+    step("collapsed palette chat: New chat stays idle", (await aside.getByRole("button", { name: "New chat" }).getAttribute("aria-busy")) !== "true");
+    await nav.release();
+    await desktop.waitForURL(`${origin}/c/${target}`, { timeout: 15_000 });
+    await composer.waitFor({ timeout: 15_000 });
+    step("collapsed palette chat: the wait ends when the chat arrives", (await search.getAttribute("aria-busy")) !== "true");
   } finally {
     await context.close();
   }

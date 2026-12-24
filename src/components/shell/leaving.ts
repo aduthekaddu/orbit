@@ -49,9 +49,15 @@ export function useLeaving(href: string): boolean {
   return useSyncExternalStore(subscribe, () => leaving.read() === href, () => false);
 }
 
-/** Whether any page is on its way. */
-export function useAnyLeaving(): boolean {
+const noSubscribe = () => () => {};
+
+/** Whether any page under `prefix` is on its way. Pass null to skip listening. */
+export function useAnyLeaving(prefix: string | null = ""): boolean {
   const leaving = useContext(LeavingContext);
   const subscribe = useCallback((listener: () => void) => leaving.subscribe(null, listener), [leaving]);
-  return useSyncExternalStore(subscribe, () => leaving.read() !== null, () => false);
+  return useSyncExternalStore(
+    prefix === null ? noSubscribe : subscribe,
+    () => prefix !== null && leaving.read()?.startsWith(prefix) === true,
+    () => false,
+  );
 }
