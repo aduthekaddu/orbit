@@ -59,21 +59,27 @@ export type JsonBody = { ok: true; json: unknown } | { ok: false; reason: "too-l
 export async function readJsonBody(request: Request, maxBytes: number): Promise<JsonBody> {
   const declared = Number(request.headers.get("content-length"));
   if (declared > maxBytes) return { ok: false, reason: "too-large" };
-  const reader = request.body?.getReader();
-  if (!reader) return { ok: false, reason: "invalid" };
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    size += chunk.value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel();
-      return { ok: false, reason: "too-large" };
-    }
-    chunks.push(chunk.value);
-  }
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
-    return { ok: true, json: JSON.parse(Buffer.concat(chunks).toString("utf8")) };
+    reader = request.body?.getReader();
+    if (!reader) return { ok: false, reason: "invalid" };
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      size += chunk.value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, reason: "too-large" };
+      }
+      chunks.push(chunk.value);
+    }
+    const bytes = Buffer.concat(chunks, size);
+    // Fetch in Node 22 and 24 skips one UTF-8 BOM before TextDecoder handles a second.
+    const start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+    return { ok: true, json: JSON.parse(new TextDecoder().decode(bytes.subarray(start))) };
   } catch {
     return { ok: false, reason: "invalid" };
+  } finally {
+    reader?.releaseLock();
   }
 }

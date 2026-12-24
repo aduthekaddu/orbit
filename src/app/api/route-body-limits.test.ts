@@ -353,6 +353,25 @@ function editReply(chatId: string, messageId: string, body: BodyInit, init: obje
   );
 }
 
+test("a reply edit accepts a leading UTF-8 BOM and saves the text", async () => {
+  seedChat("c-bom", [{ id: "bom-u", role: "user", text: "hi" }, { id: "bom-a", role: "assistant", text: "original" }]);
+  const response = await editReply("c-bom", "bom-a", '\uFEFF{"text":"雪"}');
+  assert.equal(response.status, 200);
+  assert.equal(storedReplyText("bom-a"), "雪");
+});
+
+test("an interrupted reply edit returns 400 and leaves the reply alone", async () => {
+  seedChat("c-interrupted", [{ id: "int-u", role: "user", text: "hi" }, { id: "int-a", role: "assistant", text: "original" }]);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode('{"text":"new"}')); },
+    pull(controller) { controller.error(new Error("upload interrupted")); },
+  }, { highWaterMark: 0 });
+  const response = await editReply("c-interrupted", "int-a", stream, { duplex: "half" });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Invalid message text" });
+  assert.equal(storedReplyText("int-a"), "original");
+});
+
 test("a reply edit body over the size cap is refused with 413 and leaves the reply alone", async () => {
   seedChat("c-edit-huge", [{ id: "r-u1", role: "user", text: "hi" }, { id: "r-a1", role: "assistant", text: "original" }]);
   const response = await editReply("c-edit-huge", "r-a1", JSON.stringify({ text: "new", pad: "a".repeat(LIMITS.assistantText * 7) }));

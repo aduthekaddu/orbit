@@ -58,6 +58,61 @@ test("readJsonBody stops at the cap, with or without a content-length header", a
   assert.deepEqual(await readJsonBody(new Request("http://orbit.test/x", { method: "POST" }), 1000), { ok: false, reason: "invalid" });
 });
 
+function streamedRequest(body: ReadableStream<Uint8Array>) {
+  const init: RequestInit & { duplex: "half" } = { method: "POST", body, duplex: "half" };
+  return new Request("http://orbit.test/x", init);
+}
+
+test("readJsonBody matches Request.json for a split UTF-8 BOM and multibyte text at the byte cap", async () => {
+  const bytes = new TextEncoder().encode('\uFEFF{"text":"雪\uFEFF"}');
+  const request = streamedRequest(new ReadableStream({
+    start(controller) {
+      for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    },
+  }));
+  const json = await new Request(request.url, { method: "POST", body: bytes }).json();
+  assert.deepEqual(await readJsonBody(request, bytes.byteLength), { ok: true, json });
+  assert.equal(request.body?.locked, false);
+  const over = new Request(request.url, { method: "POST", body: bytes });
+  assert.deepEqual(await readJsonBody(over, bytes.byteLength - 1), { ok: false, reason: "too-large" });
+});
+
+test("readJsonBody follows Request.json for repeated marks and invalid UTF-8 inside a string", async () => {
+  const encoder = new TextEncoder();
+  for (const bytes of [encoder.encode("\uFEFF\uFEFF{}"), encoder.encode("\uFEFF\uFEFF\uFEFF{}"), Uint8Array.of(34, 255, 34)]) {
+    const request = new Request("http://orbit.test/x", { method: "POST", body: bytes });
+    const expected = await request.clone().json().then(
+      (json) => ({ ok: true, json }),
+      () => ({ ok: false, reason: "invalid" }),
+    );
+    assert.deepEqual(await readJsonBody(request, bytes.byteLength), expected);
+  }
+});
+
+test("readJsonBody rejects a stream that fails after a complete JSON value", async () => {
+  const request = streamedRequest(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode("{}")); },
+    pull(controller) { controller.error(new Error("upload interrupted")); },
+  }, { highWaterMark: 0 }));
+  assert.deepEqual(await readJsonBody(request, 2), { ok: false, reason: "invalid" });
+  assert.equal(request.body?.locked, false);
+});
+
+test("readJsonBody still reports too-large when cancellation rejects", async () => {
+  let cancelled = false;
+  const request = streamedRequest(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode("{}")); },
+    cancel() {
+      cancelled = true;
+      return Promise.reject(new Error("cancel failed"));
+    },
+  }));
+  assert.deepEqual(await readJsonBody(request, 1), { ok: false, reason: "too-large" });
+  assert.equal(cancelled, true);
+  assert.equal(request.body?.locked, false);
+});
+
 test("required text rejects a blank or whitespace-only string and keeps a real one within the limit", () => {
   assert.equal(r.requiredText(10).parse("  hello  "), "hello");
   assert.throws(() => r.requiredText(10).parse(""), /too_small|Too small|>=1/);
