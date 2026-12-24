@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Tavily web searches now use Axios 1.22.0, which fixes a [request redirect vulnerability](https://github.com/advisories/GHSA-26pv-57r2-4g6r).
 - Without `/usr/bin/google-chrome`, verify-orbit now uses Playwright's full Chromium so local checks run in the same headless mode as CI. Run `npx playwright install chromium` if you only have the headless shell. (#510)
 - The chat field keeps its "Ask anything" label as you type. Screen readers can announce when each file starts and finishes uploading, even with the list folded. (#509)
 - Narrow flashcards show the full meaning and example, even at the largest text size. (#506)
