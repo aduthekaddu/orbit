@@ -236,6 +236,18 @@ function stillSaved(toolId: TestableToolId, used: ToolContext) {
   return then.length === now.length && then.every((value, index) => value === now[index]);
 }
 
+// Test and chat can load separate copies of this module. A Memory call recorded while Test waits for Ollama
+// supersedes the storage check, even when both calls share a timestamp.
+const globalStatus = globalThis as typeof globalThis & { __orbitMemoryChecks?: Map<UserId, symbol> };
+const pendingMemoryChecks = globalStatus.__orbitMemoryChecks ??= new Map<UserId, symbol>();
+
+/** Finish returns true only if this check still has the latest storage result for the account. */
+export function beginMemoryCheck(userId: UserId) {
+  const token = Symbol();
+  pendingMemoryChecks.set(userId, token);
+  return () => pendingMemoryChecks.get(userId) === token && pendingMemoryChecks.delete(userId);
+}
+
 /**
  * Records the outcome of a call made with the `used` settings for their account. A call whose tool settings changed
  * while it ran records nothing. A write that fails, such as for an account deleted mid-reply, only logs.
@@ -250,6 +262,7 @@ export function recordToolCall(used: ToolContext, toolId: TestableToolId, outcom
       : { lastFailedAt: now, lastError: sanitizeToolError(outcome.error, redact ?? savedSecrets(userId)) };
     getDb().insert(toolStatus).values({ userId, toolId, ...values })
       .onConflictDoUpdate({ target: [toolStatus.userId, toolStatus.toolId], set: values }).run();
+    if (toolId === "memory") pendingMemoryChecks.delete(userId);
   } catch (error) {
     console.warn("tool status write failed", { tool: toolId, error: error instanceof Error ? error.name : "Error" });
   }
