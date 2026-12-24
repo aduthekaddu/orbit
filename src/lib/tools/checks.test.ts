@@ -15,7 +15,7 @@ import { user } from "../db/schema";
 import { eventually } from "../eventually.mjs";
 import { saveInstance } from "../instance-settings";
 import { embedPending, embedQuery, QUERY_EMBED_TIMEOUT_MS } from "../memory/embed";
-import { listMemories, saveMemory, textMatchIdsOrThrow } from "../memory/store";
+import { listMemories, saveMemory, textMatchIdsOrThrow, updateMemory } from "../memory/store";
 import { parseViewer, type Viewer } from "../policy";
 import { savePreferences } from "../preferences";
 import { sandboxImages } from "../sandbox/images";
@@ -430,6 +430,68 @@ test("a refused vector write leaves the text searchable and Memory failing until
   assert.deepEqual(listMemories(account.id), [{ ...saved, embedded: true }]);
 });
 
+test("a complete vector retry clears only that account's storage failure without Test", async () => {
+  const account = freshUser();
+  const other = freshUser();
+  assertPassed(await runToolCheck(account, "memory", live()), "0 memories");
+  const saved = saveMemory(account.id, { text: "Teapot collection", kind: "fact", source: "tool" });
+  sqlite.exec("CREATE VIRTUAL TABLE temp.memories_vec USING vec0(user_id text partition key, embedding float[767])");
+  try {
+    assert.deepEqual(await embedPending(account.id), { ok: false, error: "Memory storage is unavailable.", embedded: 0 });
+    assert.equal(toolViewFor(account, "memory").status.state, "failing");
+  } finally {
+    sqlite.exec("DROP TABLE temp.memories_vec");
+  }
+  recordToolCall(loadToolContext(other.id), "memory", { ok: false, error: "Memory storage is unavailable." });
+  assert.deepEqual(await embedPending(other.id), { ok: true, embedded: 0 });
+  assert.deepEqual(await embedPending(account.id), { ok: true, embedded: 1 });
+  assert.deepEqual(listMemories(account.id), [{ ...saved, embedded: true }]);
+  assert.equal(toolViewFor(other, "memory").status.state, "failing");
+  assert.equal(toolViewFor(account, "memory").status.state, "working");
+});
+
+test("a skipped vector for edited text does not count or clear a failure", async (t) => {
+  const account = freshUser();
+  const saved = saveMemory(account.id, { text: "Teapot collection", kind: "fact", source: "user" });
+  recordToolCall(loadToolContext(account.id), "memory", { ok: false, error: "Memory storage is unavailable." });
+  saveMemory(account.id, { text: "Sugar bowl", kind: "fact", source: "user" });
+  const held = holdOllama(t, 2);
+  const pending = embedPending(account.id);
+  await held.waitForRequest(pending);
+  updateMemory(account.id, saved.id, { text: "Coffee pot", kind: "fact", source: "user" });
+  held.release();
+  assert.deepEqual(await pending, { ok: true, embedded: 1 });
+  assert.equal(listMemories(account.id).find((row) => row.id === saved.id)?.embedded, false);
+  assert.equal(toolViewFor(account, "memory").status.state, "failing");
+});
+
+test("a vector retry cannot clear a failure while text storage still refuses writes", async () => {
+  const account = freshUser();
+  saveMemory(account.id, { text: "Teapot collection", kind: "fact", source: "user" });
+  sqlite.exec("CREATE TEMP TRIGGER refuse_text BEFORE INSERT ON memories BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+  try {
+    assertFailed(await runToolCheck(account, "memory", live()), "Memory storage is unavailable.");
+    assert.deepEqual(await embedPending(account.id), { ok: true, embedded: 1 });
+    assert.equal(toolViewFor(account, "memory").status.state, "failing");
+  } finally {
+    sqlite.exec("DROP TRIGGER refuse_text");
+  }
+});
+
+test("a vector retry after Memory is turned off leaves the previous status untouched", async (t) => {
+  const account = freshUser();
+  saveMemory(account.id, { text: "Teapot collection", kind: "fact", source: "user" });
+  recordToolCall(loadToolContext(account.id), "memory", { ok: false, error: "Memory storage is unavailable." });
+  const before = statusRow(account.id, "memory");
+  const held = holdOllama(t);
+  const pending = embedPending(account.id);
+  await held.waitForRequest(pending);
+  savePreferences(account.id, { memory: "off" });
+  held.release();
+  assert.deepEqual(await pending, { ok: true, embedded: 1 });
+  assert.deepEqual(statusRow(account.id, "memory"), before);
+});
+
 test("a text-only remember cannot clear a vector storage failure while writes still fail", async (t) => {
   const account = freshUser();
   const context = loadToolContext(account.id);
@@ -464,6 +526,7 @@ test("a vector backfill reports only committed batches and keeps the queue runni
     assert.deepEqual(failed, { ok: false, error: "Memory storage is unavailable.", embedded: 32 });
     assert.deepEqual(queued, { ok: true, embedded: 1 });
     assert.equal(listMemories(account.id).filter((row) => row.embedded).length, 32);
+    assert.equal(toolViewFor(account, "memory").status.state, "failing");
     sqlite.exec("DROP TRIGGER refuse_batch");
     assert.deepEqual(await embedPending(account.id), { ok: true, embedded: 1 });
   } finally {
@@ -545,13 +608,13 @@ async function press(viewer: Viewer, id: string) {
   return { status: response.status, retryAfter: response.headers.get("retry-after"), body: await response.json() };
 }
 
-function holdOllama(t: TestContext) {
+function holdOllama(t: TestContext, count = 1) {
   const asked = Promise.withResolvers<string>();
   const held = Promise.withResolvers<void>();
   t.mock.method(globalThis, "fetch", async (url: string) => {
     asked.resolve(url);
     await held.promise;
-    return Response.json({ embeddings: [Array(768).fill(1)] });
+    return Response.json({ embeddings: Array(count).fill(Array(768).fill(1)) });
   });
   t.after(() => held.resolve());
   return {
@@ -596,6 +659,66 @@ for (const priorFailure of [false, true]) {
     assert.equal(statusRow(account.id, "memory")?.lastFailedAt, null);
   });
 }
+
+for (const saved of [true, false]) {
+  test(`Memory Test sees a ${saved ? "successful" : "failed"} remember when its status write fails`, async (t) => {
+    const account = freshUser();
+    const context = loadToolContext(account.id);
+    const turn = await toolsForTurn(context);
+    t.after(turn.close);
+    const remember = turn.tools.remember?.execute;
+    assert.ok(remember);
+    const error = "Memory storage is unavailable.";
+    recordToolCall(context, "memory", saved ? { ok: false, error } : { ok: true });
+    const before = statusRow(account.id, "memory");
+    const held = holdOllama(t);
+    const testing = press(account, "memory");
+    await held.waitForRequest(testing);
+
+    const warn = t.mock.method(console, "warn", () => {});
+    sqlite.exec(`CREATE TEMP TRIGGER refuse_status BEFORE INSERT ON tool_status
+      BEGIN SELECT RAISE(ABORT, 'private storage details'); END`);
+    try {
+      if (!saved) sqlite.exec("CREATE TEMP TRIGGER refuse_remember BEFORE INSERT ON memories BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+      const output = await remember({ text: "I prefer green tea", kind: "preference" }, { toolCallId: "save", messages: [], context: {} });
+      if (saved) assert.deepEqual(listMemories(account.id).map((m) => m.text), ["I prefer green tea"]);
+      else assert.deepEqual(output, { error: "Could not save memory" });
+      assert.deepEqual(statusRow(account.id, "memory"), before);
+      assert.equal(warn.mock.callCount(), 1);
+      assert.doesNotMatch(JSON.stringify(warn.mock.calls[0]?.arguments), /private storage details|disk I\/O error/);
+    } finally {
+      sqlite.exec("DROP TRIGGER refuse_status; DROP TRIGGER IF EXISTS temp.refuse_remember");
+      held.release();
+    }
+    const response = await testing;
+    assert.equal(response.status, 200);
+    if (saved) assertPassed(response.body, "0 memories");
+    else assertFailed(response.body, error);
+    assert.equal(toolViewFor(account, "memory").status.state, saved ? "working" : "failing");
+  });
+}
+
+test("Memory Test reports a newer storage failure even while status writes stay blocked", async (t) => {
+  const account = freshUser();
+  const held = holdOllama(t);
+  const testing = press(account, "memory");
+  await held.waitForRequest(testing);
+  recordToolCall(loadToolContext(account.id), "memory", { ok: true });
+  const before = statusRow(account.id, "memory");
+  assert.ok(before?.lastOkAt);
+  t.mock.method(console, "warn", () => {});
+  sqlite.exec(`CREATE TEMP TABLE memories_vec (bad_column TEXT);
+    CREATE TEMP TRIGGER refuse_status BEFORE INSERT ON tool_status
+    BEGIN SELECT RAISE(ABORT, 'private storage details'); END`);
+  try {
+    assert.deepEqual(await embedPending(account.id), { ok: false, error: "Memory storage is unavailable.", embedded: 0 });
+    held.release();
+    assertFailed((await testing).body, "Memory storage is unavailable.");
+    assert.deepEqual(statusRow(account.id, "memory"), before);
+  } finally {
+    sqlite.exec("DROP TRIGGER refuse_status; DROP TABLE temp.memories_vec");
+  }
+});
 
 test("a vector backfill that cannot read pending memories supersedes an older Memory Test", async (t) => {
   const account = freshUser();
