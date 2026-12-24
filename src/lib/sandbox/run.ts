@@ -197,7 +197,11 @@ type Outcome =
   | { kind: "cancelled"; exit: Exit | undefined }
   | { kind: "failed"; error: unknown };
 
+type RunPhase = "create" | "attach" | "start" | "wait" | "inspect memory" | "drain output";
+
 export type CodeRun = {
+  // Snapshot of the pending step when the deadline fired, independent of subsequent cleanup.
+  readonly deadlinePhase: RunPhase | undefined;
   // Settles once, with the first of: the program exits, the deadline passes, the signal aborts, Docker fails.
   // After the program exits, an abort keeps what Docker reported about the exit, and the deadline only stops waiting
   // for the last output, which then counts as truncated.
@@ -230,7 +234,13 @@ export function runCode(docker: Docker, input: RunCodeInput, signal?: AbortSigna
     settled.resolve(next);
   };
   const cancel = () => settle({ kind: "cancelled", exit });
-  const deadline = setTimeout(() => exit === undefined ? settle({ kind: "timed-out" }) : outputCutOff.resolve({ kind: "cut-off" }), RUN_TIMEOUT_MS);
+  let phase: RunPhase = "create";
+  let deadlinePhase: RunPhase | undefined;
+  const deadline = setTimeout(() => {
+    deadlinePhase = phase;
+    if (exit === undefined) settle({ kind: "timed-out" });
+    else outputCutOff.resolve({ kind: "cut-off" });
+  }, RUN_TIMEOUT_MS);
   signal?.addEventListener("abort", cancel, { once: true });
   if (signal?.aborted) cancel();
 
@@ -257,6 +267,7 @@ export function runCode(docker: Docker, input: RunCodeInput, signal?: AbortSigna
     if (outcome) return;
     const oom = typeof docker.getEvents === "function" ? watchOomEvents(docker, container.id) : undefined;
     try {
+      phase = "attach";
       const connection = await container.attach({ stream: true, stdin: true, stdout: true, stderr: true, hijack: true, abortSignal: signal });
       if (!(connection instanceof Duplex)) throw new Error("Docker did not provide a duplex attach stream");
       attached = connection;
@@ -267,22 +278,29 @@ export function runCode(docker: Docker, input: RunCodeInput, signal?: AbortSigna
         connection.once("close", () => resolve({ kind: "failed", error: new Error("Docker output connection closed before ending") }));
       });
       docker.modem.demuxStream(connection, stdout.stream, stderr.stream);
+      phase = "start";
       await container.start();
       if (outcome) return;
       const program = async () => {
         connection.end(input.code);
+        phase = "wait";
         const reply = waitResultSchema.parse(await container.wait());
         if (outcome) return;
         if (reply.Error) throw new Error(`Docker could not wait for the program: ${reply.Error.Message}`);
         const elapsedAtWait = performance.now() - started;
         exit = { exitCode: reply.StatusCode, oomKilled: false };
         const output = Promise.race([outputFinished, outputCutOff.promise]);
-        if (reply.StatusCode === SIGKILL_EXIT && await killedForMemory(container, oom)) exit = { exitCode: reply.StatusCode, oomKilled: true };
+        if (reply.StatusCode === SIGKILL_EXIT) {
+          phase = "inspect memory";
+          if (await killedForMemory(container, oom)) exit = { exitCode: reply.StatusCode, oomKilled: true };
+        }
+        phase = "drain output";
         const ended = await output;
         if (outcome) return;
         if (ended.kind === "failed") throw ended.error;
         // The container's own limit fired before Orbit's timer ran.
         if (reply.StatusCode === SIGKILL_EXIT && !exit.oomKilled && elapsedAtWait >= RUN_TIMEOUT_MS) {
+          deadlinePhase ??= "wait";
           settle({ kind: "timed-out" });
           return;
         }
@@ -324,12 +342,12 @@ export function runCode(docker: Docker, input: RunCodeInput, signal?: AbortSigna
     });
   })();
 
-  return { result, cleanup };
+  return { result, cleanup, get deadlinePhase() { return deadlinePhase; } };
 }
 
 // For a script that exits when it has the result: settles only after cleanup, even when the run failed.
 export async function runCodeToEnd(docker: Docker, input: RunCodeInput) {
   const run = runCode(docker, input);
   const output = await run.result.finally(() => run.cleanup);
-  return { output, cleanup: await run.cleanup };
+  return { output, cleanup: await run.cleanup, deadlinePhase: run.deadlinePhase };
 }

@@ -158,17 +158,20 @@ for (const pending of ["create", "attach", "start"] as const) {
   });
 }
 
-test("the deadline counts time spent waiting for Docker create", async (t) => {
-  const passDeadline = useDeadlineClock(t);
-  const fake = fakeDocker(["create"]);
-  const run = runCode(fake.docker, spin);
-  await fake.reached("create");
-  passDeadline();
-  assert.equal(await isSettled(run.result), true, "creation must count against the ten second deadline");
-  assert.equal((await run.result).timedOut, true);
-  fake.release("create");
-  await cleanedUp(fake, run);
-});
+for (const phase of ["create", "attach", "start"] as const) {
+  test(`the deadline identifies a pending Docker ${phase} after cleanup`, async (t) => {
+    const passDeadline = useDeadlineClock(t);
+    const fake = fakeDocker([phase]);
+    const run = runCode(fake.docker, { language: "python", code: "print(1+1)" });
+    await fake.reached(phase);
+    passDeadline();
+    assert.equal(await isSettled(run.result), true, `${phase} must count against the ten second deadline`);
+    assert.equal((await run.result).timedOut, true);
+    fake.release(phase);
+    await cleanedUp(fake, run);
+    assert.equal(run.deadlinePhase, phase);
+  });
+}
 
 // b7bf7d5: the deadline stayed armed while a slow removal ran, so a program that had exited was reported timed out.
 test("a program that exits before its deadline is not reported timed out while removal is slow", async (t) => {
@@ -225,6 +228,7 @@ test("the deadline after the program exited but before its output ended keeps th
   assert.equal(result.stdout, "late\n");
   // Codex review of #187: the deadline cut off output that had not ended, so the run may miss some of it.
   assert.equal(result.truncated, true, "output cut off by the deadline is truncated");
+  assert.equal(run.deadlinePhase, "drain output");
   await cleanedUp(fake, run);
 });
 
@@ -458,6 +462,7 @@ test("the deadline stops a running program, keeps its output, and kills it befor
   assert.equal(result.timedOut, true);
   assert.equal(result.exitCode, null);
   assert.equal(result.stdout, "before-timeout\n");
+  assert.equal(run.deadlinePhase, "wait");
   await cleanedUp(fake, run);
   assert.deepEqual(fake.events.filter((event) => event === "kill" || event === "remove"), ["kill", "remove"]);
 });
