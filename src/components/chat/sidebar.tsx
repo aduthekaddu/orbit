@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useDesktop } from "@/components/use-desktop";
 import { groupChatsByRecency, type Today } from "@/components/shell/chat-groups";
 import { subscribeToday, todaySnapshot } from "@/components/shell/today";
 import { ShortcutKbd, type ShortcutName } from "@/components/shell/shortcuts";
@@ -87,6 +88,28 @@ function NewChatRow(props: React.ComponentProps<"button">) {
       <NotePencilIcon weight="bold" className="size-4 shrink-0" />
       <span data-slot="row-label" className="min-w-0 flex-1 truncate text-left">New chat</span>
       <ShortcutKbd name="newChat" className={rowKbd} />
+    </button>
+  );
+}
+
+function SearchRow({ rail, ...props }: React.ComponentProps<"button"> & { rail: boolean }) {
+  // The rail hides the chat rows and wordmark, so the palette's button shows the wait for a chat.
+  const desktop = useDesktop();
+  const openingChat = useAnyLeaving(rail && desktop ? "/c/" : null);
+  return (
+    <button
+      {...props}
+      type="button"
+      data-slot="sidebar-row"
+      data-rail-item=""
+      data-row="search"
+      aria-haspopup="dialog"
+      aria-busy={openingChat || undefined}
+      aria-description={openingChat ? "Opening chat" : undefined}
+    >
+      <MagnifyingGlassIcon weight="bold" className="size-4 shrink-0" />
+      <span data-slot="row-label" className="min-w-0 flex-1 truncate text-left">Search</span>
+      <ShortcutKbd name="palette" className={rowKbd} />
     </button>
   );
 }
@@ -201,20 +224,7 @@ export function Sidebar({
           <NewChatRow onClick={onNewChat} />
         </RailTip>
         <RailTip rail={rail} label="Search" shortcut="palette">
-          <button
-            type="button"
-            data-slot="sidebar-row"
-            data-rail-item=""
-            data-row="search"
-            aria-haspopup="dialog"
-            onClick={onSearch}
-            onPointerEnter={preloadPalette}
-            onFocus={preloadPalette}
-          >
-            <MagnifyingGlassIcon weight="bold" className="size-4 shrink-0" />
-            <span data-slot="row-label" className="min-w-0 flex-1 truncate text-left">Search</span>
-            <ShortcutKbd name="palette" className={rowKbd} />
-          </button>
+          <SearchRow rail={rail} onClick={onSearch} onPointerEnter={preloadPalette} onFocus={preloadPalette} />
         </RailTip>
       </div>
 
