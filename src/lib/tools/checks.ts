@@ -7,7 +7,7 @@ import type { UserId, Viewer } from "../policy";
 import { runCode, sandboxDocker } from "../sandbox/run";
 import { checkGithub } from "./github";
 import type { TestableToolId } from "./metadata";
-import { beginMemoryCheck } from "./status-store";
+import { beginMemoryCheck, type MemoryCheckResult } from "./status-store";
 import { searchWeb, type SearchBackends } from "./search";
 import {
   loadToolContext, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
@@ -83,7 +83,7 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
   const context = loadToolContext(viewer.id);
   const redact = new Redactor(context.instance, context.user.github, ...redactionSecrets(viewer.id));
   const finishMemoryCheck = id === "memory" ? beginMemoryCheck(viewer.id) : undefined;
-  let current: boolean;
+  let storage: MemoryCheckResult;
   let check: Check;
   try {
     check = await checks[id](context, checkSignal, { ...defaults, ...deps }, redact);
@@ -92,20 +92,22 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
     if (!checkSignal.aborted) console.warn("tool check failed", { tool: id, error: error instanceof Error ? error.name : "Error" });
     check = { ok: false, error: thrownToolError(id, error, { language: "python" }, redact) };
   } finally {
-    current = finishMemoryCheck?.() ?? true;
+    storage = finishMemoryCheck?.() ?? { state: "current" };
   }
   signal.throwIfAborted();
+  const failedAt = storage.state === "unrecorded-failure" ? storage.failedAt : undefined;
+  if (failedAt) check = { ok: false, error: TOOL_ERRORS.memoryUnavailable };
   if (!check.ok && checkSignal.aborted) check = { ok: false, error: timeouts[id] };
   const ms = Math.round(performance.now() - started);
   if (check.ok) {
-    if (current) recordToolCall(context, id, { ok: true }, redact);
+    if (storage.state === "current") recordToolCall(context, id, { ok: true }, redact);
     const tool = toolViewFor(viewer, id);
-    if (!current && tool.status.state === "failing") return { ok: false, ms, error: tool.status.error, tool };
+    if (storage.state === "recorded" && tool.status.state === "failing") return { ok: false, ms, error: tool.status.error, tool };
     return { ok: true, ms, summary: tool.status.state === "limited" ? `${check.summary} · Text search only` : check.summary, tool };
   }
   const error = sanitizeToolError(check.error, redact);
   recordToolCall(context, id, { ok: false, error }, redact);
-  return { ok: false, ms, error, tool: toolViewFor(viewer, id) };
+  return { ok: false, ms, error, tool: toolViewFor(viewer, id, failedAt) };
 }
 
 type Slot = { inFlight: boolean; lastStartedAt: number };

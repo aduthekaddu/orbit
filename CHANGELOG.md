@@ -4,7 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
-- Memory shows **Failing** if Orbit cannot store vectors for saved memories. **Test** now checks that Orbit can write a vector. (#456)
+- Memory shows **Failing** if Orbit cannot store vectors for saved memories. A retry clears the warning once it saves the pending vectors and verifies storage. **Test** checks vector writes and keeps newer failures that happen while it waits for Ollama. (#456)
 - With the sidebar collapsed, **Search** stays highlighted while a chat you picked in the command palette opens. (#466)
 - If a chat fails to save a memory while **Test** waits for Ollama, Memory stays **Failing** until storage works again. (#459)
 - The API accepts JSON with a leading UTF-8 byte order mark when you send a chat message, edit a reply, or rename a chat or artifact. These requests return 400 if the body stream fails. (#399)

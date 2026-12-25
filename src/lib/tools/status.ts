@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Tool } from "ai";
 import { z } from "zod";
 import { REDACTED, Redactor } from "../chat-errors";
@@ -7,8 +7,7 @@ import { getDb } from "../db";
 import { toolStatus } from "../db/schema";
 import { docsUrl } from "../docs";
 import { getInstance, type InstanceSettingsRecord } from "../instance-settings";
-import { EMBED_DIM, embeddingsSeen } from "../memory/embed";
-import { checkMemoryStorage } from "../memory/store";
+import { embeddingsSeen, memoryRecovery } from "../memory/embed";
 import type { UserId, Viewer } from "../policy";
 import { getMemoryEnabled } from "../preferences";
 import { sandboxEnabled } from "../sandbox/enabled";
@@ -18,7 +17,7 @@ import { githubFailureText } from "./github";
 import { memoryStorageFailed } from "./memory";
 import { TOOL_CATALOG, TOOL_IDS, type TestableToolId, type ToolId, type ToolScope } from "./metadata";
 import { SANDBOX_FAILURES, sandboxFailureMessage, sandboxImageMissing } from "./run-code";
-import { MEMORY_UNAVAILABLE, writeToolStatus } from "./status-store";
+import { MEMORY_UNAVAILABLE, storedStatus, writeToolStatus } from "./status-store";
 import { toolRunEnd } from "./run-status";
 import type { ToolContext } from ".";
 import { parseSearchRun } from "./search-output";
@@ -206,13 +205,13 @@ export function listToolViews(viewer: Viewer): ToolView[] {
   return TOOL_IDS.map((id) => toolView(id, context, rows.find((row) => row.toolId === id), viewer, embeds));
 }
 
-function storedStatus(userId: UserId, id: ToolId) {
-  return getDb().select().from(toolStatus).where(and(eq(toolStatus.userId, userId), eq(toolStatus.toolId, id))).get();
-}
-
-export function toolViewFor(viewer: Viewer, id: ToolId): ToolView {
+export function toolViewFor(viewer: Viewer, id: ToolId, memoryFailure?: Date): ToolView {
   const context = loadToolContext(viewer.id);
-  return toolView(id, context, storedStatus(viewer.id, id), viewer, id === "memory" ? embedsFor(context) : null);
+  let row = storedStatus(viewer.id, id);
+  if (id === "memory" && memoryFailure && !row?.lastFailedAt) {
+    row = { userId: viewer.id, toolId: id, lastOkAt: row?.lastOkAt ?? null, lastFailedAt: memoryFailure, lastError: MEMORY_UNAVAILABLE };
+  }
+  return toolView(id, context, row, viewer, id === "memory" ? embedsFor(context) : null);
 }
 
 /** A stored error: a fixed message as it is, anything else without credentials or URLs and capped at 200 characters. */
@@ -265,13 +264,7 @@ function fixedOr(output: unknown, fallback: string): string {
 // Remember and forget can succeed while the vector table still refuses writes.
 function memoryCallOutcome(userId: UserId, output: unknown): ToolCallOutcome {
   const failure = { ok: false, error: TOOL_ERRORS.memoryUnavailable } as const;
-  if (memoryStorageFailed(output)) return failure;
-  try {
-    if (storedStatus(userId, "memory")?.lastFailedAt) checkMemoryStorage(userId, EMBED_DIM);
-    return { ok: true };
-  } catch {
-    return failure;
-  }
+  return memoryStorageFailed(output) || memoryRecovery(userId) === "failed" ? failure : { ok: true };
 }
 
 // A failed result proves the backend answered unless it is an infrastructure failure, so a model's bad input does
