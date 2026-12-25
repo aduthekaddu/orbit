@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Tool } from "ai";
 import { z } from "zod";
 import { REDACTED, Redactor } from "../chat-errors";
@@ -7,7 +7,7 @@ import { getDb } from "../db";
 import { toolStatus } from "../db/schema";
 import { docsUrl } from "../docs";
 import { getInstance, type InstanceSettingsRecord } from "../instance-settings";
-import { embeddingsSeen } from "../memory/embed";
+import { embeddingsSeen, memoryRecovery } from "../memory/embed";
 import type { UserId, Viewer } from "../policy";
 import { getMemoryEnabled } from "../preferences";
 import { sandboxEnabled } from "../sandbox/enabled";
@@ -17,6 +17,7 @@ import { githubFailureText } from "./github";
 import { memoryStorageFailed } from "./memory";
 import { TOOL_CATALOG, TOOL_IDS, type TestableToolId, type ToolId, type ToolScope } from "./metadata";
 import { SANDBOX_FAILURES, sandboxFailureMessage, sandboxImageMissing } from "./run-code";
+import { MEMORY_UNAVAILABLE, storedStatus, writeToolStatus } from "./status-store";
 import { toolRunEnd } from "./run-status";
 import type { ToolContext } from ".";
 import { parseSearchRun } from "./search-output";
@@ -95,7 +96,7 @@ export const TOOL_ERRORS = {
   sandboxOutOfMemory: "Code sandbox out of memory.",
   sandboxUnexpected: "Code sandbox returned unexpected output.",
   githubTimedOut: "GitHub timed out.",
-  memoryUnavailable: "Memory storage is unavailable.",
+  memoryUnavailable: MEMORY_UNAVAILABLE,
   checkFailed: "Tool check failed.",
 } as const;
 
@@ -204,9 +205,12 @@ export function listToolViews(viewer: Viewer): ToolView[] {
   return TOOL_IDS.map((id) => toolView(id, context, rows.find((row) => row.toolId === id), viewer, embeds));
 }
 
-export function toolViewFor(viewer: Viewer, id: ToolId): ToolView {
+export function toolViewFor(viewer: Viewer, id: ToolId, memoryFailure?: Date): ToolView {
   const context = loadToolContext(viewer.id);
-  const row = getDb().select().from(toolStatus).where(and(eq(toolStatus.userId, viewer.id), eq(toolStatus.toolId, id))).get();
+  let row = storedStatus(viewer.id, id);
+  if (id === "memory" && memoryFailure && !row?.lastFailedAt) {
+    row = { userId: viewer.id, toolId: id, lastOkAt: row?.lastOkAt ?? null, lastFailedAt: memoryFailure, lastError: MEMORY_UNAVAILABLE };
+  }
   return toolView(id, context, row, viewer, id === "memory" ? embedsFor(context) : null);
 }
 
@@ -236,18 +240,6 @@ function stillSaved(toolId: TestableToolId, used: ToolContext) {
   return then.length === now.length && then.every((value, index) => value === now[index]);
 }
 
-// Test and chat can load separate copies of this module. A Memory call recorded while Test waits for Ollama
-// supersedes the storage check, even when both calls share a timestamp.
-const globalStatus = globalThis as typeof globalThis & { __orbitMemoryChecks?: Map<UserId, symbol> };
-const pendingMemoryChecks = globalStatus.__orbitMemoryChecks ??= new Map<UserId, symbol>();
-
-/** Finish returns true only if this check still has the latest storage result for the account. */
-export function beginMemoryCheck(userId: UserId) {
-  const token = Symbol();
-  pendingMemoryChecks.set(userId, token);
-  return () => pendingMemoryChecks.get(userId) === token && pendingMemoryChecks.delete(userId);
-}
-
 /**
  * Records the outcome of a call made with the `used` settings for their account. A call whose tool settings changed
  * while it ran records nothing. A write that fails, such as for an account deleted mid-reply, only logs.
@@ -256,13 +248,7 @@ export function recordToolCall(used: ToolContext, toolId: TestableToolId, outcom
   const userId = used.user.id;
   try {
     if (!stillSaved(toolId, used)) return;
-    const now = new Date();
-    const values = outcome.ok
-      ? { lastOkAt: now, lastFailedAt: null, lastError: null }
-      : { lastFailedAt: now, lastError: sanitizeToolError(outcome.error, redact ?? savedSecrets(userId)) };
-    getDb().insert(toolStatus).values({ userId, toolId, ...values })
-      .onConflictDoUpdate({ target: [toolStatus.userId, toolStatus.toolId], set: values }).run();
-    if (toolId === "memory") pendingMemoryChecks.delete(userId);
+    writeToolStatus(userId, toolId, outcome.ok ? null : sanitizeToolError(outcome.error, redact ?? savedSecrets(userId)));
   } catch (error) {
     console.warn("tool status write failed", { tool: toolId, error: error instanceof Error ? error.name : "Error" });
   }
@@ -275,17 +261,22 @@ function fixedOr(output: unknown, fallback: string): string {
   return parsed.success && FIXED_ERRORS.has(parsed.data.error) ? parsed.data.error : fallback;
 }
 
+// Remember and forget can succeed while the vector table still refuses writes.
+function memoryCallOutcome(userId: UserId, output: unknown): ToolCallOutcome {
+  const failure = { ok: false, error: TOOL_ERRORS.memoryUnavailable } as const;
+  return memoryStorageFailed(output) || memoryRecovery(userId) === "failed" ? failure : { ok: true };
+}
+
 // A failed result proves the backend answered unless it is an infrastructure failure, so a model's bad input does
 // not mark a healthy tool Failing. Any GitHub result, an isError one included, came back over a working MCP session.
-function resultOutcome(toolId: TestableToolId, modelToolName: string, output: unknown): ToolCallOutcome | null {
+function resultOutcome(userId: UserId, toolId: TestableToolId, modelToolName: string, output: unknown): ToolCallOutcome | null {
   const end = toolRunEnd({ state: "output-available", output }, false, modelToolName);
   if (end.status === "cancelled" || end.status === "running") return null;
+  if (toolId === "memory") return memoryCallOutcome(userId, output);
   if (end.status === "succeeded") return { ok: true };
   switch (toolId) {
     case "run_code":
       return runCodeOutputSchema.safeParse(output).success ? { ok: true } : { ok: false, error: fixedOr(output, SANDBOX_FAILURES.failed) };
-    case "memory":
-      return memoryStorageFailed(output) ? { ok: false, error: TOOL_ERRORS.memoryUnavailable } : { ok: true };
     case "web_search": {
       const search = parseSearchRun(output);
       return { ok: false, error: search.state === "failed" ? fixedOr(search, TOOL_ERRORS.searchUnavailable) : TOOL_ERRORS.searchUnavailable };
@@ -325,7 +316,7 @@ export function recordingTool(tool: Tool, modelToolName: string, toolId: Testabl
         throw error;
       }
       if (options.abortSignal?.aborted) return output;
-      const outcome = resultOutcome(toolId, modelToolName, output);
+      const outcome = resultOutcome(used.user.id, toolId, modelToolName, output);
       if (outcome) recordToolCall(used, toolId, outcome, redact);
       return output;
     },

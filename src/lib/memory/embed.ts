@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { readEnv } from "../env";
 import type { UserId } from "../policy";
-import { listUnembedded, writeVectors } from "./store";
+import { getMemoryEnabled } from "../preferences";
+import { MEMORY_UNAVAILABLE, storedStatus, writeToolStatus } from "../tools/status-store";
+import { checkMemoryStorage, listUnembedded, writeVectors } from "./store";
 
 export const EMBED_MODEL = "nomic-embed-text";
 export const EMBED_DIM = 768;
@@ -58,26 +60,57 @@ export async function embed(texts: string[], kind: EmbedKind, timeoutMs = TIMEOU
   return { ok: true, vectors: parsed.data.embeddings };
 }
 
+// A vector write alone cannot prove that remember, full-text search and forget work again.
+export function memoryRecovery(userId: UserId) {
+  try {
+    if (!storedStatus(userId, "memory")?.lastFailedAt) return "not-needed";
+    checkMemoryStorage(userId, EMBED_DIM);
+    return "recovered";
+  } catch {
+    return "failed";
+  }
+}
+
+function recordBackfill(userId: UserId, result: EmbedPendingResult): EmbedPendingResult {
+  try {
+    if (!getMemoryEnabled(userId)) return result;
+    const recovery = result.ok ? memoryRecovery(userId) : "failed";
+    if (recovery !== "not-needed") writeToolStatus(userId, "memory", recovery === "recovered" ? null : MEMORY_UNAVAILABLE);
+  } catch {
+    console.warn("tool status write failed", { tool: "memory" });
+  }
+  return result;
+}
+
 async function fillPending(userId: UserId): Promise<EmbedPendingResult> {
-  const rows = listUnembedded(userId);
+  let rows;
+  try {
+    rows = listUnembedded(userId);
+  } catch {
+    return recordBackfill(userId, { ok: false, error: MEMORY_UNAVAILABLE, embedded: 0 });
+  }
   let embedded = 0;
   for (let index = 0; index < rows.length; index += BATCH) {
     const batch = rows.slice(index, index + BATCH);
     const result = await embed(batch.map((row) => row.text), "document");
     if (!result.ok) return { ok: false, error: result.error, embedded };
-    writeVectors(batch.map((row, offset) => ({ rowid: row.rowid, text: row.text, vector: result.vectors[offset] ?? [] })));
-    embedded += batch.length;
+    try {
+      embedded += writeVectors(batch.map((row, offset) => ({ rowid: row.rowid, text: row.text, vector: result.vectors[offset] ?? [] })));
+    } catch {
+      return recordBackfill(userId, { ok: false, error: MEMORY_UNAVAILABLE, embedded });
+    }
   }
-  return { ok: true, embedded };
+  const result = { ok: true, embedded } as const;
+  return embedded > 0 && embedded === rows.length ? recordBackfill(userId, result) : result;
 }
 
-let chain: Promise<EmbedPendingResult> = Promise.resolve({ ok: true, embedded: 0 });
+let chain = Promise.resolve();
 
 export function embedPending(userId: UserId): Promise<EmbedPendingResult> {
-  const run = chain.then(() => fillPending(userId), () => fillPending(userId));
+  const run = chain.then(() => fillPending(userId));
   chain = run.then(
-    (result) => result,
-    () => ({ ok: false, error: "Ollama is unreachable", embedded: 0 }),
+    () => {},
+    () => console.warn("Memory backfill failed unexpectedly"),
   );
   return run;
 }

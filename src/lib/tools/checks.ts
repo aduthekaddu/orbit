@@ -1,15 +1,16 @@
 import type Docker from "dockerode";
 import { Redactor } from "../chat-errors";
 import { redactionSecrets } from "../connections";
-import { checkEmbeddings } from "../memory/embed";
+import { checkEmbeddings, EMBED_DIM } from "../memory/embed";
 import { checkMemoryStorage, memoryCount } from "../memory/store";
 import type { UserId, Viewer } from "../policy";
 import { runCode, sandboxDocker } from "../sandbox/run";
 import { checkGithub } from "./github";
 import type { TestableToolId } from "./metadata";
+import { beginMemoryCheck, type MemoryCheckResult } from "./status-store";
 import { searchWeb, type SearchBackends } from "./search";
 import {
-  beginMemoryCheck, loadToolContext, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
+  loadToolContext, recordToolCall, sanitizeToolError, thrownToolError, TOOL_ERRORS, toolSetup, toolViewFor,
   type ToolCheckResponse, type ToolSetup,
 } from "./status";
 
@@ -65,7 +66,7 @@ const checks: Record<TestableToolId, (context: Context, signal: AbortSignal, dep
   // Storage alone makes Memory work, on full-text search. Ollama's answer, which runToolCheck reads from the status, decides only whether it reads Text search only.
   memory: async ({ user }, signal, deps) => {
     const count = deps.memoryCount(user.id);
-    checkMemoryStorage(user.id);
+    checkMemoryStorage(user.id, EMBED_DIM);
     await checkEmbeddings(signal);
     return { ok: true, summary: counted(count, "memory", "memories") };
   },
@@ -82,7 +83,7 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
   const context = loadToolContext(viewer.id);
   const redact = new Redactor(context.instance, context.user.github, ...redactionSecrets(viewer.id));
   const finishMemoryCheck = id === "memory" ? beginMemoryCheck(viewer.id) : undefined;
-  let current: boolean;
+  let storage: MemoryCheckResult;
   let check: Check;
   try {
     check = await checks[id](context, checkSignal, { ...defaults, ...deps }, redact);
@@ -91,20 +92,22 @@ export async function runToolCheck(viewer: Viewer, id: TestableToolId, signal: A
     if (!checkSignal.aborted) console.warn("tool check failed", { tool: id, error: error instanceof Error ? error.name : "Error" });
     check = { ok: false, error: thrownToolError(id, error, { language: "python" }, redact) };
   } finally {
-    current = finishMemoryCheck?.() ?? true;
+    storage = finishMemoryCheck?.() ?? { state: "current" };
   }
   signal.throwIfAborted();
+  const failedAt = storage.state === "unrecorded-failure" ? storage.failedAt : undefined;
+  if (failedAt) check = { ok: false, error: TOOL_ERRORS.memoryUnavailable };
   if (!check.ok && checkSignal.aborted) check = { ok: false, error: timeouts[id] };
   const ms = Math.round(performance.now() - started);
   if (check.ok) {
-    if (current) recordToolCall(context, id, { ok: true }, redact);
+    if (storage.state === "current") recordToolCall(context, id, { ok: true }, redact);
     const tool = toolViewFor(viewer, id);
-    if (!current && tool.status.state === "failing") return { ok: false, ms, error: tool.status.error, tool };
+    if (storage.state === "recorded" && tool.status.state === "failing") return { ok: false, ms, error: tool.status.error, tool };
     return { ok: true, ms, summary: tool.status.state === "limited" ? `${check.summary} · Text search only` : check.summary, tool };
   }
   const error = sanitizeToolError(check.error, redact);
   recordToolCall(context, id, { ok: false, error }, redact);
-  return { ok: false, ms, error, tool: toolViewFor(viewer, id) };
+  return { ok: false, ms, error, tool: toolViewFor(viewer, id, failedAt) };
 }
 
 type Slot = { inFlight: boolean; lastStartedAt: number };

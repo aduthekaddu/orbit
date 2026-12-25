@@ -601,6 +601,24 @@ test("a failed final embed pass marks the run failed", async (t) => {
   assert.equal(row.added, 1);
 });
 
+test("a dream retries the final vector write after storage recovers", async () => {
+  resetChats();
+  const date = "2099-07-08";
+  const input = { viewer, manual: true, date, now: new Date(at(date, 16)) };
+  const saved = store.saveMemory(viewer.id, { text: "My kayak is blue", kind: "fact", source: "tool" });
+  const sqlite = getDb().$client;
+  sqlite.exec("CREATE VIRTUAL TABLE temp.memories_vec USING vec0(user_id text partition key, embedding float[767])");
+  try {
+    const failed = await dream.runDream(input);
+    assert.equal(failed?.state, "failed");
+    assert.equal(failed?.error, "Memory storage is unavailable.");
+  } finally {
+    sqlite.exec("DROP TABLE temp.memories_vec");
+  }
+  assert.equal((await dream.runDream(input))?.state, "done");
+  assert.equal(store.getMemory(viewer.id, saved.id)?.embedded, true);
+});
+
 test("a worker that lost the lease writes nothing", async () => {
   const api = requireDream();
   await resetChats();
