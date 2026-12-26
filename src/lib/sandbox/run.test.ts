@@ -64,6 +64,26 @@ function isDockerStatus(error: unknown, status: number) {
   return typeof error === "object" && error !== null && "statusCode" in error && error.statusCode === status;
 }
 
+function dockerFailureDetails(error: unknown) {
+  const statusCode = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number"
+    ? error.statusCode : undefined;
+  return statusCode === undefined ? {} : { statusCode };
+}
+
+test("sandbox failure evidence keeps known socket codes and HTTP status without error content", () => {
+  const reset = Object.assign(new Error("private message"), {
+    code: "ECONNRESET", path: "/private/docker.sock", request: { headers: { authorization: "private token" } },
+  });
+  assert.deepEqual(dockerFailureDetails(reset), { code: "ECONNRESET" });
+  assert.deepEqual(dockerFailureDetails({ code: "EPIPE", statusCode: 502 }), { code: "EPIPE", statusCode: 502 });
+  for (const code of ["ESECRET", "ECONNRESET\nprivate", "/private/docker.sock", ["EPIPE"], 42, null]) {
+    assert.deepEqual(dockerFailureDetails({ code, statusCode: 404 }), { statusCode: 404 });
+  }
+  for (const statusCode of ["500", 99, 600, 400.5, NaN, Infinity]) {
+    assert.deepEqual(dockerFailureDetails({ statusCode }), {});
+  }
+});
+
 test("sandbox programs run inside real isolated containers", { timeout: 90_000 }, async (t) => {
   const docker = new Docker();
   try {
@@ -152,9 +172,7 @@ test("sandbox programs run inside real isolated containers", { timeout: 90_000 }
       return container;
     });
     const { output, cleanup } = await runCodeToEnd(docker, { language: "python", code: "print(1+1)" }).catch((error: unknown) => {
-      const statusCode = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number"
-        ? error.statusCode : undefined;
-      assert.fail(`Sandbox run failed ${JSON.stringify({ ...trace(), statusCode })}`);
+      assert.fail(`Sandbox run failed ${JSON.stringify({ ...trace(), ...dockerFailureDetails(error) })}`);
     });
     const evidence = JSON.stringify({
       ...trace(), cleanup, durationMs: output.durationMs, exitCode: output.exitCode,
