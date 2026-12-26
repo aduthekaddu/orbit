@@ -1,5 +1,6 @@
 import { dataDirectory } from "../paths";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import path from "node:path";
 import test, { after } from "node:test";
 import { simulateReadableStream, stepCountIs, streamText, toUIMessageStream } from "ai";
@@ -46,6 +47,15 @@ type Mock = Awaited<ReturnType<typeof startMockMcp>>;
 
 function noOpenSessions(mock: Mock, { timeoutMs = 2_000, intervalMs = 20 } = {}) {
   return eventually(() => mock.openSessions(), (open) => open === 0, { timeoutMs, intervalMs, what: "every MCP session to close" });
+}
+
+async function waitForHandshake(arrived: Promise<void>, pending: Promise<unknown>, phase: string) {
+  const failure = await Promise.race([
+    arrived,
+    pending.then(() => `GitHub setup ended before ${phase}`),
+    once(AbortSignal.timeout(5_000), "abort").then(() => `Timed out waiting for ${phase}`),
+  ]);
+  if (failure) assert.fail(failure);
 }
 
 function listRequestSeen(mock: Mock) {
@@ -173,7 +183,7 @@ test("aborting after initialize answers during notifications/initialized closes 
     const controller = new AbortController();
     try {
       const pending = openGithubTurn(viewer.id, githubSettings(mock.token, mock.url), controller.signal, { setupMs: 5_000 });
-      await hold.arrived;
+      await waitForHandshake(hold.arrived, pending, "notifications/initialized");
       assert.equal(mock.openSessions(), 1);
       controller.abort();
       await assert.rejects(pending, (error: unknown) => {
@@ -194,7 +204,7 @@ test("aborting while initialize is answering closes the MCP session once the res
     const controller = new AbortController();
     try {
       const pending = openGithubTurn(viewer.id, githubSettings(mock.token, mock.url), controller.signal, { setupMs: 5_000 });
-      await hold.arrived;
+      await waitForHandshake(hold.arrived, pending, "initialize");
       assert.equal(mock.openSessions(), 1);
       controller.abort();
       await assert.rejects(pending, (error: unknown) => {
@@ -219,7 +229,7 @@ async function checkNotificationDeadline(mock: Mock) {
   const hold = mock.holdMethod("notifications/initialized");
   try {
     const pending = openGithubTurn(viewer.id, githubSettings(mock.token, mock.url), undefined, { setupMs: 120 });
-    await hold.arrived;
+    await waitForHandshake(hold.arrived, pending, "notifications/initialized");
     assert.equal(mock.openSessions(), 1);
     const opened = await pending;
     assert.deepEqual(opened.tools, {});
@@ -260,7 +270,7 @@ test("a setup deadline during initialize stops the turn and closes the MCP sessi
     const hold = mock.holdInitializeResponse();
     try {
       const pending = openGithubTurn(viewer.id, githubSettings(mock.token, mock.url), undefined, { setupMs: 120 });
-      await hold.arrived;
+      await waitForHandshake(hold.arrived, pending, "initialize");
       assert.equal(mock.openSessions(), 1);
       const opened = await pending;
       assert.deepEqual(opened.tools, {});
@@ -293,7 +303,7 @@ test("aborting a warm turn during its handshake closes the MCP session", { timeo
         { ...toolOptions, abortSignal: controller.signal },
       );
       assert.ok(call);
-      await hold.arrived;
+      await waitForHandshake(hold.arrived, call, "initialize");
       assert.equal(mock.openSessions(), 1);
       controller.abort();
       await assert.rejects(call);
