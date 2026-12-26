@@ -123,14 +123,51 @@ test("sandbox programs run inside real isolated containers", { timeout: 90_000 }
   await t.test("a container this run left behind appears in the leftover check", () => withPlantedContainer(owner, async () => {
     assert.equal((await ownedContainers()).length, 1);
   }));
-  await t.test("Python print(1+1) prints 2 and exits 0", async () => {
-    const result = await runPython("print(1+1)");
-    assert.equal(result.stdout, "2\n");
-    assert.equal(result.stderr, "");
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.timedOut, false);
-    assert.equal(result.truncated, false);
-    assert.ok(result.durationMs > 0);
+  await t.test("Python print(1+1) prints 2 and exits 0", async (t) => {
+    // A late setup reply can delay cleanup past the deadline. Record calls as they begin.
+    let lastStep = "create";
+    let stdinFinishedMs: number | null = null;
+    let outputEndedMs: number | null = null;
+    const started = performance.now();
+    const elapsedMs = () => Math.round(performance.now() - started);
+    const trace = () => ({ lastStep, stdinFinishedMs, outputEndedMs, elapsedMs: elapsedMs() });
+    const create = docker.createContainer.bind(docker);
+    t.mock.method(docker, "createContainer", async (options: Docker.ContainerCreateOptions) => {
+      const container = await create(options);
+      const attach = container.attach.bind(container);
+      t.mock.method(container, "attach", async (options: Docker.ContainerAttachOptions) => {
+        lastStep = "attach";
+        const stream = await attach(options);
+        stream.once("finish", () => { stdinFinishedMs = elapsedMs(); });
+        stream.once("end", () => { outputEndedMs = elapsedMs(); });
+        return stream;
+      });
+      for (const step of ["start", "wait"] as const) {
+        const call = container[step];
+        t.mock.method(container, step, (...args: unknown[]) => {
+          lastStep = step;
+          return Reflect.apply(call, container, args);
+        });
+      }
+      return container;
+    });
+    const { output, cleanup } = await runCodeToEnd(docker, { language: "python", code: "print(1+1)" }).catch((error: unknown) => {
+      const statusCode = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number"
+        ? error.statusCode : undefined;
+      assert.fail(`Sandbox run failed ${JSON.stringify({ ...trace(), statusCode })}`);
+    });
+    const evidence = JSON.stringify({
+      ...trace(), cleanup, durationMs: output.durationMs, exitCode: output.exitCode,
+      timedOut: output.timedOut, truncated: output.truncated, oomKilled: output.oomKilled ?? false,
+      stdoutBytes: Buffer.byteLength(output.stdout), stderrBytes: Buffer.byteLength(output.stderr),
+    });
+    assert.equal(cleanup, "removed", evidence);
+    assert.equal(output.timedOut, false, evidence);
+    assert.equal(output.truncated, false, evidence);
+    assert.equal(output.exitCode, 0, evidence);
+    assert.ok(output.stdout === "2\n", `Unexpected stdout ${evidence}`);
+    assert.ok(output.stderr === "", `Unexpected stderr ${evidence}`);
+    assert.ok(output.durationMs > 0, evidence);
   });
   await t.test("JavaScript source arrives through stdin and can print", async () => {
     const result = await run("javascript", "console.log(1+1)");
