@@ -210,29 +210,43 @@ test("aborting while initialize is answering closes the MCP session once the res
   });
 });
 
+async function checkNotificationDeadline(mock: Mock) {
+  const logs: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => {
+    logs.push(args.map(String).join(" "));
+  };
+  const hold = mock.holdMethod("notifications/initialized");
+  try {
+    const pending = openGithubTurn(viewer.id, githubSettings(mock.token, mock.url), undefined, { setupMs: 120 });
+    await hold.arrived;
+    assert.equal(mock.openSessions(), 1);
+    const opened = await pending;
+    assert.deepEqual(opened.tools, {});
+    await opened.close();
+    await noOpenSessions(mock);
+    assert.equal(mock.closeCount(), 1);
+    assert.equal(logs.length, 1);
+    assert.doesNotMatch(logs[0], new RegExp(mock.token));
+  } finally {
+    hold.release();
+    console.error = original;
+  }
+}
+
 test("a setup deadline during notifications/initialized stops the turn and closes the MCP session", { timeout: 10_000 }, async () => {
+  await withMock(checkNotificationDeadline);
+});
+
+test("the notification deadline check fails when setup ends before notifications/initialized", { timeout: 10_000 }, async () => {
   await withMock(async (mock) => {
-    const logs: string[] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => {
-      logs.push(args.map(String).join(" "));
-    };
-    const hold = mock.holdMethod("notifications/initialized");
+    const initialize = mock.holdInitializeResponse();
     try {
-      const pending = openGithubTurn(viewer.id, githubSettings(mock.token, mock.url), undefined, { setupMs: 120 });
-      await hold.arrived;
-      assert.equal(mock.openSessions(), 1);
-      const opened = await pending;
-      assert.deepEqual(opened.tools, {});
-      await opened.close();
-      await noOpenSessions(mock);
-      assert.equal(mock.closeCount(), 1);
-      assert.equal(logs.length, 1);
-      assert.doesNotMatch(logs[0], new RegExp(mock.token));
+      await assert.rejects(checkNotificationDeadline(mock), /GitHub setup ended before notifications\/initialized/);
     } finally {
-      hold.release();
-      console.error = original;
+      initialize.release();
     }
+    await noOpenSessions(mock);
   });
 });
 
