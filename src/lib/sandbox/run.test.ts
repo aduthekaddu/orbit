@@ -65,9 +65,16 @@ function isDockerStatus(error: unknown, status: number) {
 }
 
 function dockerFailureDetails(error: unknown) {
-  const statusCode = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number"
-    ? error.statusCode : undefined;
-  return statusCode === undefined ? {} : { statusCode };
+  const details: { code?: string; statusCode?: number } = {};
+  if (typeof error !== "object" || error === null) return details;
+  const code = "code" in error ? error.code : undefined;
+  const statusCode = "statusCode" in error ? error.statusCode : undefined;
+  const socketCodes = ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE", "ENOENT", "EACCES", "ENOTFOUND", "EHOSTUNREACH"];
+  if (typeof code === "string" && socketCodes.includes(code)) details.code = code;
+  if (typeof statusCode === "number" && Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599) {
+    details.statusCode = statusCode;
+  }
+  return details;
 }
 
 test("sandbox failure evidence keeps known socket codes and HTTP status without error content", () => {
