@@ -5,6 +5,7 @@
  */
 export function visibleText(html: string) {
   return html
+    .replace(/<div[^>]*data-table-actions[^>]*>[\s\S]*?<\/div>/g, "")
     .replace(/<button[^>]*>Copy<\/button>/g, "")
     .replace(/<span class="sr-only"[^>]*>[^<]*<\/span>/g, "")
     .replace(/<[^>]+>/g, " ")

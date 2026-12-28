@@ -264,14 +264,14 @@ export default async function wideTables({ page, origin, step, shot }) {
       await dlg.locator("thead th").nth(3).locator("button").click();
       const bounds = await dlg.evaluate((el) => {
         const box = el.getBoundingClientRect();
-        const close = el.querySelector('[data-slot="dialog-close"]');
-        const closeBox = close?.getBoundingClientRect();
         const lastRow = el.querySelector("tbody tr:last-child");
         lastRow?.scrollIntoView({ block: "end" });
+        const close = el.querySelector('[data-slot="dialog-close"]');
+        const closeBox = close?.getBoundingClientRect();
         const lastBox = lastRow?.getBoundingClientRect();
         return {
           inViewport: box.left >= -1 && box.top >= -1 && box.right <= window.innerWidth + 1 && box.bottom <= window.innerHeight + 1,
-          closeVisible: Boolean(closeBox && closeBox.width > 0 && closeBox.top >= 0 && closeBox.right <= window.innerWidth + 1),
+          closeVisible: Boolean(closeBox && closeBox.width > 0 && closeBox.top >= box.top - 1 && closeBox.bottom <= box.bottom + 1 && closeBox.right <= window.innerWidth + 1),
           lastReachable: Boolean(lastBox && lastBox.bottom <= box.bottom + 4),
           pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
         };

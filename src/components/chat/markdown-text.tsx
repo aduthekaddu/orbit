@@ -10,7 +10,7 @@ import { rehypeCodeBlocks } from "@/lib/markdown-code";
 import { useChatHandle } from "./chat-handle";
 import { CodeEditContext } from "./code-edit-context";
 import { CodeHeader, SyntaxHighlighter } from "./code-block";
-import { markdownElements } from "./markdown-elements";
+import { markdownElements, TableHost } from "./markdown-elements";
 import { useSaveMessageText } from "./use-save-message";
 
 export const components = { ...markdownElements, CodeHeader, SyntaxHighlighter };
@@ -37,6 +37,7 @@ export function MarkdownText({ className, editable = false }: { className?: stri
     return next;
   }), []);
   const { save, saving, error } = useSaveMessageText();
+  const tableHost = useMemo(() => ({ shared: false, streaming: running }), [running]);
 
   const codeEdit = useMemo(
     () => ({
@@ -56,12 +57,14 @@ export function MarkdownText({ className, editable = false }: { className?: stri
 
   return (
     <CodeEditContext.Provider value={codeEdit}>
-      <MarkdownTextPrimitive
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        components={components}
-        className={cn("reply-prose font-reply", className)}
-      />
+      <TableHost.Provider value={tableHost}>
+        <MarkdownTextPrimitive
+          remarkPlugins={remarkPlugins}
+          rehypePlugins={rehypePlugins}
+          components={components}
+          className={cn("reply-prose font-reply", className)}
+        />
+      </TableHost.Provider>
     </CodeEditContext.Provider>
   );
 }

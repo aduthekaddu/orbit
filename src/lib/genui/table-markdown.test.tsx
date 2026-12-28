@@ -4,10 +4,10 @@ import { createElement, type ComponentProps, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { extractCellText, extractMarkdownTable, imageLinkLabel } from "./table-markdown";
+import { extractCellText, extractMarkdownTable, imageLinkLabel, type MarkdownTableData } from "./table-markdown";
 
-function extractFromMarkdown(md: string) {
-  let extracted: ReturnType<typeof extractMarkdownTable> = null;
+function extractFromMarkdown(md: string): MarkdownTableData | null {
+  let extracted: MarkdownTableData | null = null;
   const Img = ({ src, alt }: ComponentProps<"img">) => createElement("span", null, imageLinkLabel({ src, alt }));
   const Table = ({ children }: { children?: ReactNode }) => {
     extracted = extractMarkdownTable(children);

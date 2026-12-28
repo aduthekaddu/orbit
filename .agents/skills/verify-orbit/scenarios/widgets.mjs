@@ -332,7 +332,7 @@ function wordsOf(node) {
   const words = [];
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    if (text.parentElement?.closest(".sr-only")) continue;
+    if (text.parentElement?.closest(".sr-only, [data-table-actions]")) continue;
     const button = text.parentElement?.closest("button");
     if (button && button.textContent.trim() === "Copy") continue;
     words.push(text.textContent);

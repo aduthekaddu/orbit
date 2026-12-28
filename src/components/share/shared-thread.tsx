@@ -13,7 +13,7 @@ import type { ShareMessage, SharePart, ShareSnapshot } from "@/lib/share/contrac
 import { cn } from "@/lib/utils";
 import { ArtifactCard } from "@/components/chat/artifact-card";
 import { codeHeaderClass, HighlightedCode } from "@/components/chat/highlighted-code";
-import { markdownElements } from "@/components/chat/markdown-elements";
+import { markdownElements, TableHost } from "@/components/chat/markdown-elements";
 import { DATA_HEIGHT, FigureHost } from "@/components/genui/figure-frame";
 import { STATIC_DRAWINGS } from "@/components/genui/figures/static";
 import { useClient } from "@/components/genui/use-figure-enter";
@@ -23,6 +23,7 @@ import { SharedArtifactPanel, type ArtifactFrames, type SharedArtifact } from ".
 
 const remarkPlugins = [remarkGfm];
 const rehypePlugins = [rehypeCodeBlocks];
+const SHARED_TABLE = { shared: true, streaming: false } as const;
 
 type Cards = ReadonlyMap<string, SharedArtifact>;
 
@@ -85,7 +86,9 @@ function ReplyText({ text, messageId, textOrdinal, cards, onOpen }: {
   }), [cards, messageId, textOrdinal, onOpen]);
   return (
     <div className="reply-prose font-reply">
-      <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>{text}</Markdown>
+      <TableHost.Provider value={SHARED_TABLE}>
+        <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>{text}</Markdown>
+      </TableHost.Provider>
     </div>
   );
 }
