@@ -10,6 +10,9 @@ import { DataTable } from "../../components/genui/figures/data-table";
 import { QuizDrawing } from "../../components/genui/figures/quiz";
 import { RefusedLine, RefusedSource } from "../../components/genui/refused-line";
 import { RenderUiPart, SpecView } from "../../components/genui/render-ui";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { markdownElements } from "../../components/chat/markdown-elements";
 import { parseRenderSpec } from "./spec";
 
 // Model text reaches the DOM only as text. These are the strings a hostile model would try.
@@ -118,3 +121,16 @@ test("the refused line, its source dialog and the data table show hostile string
   inert(renderToStaticMarkup(createElement(RefusedSource, { error: hostileText, raw: { title: hostileText } })), "RefusedSource");
   inert(renderToStaticMarkup(createElement(DataTable, { columns: [{ label: hostileText, numeric: false }], rows: [[hostileText]], caption: hostileText })), "DataTable");
 });
+
+test("the Markdown table renders hostile text, image alt handlers, and javascript links as inert text", () => {
+  const md = [
+    `| ${HOSTILE[0]} | ${HOSTILE[1]} |`,
+    "| --- | --- |",
+    `| ${HOSTILE[3]} | [Click](javascript:alert(1)) |`,
+    `| ![<img src=x onerror=alert(1)>](https://example.test/pic.png) | ${HOSTILE[2]} |`,
+  ].join("\n");
+  const html = renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm], components: markdownElements }, md));
+  inert(html, "Markdown Table");
+  assert.doesNotMatch(html, /<img\b|href="javascript:/i);
+});
+

@@ -146,3 +146,30 @@ test("a shared figure shows no Expand or Copy image, whatever host it sits in", 
   assert.match(html, />Data</);
   assert.doesNotMatch(html, />Copy image<|>Expand</);
 });
+
+test("a generated Table renders Expand, Copy CSV, and Download CSV in private chats and omits Download CSV in ReadOnlyWidget", () => {
+  const spec = {
+    root: "t",
+    elements: {
+      t: { type: "Table", props: { columns: ["Name", "Value"], rows: [["Alpha", 10], ["Beta", 20]] }, children: [] },
+    },
+  };
+  const parsed = parseRenderSpec(spec, "new");
+  assert.ok(parsed.ok);
+  const privateHtml = renderToStaticMarkup(<SpecView spec={parsed.spec} />);
+  assert.match(privateHtml, /data-table-actions/);
+  assert.match(privateHtml, />Expand</);
+  assert.match(privateHtml, />Copy CSV</);
+  assert.match(privateHtml, />Download CSV</);
+
+  const sharedHtml = renderToStaticMarkup(
+    <FigureHost.Provider value={{ drawings: STATIC_DRAWINGS, shared: false }}>
+      <ReadOnlyWidget spec={parsed.spec} />
+    </FigureHost.Provider>,
+  );
+  assert.match(sharedHtml, /data-table-actions/);
+  assert.match(sharedHtml, />Expand</);
+  assert.match(sharedHtml, />Copy CSV</);
+  assert.doesNotMatch(sharedHtml, />Download CSV</);
+});
+
