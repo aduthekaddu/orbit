@@ -49,6 +49,7 @@ Read this index, then use one feature file as the recipe. The harness is `verify
 - [Browse](./browse.md) also checks the chat page's script budget (`script-budget`) and that each feature whose code loads on first open still opens at once and works on a slow load (`lazy-features`), and when that code is held or fails (`lazy-failures`).
 - [Composer drafts](./browse.md#composer-draft) keep text typed and not sent across other pages, reloads, chat switches and New chat, keep each tab's own text, keep one account's text from another, keep it when a session ends, and clear it on send, Sign out and when another account signs in.
 - [Thread polish](./thread-polish.md) checks draft chats, rename and delete with undo, the sidebar footer, the message fold, streaming position, artifact cards, code Wrap, palette rows, the phone Prompts sheet, and the dream status.
+- [Wide tables](./wide-tables.md) checks three-state sorting, the **Expand** dialog, **Copy CSV**, **Download CSV**, row and column limits, streaming behavior, and shared-link rules across Markdown tables, generated `Table` widgets, and figure **Data** dialogs.
 
 - [Branching](./branching.md) keeps edited prompts and regenerated answers, switches versions, and restores the last written branch.
 - [History search](./search.md) finds a message from the command palette and titles a new chat.
