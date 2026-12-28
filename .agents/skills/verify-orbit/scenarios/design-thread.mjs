@@ -393,7 +393,7 @@ function auditThread({ touch }) {
     const ellipsis = [button, ...button.querySelectorAll("*")].some((child) => getComputedStyle(child).textOverflow === "ellipsis");
     const clipped = ellipsis ? null : clipsText(button);
     if (clipped) problems.push(`${name(button)} clips its text (${clipped})`);
-    if (box.left < port.left - 0.5 || box.right > port.right + 0.5) problems.push(`${name(button)} runs out of the thread (${Math.round(box.left)} to ${Math.round(box.right)})`);
+    if (!button.closest("table") && (box.left < port.left - 0.5 || box.right > port.right + 0.5)) problems.push(`${name(button)} runs out of the thread (${Math.round(box.left)} to ${Math.round(box.right)})`);
     if (touch && button.closest('[data-message-role="assistant"]') && !button.closest("table, pre, .font-reply") && (box.width < 39.5 || box.height < 39.5)) problems.push(`${name(button)} is ${Math.round(box.width)} by ${Math.round(box.height)} on touch`);
   }
   for (let i = 0; i < buttons.length; i++) {

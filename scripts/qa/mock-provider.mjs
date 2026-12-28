@@ -417,6 +417,50 @@ ${Array.from({ length: 30 }, (_, i) => `const line${i + 1} = ${i + 1}; // a comm
 
 The end.`;
 
+const tableWideReply = [
+  "Here is the schedule and budget overview.",
+  "",
+  "| Task | Owner | Region | Q1 | Q2 | Delta | Share | Status | Notes | Link |",
+  "| --- | --- | --- | ---: | ---: | --- | --- | :---: | --- | --- |",
+  '| Launch `cron` job | Ada | "North, East" | $1,250 | $1,400 | +12% | 12.5% | **urgent** | Review "v2" | [Spec](https://example.test/spec) |',
+  "| Build indexer | Grace | EU West | $900 | $950 | +5.5% | 4% | Active | ![Badge](https://example.test/badge.png) | [Bad](javascript:alert(1)) |",
+  "| Cut latency | Linus | US West | −$450 | $300 | −15% | 8.2% | Queued | Check cold boot | [Runbook](https://example.test/runbook) |",
+  "| Audit backups | Alan | APAC |  | $620 | 0% | 6.1% | Waiting | Pending owner | — |",
+  "| Rotate keys | Margaret | EU North | $1,250 | $1,100 | −$150 | 11% | Active | Key schedule, annual | [Policy](https://example.test/policy) |",
+  "| Trim bundles | Barbara | US East | $75 | $60 | −20% | 1.5% | Done | Cold load pass | — |",
+  "| Tune SQLite | Ken | EU Central | $2,400 | $2,100 | −12.5% | 19.4% | Active | WAL checkpoint | — |",
+  "| Harden CSP | Radia | US South | $320 | $320 | 0% | 3.2% | Active | Public share headers | — |",
+  '| Test failover | Leslie | APAC | $510 | $490 | −3.9% | 4.8% | Queued | Drill "alpha" | — |',
+  "| Update docs | Donald | EU West | $180 | $200 | +11.1% | 2.1% | Done | Release notes | — |",
+  "| Verify sandbox | Dennis | US East | $1,600 | $1,550 | −3.1% | 14.3% | Active | Container limits | — |",
+  "| Check memory | Adele | EU North | $45 | $55 | +22.2% | 0.9% | Active | Vector recall | — |",
+  "| Profile stream | Frances | US West | $840 | $790 | −6% | 7.6% | Queued | Long reply frames | — |",
+  "| Review invites | Sophie | EU Central | $610 | $610 | 0% | 5.4% | Done | Team onboarding | — |",
+  "| Plan release | Mary | APAC | $105 | $130 | +23.8% | 1.2% | Active | Final tag | — |",
+].join("\n");
+
+function markdownTableReply(rows, cols) {
+  const header = `| ${Array.from({ length: cols }, (_, i) => `Col ${i + 1}`).join(" | ")} |`;
+  const rule = `| ${Array.from({ length: cols }, () => "---").join(" | ")} |`;
+  const body = Array.from({ length: rows }, (_, r) => `| ${Array.from({ length: cols }, (_, c) => (c === 0 ? `Row ${r + 1}` : `${(r + 1) * 10 + c}`)).join(" | ")} |`);
+  return [header, rule, ...body].join("\n");
+}
+
+const tableOverExpandReply = markdownTableReply(501, 4);
+const tableOverSortReply = markdownTableReply(1001, 3);
+const tableOverColsReply = `${markdownTableReply(3, 41)}\n\n${markdownTableReply(3, 51)}`;
+const tableStreamLines = [
+  "Streaming schedule:\n\n",
+  "| Task | Owner | Q1 | Q2 | Status | Notes |\n",
+  "| --- | --- | ---: | ---: | :---: | --- |\n",
+  "| Alpha | Ada | $300 | $350 | Active | First |\n",
+  "| Beta | Grace | $120 | $140 | Active | Second |\n",
+  "| Gamma | Linus | $950 | $900 | Done | Third |\n",
+  "| Delta | Alan | $40 | $80 | Queued | Fourth |\n",
+  "| Epsilon | Ken | $510 | $520 | Active | Fifth |\n",
+  "| Zeta | Radia | $220 | $210 | Done | Sixth |\n",
+];
+
 // A long deploy guide for reading checks: every heading level, paragraphs that wrap several lines in a
 // 36rem column, inline code in prose and in a table cell, a nested list, a quote, a table, two code
 // blocks (the second longer than 20 lines, so it collapses), and one unbroken URL.
@@ -1469,6 +1513,26 @@ const server = http.createServer((req, res) => {
     }
     if (scenario === "edge") {
       textResponse(res, edgeReply);
+      return;
+    }
+    if (scenario === "table-wide") {
+      textResponse(res, tableWideReply);
+      return;
+    }
+    if (scenario === "table-over-expand") {
+      textResponse(res, tableOverExpandReply);
+      return;
+    }
+    if (scenario === "table-over-sort") {
+      textResponse(res, tableOverSortReply);
+      return;
+    }
+    if (scenario === "table-over-cols") {
+      textResponse(res, tableOverColsReply);
+      return;
+    }
+    if (scenario === "table-stream") {
+      pacedResponse(res, tableStreamLines, 260);
       return;
     }
     if (scenario === "files-echo") {

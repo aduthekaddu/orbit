@@ -4,6 +4,7 @@ All notable changes to Orbit are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+- Markdown tables in replies, generated tables, and figure Data dialogs now support three-state column sorting (ascending, descending, and original order) with formatted-number sorting and empty cells placed last. Each table adds **Expand** to inspect every column and row in a wide dialog, **Copy CSV** to copy RFC 4180 CSV in the current sort order, and **Download CSV** on private pages. Sorting refuses tables over 1,000 rows or 50 columns, **Expand** refuses tables over 500 rows or 40 columns, CSV export refuses payloads over 5 MiB or cells with formula-like text, and shared links omit **Download CSV**. (#533)
 - Memory shows **Failing** if Orbit cannot store vectors for saved memories. A retry clears the warning once it saves the pending vectors and verifies storage. **Test** checks vector writes and keeps newer failures that happen while it waits for Ollama. (#456)
 - With the sidebar collapsed, **Search** stays highlighted while a chat you picked in the command palette opens. (#466)
 - If a chat fails to save a memory while **Test** waits for Ollama, Memory stays **Failing** until storage works again. (#459)

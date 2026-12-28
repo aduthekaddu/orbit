@@ -100,3 +100,33 @@ test("a listed key in another message or text part leaves the block as code", ()
   assert.deepEqual(buttonNames(markup), []);
   assert.match(markup, /Only/);
 });
+
+test("a shared Markdown table renders sort buttons, Expand, and Copy CSV, and omits Download CSV", () => {
+  const table = "| Item | Cost |\n| --- | ---: |\n| Coat | $120 |\n| Boots | $80 |";
+  const markup = render([reply({ type: "text", text: table })]);
+  const names = buttonNames(markup);
+  assert.ok(names.includes("Item"), `expected Item sort button in ${JSON.stringify(names)}`);
+  assert.ok(names.includes("Cost"), `expected Cost sort button in ${JSON.stringify(names)}`);
+  assert.ok(names.includes("Expand"), `expected Expand in ${JSON.stringify(names)}`);
+  assert.ok(names.includes("Copy CSV"), `expected Copy CSV in ${JSON.stringify(names)}`);
+  assert.ok(!names.includes("Download CSV"), `unexpected Download CSV in ${JSON.stringify(names)}`);
+});
+
+test("a shared Table widget renders sort buttons, Expand, and Copy CSV, and omits Download CSV", () => {
+  const markup = render([reply({
+    type: "widget",
+    spec: {
+      root: "table",
+      elements: {
+        table: { type: "Table", props: { columns: ["Item", "Cost"], rows: [["Coat", 120], ["Boots", 80]] }, children: [] },
+      },
+    },
+  })]);
+  const names = buttonNames(markup);
+  assert.ok(names.includes("Item"), `expected Item sort button in ${JSON.stringify(names)}`);
+  assert.ok(names.includes("Cost"), `expected Cost sort button in ${JSON.stringify(names)}`);
+  assert.ok(names.includes("Expand"), `expected Expand in ${JSON.stringify(names)}`);
+  assert.ok(names.includes("Copy CSV"), `expected Copy CSV in ${JSON.stringify(names)}`);
+  assert.ok(!names.includes("Download CSV"), `unexpected Download CSV in ${JSON.stringify(names)}`);
+});
+

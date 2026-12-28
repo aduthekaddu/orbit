@@ -67,8 +67,9 @@ export const { registry } = defineRegistry(catalog, {
 });
 
 function TableView({ columns, rows }: { columns: string[]; rows: Cell[][] }) {
+  const { shared } = useContext(FigureHost);
   const numeric = numericColumns(rows);
-  return <DataTable columns={columns.map((label, index) => ({ label, numeric: numeric[index] ?? false }))} rows={rows} cap={TABLE_ROW_CAP} />;
+  return <DataTable columns={columns.map((label, index) => ({ label, numeric: numeric[index] ?? false }))} rows={rows} cap={TABLE_ROW_CAP} shared={shared} />;
 }
 
 // A dashed border at rest, solid on hover, the accent on focus. The mark on focus is the border, so the outline is off.

@@ -169,6 +169,7 @@ export function FigureActions({ actions, title, table, expanded, outline, figure
   outline?: () => ReactNode;
   figureRef: RefObject<HTMLElement | null>;
 }) {
+  const { shared } = useContext(FigureHost);
   const [open, setOpen] = useState<Exclude<FigureAction, "copy-image"> | null>(null);
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   const name = title ?? "Figure";
@@ -203,7 +204,7 @@ export function FigureActions({ actions, title, table, expanded, outline, figure
       <Dialog open={open !== null} onOpenChange={(next) => setOpen(next ? open : null)}>
         <DialogContent className={open === "expand" ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[min(60rem,calc(100%-2rem))]" : "max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-y-auto sm:max-w-2xl"} style={{ "--fig-table-fade": "var(--bg-raised)", "--fig-bleed": "0px" } as React.CSSProperties}>
           <DialogTitle>{open === "data" ? `${name}: data` : open === "outline" ? `${name}: outline` : open === "all-steps" ? `${name}: all steps` : open === "list" ? `${name}: list` : name}</DialogTitle>
-          {open === "data" && table ? <DataTable {...table()} caption={`${name}: data`} dense /> : null}
+          {open === "data" && table ? <DataTable {...table()} caption={`${name}: data`} dense inDialog shared={shared} /> : null}
           {(open === "outline" || open === "all-steps" || open === "list") && outline ? <div className="min-w-0">{outline()}</div> : null}
           {open === "expand" && expanded ? <div className="min-w-0">{expanded()}</div> : null}
         </DialogContent>

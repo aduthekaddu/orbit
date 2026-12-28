@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { TableHost } from "./markdown-elements";
 import { components } from "./markdown-text";
 
 function renderMarkdown(text: string) {
-  return renderToStaticMarkup(<Markdown components={components}>{text}</Markdown>);
+  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} components={components}>{text}</Markdown>);
 }
 
 test("markdown images render as links without loading images", () => {
@@ -46,3 +48,27 @@ test("a link with an unsafe scheme in any case keeps only its text", () => {
 test("a bullet list keeps its list role, which the custom bullets would otherwise drop in Safari", () => {
   assert.match(renderMarkdown("- one\n- two"), /<ul role="list"/);
 });
+
+test("a Markdown table hides sort and export controls while streaming and shows them once settled", () => {
+  const md = "| Name | Score |\n| --- | ---: |\n| Ada | 10 |\n| Grace | 20 |";
+  const streamingHtml = renderToStaticMarkup(
+    <TableHost.Provider value={{ shared: false, streaming: true }}>
+      <Markdown remarkPlugins={[remarkGfm]} components={components}>{md}</Markdown>
+    </TableHost.Provider>,
+  );
+  assert.doesNotMatch(streamingHtml, /data-table-actions/);
+  assert.doesNotMatch(streamingHtml, /<th[^>]*><button/);
+  assert.doesNotMatch(streamingHtml, />Expand<|>Copy CSV<|>Download CSV</);
+
+  const settledHtml = renderToStaticMarkup(
+    <TableHost.Provider value={{ shared: false, streaming: false }}>
+      <Markdown remarkPlugins={[remarkGfm]} components={components}>{md}</Markdown>
+    </TableHost.Provider>,
+  );
+  assert.match(settledHtml, /data-table-actions/);
+  assert.match(settledHtml, /<th[^>]*><button/);
+  assert.match(settledHtml, />Expand</);
+  assert.match(settledHtml, />Copy CSV</);
+  assert.match(settledHtml, />Download CSV</);
+});
+

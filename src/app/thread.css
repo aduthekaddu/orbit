@@ -450,7 +450,11 @@
     overflow-wrap: anywhere;
     padding-left: 0;
     padding-right: 0.75rem;
-    background: var(--bg-page);
+    background: var(--table-fade, var(--bg-page));
+  }
+  .md-table-sort {
+    font: inherit;
+    color: inherit;
   }
   .md-table :is(th, td):last-child {
     padding-right: 0;
